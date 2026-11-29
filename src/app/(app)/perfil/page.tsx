@@ -1,0 +1,68 @@
+import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { loadProfile } from "@/app/_server/use-cases";
+import { getIdentity } from "@/platform/auth/identity";
+import { nextCookieJar } from "@/platform/auth/next-cookies";
+import { profileItems } from "@/ui-kit/extension-registry";
+
+export const metadata: Metadata = { title: "Perfil · Orçabeto" };
+export const dynamic = "force-dynamic";
+
+/** T13 in U1: name and email; the next Units register their own items (contract 8). */
+export default async function ProfilePage() {
+  const identity = await getIdentity(await nextCookieJar());
+  if (!identity) redirect("/entrar");
+  const profile = await loadProfile(identity.personId);
+  const items = profileItems().filter((item) => item.id !== "account");
+
+  return (
+    <>
+      <header className="pt-6">
+        <Link
+          href="/inicio"
+          data-testid="back-link"
+          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          Voltar
+        </Link>
+        <h1 className="pt-4 font-display text-[40px] leading-[46px] font-semibold tracking-tight">
+          Perfil
+        </h1>
+      </header>
+      <main className="pt-8">
+        <dl className="rounded-lg bg-card px-4" data-testid="profile-details">
+          <div className="border-b border-border py-3">
+            <dt className="text-xs text-muted-foreground">Nome</dt>
+            <dd className="text-[15px]" data-testid="profile-name">
+              {profile.ok ? profile.value.displayName : identity.displayName}
+            </dd>
+          </div>
+          <div className="py-3">
+            <dt className="text-xs text-muted-foreground">Email</dt>
+            <dd className="text-[15px]" data-testid="profile-email">
+              {profile.ok ? profile.value.verifiedEmail : identity.verifiedEmail}
+            </dd>
+          </div>
+        </dl>
+        {items.length > 0 ? (
+          <ul className="mt-6 rounded-lg bg-card px-4">
+            {items.map((item) => (
+              <li key={item.id} className="border-b border-border py-3 last:border-b-0">
+                <Link
+                  href={item.href}
+                  data-testid={`profile-item-${item.id}`}
+                  className={item.destructive ? "block text-destructive" : "block text-foreground"}
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </main>
+    </>
+  );
+}

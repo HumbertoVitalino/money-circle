@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { HomeData, TransactionItem } from "@/app/_server/use-cases";
+import type { ActionResult } from "../app-handlers";
+import { HomeScreen } from "./HomeScreen";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+const ORGANIZER = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+
+function item(id: number, occurredOn: string, amountCents = 5000): TransactionItem {
+  return {
+    transactionId: `t-${id}`,
+    kind: "expense",
+    amountCents,
+    occurredOn,
+    categoryName: "Mercado",
+  };
+}
+
+function data(items: TransactionItem[], nextCursor: string | null = null): HomeData {
+  return {
+    person: { personId: "p", displayName: "Ana", verifiedEmail: "ana@exemplo.com" },
+    organizer: { organizerId: ORGANIZER, name: "Pessoal", kind: "personal", activeMemberCount: 1 },
+    month: "2026-11",
+    categories: [
+      {
+        categoryId: "00000000-0000-4000-8000-000000000001",
+        name: "Alimentação",
+        kind: "expense",
+        archived: false,
+      },
+    ],
+    page: { items, nextCursor },
+  };
+}
+
+describe("HomeScreen (T3/T5, F5)", () => {
+  it("shows the organizer, the Lançamentos tab, the month and the empty state (AC1.5.1)", () => {
+    render(
+      <HomeScreen
+        data={data([])}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("organizer-name")).toHaveTextContent("Pessoal");
+    expect(screen.getByTestId("tab-transactions")).toHaveTextContent("Lançamentos");
+    expect(screen.getByTestId("month-title")).toHaveTextContent("Novembro 2026");
+    expect(screen.getByTestId("empty-state")).toHaveTextContent(
+      "Nenhum lançamento ainda. Toque em + para registrar o primeiro.",
+    );
+    expect(screen.getByTestId("profile-link")).toHaveAttribute("href", "/perfil");
+  });
+
+  it("groups the month by day, most recent first (BR4.8)", () => {
+    render(
+      <HomeScreen
+        data={data([item(1, "2026-11-28"), item(2, "2026-11-27"), item(3, "2026-11-01")])}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByTestId("day-label").map((label) => label.textContent)).toEqual([
+      "Hoje",
+      "Ontem",
+      "01/11",
+    ]);
+  });
+
+  it("loads 50 more at the end of the list", async () => {
+    const loadMoreAction = vi.fn(
+      async (): Promise<ActionResult<{ items: TransactionItem[]; nextCursor: string | null }>> => ({
+        ok: true,
+        value: { items: [item(9, "2026-11-02")], nextCursor: null },
+      }),
+    );
+    render(
+      <HomeScreen
+        data={data([item(1, "2026-11-28")], "cursor-1")}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={loadMoreAction}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("load-more"));
+    await waitFor(() => expect(screen.getAllByTestId("transaction-row")).toHaveLength(2));
+    expect(loadMoreAction).toHaveBeenCalledWith({
+      organizerId: ORGANIZER,
+      month: "2026-11",
+      cursor: "cursor-1",
+    });
+    expect(screen.queryByTestId("load-more")).not.toBeInTheDocument();
+  });
+
+  it("shows the error in place of the rest of the list and retries (BR4.9, AC3.4.3)", async () => {
+    const loadMoreAction = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { items: [item(9, "2026-11-02")], nextCursor: null },
+      });
+    render(
+      <HomeScreen
+        data={data([item(1, "2026-11-28")], "cursor-1")}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={loadMoreAction}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("load-more"));
+    expect(await screen.findByTestId("error-state")).toHaveTextContent(
+      "Não foi possível carregar.",
+    );
+    await userEvent.click(screen.getByTestId("retry-button"));
+    await waitFor(() => expect(screen.getAllByTestId("transaction-row")).toHaveLength(2));
+  });
+
+  it("opens the quick record with (+), records and shows the new row at the top with the toast (AC2.1.1)", async () => {
+    const recordAction = vi.fn(async (): Promise<ActionResult<TransactionItem>> => ({
+      ok: true,
+      value: { ...item(7, "2026-11-28"), categoryName: "Alimentação" },
+    }));
+    render(
+      <HomeScreen
+        data={data([item(1, "2026-11-27")])}
+        today="2026-11-28"
+        recordAction={recordAction}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("fab-add"));
+    const amount = await screen.findByTestId("amount-input");
+    await userEvent.type(amount, "50");
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    await userEvent.click(screen.getByTestId("record-button"));
+
+    expect(await screen.findByTestId("toast")).toHaveTextContent("Gasto registrado.");
+    const rows = screen.getAllByTestId("transaction-row");
+    expect(within(rows[0]!).getByText("Alimentação")).toBeInTheDocument();
+    expect(screen.getAllByTestId("day-label")[0]).toHaveTextContent("Hoje");
+    expect(screen.queryByTestId("quick-add")).not.toBeInTheDocument();
+    // The categories are read again, now with this use (BR7.1).
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the new order for the next opening and keeps the list (BR7.1, F6)", async () => {
+    const actions = { today: "2026-11-28", recordAction: vi.fn(), loadMoreAction: vi.fn() };
+    const first = data([item(1, "2026-11-28")]);
+    const pet = { ...first.categories[0]!, categoryId: "pet", name: "Pet" };
+    const { rerender } = render(<HomeScreen data={first} {...actions} />);
+    // What router.refresh() brings: the same page with the categories in the new order.
+    rerender(
+      <HomeScreen data={{ ...first, categories: [pet, ...first.categories] }} {...actions} />,
+    );
+    await userEvent.click(screen.getByTestId("fab-add"));
+    await screen.findByTestId("amount-input");
+    expect(
+      screen.getAllByRole("button", { pressed: false }).map((chip) => chip.textContent),
+    ).toEqual(["Pet", "Alimentação"]);
+    expect(screen.getAllByTestId("transaction-row", {})).toHaveLength(1);
+  });
+
+  it("shows the server message inside the quick record when recording fails", async () => {
+    const recordAction = vi.fn(async (): Promise<ActionResult<TransactionItem>> => ({
+      ok: false,
+      kind: "not_found",
+      reason: "organizer.not_found",
+      message: "Não encontrado.",
+    }));
+    render(
+      <HomeScreen
+        data={data([])}
+        today="2026-11-28"
+        recordAction={recordAction}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("fab-add"));
+    await userEvent.type(await screen.findByTestId("amount-input"), "5");
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Não encontrado.");
+  });
+});

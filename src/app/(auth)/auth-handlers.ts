@@ -1,0 +1,250 @@
+// SignInArea, server side: sign-up, sign-in and resend (F1, F3; BR1.1–BR1.8; NFR3.7, NFR7.4,
+// NFR14.1, NFR14.2). The Server Actions in actions.ts are thin wrappers over these handlers,
+// which receive the cookie jar and the request facts so they can be tested without Next.js.
+import { isAuthRetryableFetchError, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  normalizeDisplayName,
+  normalizeEmail,
+  validateEmail,
+  validateRegistration,
+} from "@/account/domain/registration";
+import type { ActivationIdentity } from "@/account/application/activate-person";
+import type { RequestMeta } from "@/app/_server/request";
+import type { CookieJar } from "@/platform/auth/cookies";
+import { createAuthClient } from "@/platform/auth/supabase-server";
+import { appOrigin, isSameOrigin } from "@/platform/http/origin";
+import { createRateLimiter, type RateLimiter } from "@/platform/rate-limit/limiter";
+import { AUTH_MESSAGES, fieldMessage } from "./messages";
+
+export type AuthStatus =
+  | "idle"
+  | "invalid"
+  | "sent"
+  | "resent"
+  | "wrong_credentials"
+  | "unconfirmed"
+  | "rate_limited"
+  | "unavailable"
+  | "email_failed"
+  | "forbidden"
+  | "signed_in";
+
+export interface AuthFormState {
+  status: AuthStatus;
+  message?: string;
+  /** Field → pt-BR text, for VALIDATION (shown under each field). */
+  fieldErrors?: Partial<Record<"email" | "password" | "displayName", string>>;
+  /** What the person typed (never the password), kept after any failure (NFR9.1). */
+  values: { email: string; displayName?: string };
+  /** Whether the activation ran and succeeded (sign-in only). */
+  activated?: boolean;
+}
+
+/** The outcome written to the log and the metric. */
+export function outcomeOfAuth(state: AuthFormState): string {
+  switch (state.status) {
+    case "sent":
+    case "resent":
+    case "signed_in":
+    case "idle":
+      return "ok";
+    case "rate_limited":
+      return "RATE_LIMITED";
+    case "forbidden":
+      return "FORBIDDEN_ORIGIN";
+    case "invalid":
+      return "VALIDATION";
+    case "wrong_credentials":
+    case "unconfirmed":
+      return "UNAUTHENTICATED";
+    default:
+      return "UNAVAILABLE";
+  }
+}
+
+export interface AuthDeps {
+  jar: CookieJar;
+  meta: RequestMeta;
+  limiter?: RateLimiter;
+  client?: SupabaseClient;
+  /** Activation of the person after a successful sign-in (BR1.8). */
+  activate?: (identity: ActivationIdentity) => Promise<unknown>;
+}
+
+function confirmationUrl(): string {
+  return `${appOrigin()}/auth/confirmar`;
+}
+
+function clientOf(deps: AuthDeps): SupabaseClient {
+  return deps.client ?? createAuthClient(deps.jar);
+}
+
+/** F1. The answer is the same whether the email already had an account or not (BR1.4). */
+export async function handleSignUp(
+  input: { email: string; password: string; displayName: string },
+  deps: AuthDeps,
+): Promise<AuthFormState> {
+  const values = { email: input.email, displayName: input.displayName };
+  if (!isSameOrigin(deps.meta.origin)) {
+    return { status: "forbidden", message: AUTH_MESSAGES.forbidden, values };
+  }
+  const problems = validateRegistration(input);
+  if (problems.length > 0) {
+    return {
+      status: "invalid",
+      fieldErrors: Object.fromEntries(problems.map((p) => [p.field, fieldMessage(p.reason)])),
+      values,
+    };
+  }
+  const limiter = deps.limiter ?? createRateLimiter();
+  if (!(await limiter.allowSignUp(deps.meta.address))) {
+    return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };
+  }
+
+  let error: unknown;
+  try {
+    ({ error } = await clientOf(deps).auth.signUp({
+      email: normalizeEmail(input.email),
+      password: input.password,
+      options: {
+        data: { display_name: normalizeDisplayName(input.displayName) },
+        emailRedirectTo: confirmationUrl(),
+      },
+    }));
+  } catch (thrown) {
+    error = thrown;
+  }
+
+  if (error) {
+    const code = (error as { code?: string }).code;
+    // An existing account, or a confirmation email sent moments ago for the same address,
+    // gets the very same answer as a new sign-up (BR1.4).
+    if (
+      code === "user_already_exists" ||
+      code === "email_exists" ||
+      code === "over_email_send_rate_limit"
+    ) {
+      return { status: "sent", message: AUTH_MESSAGES.sent, values };
+    }
+    if (code === "weak_password") {
+      return {
+        status: "invalid",
+        fieldErrors: { password: fieldMessage("password.weak") },
+        values,
+      };
+    }
+    if (code === "over_request_rate_limit") {
+      return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };
+    }
+    if (isAuthRetryableFetchError(error) || (error as { name?: string }).name === "TimeoutError") {
+      return { status: "unavailable", message: AUTH_MESSAGES.unavailable, values };
+    }
+    // The credential may exist but the email could not be sent (BR1.6).
+    return { status: "email_failed", message: AUTH_MESSAGES.emailFailed, values };
+  }
+  return { status: "sent", message: AUTH_MESSAGES.sent, values };
+}
+
+/** F3. Wrong email or wrong password give the same answer (BR1.7). */
+export async function handleSignIn(
+  input: { email: string; password: string },
+  deps: AuthDeps,
+): Promise<AuthFormState> {
+  const values = { email: input.email };
+  if (!isSameOrigin(deps.meta.origin)) {
+    return { status: "forbidden", message: AUTH_MESSAGES.forbidden, values };
+  }
+  const emailProblem = validateEmail(input.email);
+  if (emailProblem || input.password.length === 0) {
+    return {
+      status: "invalid",
+      fieldErrors: {
+        ...(emailProblem ? { email: fieldMessage(emailProblem.reason) } : {}),
+        ...(input.password.length === 0 ? { password: fieldMessage("password.required") } : {}),
+      },
+      values,
+    };
+  }
+  const email = normalizeEmail(input.email);
+  const limiter = deps.limiter ?? createRateLimiter();
+  if (!(await limiter.allowSignIn(email, deps.meta.address))) {
+    return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };
+  }
+
+  let result: Awaited<ReturnType<SupabaseClient["auth"]["signInWithPassword"]>>;
+  try {
+    result = await clientOf(deps).auth.signInWithPassword({ email, password: input.password });
+  } catch {
+    return { status: "unavailable", message: AUTH_MESSAGES.unavailable, values };
+  }
+
+  const { data, error } = result;
+  if (error) {
+    if (error.code === "email_not_confirmed") {
+      return { status: "unconfirmed", message: AUTH_MESSAGES.unconfirmed, values };
+    }
+    if (error.code === "invalid_credentials" || error.status === 400) {
+      await limiter.recordSignInFailure(email, deps.meta.address);
+      return { status: "wrong_credentials", message: AUTH_MESSAGES.wrongCredentials, values };
+    }
+    if (error.code === "over_request_rate_limit") {
+      return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };
+    }
+    return { status: "unavailable", message: AUTH_MESSAGES.unavailable, values };
+  }
+
+  const user = data.user;
+  let activated = false;
+  if (user?.email && deps.activate) {
+    const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
+    try {
+      await deps.activate({
+        personId: user.id,
+        verifiedEmail: user.email,
+        displayName: typeof metadata.display_name === "string" ? metadata.display_name : null,
+      });
+      activated = true;
+    } catch {
+      // The session is open; the home shows "Não foi possível preparar seu espaço. Tentar de
+      // novo." and the next try repeats the activation (F2.5).
+      activated = false;
+    }
+  }
+  return { status: "signed_in", values, activated };
+}
+
+/** "Reenviar link": at most one per email every 60 s; never reveals whether the email exists. */
+export async function handleResend(
+  input: { email: string },
+  deps: AuthDeps,
+): Promise<AuthFormState> {
+  const values = { email: input.email };
+  if (!isSameOrigin(deps.meta.origin)) {
+    return { status: "forbidden", message: AUTH_MESSAGES.forbidden, values };
+  }
+  const emailProblem = validateEmail(input.email);
+  if (emailProblem) {
+    return { status: "invalid", fieldErrors: { email: fieldMessage(emailProblem.reason) }, values };
+  }
+  const email = normalizeEmail(input.email);
+  const limiter = deps.limiter ?? createRateLimiter();
+  if (!(await limiter.allowResend(email))) {
+    return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };
+  }
+  try {
+    const { error } = await clientOf(deps).auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: confirmationUrl() },
+    });
+    if (error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit") {
+      return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };
+    }
+    if (error && (isAuthRetryableFetchError(error) || (error.status ?? 0) >= 500)) {
+      return { status: "email_failed", message: AUTH_MESSAGES.emailFailed, values };
+    }
+  } catch {
+    return { status: "email_failed", message: AUTH_MESSAGES.emailFailed, values };
+  }
+  return { status: "resent", message: AUTH_MESSAGES.resent, values };
+}
