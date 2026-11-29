@@ -1,0 +1,22 @@
+<!-- @dsCard group="Ações" height=120 subtitle="Variantes shadcn + gold" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:var(--background);font-family:var(--font-sans)}
+.row{display:flex;flex-wrap:wrap;gap:var(--space-2);padding:var(--space-6);align-items:center}
+.b{font:500 14px/20px var(--font-sans);height:40px;padding:0 var(--space-4);border-radius:var(--radius-md);border:1px solid transparent;cursor:pointer}
+.primary{background:var(--primary);color:var(--primary-foreground)}
+.secondary{background:var(--secondary);color:var(--secondary-foreground)}
+.outline{background:transparent;color:var(--foreground);border-color:var(--input)}
+.ghost{background:transparent;color:var(--foreground)}
+.gold{background:var(--ink-900);color:var(--gold-300);border-color:var(--gold-500)}
+.destructive{background:transparent;color:var(--destructive);border-color:var(--destructive)}
+.b:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+</style>
+<div class="row">
+<button class="b primary">Registrar gasto</button>
+<button class="b secondary">Ver mês</button>
+<button class="b outline">Convidar alguém</button>
+<button class="b ghost">Cancelar</button>
+<button class="b gold">Orçabeto Plus</button>
+<button class="b destructive">Excluir</button>
+</div>

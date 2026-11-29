@@ -1,0 +1,22 @@
+<!-- @dsCard group="Produto" height=380 subtitle="Registro em dois toques" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:var(--background);font-family:var(--font-sans);color:var(--foreground)}
+.card{margin:var(--space-6);max-width:400px;background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:var(--space-6);border:1px solid var(--border)}
+.seg{display:inline-flex;background:var(--muted);border-radius:var(--radius-md);padding:3px}
+.seg span{font:500 13px/18px var(--font-sans);padding:6px var(--space-3);border-radius:7px;color:var(--muted-foreground)}.seg .on{background:var(--card);color:var(--foreground)}
+.amt{display:flex;align-items:baseline;gap:var(--space-2);margin:var(--space-4) 0;padding-bottom:var(--space-2);border-bottom:2px solid var(--primary)}
+.amt small{font:500 20px var(--font-sans);color:var(--muted-foreground)}.amt b{font:600 44px/48px var(--font-sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lbl{font:500 13px/18px var(--font-sans);color:var(--muted-foreground);margin-bottom:var(--space-2)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.chip{font:500 13px/18px var(--font-sans);padding:6px var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--input);color:var(--foreground)}
+.chip.on{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+.go{margin-top:var(--space-6);width:100%;height:44px;border:0;border-radius:var(--radius-md);background:var(--primary);color:var(--primary-foreground);font:600 15px var(--font-sans)}
+</style>
+<div class="card">
+<div class="seg"><span class="on">Saída</span><span>Entrada</span></div>
+<div class="amt"><small>R$</small><b>86,40</b></div>
+<div class="lbl">Categoria</div>
+<div class="chips"><span class="chip on">Mercado</span><span class="chip">Transporte</span><span class="chip">Restaurante</span><span class="chip">Casa</span><span class="chip">Lazer</span></div>
+<button class="go">Registrar</button>
+</div>
