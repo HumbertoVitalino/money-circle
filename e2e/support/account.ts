@@ -1,0 +1,48 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page } from "@playwright/test";
+import { confirmationLinkFor } from "../../tests/support/mail";
+
+export interface E2EAccount {
+  email: string;
+  password: string;
+  displayName: string;
+}
+
+export function newAccount(): E2EAccount {
+  const id = randomUUID();
+  return {
+    email: `e2e-${id}@teste.local`,
+    password: `Senha${id.slice(0, 6)}9`,
+    displayName: "Beto Teste",
+  };
+}
+
+/** Creates the account through the real sign-up and confirms it with the link from the mail catcher. */
+export async function signUpAndConfirm(
+  page: Page,
+  account: E2EAccount = newAccount(),
+): Promise<E2EAccount> {
+  await page.goto("/criar-conta");
+  await page.getByTestId("signup-email").fill(account.email);
+  await page.getByTestId("signup-password").fill(account.password);
+  await page.getByTestId("signup-name").fill(account.displayName);
+  await page.getByTestId("signup-submit").click();
+  await expect(page.getByTestId("signup-sent")).toContainText(
+    "Enviamos um link de confirmação para o seu email",
+  );
+  const link = await confirmationLinkFor(account.email);
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
+  return account;
+}
+
+/** Today in Brasília as the list shows it in the "Hoje" group. */
+export function todayInSaoPaulo(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}

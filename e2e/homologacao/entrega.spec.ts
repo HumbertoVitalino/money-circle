@@ -1,0 +1,39 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+
+// Delivery check in homologação (cicd-pipeline.md, stage 7): sign in with the fixed test
+// account, record R$ 50,00 in Alimentação and see it at the top of the list. U1 has no
+// description field yet (U4), so the run is identified by the amount and the time only.
+// Runs only with E2E_BASE_URL, from .github/workflows/deliver.yml.
+const email = process.env.E2E_TEST_EMAIL ?? "";
+const password = process.env.E2E_TEST_PASSWORD ?? "";
+
+test.skip(!process.env.E2E_BASE_URL || !email || !password, "only in homologação");
+
+test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
+  const health = await page.request.get("/api/saude");
+  expect(health.status()).toBe(200);
+
+  await page.goto("/entrar");
+  await page.getByTestId("signin-email").fill(email);
+  await page.getByTestId("signin-password").fill(password);
+  await page.getByTestId("signin-submit").click();
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page.getByTestId("fab-add")).toBeVisible();
+
+  await page.getByTestId("fab-add").click();
+  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("category-chip-Alimentação").click();
+  await page.getByTestId("record-button").click();
+  await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");
+  await expect(page.getByTestId("transaction-row").first()).toContainText("Alimentação");
+  await expect(page.getByTestId("day-label").first()).toHaveText("Hoje");
+
+  // The session cookie lets Lighthouse measure the home of the same account (NFR1.1).
+  const cookie = (await context.cookies())
+    .filter((c) => c.name.startsWith("sb-"))
+    .map((c) => `${c.name}=${c.value}`)
+    .join("; ");
+  mkdirSync("coverage/homologacao", { recursive: true });
+  writeFileSync("coverage/homologacao/session-cookie.txt", cookie, { mode: 0o600 });
+});
