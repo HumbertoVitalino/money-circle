@@ -1,0 +1,110 @@
+// Wraps a server action or route: measures it, writes the log line, and after the response
+// stores the request metric through private.record_metric (NFR13.5, NFR13.6). Recording the
+// metric runs after the response is sent and its failure is only logged: it never affects the
+// request.
+import { randomUUID } from "node:crypto";
+import { withServerCall } from "@/platform/db/server-call";
+import { errorTypeOf, writeLog, type LogSink } from "./logger";
+
+export type Outcome = "ok" | "unexpected" | string;
+
+export interface ObserveOptions {
+  /** Defaults to next/server `after`; falls back to a microtask outside a request scope. */
+  schedule?: (task: () => Promise<void>) => void;
+  recordMetric?: (route: string, outcome: string, durationMs: number) => Promise<void>;
+  sink?: LogSink;
+  now?: () => number;
+}
+
+async function defaultRecordMetric(
+  route: string,
+  outcome: string,
+  durationMs: number,
+): Promise<void> {
+  await withServerCall("private.record_metric", { route, outcome, durationMs });
+}
+
+async function defaultSchedule(task: () => Promise<void>): Promise<void> {
+  try {
+    const { after } = await import("next/server");
+    after(task);
+  } catch {
+    // Outside a Next.js request scope (scripts and tests): run it on its own.
+    queueMicrotask(() => void task());
+  }
+}
+
+/** A correlation id: the one the proxy put on the request, or a new one. */
+export function correlationIdFrom(value: string | null | undefined): string {
+  return value && /^[0-9a-f-]{36}$/i.test(value) ? value : randomUUID();
+}
+
+export class UnexpectedError extends Error {
+  override readonly name = "UnexpectedError";
+  constructor(
+    readonly correlationId: string,
+    options?: { cause?: unknown },
+  ) {
+    super("Unexpected server error", options);
+  }
+}
+
+/**
+ * Runs `work`, logs it and schedules the metric. `outcomeOf` maps the work's value to the
+ * outcome ("ok" or a DomainError code). An exception is logged as "unexpected" with only its
+ * type and rethrown as UnexpectedError carrying the correlation id (NFR13.2).
+ */
+export async function observe<T>(
+  route: string,
+  correlationId: string,
+  work: () => Promise<T>,
+  outcomeOf: (value: T) => Outcome,
+  options: ObserveOptions = {},
+): Promise<T> {
+  const now = options.now ?? (() => performance.now());
+  const started = now();
+  let outcome: Outcome = "unexpected";
+  let errorType: string | undefined;
+  try {
+    const value = await work();
+    outcome = outcomeOf(value);
+    return value;
+  } catch (error) {
+    errorType = errorTypeOf(error);
+    throw new UnexpectedError(correlationId, { cause: error });
+  } finally {
+    const durationMs = Math.max(0, Math.round(now() - started));
+    writeLog(
+      {
+        ts: new Date().toISOString(),
+        level: outcome === "unexpected" ? "error" : "info",
+        correlationId,
+        route,
+        outcome,
+        errorType,
+        durationMs,
+      },
+      options.sink,
+    );
+    const recordMetric = options.recordMetric ?? defaultRecordMetric;
+    const schedule = options.schedule ?? ((task) => void defaultSchedule(task));
+    schedule(async () => {
+      try {
+        await recordMetric(route, outcome, durationMs);
+      } catch (error) {
+        writeLog(
+          {
+            ts: new Date().toISOString(),
+            level: "warn",
+            correlationId,
+            route,
+            outcome: "unexpected",
+            errorType: errorTypeOf(error),
+            durationMs: 0,
+          },
+          options.sink,
+        );
+      }
+    });
+  }
+}

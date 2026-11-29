@@ -1,0 +1,78 @@
+import type postgres from "postgres";
+import { describe, expect, it } from "vitest";
+import { DatabaseUnavailableError } from "./errors";
+import {
+  SERVER_FUNCTIONS,
+  type ServerFunctionName,
+  UnknownServerFunctionError,
+  withServerCall,
+} from "./server-call";
+
+function fakeClient(rows: unknown[] = [{ result: true }], error?: unknown) {
+  const calls: { text: string; values: unknown[] }[] = [];
+  const client = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+    calls.push({ text: strings.join("$"), values });
+    return error ? Promise.reject(error) : Promise.resolve(rows);
+  }) as unknown as postgres.Sql;
+  return { calls, database: { client } };
+}
+
+describe("withServerCall", () => {
+  it("accepts exactly the five private functions", () => {
+    expect([...SERVER_FUNCTIONS].sort()).toEqual([
+      "private.check_attempt",
+      "private.health",
+      "private.is_blocked",
+      "private.record_failure",
+      "private.record_metric",
+    ]);
+  });
+
+  it.each(["app.is_active_member", "private.health; drop table app.transaction", "toString"])(
+    "refuses %j",
+    async (name) => {
+      const fake = fakeClient();
+      await expect(
+        withServerCall(name as ServerFunctionName, {} as never, { database: fake.database }),
+      ).rejects.toBeInstanceOf(UnknownServerFunctionError);
+      expect(fake.calls).toEqual([]);
+    },
+  );
+
+  it("calls private.check_attempt with its arguments and returns the answer", async () => {
+    const fake = fakeClient([{ result: false }]);
+    const allowed = await withServerCall(
+      "private.check_attempt",
+      { action: "auth_ip", keyHash: "abc", max: 20, windowSeconds: 900 },
+      { database: fake.database },
+    );
+    expect(allowed).toBe(false);
+    expect(fake.calls[0]?.text).toContain("private.check_attempt(");
+    expect(fake.calls[0]?.values).toEqual(["auth_ip", "abc", 20, 900]);
+  });
+
+  it("rounds the metric duration to whole milliseconds", async () => {
+    const fake = fakeClient([{ result: "" }]);
+    await withServerCall(
+      "private.record_metric",
+      { route: "api:saude", outcome: "ok", durationMs: 12.7 },
+      { database: fake.database },
+    );
+    expect(fake.calls[0]?.values).toEqual(["api:saude", "ok", 13]);
+  });
+
+  it("maps a connection failure to DatabaseUnavailableError", async () => {
+    const fake = fakeClient([], Object.assign(new Error("down"), { code: "CONNECT_TIMEOUT" }));
+    await expect(
+      withServerCall("private.health", {}, { database: fake.database }),
+    ).rejects.toBeInstanceOf(DatabaseUnavailableError);
+  });
+
+  it("keeps other database errors as they are", async () => {
+    const failure = Object.assign(new Error("denied"), { code: "42501" });
+    const fake = fakeClient([], failure);
+    await expect(withServerCall("private.health", {}, { database: fake.database })).rejects.toBe(
+      failure,
+    );
+  });
+});

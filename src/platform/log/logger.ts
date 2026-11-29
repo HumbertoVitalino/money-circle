@@ -1,0 +1,85 @@
+// Structured request log (observability-design.md, NFR13.1, NFR13.3): one JSON line per server
+// request on stdout, read by the Vercel logs. The field list is closed: anything else is dropped
+// before writing, so a name, email, amount, description, token or password never reaches the
+// log, even if a caller tries. Error messages and stacks are never written, only the error type.
+
+export type LogLevel = "info" | "warn" | "error";
+
+export interface LogEntry {
+  ts: string;
+  level: LogLevel;
+  correlationId: string;
+  route: string;
+  outcome: string;
+  errorType?: string;
+  durationMs: number;
+}
+
+const LEVELS = new Set<LogLevel>(["info", "warn", "error"]);
+const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Route names are code constants such as "action:recordTransaction", "route:auth/confirmar"
+// or, for the category actions, "category.create" (NFR13.7).
+const ROUTE = /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|category\.[a-z_]{1,40})$/;
+// "ok", "unexpected" or a DomainError / limiter code.
+const OUTCOME = /^(ok|unexpected|[A-Z][A-Z_]{1,39})$/;
+const ERROR_TYPE = /^[A-Za-z][A-Za-z0-9_]{0,59}$/;
+
+export type LogSink = (line: string) => void;
+
+const stdoutSink: LogSink = (line) => {
+  process.stdout.write(`${line}\n`);
+};
+
+/** Keeps only the allowed fields, each with a safe value. */
+export function sanitizeLogEntry(input: Record<string, unknown>): LogEntry {
+  const level = LEVELS.has(input.level as LogLevel) ? (input.level as LogLevel) : "info";
+  const ts =
+    typeof input.ts === "string" && !Number.isNaN(Date.parse(input.ts))
+      ? input.ts
+      : new Date().toISOString();
+  const correlationId =
+    typeof input.correlationId === "string" && CORRELATION_ID.test(input.correlationId)
+      ? input.correlationId
+      : "unknown";
+  const route =
+    typeof input.route === "string" && ROUTE.test(input.route) ? input.route : "unknown";
+  const outcome =
+    typeof input.outcome === "string" && OUTCOME.test(input.outcome) ? input.outcome : "unexpected";
+  const duration =
+    typeof input.durationMs === "number" && Number.isFinite(input.durationMs)
+      ? input.durationMs
+      : 0;
+  const entry: LogEntry = {
+    ts,
+    level,
+    correlationId,
+    route,
+    outcome,
+    durationMs: Math.max(0, Math.round(duration)),
+  };
+  if (outcome === "unexpected") {
+    entry.errorType =
+      typeof input.errorType === "string" && ERROR_TYPE.test(input.errorType)
+        ? input.errorType
+        : "Error";
+  }
+  return entry;
+}
+
+/** Writes one sanitized JSON line. Never throws: a logging failure never breaks a request. */
+export function writeLog(input: Record<string, unknown>, sink: LogSink = stdoutSink): void {
+  try {
+    sink(JSON.stringify(sanitizeLogEntry(input)));
+  } catch {
+    // Nothing else to do: the request must not fail because of the log.
+  }
+}
+
+/** The class name of an error, for `errorType`. Never its message. */
+export function errorTypeOf(error: unknown): string {
+  if (error instanceof Error) {
+    const name = error.name && error.name !== "Error" ? error.name : error.constructor?.name;
+    return name && ERROR_TYPE.test(name) ? name : "Error";
+  }
+  return "NonError";
+}

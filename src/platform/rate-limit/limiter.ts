@@ -1,0 +1,97 @@
+// Rate limiter of sign-in, sign-up and resend (security-design §2, NFR3.7). It calls the
+// private.* functions through the path without a person (withServerCall).
+//
+// | Action            | Key                | Limit | Window | Counts           |
+// | Sign-in           | email + address    | 5     | 15 min | password failures|
+// | Sign-in           | email              | 30    | 60 min | password failures|
+// | Sign-in / sign-up | address            | 20    | 15 min | every attempt    |
+// | Resend link       | email              | 1     | 60 s   | every request    |
+// The provider ceiling (300 per 5 min) is configured in supabase/config.jsonc.
+import { withServerCall, type ServerFunctions } from "@/platform/db/server-call";
+import { addressKey, emailAddressKey, emailKey } from "./keys";
+
+export interface Limit {
+  action: string;
+  max: number;
+  windowSeconds: number;
+}
+
+export const LIMITS = {
+  signInFailuresByEmailAndAddress: {
+    action: "sign_in_fail_email_address",
+    max: 5,
+    windowSeconds: 15 * 60,
+  },
+  signInFailuresByEmail: { action: "sign_in_fail_email", max: 30, windowSeconds: 60 * 60 },
+  attemptsByAddress: { action: "auth_address", max: 20, windowSeconds: 15 * 60 },
+  resendByEmail: { action: "resend_email", max: 1, windowSeconds: 60 },
+} as const satisfies Record<string, Limit>;
+
+type Call = <F extends keyof ServerFunctions>(
+  fn: F,
+  args: ServerFunctions[F]["args"],
+) => Promise<ServerFunctions[F]["result"]>;
+
+export interface RateLimiter {
+  /** Counts the attempt by address and tells whether a sign-in may go on. */
+  allowSignIn(email: string, address: string): Promise<boolean>;
+  /** Adds a password failure for email + address and for email. */
+  recordSignInFailure(email: string, address: string): Promise<void>;
+  /** Counts the attempt by address and tells whether a sign-up may go on. */
+  allowSignUp(address: string): Promise<boolean>;
+  /** At most one resend per email every 60 s. */
+  allowResend(email: string): Promise<boolean>;
+}
+
+export function createRateLimiter(options: { call?: Call; secret?: string } = {}): RateLimiter {
+  const call: Call = options.call ?? ((fn, args) => withServerCall(fn, args));
+  const { secret } = options;
+
+  const check = (limit: Limit, key: string) =>
+    call("private.check_attempt", {
+      action: limit.action,
+      keyHash: key,
+      max: limit.max,
+      windowSeconds: limit.windowSeconds,
+    });
+  const blocked = (limit: Limit, key: string) =>
+    call("private.is_blocked", {
+      action: limit.action,
+      keyHash: key,
+      max: limit.max,
+      windowSeconds: limit.windowSeconds,
+    });
+  const fail = (limit: Limit, key: string) =>
+    call("private.record_failure", {
+      action: limit.action,
+      keyHash: key,
+      windowSeconds: limit.windowSeconds,
+    });
+
+  return {
+    async allowSignIn(email, address) {
+      if (!(await check(LIMITS.attemptsByAddress, addressKey(address, secret)))) return false;
+      if (
+        await blocked(
+          LIMITS.signInFailuresByEmailAndAddress,
+          emailAddressKey(email, address, secret),
+        )
+      )
+        return false;
+      return !(await blocked(LIMITS.signInFailuresByEmail, emailKey(email, secret)));
+    },
+
+    async recordSignInFailure(email, address) {
+      await fail(LIMITS.signInFailuresByEmailAndAddress, emailAddressKey(email, address, secret));
+      await fail(LIMITS.signInFailuresByEmail, emailKey(email, secret));
+    },
+
+    async allowSignUp(address) {
+      return check(LIMITS.attemptsByAddress, addressKey(address, secret));
+    },
+
+    async allowResend(email) {
+      return check(LIMITS.resendByEmail, emailKey(email, secret));
+    },
+  };
+}

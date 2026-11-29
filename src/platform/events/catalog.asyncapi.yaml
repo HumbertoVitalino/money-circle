@@ -1,0 +1,119 @@
+asyncapi: 3.0.0
+info:
+  title: Organizador Financeiro — eventos de domínio
+  version: 1.0.0
+  description: >
+    Eventos publicados e assinados no mesmo processo, dentro da transação da ação que
+    os publica. A falha de qualquer assinante desfaz a transação inteira. Owner de cada
+    canal: o componente publicador.
+defaultContentType: application/json
+channels:
+  AccountActivated:
+    address: account.activated.v1
+    messages:
+      AccountActivated:
+        $ref: '#/components/messages/AccountActivated'
+    x-publisher: Account (U1)
+    x-subscribers:
+      - Organizers (U1): cria o espaço pessoal "Pessoal", uma única vez (FR1.6)
+  OrganizerCreated:
+    address: organizers.organizer-created.v1
+    messages:
+      OrganizerCreated:
+        $ref: '#/components/messages/OrganizerCreated'
+    x-publisher: Organizers (U1 para o espaço pessoal, U3 para os compartilhados)
+    x-subscribers:
+      - Categories (U1): cria a lista padrão de despesa e receita (FR3.1)
+  AccountDeleted:
+    address: account.deleted.v1
+    messages:
+      AccountDeleted:
+        $ref: '#/components/messages/AccountDeleted'
+    x-publisher: Account (U7)
+    x-subscribers:
+      - >
+        Organizers (U3): para cada participação da pessoa, nesta ordem:
+        (1) se for a única participante ativa (o espaço pessoal ou um compartilhado
+        sem outros membros), apaga o organizador e publica OrganizerDeleted;
+        (2) senão, se for dona, a posse passa ao membro ativo mais antigo;
+        (3) em seguida a participação vira ex-membro e publica MembershipEnded.
+      - 'Ledger (U4): apaga os cartões da pessoa'
+  MembershipEnded:
+    address: organizers.membership-ended.v1
+    messages:
+      MembershipEnded:
+        $ref: '#/components/messages/MembershipEnded'
+    x-publisher: Organizers (U3), ao sair, ser removido ou na reação a AccountDeleted
+    x-subscribers:
+      - 'IncomeSplit (U6): apaga a renda e a preferência de visibilidade da participação'
+  OrganizerDeleted:
+    address: organizers.organizer-deleted.v1
+    messages:
+      OrganizerDeleted:
+        $ref: '#/components/messages/OrganizerDeleted'
+    x-publisher: Organizers (U3), ao apagar um organizador ou na reação a AccountDeleted
+    x-subscribers:
+      - 'Categories (U2): apaga as categorias do organizador'
+      - 'Ledger (U4): apaga lançamentos, séries recorrentes e compras parceladas do organizador'
+      - 'IncomeSplit (U6): apaga rendas e preferências do organizador'
+operations:
+  publishAccountActivated: { action: send, channel: { $ref: '#/channels/AccountActivated' } }
+  publishOrganizerCreated: { action: send, channel: { $ref: '#/channels/OrganizerCreated' } }
+  publishAccountDeleted: { action: send, channel: { $ref: '#/channels/AccountDeleted' } }
+  publishMembershipEnded: { action: send, channel: { $ref: '#/channels/MembershipEnded' } }
+  publishOrganizerDeleted: { action: send, channel: { $ref: '#/channels/OrganizerDeleted' } }
+components:
+  schemas:
+    Envelope:
+      type: object
+      required: [eventId, type, version, occurredAt]
+      properties:
+        eventId: { type: string, format: uuid }
+        type: { type: string }
+        version: { type: integer, const: 1 }
+        occurredAt: { type: string, format: date-time }
+  messages:
+    AccountActivated:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [personId]
+            properties:
+              personId: { type: string, format: uuid }
+    OrganizerCreated:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [organizerId, kind]
+            properties:
+              organizerId: { type: string, format: uuid }
+              kind: { type: string, enum: [personal, shared] }
+    AccountDeleted:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [personId]
+            properties:
+              personId: { type: string, format: uuid }
+    MembershipEnded:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [organizerId, membershipId, reason]
+            properties:
+              organizerId: { type: string, format: uuid }
+              membershipId: { type: string, format: uuid }
+              reason: { type: string, enum: [left, removed, account-deleted] }
+    OrganizerDeleted:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [organizerId, reason]
+            properties:
+              organizerId: { type: string, format: uuid }
+              reason: { type: string, enum: [deleted-by-owner, account-deleted] }
