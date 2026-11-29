@@ -1,0 +1,146 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { createEvent } from "@/platform/events/events.v1";
+import { activateInMemory } from "@/testing/activation-harness";
+import { createInMemoryStore, inMemoryRepositories } from "@/testing/in-memory";
+import { onAccountActivated } from "./on-account-activated";
+import { createOrganizersPort } from "./organizers-port";
+
+const ANA = "6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f";
+const BETO = "7a2b6c1d-2e3f-4a5b-8c9d-1e2f3a4b5c6d";
+
+async function setup() {
+  const store = createInMemoryStore();
+  await activateInMemory(store, {
+    personId: ANA,
+    verifiedEmail: "ana@exemplo.com",
+    displayName: "Ana",
+  });
+  await activateInMemory(store, {
+    personId: BETO,
+    verifiedEmail: "beto@exemplo.com",
+    displayName: "Beto",
+  });
+  const portFor = (personId: string) => {
+    const repos = inMemoryRepositories(store, personId);
+    return createOrganizersPort({
+      personId,
+      organizers: repos.organizers,
+      memberships: repos.memberships,
+    });
+  };
+  const personalOf = (personId: string) =>
+    store.organizers.find((o) => o.personalOwnerId === personId)?.id ?? "";
+  return { store, portFor, personalOf };
+}
+
+describe("onAccountActivated (BR2.1)", () => {
+  it("creates Pessoal with the person as owner and publishes OrganizerCreated", async () => {
+    const store = createInMemoryStore();
+    const repos = inMemoryRepositories(store, ANA);
+    const publish = vi.fn(async () => {});
+    const ids = ["0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d", "1c2d3e4f-5061-4b7c-9d8e-0f1a2b3c4d5e"];
+    await onAccountActivated(createEvent("AccountActivated", { personId: ANA }), {
+      organizers: repos.organizers,
+      memberships: repos.memberships,
+      publish,
+      newId: () => ids.shift() ?? randomUUID(),
+    });
+    expect(store.organizers).toEqual([
+      {
+        id: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+        name: "Pessoal",
+        kind: "personal",
+        personalOwnerId: ANA,
+      },
+    ]);
+    expect(store.memberships[0]).toMatchObject({ personId: ANA, role: "owner", status: "active" });
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "OrganizerCreated",
+        kind: "personal",
+        organizerId: store.organizers[0]?.id,
+      }),
+    );
+  });
+
+  it("does nothing when the person already has a personal organizer (AC1.5.2)", async () => {
+    const { store } = await setup();
+    const repos = inMemoryRepositories(store, ANA);
+    const publish = vi.fn(async () => {});
+    await onAccountActivated(createEvent("AccountActivated", { personId: ANA }), {
+      organizers: repos.organizers,
+      memberships: repos.memberships,
+      publish,
+    });
+    expect(store.organizers.filter((o) => o.personalOwnerId === ANA)).toHaveLength(1);
+    expect(publish).not.toHaveBeenCalled();
+  });
+});
+
+describe("OrganizersPort (BR2.2, BR2.4)", () => {
+  it("gives the caller's active membership in her own organizer", async () => {
+    const { portFor, personalOf } = await setup();
+    const result = await portFor(ANA).requireActiveMembership(personalOf(ANA));
+    expect(result).toMatchObject({ ok: true, value: { role: "owner", organizerKind: "personal" } });
+  });
+
+  it("answers NOT_FOUND to a non-member, even though the organizer exists", async () => {
+    const { portFor, personalOf } = await setup();
+    expect(await portFor(BETO).requireActiveMembership(personalOf(ANA))).toEqual({
+      ok: false,
+      error: { code: "NOT_FOUND", reason: "organizer.not_found" },
+    });
+    expect(await portFor(BETO).setLastUsedOrganizer(personalOf(ANA))).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("answers NOT_FOUND to an identifier that is not a UUID", async () => {
+    const { portFor } = await setup();
+    expect(await portFor(ANA).requireActiveMembership("../etc")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+    expect(await portFor(ANA).setLastUsedOrganizer("x")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("lists only the caller's organizers", async () => {
+    const { portFor, personalOf } = await setup();
+    expect(await portFor(ANA).listMyOrganizers()).toEqual({
+      ok: true,
+      value: [
+        { organizerId: personalOf(ANA), name: "Pessoal", kind: "personal", activeMemberCount: 1 },
+      ],
+    });
+  });
+
+  it("keeps the last used organizer, starting with the personal one", async () => {
+    const { portFor, personalOf } = await setup();
+    const port = portFor(ANA);
+    expect(await port.getLastUsedOrganizer()).toEqual({ ok: true, value: personalOf(ANA) });
+    expect(await port.setLastUsedOrganizer(personalOf(ANA))).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(await port.getLastUsedOrganizer()).toEqual({ ok: true, value: personalOf(ANA) });
+  });
+
+  it("answers NOT_FOUND for the last used organizer of a person without memberships", async () => {
+    const store = createInMemoryStore();
+    const repos = inMemoryRepositories(store, ANA);
+    const port = createOrganizersPort({
+      personId: ANA,
+      organizers: repos.organizers,
+      memberships: repos.memberships,
+    });
+    expect(await port.getLastUsedOrganizer()).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+  });
+});
