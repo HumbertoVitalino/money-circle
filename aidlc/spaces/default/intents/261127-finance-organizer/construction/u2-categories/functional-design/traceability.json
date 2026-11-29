@@ -1,0 +1,38 @@
+{
+  "stage": "functional-design",
+  "unit": "u2-categories",
+  "upstream_ids": [
+    "AC2.7.1",
+    "AC2.7.2",
+    "AC2.7.3",
+    "AC2.8.1",
+    "AC2.8.2",
+    "AC2.8.3",
+    "AC4.7.1",
+    "AC4.7.2",
+    "AC6.2.1",
+    "AC6.2.2",
+    "AC6.2.3"
+  ],
+  "coverage": [
+    { "id": "AC2.7.1", "status": "OK", "target": "BR7.3, BR7.5" },
+    { "id": "AC2.7.2", "status": "OK", "target": "BR7.1, BR7.2" },
+    { "id": "AC2.7.3", "status": "OK", "target": "BR7.3" },
+    { "id": "AC2.8.1", "status": "OK", "target": "BR6.4, BR8.1" },
+    { "id": "AC2.8.2", "status": "OK", "target": "BR6.6" },
+    { "id": "AC2.8.3", "status": "OK", "target": "BR6.2, BR6.3" },
+    { "id": "AC4.7.1", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC4.7.2", "status": "OK", "target": "BR8.3" },
+    { "id": "AC6.2.1", "status": "N/A", "target": "u7-account" },
+    { "id": "AC6.2.2", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC6.2.3", "status": "OK", "target": "BR8.3" }
+  ],
+  "reverse": [
+    { "id": "BR6.1", "status": "N/A", "target": "validação do nome exigida por FR3.2" },
+    { "id": "BR6.5", "status": "N/A", "target": "renomear, pedido por FR3.2" },
+    { "id": "BR6.7", "status": "N/A", "target": "restaurar, previsto na tela T10" },
+    { "id": "BR6.8", "status": "N/A", "target": "resposta Q2, por causa de FR7.2" },
+    { "id": "BR7.4", "status": "N/A", "target": "degradação técnica ligada a NFR9" },
+    { "id": "BR8.2", "status": "N/A", "target": "isolamento no banco exigido por NFR3" }
+  ]
+}
