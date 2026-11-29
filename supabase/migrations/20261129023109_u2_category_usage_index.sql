@@ -1,0 +1,1 @@
+CREATE INDEX "transaction_category_usage_idx" ON "app"."transaction" USING btree ("organizer_id","author_membership_id","kind","category_id");

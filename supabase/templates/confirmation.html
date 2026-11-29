@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Confirme seu email</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 24px;
+      background: #f8f5ee;
+      color: #0e1f1a;
+      font-family:
+        Inter,
+        Segoe UI,
+        Arial,
+        sans-serif;
+    "
+  >
+    <h1 style="font-family: Georgia, serif; font-size: 24px; font-weight: 600; margin: 0 0 16px">
+      Confirme seu email
+    </h1>
+    <p style="font-size: 15px; line-height: 22px; margin: 0 0 24px">
+      Falta pouco para você começar a organizar seu dinheiro. Toque no botão abaixo para confirmar
+      seu email.
+    </p>
+    <p style="margin: 0 0 24px">
+      <a
+        href="{{ .SiteURL }}/auth/confirmar?token_hash={{ .TokenHash }}&type=email"
+        style="
+          display: inline-block;
+          background: #0f5a47;
+          color: #f8f5ee;
+          text-decoration: none;
+          padding: 12px 20px;
+          border-radius: 10px;
+          font-weight: 600;
+        "
+        >Confirmar email</a
+      >
+    </p>
+    <p style="font-size: 12px; line-height: 16px; color: #56615c; margin: 0">
+      Se você não criou uma conta no Orçabeto, ignore este email.
+    </p>
+  </body>
+</html>
