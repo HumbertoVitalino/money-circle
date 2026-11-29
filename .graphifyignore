@@ -1,0 +1,4 @@
+# Keep the knowledge graph focused on the application code.
+.claude/
+aidlc/
+graphify-out/
