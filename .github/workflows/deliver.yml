@@ -1,0 +1,153 @@
+# Delivery (cicd-pipeline.md, stages 5–7): after a merge into develop (homologação) or main
+# (produção). Migrate the environment's database, publish on Vercel with the CLI, then check
+# the published URL. A failed migration stops everything: the previous publication stays up.
+# Each environment's secrets are released by the GitHub environment only to its branch.
+name: deliver
+
+on:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  # One run per environment at a time.
+  group: deliver-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  VERCEL_CLI: vercel@68.0.0
+  LHCI_CLI: "@lhci/cli@0.16.1"
+
+jobs:
+  # 5. Migrate.
+  migrate:
+    name: migrar
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'producao' || 'homologacao' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Supabase project is active
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          status=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).status))')
+          echo "Estado do projeto: $status"
+          if [ "$status" != "ACTIVE_HEALTHY" ]; then
+            echo "::error::Projeto pausado: reative no painel e rode o fluxo de novo"
+            exit 1
+          fi
+
+      - name: Apply pending migrations (pooler, session mode)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: |
+          set -euo pipefail
+          db_url=$(node -e 'const u=new URL("postgresql://x@host:5432/postgres");u.username=`postgres.${process.env.SUPABASE_PROJECT_REF}`;u.password=process.env.SUPABASE_DB_PASSWORD;u.hostname=process.env.SUPABASE_POOLER_HOST;u.searchParams.set("sslmode","require");console.log(u.toString())')
+          echo "::add-mask::$db_url"
+          npx supabase db push --remote="$db_url" --yes
+
+  # 6. Publish.
+  publish:
+    name: publicar
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'producao' || 'homologacao' }}
+    timeout-minutes: 20
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: deploy
+        name: vercel deploy
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_name }}" = "main" ]; then target=production; flag=--prod; else target=preview; flag=; fi
+          npx --yes "$VERCEL_CLI" pull --yes --environment="$target" --token="$VERCEL_TOKEN"
+          npx --yes "$VERCEL_CLI" build $flag --token="$VERCEL_TOKEN"
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt $flag --token="$VERCEL_TOKEN")
+          echo "Publicado em $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  # 7. Check: health, the demo end to end with the fixed test account and Lighthouse
+  #    (homologação), recorded as the commit status entrega-homologacao / entrega-producao.
+  check:
+    name: conferir
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'producao' || 'homologacao' }}
+    timeout-minutes: 20
+    env:
+      APP_URL: ${{ needs.publish.outputs.url }}
+      STATUS_CONTEXT: ${{ github.ref_name == 'main' && 'entrega-producao' || 'entrega-homologacao' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: /api/saude answers 200
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS "$APP_URL/api/saude" | grep -q '"ok"'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::/api/saude não respondeu 200"
+          exit 1
+
+      - name: Demo end to end with the test account (homologação)
+        if: github.ref_name == 'develop'
+        env:
+          E2E_BASE_URL: ${{ needs.publish.outputs.url }}
+          E2E_TEST_EMAIL: ${{ vars.E2E_TEST_EMAIL }}
+          E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test --config=playwright.homologacao.config.ts
+
+      - name: Lighthouse, mobile with simulated 4G, median of 3 (homologação, NFR1.1)
+        if: github.ref_name == 'develop'
+        run: |
+          set -euo pipefail
+          cookie=$(cat coverage/homologacao/session-cookie.txt)
+          echo "::add-mask::$cookie"
+          headers=$(node -e 'console.log(JSON.stringify({Cookie: process.argv[1]}))' "$cookie")
+          npx --yes "$LHCI_CLI" collect --url="$APP_URL/inicio" --numberOfRuns=3 \
+            --settings.extraHeaders="$headers" --settings.onlyCategories=performance
+          npx --yes "$LHCI_CLI" assert \
+            --assertions.largest-contentful-paint='["error",{"maxNumericValue":3000,"aggregationMethod":"median"}]'
+
+      - name: Commit status
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then state=success; else state=failure; fi
+          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state="$state" -f context="$STATUS_CONTEXT" -f target_url="$APP_URL" \
+            -f description="Saúde, ponta a ponta e Lighthouse"
