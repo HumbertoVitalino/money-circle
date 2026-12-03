@@ -1,0 +1,162 @@
+// IncomeSplit infrastructure: the restricted paths of the database (security-design.md,
+// "Caminhos restritos"), called inside the person's transaction. Each function checks the caller
+// by itself; a refusal raises an error that rolls the whole transaction back.
+// - app.month_split: the only reader of the organizer's incomes. It answers proportions,
+//   "reported" or not, shares and the income only of the members who chose to show it; the hidden
+//   income never leaves the database (ADR-005, BR20.12, NFR3.28). Its answer is parsed here, at
+//   the boundary, and anything unexpected is a defect.
+// - app.freeze_split_on_exit, app.withdraw_income_consent, app.delete_organizer_income_split: the
+//   freeze, the consent withdrawal and the OrganizerDeleted cleanup (BR20.6, BR20.9, BR20.13).
+// The frozen months are also read directly, under RLS, by the active members.
+import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { FreezeReason, MonthSplitStatus } from "@/income-split/domain/month-split";
+import type { PersonTx } from "@/platform/db/person-transaction";
+import { splitSnapshot } from "@/platform/db/schema";
+
+const cents = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+
+const memberLine = z.object({
+  membershipId: z.uuid(),
+  reported: z.boolean(),
+  amountCents: cents.nullable().optional(),
+  proportionBasisPoints: z.number().int().min(0).max(10_000).nullable().optional(),
+  shareCents: cents.nullable().optional(),
+});
+
+const freezeReason = z.enum(["left", "removed", "account-deleted", "consent-withdrawn"]);
+
+const monthSplitAnswer = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("frozen"),
+    month: z.string(),
+    splitTotalCents: cents,
+    frozenAt: z.string(),
+    reason: freezeReason,
+    reasonMembershipId: z.uuid(),
+    members: z.array(memberLine),
+  }),
+  z.object({
+    status: z.enum(["missing", "no-split", "complete"]),
+    month: z.string(),
+    splitTotalCents: cents,
+    members: z.array(memberLine),
+  }),
+]);
+
+/** One member's line of the month, as the database answers it. */
+export interface MemberSplitLine {
+  membershipId: string;
+  reported: boolean;
+  /** Only when the member chose to show it ("o valor"); never the hidden income. */
+  amountCents: number | null;
+  proportionBasisPoints: number | null;
+  shareCents: number | null;
+}
+
+export interface MonthSplitAnswer {
+  status: MonthSplitStatus;
+  month: string;
+  splitTotalCents: number;
+  members: MemberSplitLine[];
+  /** Only for a frozen month (BR20.9). */
+  frozen: { reason: FreezeReason; reasonMembershipId: string; frozenAt: string } | null;
+}
+
+export class UnexpectedSplitAnswerError extends Error {
+  override readonly name = "UnexpectedSplitAnswerError";
+  constructor() {
+    super("app.month_split answered an unexpected shape");
+  }
+}
+
+/** Parses the jsonb of app.month_split; exported for the tests of the boundary. */
+export function parseMonthSplit(value: unknown): MonthSplitAnswer {
+  let json = value;
+  if (typeof value === "string") {
+    try {
+      json = JSON.parse(value) as unknown;
+    } catch {
+      throw new UnexpectedSplitAnswerError();
+    }
+  }
+  const parsed = monthSplitAnswer.safeParse(json);
+  if (!parsed.success) throw new UnexpectedSplitAnswerError();
+  const answer = parsed.data;
+  return {
+    status: answer.status,
+    month: answer.month,
+    splitTotalCents: answer.splitTotalCents,
+    members: answer.members.map((m) => ({
+      membershipId: m.membershipId,
+      reported: m.reported,
+      amountCents: m.amountCents ?? null,
+      proportionBasisPoints: m.proportionBasisPoints ?? null,
+      shareCents: m.shareCents ?? null,
+    })),
+    frozen:
+      answer.status === "frozen"
+        ? {
+            reason: answer.reason,
+            reasonMembershipId: answer.reasonMembershipId,
+            frozenAt: answer.frozenAt,
+          }
+        : null,
+  };
+}
+
+export interface FrozenMark {
+  reason: FreezeReason;
+  reasonMembershipId: string;
+}
+
+export interface SplitRepository {
+  /** app.month_split (NFR1.21: one call, after the month was ensured). */
+  monthSplit(organizerId: string, month: string): Promise<MonthSplitAnswer>;
+  /** Whether the month is frozen, read under RLS (BR20.11). */
+  findFrozen(organizerId: string, month: string): Promise<FrozenMark | null>;
+  /** app.freeze_split_on_exit; answers how many months were frozen. */
+  freezeOnExit(membershipId: string, reason: "left" | "removed" | "account-deleted"): Promise<number>;
+  /** app.withdraw_income_consent; answers how many months were frozen. */
+  withdrawConsent(organizerId: string): Promise<number>;
+  /** app.delete_organizer_income_split. */
+  deleteOrganizerIncomeSplit(organizerId: string): Promise<void>;
+}
+
+export function createSplitRepository(tx: PersonTx): SplitRepository {
+  return {
+    async monthSplit(organizerId, month) {
+      const rows = await tx.execute<{ split: unknown }>(
+        sql`select app.month_split(${organizerId}::uuid, ${month}) as split`,
+      );
+      return parseMonthSplit(rows[0]?.split);
+    },
+
+    async findFrozen(organizerId, month) {
+      const rows = await tx
+        .select({ reason: splitSnapshot.reason, reasonMembershipId: splitSnapshot.reasonMembershipId })
+        .from(splitSnapshot)
+        .where(and(eq(splitSnapshot.organizerId, organizerId), eq(splitSnapshot.month, month)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async freezeOnExit(membershipId, reason) {
+      const rows = await tx.execute<{ frozen: number }>(
+        sql`select app.freeze_split_on_exit(${membershipId}::uuid, ${reason}) as frozen`,
+      );
+      return Number(rows[0]?.frozen ?? 0);
+    },
+
+    async withdrawConsent(organizerId) {
+      const rows = await tx.execute<{ frozen: number }>(
+        sql`select app.withdraw_income_consent(${organizerId}::uuid) as frozen`,
+      );
+      return Number(rows[0]?.frozen ?? 0);
+    },
+
+    async deleteOrganizerIncomeSplit(organizerId) {
+      await tx.execute(sql`select app.delete_organizer_income_split(${organizerId}::uuid)`);
+    },
+  };
+}

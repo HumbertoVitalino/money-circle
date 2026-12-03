@@ -124,6 +124,96 @@ describe("event bus", () => {
     ).rejects.toBe(failure);
   });
 
+  it("runs the OrganizerDeleted cleanup inside the AccountDeleted reaction, before it goes on (U3)", async () => {
+    const bus = createEventBus<FakeTx>([
+      subscribe("AccountDeleted", "Organizers (U3)", async (_event, { tx, publish }) => {
+        tx.writes.push("owner still active");
+        await publish(
+          createEvent("OrganizerDeleted", { organizerId: ORGANIZER, reason: "account-deleted" }),
+        );
+        tx.writes.push("organizer deleted");
+        await publish(
+          createEvent("MembershipEnded", {
+            organizerId: ORGANIZER,
+            membershipId: PERSON,
+            reason: "account-deleted",
+          }),
+        );
+      }),
+      subscribe("OrganizerDeleted", "Categories (U2)", async (_event, { tx }) => {
+        tx.writes.push("categories");
+      }),
+    ]);
+    const tx: FakeTx = { writes: [] };
+    await bus.publish(tx, createEvent("AccountDeleted", { personId: PERSON }));
+    expect(tx.writes).toEqual(["owner still active", "categories", "organizer deleted"]);
+    expect(bus.subscribersOf("MembershipEnded")).toEqual([]);
+  });
+
+  it("runs the Ledger cleanups of U4 in the order of the catalog (BR18.1, BR18.2)", async () => {
+    const bus = createEventBus<FakeTx>([
+      subscribe("AccountDeleted", "Organizers (U3)", async (_event, { tx, publish }) => {
+        tx.writes.push("mark account deletion");
+        await publish(
+          createEvent("OrganizerDeleted", { organizerId: ORGANIZER, reason: "account-deleted" }),
+        );
+        tx.writes.push("organizer deleted");
+      }),
+      subscribe("AccountDeleted", "Ledger (U4)", async (_event, { tx }) => {
+        tx.writes.push("cards");
+      }),
+      subscribe("OrganizerDeleted", "Categories (U2)", async (_event, { tx }) => {
+        tx.writes.push("categories");
+      }),
+      subscribe("OrganizerDeleted", "Ledger (U4)", async (_event, { tx }) => {
+        tx.writes.push("transactions, series and purchases");
+      }),
+    ]);
+    const tx: FakeTx = { writes: [] };
+    await bus.publish(tx, createEvent("AccountDeleted", { personId: PERSON }));
+    expect(tx.writes).toEqual([
+      "mark account deletion",
+      "categories",
+      "transactions, series and purchases",
+      "organizer deleted",
+      "cards",
+    ]);
+  });
+
+  it("runs IncomeSplit (U6) last on OrganizerDeleted and undoes an exit whose freeze fails (BR20.9, BR20.13)", async () => {
+    const failure = new Error("freeze failed");
+    const bus = createEventBus<FakeTx>([
+      subscribe("OrganizerDeleted", "Categories (U2)", async (_event, { tx }) => {
+        tx.writes.push("categories");
+      }),
+      subscribe("OrganizerDeleted", "Ledger (U4)", async (_event, { tx }) => {
+        tx.writes.push("ledger");
+      }),
+      subscribe("OrganizerDeleted", "IncomeSplit (U6)", async (_event, { tx }) => {
+        tx.writes.push("incomes, preferences and frozen months");
+      }),
+      subscribe("MembershipEnded", "IncomeSplit (U6)", async () => {
+        throw failure;
+      }),
+    ]);
+    const tx: FakeTx = { writes: [] };
+    await bus.publish(
+      tx,
+      createEvent("OrganizerDeleted", { organizerId: ORGANIZER, reason: "deleted-by-owner" }),
+    );
+    expect(tx.writes).toEqual(["categories", "ledger", "incomes, preferences and frozen months"]);
+    await expect(
+      bus.publish(
+        tx,
+        createEvent("MembershipEnded", {
+          organizerId: ORGANIZER,
+          membershipId: PERSON,
+          reason: "left",
+        }),
+      ),
+    ).rejects.toBe(failure);
+  });
+
   it("refuses an event cycle instead of looping forever", async () => {
     const bus = createEventBus<FakeTx>([
       subscribe("AccountActivated", "Loop", async (event, { publish }) =>

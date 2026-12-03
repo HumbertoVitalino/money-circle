@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { QuickAdd, type QuickAddInput, type QuickAddResult } from "./QuickAdd";
@@ -96,7 +96,9 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
       idempotencyKey: KEY,
     });
     resolve({ ok: true, value: "recorded" });
-    await waitFor(() => expect(onRecorded).toHaveBeenCalledWith("recorded"));
+    await waitFor(() =>
+      expect(onRecorded).toHaveBeenCalledWith("recorded", { kind: "expense", organizerId: "org" }),
+    );
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -114,9 +116,11 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     await userEvent.type(screen.getByTestId("amount-input"), "50");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
+    // U4 (BR14.7): the message of a failed send, with "Tentar de novo".
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent(
-      "Algo deu errado. Tente de novo.",
+      "Não foi possível salvar. Seu lançamento continua aqui.",
     );
+    expect(screen.getByTestId("quick-add-retry")).toBeInTheDocument();
     expect(screen.getByTestId("amount-input")).toHaveValue("50");
     expect(screen.getByTestId("category-chip-Mercado")).toHaveAttribute("aria-pressed", "true");
 
@@ -193,5 +197,208 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Código: abc-123");
+  });
+});
+
+describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17.5)", () => {
+  const INCOME = [{ categoryId: "00000000-0000-4000-8000-0000000000aa", name: "Salário" }];
+  const CARD = { cardId: "00000000-0000-4000-8000-0000000000cc", name: "Nubank", closingDay: 5 };
+  const CASA = "00000000-0000-4000-8000-0000000000ca";
+
+  function full(
+    overrides: Partial<React.ComponentProps<typeof QuickAdd<string>>> = {},
+    record = vi.fn<(input: QuickAddInput) => Promise<QuickAddResult<string>>>(async () => ({
+      ok: true,
+      value: "ok",
+    })),
+  ) {
+    const onRecorded = vi.fn();
+    render(
+      <QuickAdd<string>
+        open
+        onOpenChange={vi.fn()}
+        organizerId="org"
+        organizerName="Pessoal"
+        categories={CATEGORIES}
+        incomeCategories={INCOME}
+        organizers={[
+          { organizerId: "org", name: "Pessoal", kind: "personal", activeMemberCount: 1 },
+          { organizerId: CASA, name: "Casa", kind: "shared", activeMemberCount: 2 },
+        ]}
+        today="2026-11-20"
+        cards={[CARD]}
+        previewOf={() => "3 parcelas de R$ 33,33 (a última R$ 33,34), de nov/2026 a jan/2027"}
+        record={record}
+        onRecorded={onRecorded}
+        newKey={() => KEY}
+        {...overrides}
+      />,
+    );
+    return { record, onRecorded };
+  }
+
+  it("keeps Mais opções collapsed, so the minimal path stays three actions (NFR2.4)", () => {
+    full();
+    expect(screen.getByTestId("more-options")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("record-description")).not.toBeInTheDocument();
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
+    expect(screen.getByTestId("kind-expense")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("records an income with its categories and tells the kind to the caller (BR14.1)", async () => {
+    const { record, onRecorded } = full();
+    await userEvent.click(screen.getByTestId("kind-income"));
+    expect(screen.getByTestId("kind-income")).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByTestId("category-chip-Mercado")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("amount-input"), "4000");
+    await userEvent.click(screen.getByTestId("category-chip-Salário"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith({
+        organizerId: "org",
+        amountCents: 400_000,
+        categoryId: INCOME[0]!.categoryId,
+        idempotencyKey: KEY,
+        kind: "income",
+        occurredOn: "2026-11-20",
+      }),
+    );
+    expect(onRecorded).toHaveBeenCalledWith("ok", { kind: "income", organizerId: "org" });
+  });
+
+  it("changes the date and the organizer in Hoje · Casa, loading its categories (BR14.2)", async () => {
+    const loadOptions = vi.fn(async () => ({
+      expense: [{ categoryId: "00000000-0000-4000-8000-0000000000dd", name: "Moradia" }],
+      income: INCOME,
+    }));
+    const { record } = full({ loadOptions });
+    await userEvent.click(screen.getByTestId("quick-add-context"));
+    await userEvent.selectOptions(screen.getByTestId("record-organizer"), CASA);
+    expect(loadOptions).toHaveBeenCalledWith(CASA);
+    expect(await screen.findByTestId("category-chip-Moradia")).toBeInTheDocument();
+    const date = screen.getByTestId("record-date");
+    expect(date).toHaveAttribute("max", "2027-11-20");
+    fireEvent.change(date, { target: { value: "2026-11-01" } });
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("01/11 · Casa");
+    await userEvent.type(screen.getByTestId("amount-input"), "10");
+    await userEvent.click(screen.getByTestId("category-chip-Moradia"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ organizerId: CASA, occurredOn: "2026-11-01" }),
+      ),
+    );
+  });
+
+  it("U6: in Casa, Mais opções brings Dividida checked; Individual is sent only when chosen (BR20.7, AC5.3.1)", async () => {
+    const { record } = full({ organizerId: CASA, organizerName: "Casa" });
+    await userEvent.click(screen.getByTestId("more-options"));
+    expect(screen.getByTestId("split-mode-split")).toBeChecked();
+    await userEvent.type(screen.getByTestId("amount-input"), "80");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("split-mode-individual"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ organizerId: CASA, splitMode: "individual" }),
+      ),
+    );
+  });
+
+  it("U6: the minimal path in Casa and any record in Pessoal send no split mark (NFR2.5)", async () => {
+    const { record } = full({ organizerId: CASA, organizerName: "Casa" });
+    await userEvent.type(screen.getByTestId("amount-input"), "80");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() => expect(record).toHaveBeenCalled());
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("splitMode");
+  });
+
+  it("U6: Pessoal has no Dividida / Individual", async () => {
+    full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    expect(screen.queryByTestId("split-mode")).not.toBeInTheDocument();
+  });
+
+  it("counts the description and sends it with Repetir todo mês (BR14.3, BR15.1)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.type(screen.getByTestId("record-description"), "Aluguel");
+    expect(screen.getByTestId("record-description-count")).toHaveTextContent("7 de 140 caracteres");
+    expect(screen.getByTestId("record-description")).toHaveAttribute("maxLength", "140");
+    await userEvent.click(screen.getByTestId("record-recurring"));
+    await userEvent.type(screen.getByTestId("amount-input"), "2000");
+    await userEvent.click(screen.getByTestId("category-chip-Moradia"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ description: "Aluguel", recurring: true }),
+      ),
+    );
+  });
+
+  it("shows the preview as a live region and sends the card and the count; never with Repetir (BR17.4)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-recurring"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    expect(screen.getByTestId("record-recurring")).not.toBeChecked();
+    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
+    const preview = screen.getByTestId("installment-preview");
+    expect(preview).toHaveAttribute("aria-live", "polite");
+    expect(preview).toHaveTextContent("3 parcelas de R$ 33,33 (a última R$ 33,34)");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ installments: { cardId: CARD.cardId, count: 3 } }),
+      ),
+    );
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("recurring");
+  });
+
+  it("opens the card sheet without a card and comes back with it chosen and the rest typed (BR17.5)", async () => {
+    const createCard = vi.fn(async () => ({
+      ok: true as const,
+      value: { cardId: "00000000-0000-4000-8000-0000000000ee", name: "Inter", closingDay: 20 },
+    }));
+    const { record } = full({ cards: [], createCard });
+    await userEvent.type(screen.getByTestId("amount-input"), "300");
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    expect(await screen.findByTestId("card-dialog")).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("card-name-input"), "Inter");
+    await userEvent.type(screen.getByTestId("card-closing-day-input"), "20");
+    await userEvent.click(screen.getByTestId("card-save"));
+    await waitFor(() => expect(screen.queryByTestId("card-dialog")).not.toBeInTheDocument());
+    expect(createCard).toHaveBeenCalledWith({ name: "Inter", closingDay: 20 });
+    expect(screen.getByTestId("installment-card")).toHaveValue(
+      "00000000-0000-4000-8000-0000000000ee",
+    );
+    expect(screen.getByTestId("amount-input")).toHaveValue("300");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          installments: { cardId: "00000000-0000-4000-8000-0000000000ee", count: 2 },
+        }),
+      ),
+    );
+  });
+
+  it("retries with Tentar de novo and the same key after a network failure (BR14.7)", async () => {
+    const record = vi
+      .fn<(input: QuickAddInput) => Promise<QuickAddResult<string>>>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ ok: true, value: "ok" });
+    const { onRecorded } = full({}, record);
+    await userEvent.type(screen.getByTestId("amount-input"), "5");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await userEvent.click(await screen.findByTestId("quick-add-retry"));
+    await waitFor(() => expect(onRecorded).toHaveBeenCalled());
+    expect(record.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([KEY, KEY]);
   });
 });

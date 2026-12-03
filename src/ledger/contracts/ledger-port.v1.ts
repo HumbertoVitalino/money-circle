@@ -1,4 +1,10 @@
 // ledger/contracts/ledger-port.v1.ts — owner: Ledger
+// Who offers each operation: U1 listMonthTransactions; U2 getCategoryUsage; U3
+// countOrganizerTransactions; U4 ensureMonth, getMonthTotals, getMonthExpensesByCategory,
+// getMonthlyTotals, listTransactionsForExport and getSplitExpensesTotal (summed since U6 brought
+// the "split" mark). Since U4 the list carries `recurring` and `installment`; since U6, the
+// `splitMode` of each transaction. U5 adds, as additive changes, getTransactionMonthRange and
+// getMonthTotalsByOrganizer.
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import type { OrganizerId, MembershipId } from "@/organizers/contracts/organizers-port.v1";
 import type {
@@ -26,6 +32,12 @@ export interface TransactionViewV1 {
 export interface MonthTotalsV1 {
   incomeCents: number;
   expenseCents: number;
+}
+
+/** U5. The first and the last month with a transaction. */
+export interface MonthRangeV1 {
+  first: MonthRef;
+  last: MonthRef;
 }
 
 export interface LedgerPortV1 {
@@ -66,4 +78,13 @@ export interface LedgerPortV1 {
     organizerId: OrganizerId,
     kind: TransactionKind,
   ): Promise<Result<CategoryUsageV1[]>>;
+  /** U3. How many transactions the organizer has, for the delete confirmation (BR12.1). */
+  countOrganizerTransactions(organizerId: OrganizerId): Promise<Result<{ count: number }>>;
+  /** U5. The first and last month with a transaction of the organizers, or null when none has one. NOT_FOUND unless the caller is an active member of each. */
+  getTransactionMonthRange(organizerIds: OrganizerId[]): Promise<Result<MonthRangeV1 | null>>;
+  /** U5. Ensures `month` of each organizer, then its totals in one grouped query, one entry per organizer in the given order. NOT_FOUND unless the caller is an active member of each. */
+  getMonthTotalsByOrganizer(
+    organizerIds: OrganizerId[],
+    month: MonthRef,
+  ): Promise<Result<({ organizerId: OrganizerId } & MonthTotalsV1)[]>>;
 }

@@ -11,11 +11,25 @@ export function hmacSecret(): string {
 }
 
 export function keyHash(
-  kind: "email" | "address" | "email+address",
+  kind: "email" | "address" | "email+address" | "person" | "invitation",
   value: string,
   secret = hmacSecret(),
 ): string {
   return createHmac("sha256", secret).update(`${kind}:${value}`).digest("hex");
+}
+
+/** U3, BR10.9: key of the person's invitation sending counter. */
+export function personKey(personId: string, secret?: string): string {
+  return keyHash("person", personId.toLowerCase(), secret);
+}
+
+/**
+ * U3, BR10.9: key of one pending invitation's sending counter. An organizer has at most one
+ * pending invitation per email, so the pair identifies it before it is even written; the email
+ * itself is never stored.
+ */
+export function invitationKey(organizerId: string, email: string, secret?: string): string {
+  return keyHash("invitation", `${organizerId.toLowerCase()}|${normalizeEmail(email)}`, secret);
 }
 
 export function emailKey(email: string, secret?: string): string {

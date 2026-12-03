@@ -11,6 +11,12 @@ const PRIVATE_VARIABLES = [
   "SUPABASE_URL",
   "SUPABASE_PUBLISHABLE_KEY",
   "AUTH_ATTEMPT_HMAC_SECRET",
+  // U3 (NFR4.6): the SMTP credentials of the invitations and the SMTP health-check token.
+  "SMTP_HOST",
+  "SMTP_USER",
+  "SMTP_PASSWORD",
+  "INVITE_FROM",
+  "HEALTH_CHECK_TOKEN",
 ];
 
 function filesUnder(dir: string): string[] {

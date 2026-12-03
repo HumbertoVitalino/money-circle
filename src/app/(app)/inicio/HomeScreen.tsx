@@ -1,22 +1,39 @@
 "use client";
 
-// Home of the organizer (T3/T5): the organizer name and Perfil at the top, the tabs (only
-// "Lançamentos" in U1), the month list and the floating (+) that opens the quick record (T4).
+// Home of the organizer (T3/T5): the organizer switcher (U3) and Perfil at the top, the tabs
+// ("Lançamentos", and "Membros" in shared organizers), the month list and the floating (+) that
+// opens the quick record (T4). U4: the full quick record (Entrada, date and organizer, Mais
+// opções, cards) and the toast "Gasto registrado." / "Receita registrada." with "Desfazer" for
+// 5 s (BR14.1, BR14.4); each row opens the edit screen (T6). U5: the BalanceCard of the month on
+// top (F1, BR19.1) and the month navigation shared with the summary, "?mes=YYYY-MM" (F3, BR19.6).
 // The quick record code is loaded after the first paint, outside the first-render path
-// (performance-design NFR1.1, NFR1.2).
+// (performance-design NFR1.1, NFR1.2). U6: the pending-income band of the current month and the
+// marks "dividida" / "individual" where the split exists (F4, BR20.7, BR20.10).
 import { Plus, User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { CardItem } from "@/account/application/manage-cards";
+import type { RecordOptions } from "@/app/_server/ledger-use-cases";
 import type { HomeData, TransactionItem, TransactionPage } from "@/app/_server/use-cases";
-import { visibleTabs } from "@/ui-kit/extension-registry";
+import { installmentPreview, installmentSchedule } from "@/ledger/domain/installment-rules";
+import { BalanceCard } from "@/ui-kit/BalanceCard/BalanceCard";
 import { Button } from "@/ui-kit/Button/Button";
-import type { QuickAddInput, QuickAddProps, QuickAddResult } from "@/ui-kit/QuickAdd/QuickAdd";
-import { Toast } from "@/ui-kit/Toast/Toast";
-import { monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
+import type { CardDraft } from "@/ui-kit/CardDialog/CardDialog";
+import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
+import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
+import { PendingIncomeBanner } from "@/ui-kit/PendingIncomeBanner/PendingIncomeBanner";
+import type {
+  QuickAddCard,
+  QuickAddInput,
+  QuickAddProps,
+  QuickAddResult,
+} from "@/ui-kit/QuickAdd/QuickAdd";
+import { hasSplit } from "@/ui-kit/registrations/u6";
+import { Toast, type ToastAction } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
-import { APP_MESSAGES } from "../messages";
+import { APP_MESSAGES, LEDGER_TOASTS, recordedMessage } from "../messages";
 import { TransactionList } from "./TransactionList";
 
 const loadQuickAdd = () => import("@/ui-kit/QuickAdd/QuickAdd");
@@ -24,26 +41,67 @@ const QuickAdd = dynamic(() => loadQuickAdd().then((module) => module.QuickAdd),
   ssr: false,
 }) as <T>(props: QuickAddProps<T>) => React.ReactElement | null;
 
+/** BR17.4: the preview of the quick record, from the same rules the database applies. */
+const previewOf = (input: Parameters<typeof installmentSchedule>[0]) =>
+  installmentPreview(installmentSchedule(input));
+
 export interface HomeScreenProps {
   data: HomeData;
   today: string;
+  /** U3: the OrganizerSwitcher in place of the organizer's name. */
+  switcher?: ReactNode;
   recordAction: (input: QuickAddInput) => Promise<ActionResult<TransactionItem>>;
   loadMoreAction: (input: {
     organizerId: string;
     month: string;
     cursor: string;
   }) => Promise<ActionResult<TransactionPage>>;
+  /** U4 (BR14.4): "Desfazer" in the toast. */
+  undoAction?: (input: {
+    organizerId: string;
+    transactionId: string;
+  }) => Promise<ActionResult<{ undone: boolean }>>;
+  /** U4 (BR14.2): the categories of the organizer chosen in "Hoje · Casa". */
+  recordOptionsAction?: (input: { organizerId: string }) => Promise<ActionResult<RecordOptions>>;
+  /** U4 (BR17.5): the card sheet on top of the quick record. */
+  createCardAction?: (input: CardDraft) => Promise<ActionResult<CardItem>>;
 }
 
-export function HomeScreen({ data, today, recordAction, loadMoreAction }: HomeScreenProps) {
+interface Recorded {
+  message: string;
+  organizerId: string;
+  transactionId: string;
+}
+
+function failureOf(result: { message: string; reason?: string; correlationId?: string }) {
+  return {
+    ok: false as const,
+    message: result.message,
+    reason: result.reason,
+    correlationId: result.correlationId,
+  };
+}
+
+export function HomeScreen({
+  data,
+  today,
+  switcher,
+  recordAction,
+  loadMoreAction,
+  undoAction,
+  recordOptionsAction,
+  createCardAction,
+}: HomeScreenProps) {
   const [items, setItems] = useState(data.page.items);
   const [cursor, setCursor] = useState(data.page.nextCursor);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<Recorded | null>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
+  const currentMonth = data.currentMonth ?? data.month;
 
   // Prefetch the quick record once the home has painted (NFR1.2).
   useEffect(() => {
@@ -77,32 +135,82 @@ export function HomeScreen({ data, today, recordAction, loadMoreAction }: HomeSc
   const record = useCallback(
     async (input: QuickAddInput): Promise<QuickAddResult<TransactionItem>> => {
       const result = await recordAction(input);
-      return result.ok
-        ? result
-        : {
-            ok: false,
-            message: result.message,
-            reason: result.reason,
-            correlationId: result.correlationId,
-          };
+      return result.ok ? result : failureOf(result);
     },
     [recordAction],
   );
 
-  const tabs = visibleTabs({
-    organizerKind: data.organizer.kind,
-    activeMemberCount: data.organizer.activeMemberCount,
-  });
+  const loadOptions = useCallback(
+    async (organizerId: string) => {
+      if (!recordOptionsAction) return null;
+      const result = await recordOptionsAction({ organizerId });
+      if (!result.ok) return null;
+      const pick = (list: RecordOptions["expense"]) =>
+        list.map((c) => ({ categoryId: c.categoryId, name: c.name }));
+      return { expense: pick(result.value.expense), income: pick(result.value.income) };
+    },
+    [recordOptionsAction],
+  );
+
+  const createCard = useCallback(
+    async (draft: CardDraft): Promise<QuickAddResult<QuickAddCard>> => {
+      if (!createCardAction) return { ok: false, message: APP_MESSAGES.unexpected };
+      const result = await createCardAction(draft);
+      return result.ok
+        ? {
+            ok: true,
+            value: {
+              cardId: result.value.cardId,
+              name: result.value.name,
+              closingDay: result.value.closingDay,
+            },
+          }
+        : failureOf(result);
+    },
+    [createCardAction],
+  );
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
+    setRecorded(null);
+  }, []);
+
+  async function undo(target: Recorded) {
+    if (!undoAction) return;
+    setRecorded(null);
+    try {
+      const result = await undoAction({
+        organizerId: target.organizerId,
+        transactionId: target.transactionId,
+      });
+      if (result.ok) {
+        setItems((current) => current.filter((i) => i.transactionId !== target.transactionId));
+        setToast(LEDGER_TOASTS.undone);
+        router.refresh();
+      } else {
+        setToast(result.message);
+      }
+    } catch {
+      setToast(APP_MESSAGES.unexpected);
+    }
+  }
+
+  const undoButton: ToastAction | null =
+    recorded && undoAction
+      ? { label: "Desfazer", testId: "toast-undo", onClick: () => void undo(recorded) }
+      : null;
 
   return (
     <>
-      <header className="flex items-center justify-between pt-6">
-        <h1
-          className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
-          data-testid="organizer-name"
-        >
-          {data.organizer.name}
-        </h1>
+      <header className="flex items-center justify-between gap-4 pt-6">
+        {switcher ?? (
+          <h1
+            className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
+            data-testid="organizer-name"
+          >
+            {data.organizer.name}
+          </h1>
+        )}
         <Link
           href="/perfil"
           aria-label="Perfil"
@@ -113,29 +221,31 @@ export function HomeScreen({ data, today, recordAction, loadMoreAction }: HomeSc
         </Link>
       </header>
 
-      <nav aria-label="Seções do organizador" className="mt-4 border-b border-border">
-        <ul className="flex gap-6">
-          {tabs.map((tab, index) => (
-            <li key={tab.id}>
-              <span
-                aria-current={index === 0 ? "page" : undefined}
-                data-testid={`tab-${tab.id}`}
-                className="inline-block border-b-2 border-primary pb-2 text-[13px] font-medium text-foreground"
-              >
-                {tab.label}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <OrganizerTabs
+        current="transactions"
+        organizerKind={data.organizer.kind}
+        activeMemberCount={data.organizer.activeMemberCount}
+        month={data.month !== currentMonth ? data.month : null}
+      />
 
       <main className="flex-1">
-        <h2
-          className="pt-6 font-display text-[28px] leading-[34px] font-medium"
-          data-testid="month-title"
-        >
-          {monthTitle(data.month)}
-        </h2>
+        {/* U6 (F4, BR20.10): who has not reported the current month's income. */}
+        <PendingIncomeBanner text={data.pendingIncome ?? null} href="/divisao" />
+        <MonthNav
+          month={data.month}
+          currentMonth={currentMonth}
+          onChange={(month) =>
+            router.push(month === currentMonth ? "/inicio" : `/inicio?mes=${month}`)
+          }
+        />
+        {data.balance ? (
+          <BalanceCard
+            month={data.month}
+            incomeCents={data.balance.incomeCents}
+            expenseCents={data.balance.expenseCents}
+            balanceCents={data.balance.balanceCents}
+          />
+        ) : null}
         <TransactionList
           items={items}
           today={today}
@@ -143,6 +253,10 @@ export function HomeScreen({ data, today, recordAction, loadMoreAction }: HomeSc
           loadingMore={loadingMore}
           loadError={loadError}
           onLoadMore={() => void loadMore()}
+          splitMarks={hasSplit({
+            organizerKind: data.organizer.kind,
+            activeMemberCount: data.organizer.activeMemberCount,
+          })}
         />
       </main>
 
@@ -164,17 +278,38 @@ export function HomeScreen({ data, today, recordAction, loadMoreAction }: HomeSc
         organizerId={data.organizer.organizerId}
         organizerName={data.organizer.name}
         categories={data.categories.map((c) => ({ categoryId: c.categoryId, name: c.name }))}
+        incomeCategories={data.incomeCategories?.map((c) => ({
+          categoryId: c.categoryId,
+          name: c.name,
+        }))}
+        organizers={data.organizers}
+        cards={data.cards}
+        today={today}
+        loadOptions={recordOptionsAction ? loadOptions : undefined}
+        createCard={createCardAction ? createCard : undefined}
+        previewOf={previewOf}
         record={record}
         returnFocusTo={fabRef}
-        onRecorded={(item) => {
-          setItems((current) => [item, ...current]);
-          setToast(APP_MESSAGES.recorded);
+        onRecorded={(item, info) => {
+          // Only a row of this organizer and month joins the list (BR14.8).
+          if (
+            info.organizerId === data.organizer.organizerId &&
+            item.occurredOn.startsWith(data.month)
+          ) {
+            setItems((current) => [item, ...current]);
+          }
+          setToast(recordedMessage(info.kind));
+          setRecorded({
+            message: recordedMessage(info.kind),
+            organizerId: info.organizerId,
+            transactionId: item.transactionId,
+          });
           // The page brings the categories ordered by use (BR7.1): read them again for the
           // next opening. The list above keeps its own state.
           router.refresh();
         }}
       />
-      <Toast message={toast} onDismiss={() => setToast(null)} />
+      <Toast message={toast} onDismiss={dismissToast} action={undoButton} />
     </>
   );
 }

@@ -1,8 +1,91 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { transactionMarks } from "@/ui-kit/extension-registry";
 import { dayLabel, groupByDay, monthTitle } from "./group-by-day";
 import { TransactionRow } from "./TransactionRow";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+describe("TransactionRow of U4 (T5, BR14.8)", () => {
+  it("shows the marks recorrente and n/N in the metadata and reads them", () => {
+    render(
+      <TransactionRow
+        categoryName="Moradia"
+        amountCents={210_000}
+        kind="expense"
+        dateLabel="01/11"
+        marks={["recorrente"]}
+      />,
+    );
+    expect(screen.getByText("01/11 · recorrente")).toBeInTheDocument();
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      "Moradia, menos 2100 reais, 01/11, recorrente",
+    );
+  });
+
+  it("U6: shows the split mark from the registry next to the others (AC3.4.2, BR20.7)", () => {
+    render(
+      <TransactionRow
+        categoryName="Mercado"
+        amountCents={32_000}
+        kind="expense"
+        dateLabel="01/11"
+        marks={transactionMarks({
+          recurring: false,
+          installment: { number: 3, count: 10 },
+          splitMode: "individual",
+        })}
+      />,
+    );
+    expect(screen.getByText("01/11 · 3/10 · individual")).toBeInTheDocument();
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      "Mercado, menos 320 reais, 01/11, 3/10, individual",
+    );
+  });
+
+  it("shows the description as the main text and the category in the metadata", () => {
+    render(
+      <TransactionRow
+        categoryName="Casa"
+        description="Geladeira"
+        amountCents={15_000}
+        kind="expense"
+        dateLabel="Hoje"
+        author="Rafa"
+        marks={["1/10"]}
+      />,
+    );
+    expect(screen.getByText("Geladeira")).toBeInTheDocument();
+    expect(screen.getByText("Hoje · Casa · Rafa · 1/10")).toBeInTheDocument();
+  });
+
+  it("is a link to the edit screen when it has an address (T6)", () => {
+    render(
+      <TransactionRow
+        categoryName="Mercado"
+        amountCents={5000}
+        kind="expense"
+        dateLabel="Hoje"
+        href="/lancamentos/abc"
+      />,
+    );
+    const link = screen.getByRole("link");
+    expect(link).toHaveAttribute("href", "/lancamentos/abc");
+    // The name holds the visible text (WCAG 2.5.3) and the amount in words.
+    expect(link.textContent).toContain("Mercado");
+    expect(link.textContent).toMatch(/−\sR\$\s50,00/);
+    expect(link.textContent).toContain("menos 50 reais");
+    expect(link).not.toHaveAttribute("aria-label");
+    expect(link).toHaveAttribute("data-testid", "transaction-row");
+  });
+});
 
 describe("TransactionRow (BR4.11)", () => {
   it("shows the category, the date and the expense with the minus sign U+2212", () => {

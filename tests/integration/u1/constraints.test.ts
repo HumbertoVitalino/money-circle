@@ -118,8 +118,10 @@ describe("uniqueness", () => {
   });
 
   it("allows an ended membership next to the active one", async () => {
-    const result = await admin`insert into app.membership (organizer_id, person_id, role, status)
-                               values (${spaceA.organizerId}, ${personA.id}, 'member', 'ended')`;
+    // Since U3 an ended membership keeps no person (NFR7.9).
+    const result =
+      await admin`insert into app.membership (organizer_id, person_id, role, status, ended_at)
+                               values (${spaceA.organizerId}, null, 'member', 'ended', now())`;
     expect(result.count).toBe(1);
   });
 

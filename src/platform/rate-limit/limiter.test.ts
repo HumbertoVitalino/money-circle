@@ -6,8 +6,10 @@ import {
   emailAddressKey,
   emailKey,
   hmacSecret,
+  invitationKey,
   keyHash,
   LOCAL_ADDRESS,
+  personKey,
 } from "./keys";
 import { createRateLimiter, LIMITS } from "./limiter";
 
@@ -99,6 +101,52 @@ describe("rate limiter (NFR3.7)", () => {
     expect(await limiter.allowResend("ana@exemplo.com")).toBe(true);
     expect(await limiter.allowResend("ana@exemplo.com")).toBe(false);
     expect(await limiter.allowResend("bia@exemplo.com")).toBe(true);
+  });
+
+  it("blocks an address after 20 unknown invitation codes in 15 minutes (U3, NFR3.15)", async () => {
+    expect(LIMITS.unknownInviteCodesByAddress).toMatchObject({
+      action: "invite_open",
+      max: 20,
+      windowSeconds: 900,
+    });
+    const fake = fakeCalls();
+    const limiter = createRateLimiter({ call: fake.call, secret: SECRET });
+    for (let i = 0; i < 20; i += 1) {
+      expect(await limiter.allowInviteOpen("200.1.2.3")).toBe(true);
+      await limiter.recordUnknownInvite("200.1.2.3");
+    }
+    expect(await limiter.allowInviteOpen("200.1.2.3")).toBe(false);
+    expect(await limiter.allowInviteOpen("189.9.9.9")).toBe(true);
+  });
+
+  it("takes the invitation counters with HMAC keys only, never the email (U3, BR10.9)", async () => {
+    const calls: { fn: string; args: unknown }[] = [];
+    const limiter = createRateLimiter({
+      secret: SECRET,
+      call: async (fn, args) => {
+        calls.push({ fn, args });
+        return true as never;
+      },
+    });
+    const organizerId = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+    expect(
+      await limiter.takeInviteQuota({
+        personId: "6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f",
+        organizerId,
+        email: "Beto@Exemplo.com",
+      }),
+    ).toBe(true);
+    expect(calls[0]).toEqual({
+      fn: "private.take_invite_quota",
+      args: {
+        personKey: personKey("6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f", SECRET),
+        invitationKey: invitationKey(organizerId, "beto@exemplo.com", SECRET),
+      },
+    });
+    expect(JSON.stringify(calls)).not.toMatch(/beto|6f1f5a0e/i);
+    expect(invitationKey(organizerId, "beto@exemplo.com", SECRET)).not.toBe(
+      invitationKey(organizerId, "caio@exemplo.com", SECRET),
+    );
   });
 
   it("sends only hashed keys to the database", async () => {

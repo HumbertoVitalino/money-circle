@@ -2,17 +2,38 @@
 // `x-subscribers` list (contract 5). The catalog test compares this list with
 // catalog.asyncapi.yaml: every subscriber here must be listed there, and every listed
 // subscriber of a unit in UNITS_WITH_SUBSCRIBERS must be here.
+import { onAccountDeleted as deleteCardsOnAccountDeleted } from "@/account/application/on-account-deleted";
+import { createCardRepository } from "@/account/infrastructure/card-repository";
 import { onOrganizerCreated } from "@/categories/application/on-organizer-created";
 import { onOrganizerDeleted } from "@/categories/application/on-organizer-deleted";
 import { createCategoryRepository } from "@/categories/infrastructure/category-repository";
+import { onMembershipEnded as freezeSplitOnMembershipEnded } from "@/income-split/application/on-membership-ended";
+import { onOrganizerDeleted as deleteIncomeSplitOnOrganizerDeleted } from "@/income-split/application/on-organizer-deleted";
+import { createSplitRepository } from "@/income-split/infrastructure/split-repository";
+import { onOrganizerDeleted as deleteLedgerOnOrganizerDeleted } from "@/ledger/application/on-organizer-deleted";
+import { createLedgerCleanup } from "@/ledger/infrastructure/ledger-cleanup";
 import { onAccountActivated } from "@/organizers/application/on-account-activated";
+import { onAccountDeleted } from "@/organizers/application/on-account-deleted";
+import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
 import type { PersonTx } from "@/platform/db/person-transaction";
+import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import { createEventBus, subscribe, type EventBus, type Subscription } from "./bus";
 
 /** Units whose subscribers are already wired in code. */
-export const UNITS_WITH_SUBSCRIBERS: readonly string[] = ["U1", "U2"];
+export const UNITS_WITH_SUBSCRIBERS: readonly string[] = ["U1", "U2", "U3", "U4", "U6"];
+
+/** split.freeze: only how many months were frozen, as a number (NFR13.13). */
+function reportFrozen(count: number): void {
+  reportCount({
+    route: "split.freeze",
+    correlationId: correlationIdFrom(undefined),
+    count,
+    durationMs: 0,
+    warnAbove: Number.MAX_SAFE_INTEGER,
+  });
+}
 
 export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   // AccountActivated → creates the personal space "Pessoal" once (FR1.6, BR2.1).
@@ -30,10 +51,44 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   subscribe<PersonTx, "OrganizerCreated">("OrganizerCreated", "Categories (U1)", (event, { tx }) =>
     onOrganizerCreated(event, { categories: createCategoryRepository(tx) }),
   ),
+  // AccountDeleted → the person's organizers and memberships, in the order of the contract
+  // (BR12.2): it publishes OrganizerDeleted and MembershipEnded in the same transaction.
+  subscribe<PersonTx, "AccountDeleted">(
+    "AccountDeleted",
+    "Organizers (U3)",
+    (event, { tx, publish }) =>
+      onAccountDeleted(event, {
+        organizers: createOrganizerRepository(tx),
+        memberships: createMembershipRepository(tx),
+        invitations: createInvitationRepository(tx),
+        publish,
+      }),
+  ),
+  // AccountDeleted → deletes the person's cards, after Organizers (U3) marked the account
+  // deletion (BR18.2). The cards are Account's (ADR-006); the catalog names it "Ledger (U4)".
+  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Ledger (U4)", (event, { tx }) =>
+    deleteCardsOnAccountDeleted(event, { cards: createCardRepository(tx) }),
+  ),
   // OrganizerDeleted → deletes the categories of the organizer (BR8.3). Publish it while the
   // caller is still an active owner, before deleting the memberships and the organizer.
   subscribe<PersonTx, "OrganizerDeleted">("OrganizerDeleted", "Categories (U2)", (event, { tx }) =>
     onOrganizerDeleted(event, { categories: createCategoryRepository(tx) }),
+  ),
+  // OrganizerDeleted → then deletes its transactions, series and purchases (BR18.1).
+  subscribe<PersonTx, "OrganizerDeleted">("OrganizerDeleted", "Ledger (U4)", (event, { tx }) =>
+    deleteLedgerOnOrganizerDeleted(event, { cleanup: createLedgerCleanup(tx) }),
+  ),
+  // OrganizerDeleted → last, deletes its incomes, preferences and frozen months (BR20.13).
+  subscribe<PersonTx, "OrganizerDeleted">("OrganizerDeleted", "IncomeSplit (U6)", (event, { tx }) =>
+    deleteIncomeSplitOnOrganizerDeleted(event, { split: createSplitRepository(tx) }),
+  ),
+  // MembershipEnded → freezes the closed months, then deletes the membership's incomes and
+  // preference, in the transaction that ended it (BR20.9, BR20.13).
+  subscribe<PersonTx, "MembershipEnded">("MembershipEnded", "IncomeSplit (U6)", (event, { tx }) =>
+    freezeSplitOnMembershipEnded(event, {
+      split: createSplitRepository(tx),
+      onFrozen: reportFrozen,
+    }),
   ),
 ];
 

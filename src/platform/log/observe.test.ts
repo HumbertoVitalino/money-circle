@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { correlationIdFrom, observe, UnexpectedError } from "./observe";
+import { correlationIdFrom, observe, reportCount, UnexpectedError } from "./observe";
 
 const CORRELATION = "9f1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
 
@@ -20,6 +20,47 @@ function harness() {
     },
   };
 }
+
+describe("reportCount (U4, month.ensure)", () => {
+  it("logs the count as info, or as a warning above the threshold, and records the metric", async () => {
+    const h = harness();
+    const base = {
+      route: "month.ensure",
+      correlationId: CORRELATION,
+      durationMs: 12.4,
+      warnAbove: 500,
+    };
+    reportCount({ ...base, count: 72 }, h.options);
+    reportCount({ ...base, count: 501 }, h.options);
+    expect(h.lines.map((l) => [l.level, l.count, l.route])).toEqual([
+      ["info", 72, "month.ensure"],
+      ["warn", 501, "month.ensure"],
+    ]);
+    for (const task of h.tasks) await task();
+    expect(h.recordMetric).toHaveBeenCalledWith("month.ensure", "ok", 12);
+  });
+
+  it("logs a failure of the metric as a warning, without throwing", async () => {
+    const h = harness();
+    h.recordMetric.mockRejectedValueOnce(new TypeError("down"));
+    reportCount(
+      {
+        route: "month.ensure",
+        correlationId: CORRELATION,
+        count: 1,
+        durationMs: 1,
+        warnAbove: 500,
+      },
+      h.options,
+    );
+    await h.tasks[0]!();
+    expect(h.lines.at(-1)).toMatchObject({
+      level: "warn",
+      outcome: "unexpected",
+      errorType: "TypeError",
+    });
+  });
+});
 
 describe("observe (NFR13.2, NFR13.3, NFR13.5)", () => {
   it("logs the outcome and records the metric after the response", async () => {

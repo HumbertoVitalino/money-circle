@@ -12,7 +12,16 @@ import { identityFromClient } from "@/platform/auth/identity";
 import { createAuthClient } from "@/platform/auth/supabase-server";
 import { isSafeMethod, isSameOrigin } from "@/platform/http/origin";
 
-const PROTECTED_PREFIXES = ["/inicio", "/perfil"];
+// U4 adds the edit screen "/lancamentos/<id>" (T6); U5 the summary "/resumo" (T7); U6 the split
+// "/divisao" (T8). The export, POST /perfil/exportar, is under "/perfil".
+const PROTECTED_PREFIXES = [
+  "/inicio",
+  "/perfil",
+  "/membros",
+  "/lancamentos",
+  "/resumo",
+  "/divisao",
+];
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const correlationId = randomUUID();

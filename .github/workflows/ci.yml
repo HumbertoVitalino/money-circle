@@ -53,7 +53,8 @@ jobs:
       - name: Private variables absent from the browser bundle
         run: |
           set -euo pipefail
-          for name in DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY AUTH_ATTEMPT_HMAC_SECRET; do
+          for name in DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY AUTH_ATTEMPT_HMAC_SECRET \
+                      SMTP_HOST SMTP_USER SMTP_PASSWORD INVITE_FROM HEALTH_CHECK_TOKEN; do
             if grep -rqF "$name" .next/static; then
               echo "::error::$name aparece no pacote do navegador"
               exit 1

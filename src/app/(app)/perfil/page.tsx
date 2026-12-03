@@ -6,6 +6,8 @@ import { loadProfile } from "@/app/_server/use-cases";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { profileItems } from "@/ui-kit/extension-registry";
+import { EXPORT_PROFILE_ITEM_ID } from "@/ui-kit/registrations/u5";
+import { ExportDataForm } from "./ExportDataForm";
 
 export const metadata: Metadata = { title: "Perfil · Orçabeto" };
 export const dynamic = "force-dynamic";
@@ -51,13 +53,20 @@ export default async function ProfilePage() {
           <ul className="mt-6 rounded-lg bg-card px-4">
             {items.map((item) => (
               <li key={item.id} className="border-b border-border py-3 last:border-b-0">
-                <Link
-                  href={item.href}
-                  data-testid={`profile-item-${item.id}`}
-                  className={item.destructive ? "block text-destructive" : "block text-foreground"}
-                >
-                  {item.label}
-                </Link>
+                {item.id === EXPORT_PROFILE_ITEM_ID ? (
+                  // U5 (F5): a form that posts to the export, never a link (NFR14.6).
+                  <ExportDataForm label={item.label} action={item.href} />
+                ) : (
+                  <Link
+                    href={item.href}
+                    data-testid={`profile-item-${item.id}`}
+                    className={
+                      item.destructive ? "block text-destructive" : "block text-foreground"
+                    }
+                  >
+                    {item.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

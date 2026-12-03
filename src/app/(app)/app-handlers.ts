@@ -6,7 +6,7 @@ import type { RequestMeta } from "@/app/_server/request";
 import {
   activateSignedInPerson,
   loadMoreTransactions,
-  recordExpense,
+  recordTransactionFor,
   type TransactionItem,
   type TransactionPage,
 } from "@/app/_server/use-cases";
@@ -17,7 +17,13 @@ import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { APP_MESSAGES, recordMessage } from "./messages";
 
 export type ActionFailureKind =
-  "validation" | "not_found" | "conflict" | "unauthenticated" | "forbidden" | "unexpected";
+  | "validation"
+  | "not_found"
+  | "conflict"
+  | "unauthenticated"
+  | "forbidden"
+  | "rate_limited"
+  | "unexpected";
 
 export type ActionResult<T> =
   | { ok: true; value: T }
@@ -34,11 +40,23 @@ export interface AppDeps {
   identity: Identity | null;
 }
 
+// U4 (F1): kind, date, description, "Repetir todo mês" and "Parcelar no cartão" are optional, so
+// the minimal path of U1 sends the same four fields as before. Amounts are integer cents.
 const recordInput = z.object({
   organizerId: z.uuid(),
   amountCents: z.number().int(),
   categoryId: z.uuid(),
   idempotencyKey: z.uuid(),
+  kind: z.enum(["expense", "income"]).optional(),
+  occurredOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  description: z.string().max(1_000).nullable().optional(),
+  recurring: z.boolean().optional(),
+  installments: z.object({ cardId: z.uuid(), count: z.number().int() }).nullable().optional(),
+  // U6 (BR20.7): sent only when the person chose "Individual"; "Dividida" is the default.
+  splitMode: z.enum(["split", "individual"]).optional(),
 });
 
 const loadMoreInput = z.object({
@@ -52,11 +70,17 @@ function outcomeOf<T>(result: ActionResult<T>): string {
   return result.kind === "unexpected" ? "unexpected" : result.kind.toUpperCase();
 }
 
-function fromResult<T>(result: Result<T>): ActionResult<T> {
+export function fromResult<T>(result: Result<T>): ActionResult<T> {
   if (result.ok) return { ok: true, value: result.value };
   const { code, reason } = result.error;
   const kind: ActionFailureKind =
-    code === "NOT_FOUND" ? "not_found" : code === "CONFLICT" ? "conflict" : "validation";
+    code === "NOT_FOUND"
+      ? "not_found"
+      : code === "CONFLICT"
+        ? "conflict"
+        : code === "FORBIDDEN"
+          ? "forbidden"
+          : "validation";
   return {
     ok: false,
     kind,
@@ -88,17 +112,20 @@ export async function guarded<T>(
   }
 }
 
-/** F4: "Registrar". The same idempotency key never creates a second transaction (BR4.6). */
+/**
+ * F4 of U1, F1 of U4: "Registrar", logged as transaction.record (NFR13.11). The same
+ * idempotency key never creates a second transaction, series or purchase (BR14.7).
+ */
 export function handleRecordTransaction(
   raw: unknown,
   deps: AppDeps,
 ): Promise<ActionResult<TransactionItem>> {
-  return guarded("action:recordTransaction", deps, async (identity) => {
+  return guarded("transaction.record", deps, async (identity) => {
     const parsed = recordInput.safeParse(raw);
     if (!parsed.success) {
       return { ok: false, kind: "validation", reason: "input", message: recordMessage("input") };
     }
-    return fromResult(await recordExpense(identity.personId, parsed.data));
+    return fromResult(await recordTransactionFor(identity.personId, parsed.data));
   });
 }
 

@@ -76,7 +76,11 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
     );
 
     const ended = await arrangeWithoutTransactions();
-    await admin`update app.membership set status = 'ended' where id = ${ended.space.membershipId}`;
+    // Since U3 an ended membership keeps no person, name or last use (NFR7.9).
+    await admin`update app.membership
+                set status = 'ended', ended_at = now(), person_id = null, display_name = null,
+                    last_used_at = null
+                where id = ${ended.space.membershipId}`;
     await expectDbError(
       asPerson(appServer, ended.person.id, (tx) => cleanup(tx, ended.space.organizerId)),
       SQLSTATE.insufficientPrivilege,

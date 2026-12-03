@@ -7,6 +7,7 @@
 // its own tables through its repositories; the RLS policies are the only cross-table reader.
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   date,
@@ -14,6 +15,7 @@ import {
   index,
   integer,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -49,9 +51,41 @@ export const userProfile = appSchema.table(
   ],
 );
 
+/**
+ * Card (U4, entities.md): a credit card of the person, used only to decide the month of the
+ * installments (ADR-006). Archived, never deleted by the person (BR16.3); deleted only on account
+ * deletion, through app.delete_my_cards_on_account_deletion. Only its owner reads it (NFR3.18).
+ */
+export const card = appSchema.table(
+  "card",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    name: text("name").notNull(),
+    closingDay: integer("closing_day").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // BR16.1: 1 to 40 characters, trimmed by the application.
+    check(
+      "card_name_length",
+      sql`char_length(${t.name}) between 1 and 40 and ${t.name} = btrim(${t.name})`,
+    ),
+    check("card_closing_day_range", sql`${t.closingDay} between 1 and 31`),
+    // The person's own cards (NFR3.18, NFR10.9).
+    index("card_person_idx").on(t.personId),
+  ],
+);
+
 // --- Organizers --------------------------------------------------------------------------
 
-/** Organizer (entities.md). U1 only creates the personal space "Pessoal". */
+/**
+ * Organizer (entities.md). U1 creates the personal space "Pessoal"; U3 creates the shared ones
+ * through the restricted function app.create_shared_organizer.
+ */
 export const organizer = appSchema.table(
   "organizer",
   {
@@ -74,7 +108,13 @@ export const organizer = appSchema.table(
   ],
 );
 
-/** Membership (entities.md): the base of all data isolation and the author of transactions. */
+/**
+ * Membership (entities.md): the base of all data isolation and the author of transactions. It
+ * stays after it ends, for the transactions that point to it; an ended membership keeps no
+ * personal data (U3, NFR7.9). The `active` / `ended` restrictions, the name-copy trigger and the
+ * unique active owner are in the hand-written u3_organizers_security migration, after the
+ * existing rows are filled (infrastructure-specification.md, four steps).
+ */
 export const membership = appSchema.table(
   "membership",
   {
@@ -82,9 +122,11 @@ export const membership = appSchema.table(
     organizerId: uuid("organizer_id")
       .notNull()
       .references(() => organizer.id),
-    personId: uuid("person_id")
-      .notNull()
-      .references(() => userProfile.personId),
+    // Cleared when the membership ends (BR11.2).
+    personId: uuid("person_id").references(() => userProfile.personId),
+    // Copy of the profile name, for the other members to see the author (R-06); cleared when
+    // the membership ends.
+    displayName: text("display_name"),
     role: text("role", { enum: ["owner", "member"] })
       .notNull()
       .default("owner"),
@@ -92,6 +134,7 @@ export const membership = appSchema.table(
       .notNull()
       .default("active"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   },
   (t) => [
@@ -101,11 +144,59 @@ export const membership = appSchema.table(
     uniqueIndex("membership_one_active_per_person")
       .on(t.organizerId, t.personId)
       .where(sql`${t.status} = 'active'`),
-    // Lookups of is_active_member (NFR10.3).
+    // Lookups of is_active_member (NFR10.3). U3 reuses it for the switcher and the "already a
+    // member" check (NFR10.7): no second index on person_id is created.
     index("membership_person_status_idx").on(t.personId, t.status),
     index("membership_organizer_status_idx").on(t.organizerId, t.status),
+    // U3 (NFR10.7): the Members tab and the oldest active member, by joining date.
+    index("membership_organizer_active_joined_idx")
+      .on(t.organizerId, t.joinedAt)
+      .where(sql`${t.status} = 'active'`),
     // Target of the composite foreign key from transaction (same-organizer author).
     unique("membership_organizer_id_id_key").on(t.organizerId, t.id),
+  ],
+);
+
+/**
+ * Invitation (entities.md, U3). Only pending invitations exist: accepting and cancelling delete
+ * the row, and an expired one is deleted at the next access (BR10.8). The invited email is
+ * personal data kept only while the invitation is pending (NFR7.7); the link code itself is
+ * never stored, only its SHA-256 (NFR3.15). The 7-day limit of `expires_at` and the Row Level
+ * Security are in the hand-written u3_organizers_security migration.
+ */
+export const invitation = appSchema.table(
+  "invitation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    invitedEmail: text("invited_email").notNull(),
+    invitedByMembershipId: uuid("invited_by_membership_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    // Last sending, shown in T12 ("convite enviado em 20/11").
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "invitation_email_normalized",
+      sql`char_length(${t.invitedEmail}) between 3 and 254 and ${t.invitedEmail} = lower(btrim(${t.invitedEmail}))`,
+    ),
+    check("invitation_token_hash_format", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    // The inviting membership belongs to the same organizer.
+    foreignKey({
+      name: "invitation_inviter_same_organizer_fk",
+      columns: [t.organizerId, t.invitedByMembershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    // The accept and the preview look the code up by its hash (NFR10.7).
+    uniqueIndex("invitation_token_hash_key").on(t.tokenHash),
+    // At most one pending invitation per organizer and email (entities.md).
+    uniqueIndex("invitation_organizer_email_key").on(t.organizerId, t.invitedEmail),
+    // Cleanup of the person's pending invitations on AccountDeleted (BR10.8).
+    index("invitation_invited_email_idx").on(t.invitedEmail),
   ],
 );
 
@@ -150,6 +241,164 @@ export const category = appSchema.table(
 
 // --- Ledger ------------------------------------------------------------------------------
 
+/** "YYYY-MM": the months of U4 are stored as text in the MonthRef format (America/Sao_Paulo). */
+const MONTH_FORMAT = sql.raw(`'^[0-9]{4}-(0[1-9]|1[0-2])$'`);
+
+/**
+ * U6 (BR20.7, entities.md): "dividida" or "individual", only on an expense of a shared organizer;
+ * empty on incomes and in Pessoal. The hand-written u6 security migration fills `split` in the
+ * expenses of shared organizers written before U6.
+ */
+const SPLIT_MODES = ["split", "individual"] as const;
+
+/**
+ * RecurringSeries (U4, entities.md, ADR-003): a transaction repeated every month on the same day.
+ * Its occurrences are written by app.ensure_series_month, which copies the series' author
+ * (BR15.6, BR15.9). The category foreign key is made deferrable in the hand-written
+ * u4_ledger_security migration (plan adjustment 2).
+ */
+export const recurringSeries = appSchema.table(
+  "recurring_series",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    kind: text("kind", { enum: ["expense", "income"] }).notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    categoryId: uuid("category_id").notNull(),
+    description: text("description"),
+    dayOfMonth: integer("day_of_month").notNull(),
+    startMonth: text("start_month").notNull(),
+    // The first month in which the series no longer appears (FR4.4).
+    endMonth: text("end_month"),
+    // Up to which month the occurrences were already written; never goes back (BR15.6).
+    lastMaterializedMonth: text("last_materialized_month").notNull(),
+    authorMembershipId: uuid("author_membership_id").notNull(),
+    // The key of the form that created the series (BR14.7).
+    idempotencyKey: uuid("idempotency_key"),
+    // The undo window of BR14.4 is counted from here (plan adjustment 5).
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 6, mode: "string" })
+      .notNull()
+      .defaultNow(),
+    // U6 (BR20.7): copied to every occurrence by app.ensure_series_month (AC2.9.3).
+    splitMode: text("split_mode", { enum: SPLIT_MODES }),
+  },
+  (t) => [
+    check("recurring_series_kind_valid", sql`${t.kind} in ('expense', 'income')`),
+    check(
+      "recurring_series_split_mode_valid",
+      sql`${t.splitMode} is null or (${t.splitMode} in ('split', 'individual') and ${t.kind} = 'expense')`,
+    ),
+    check(
+      "recurring_series_amount_cents_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check(
+      "recurring_series_description_length",
+      sql`${t.description} is null or char_length(${t.description}) <= 140`,
+    ),
+    check("recurring_series_day_range", sql`${t.dayOfMonth} between 1 and 31`),
+    check(
+      "recurring_series_month_format",
+      sql`${t.startMonth} ~ ${MONTH_FORMAT} and ${t.lastMaterializedMonth} ~ ${MONTH_FORMAT} and (${t.endMonth} is null or ${t.endMonth} ~ ${MONTH_FORMAT})`,
+    ),
+    check(
+      "recurring_series_end_after_start",
+      sql`${t.endMonth} is null or ${t.endMonth} > ${t.startMonth}`,
+    ),
+    // Same organizer, same kind (as transaction).
+    foreignKey({
+      name: "recurring_series_category_same_organizer_fk",
+      columns: [t.organizerId, t.categoryId, t.kind],
+      foreignColumns: [category.organizerId, category.id, category.kind],
+    }),
+    foreignKey({
+      name: "recurring_series_author_same_organizer_fk",
+      columns: [t.organizerId, t.authorMembershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    // Target of the composite foreign key from transaction (same-organizer series).
+    unique("recurring_series_organizer_id_id_key").on(t.organizerId, t.id),
+    // Idempotency key unique per author membership (BR14.7, NFR9.16).
+    unique("recurring_series_author_idempotency_key").on(t.authorMembershipId, t.idempotencyKey),
+    // "Is any series of the organizer behind the month?" (NFR1.13, NFR10.9).
+    index("recurring_series_organizer_last_idx").on(t.organizerId, t.lastMaterializedMonth),
+  ],
+);
+
+/**
+ * InstallmentPurchase (U4, entities.md, ADR-003): a card purchase in 2 to 24 installments, all
+ * written by app.write_installments with the purchase's author (BR17.2, BR17.3, BR15.9). The
+ * purchase keeps the closing day it used (R-05) and only the opaque card id (NFR3.18). It is
+ * always an expense: `kind` is part of the composite category key.
+ */
+export const installmentPurchase = appSchema.table(
+  "installment_purchase",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    kind: text("kind", { enum: ["expense"] })
+      .notNull()
+      .default("expense"),
+    totalAmountCents: integer("total_amount_cents").notNull(),
+    installmentCount: integer("installment_count").notNull(),
+    // Emptied only when the card's owner deletes her account (BR18.2, NFR3.22).
+    cardId: uuid("card_id").references(() => card.id, { onDelete: "set null" }),
+    purchasedOn: date("purchased_on", { mode: "string" }).notNull(),
+    firstInstallmentMonth: text("first_installment_month").notNull(),
+    categoryId: uuid("category_id").notNull(),
+    description: text("description"),
+    authorMembershipId: uuid("author_membership_id").notNull(),
+    closingDayUsed: integer("closing_day_used").notNull(),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    // The undo window of BR14.4 is counted from here (plan adjustment 5).
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 6, mode: "string" })
+      .notNull()
+      .defaultNow(),
+    // U6 (BR20.7): copied to every installment by app.write_installments.
+    splitMode: text("split_mode", { enum: SPLIT_MODES }),
+  },
+  (t) => [
+    check("installment_purchase_kind_expense", sql`${t.kind} = 'expense'`),
+    check(
+      "installment_purchase_split_mode_valid",
+      sql`${t.splitMode} is null or ${t.splitMode} in ('split', 'individual')`,
+    ),
+    check("installment_purchase_count_range", sql`${t.installmentCount} between 2 and 24`),
+    // At least 1 cent per installment, at most the largest amount (BR17.1).
+    check(
+      "installment_purchase_total_range",
+      sql`${t.totalAmountCents} >= ${t.installmentCount} and ${t.totalAmountCents} <= ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check("installment_purchase_closing_day_range", sql`${t.closingDayUsed} between 1 and 31`),
+    check(
+      "installment_purchase_description_length",
+      sql`${t.description} is null or char_length(${t.description}) <= 140`,
+    ),
+    check("installment_purchase_month_format", sql`${t.firstInstallmentMonth} ~ ${MONTH_FORMAT}`),
+    foreignKey({
+      name: "installment_purchase_category_same_organizer_fk",
+      columns: [t.organizerId, t.categoryId, t.kind],
+      foreignColumns: [category.organizerId, category.id, category.kind],
+    }),
+    foreignKey({
+      name: "installment_purchase_author_same_organizer_fk",
+      columns: [t.organizerId, t.authorMembershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    unique("installment_purchase_organizer_id_id_key").on(t.organizerId, t.id),
+    unique("installment_purchase_author_idempotency_key").on(
+      t.authorMembershipId,
+      t.idempotencyKey,
+    ),
+    index("installment_purchase_organizer_idx").on(t.organizerId),
+    index("installment_purchase_card_idx").on(t.cardId),
+  ],
+);
+
 /** Transaction (entities.md). Amounts are integer cents, never floating point (NFR5). */
 export const transaction = appSchema.table(
   "transaction",
@@ -164,13 +413,65 @@ export const transaction = appSchema.table(
     occurredOn: date("occurred_on", { mode: "string" }).notNull(),
     description: text("description"),
     authorMembershipId: uuid("author_membership_id").notNull(),
-    idempotencyKey: uuid("idempotency_key").notNull(),
+    // Empty only in the occurrences and installments the database writes (BR14.7, NFR9.16).
+    idempotencyKey: uuid("idempotency_key"),
     // Read as text to keep the microseconds: it is part of the list cursor (BR4.8).
     createdAt: timestamp("created_at", { withTimezone: true, precision: 6, mode: "string" })
       .notNull()
       .defaultNow(),
+    // U4: the series of an occurrence and the month of the series it belongs to (BR15.1, BR15.6).
+    recurringSeriesId: uuid("recurring_series_id"),
+    occurrenceMonth: text("occurrence_month"),
+    // U4: the purchase of an installment and its number (BR17.6).
+    installmentPurchaseId: uuid("installment_purchase_id"),
+    installmentNumber: integer("installment_number"),
+    // U6 (BR20.7): "split" or "individual" on an expense of a shared organizer, else empty.
+    splitMode: text("split_mode", { enum: SPLIT_MODES }),
   },
   (t) => [
+    check(
+      "transaction_split_mode_valid",
+      sql`${t.splitMode} is null or (${t.splitMode} in ('split', 'individual') and ${t.kind} = 'expense')`,
+    ),
+    // U4 (entities.md, NFR10.9).
+    check(
+      "transaction_idempotency_key_required",
+      sql`${t.idempotencyKey} is not null or ${t.recurringSeriesId} is not null or ${t.installmentPurchaseId} is not null`,
+    ),
+    check(
+      "transaction_series_with_month",
+      sql`(${t.recurringSeriesId} is null) = (${t.occurrenceMonth} is null)`,
+    ),
+    check(
+      "transaction_occurrence_month_format",
+      sql`${t.occurrenceMonth} is null or ${t.occurrenceMonth} ~ ${MONTH_FORMAT}`,
+    ),
+    check(
+      "transaction_purchase_with_number",
+      sql`(${t.installmentPurchaseId} is null) = (${t.installmentNumber} is null)`,
+    ),
+    check(
+      "transaction_not_occurrence_and_installment",
+      sql`${t.recurringSeriesId} is null or ${t.installmentPurchaseId} is null`,
+    ),
+    check(
+      "transaction_installment_number_range",
+      sql`${t.installmentNumber} is null or ${t.installmentNumber} between 1 and 24`,
+    ),
+    foreignKey({
+      name: "transaction_series_same_organizer_fk",
+      columns: [t.organizerId, t.recurringSeriesId],
+      foreignColumns: [recurringSeries.organizerId, recurringSeries.id],
+    }),
+    foreignKey({
+      name: "transaction_purchase_same_organizer_fk",
+      columns: [t.organizerId, t.installmentPurchaseId],
+      foreignColumns: [installmentPurchase.organizerId, installmentPurchase.id],
+    }),
+    // At most one occurrence per series and month (BR15.6, NFR9.17).
+    unique("transaction_series_month_key").on(t.recurringSeriesId, t.occurrenceMonth),
+    // One row per installment number of a purchase (BR17.6).
+    unique("transaction_purchase_number_key").on(t.installmentPurchaseId, t.installmentNumber),
     check("transaction_kind_valid", sql`${t.kind} in ('expense', 'income')`),
     check(
       "transaction_amount_cents_range",
@@ -208,5 +509,148 @@ export const transaction = appSchema.table(
       t.kind,
       t.categoryId,
     ),
+  ],
+);
+
+// --- IncomeSplit (U6) --------------------------------------------------------------------
+//
+// The Row Level Security, the column privileges, the frozen-month trigger and the restricted
+// functions (app.month_split, app.freeze_split_on_exit, app.withdraw_income_consent,
+// app.delete_organizer_income_split, private.split_expense_total) are in the hand-written
+// u6_income_split_security migration. Incomes never leave the database for another member:
+// the only reader of the organizer's incomes is app.month_split (ADR-005, BR20.12).
+
+/** The split mark of BR20.7. */
+export type SplitModeValue = (typeof SPLIT_MODES)[number];
+
+/**
+ * MonthlyIncome (entities.md): the income of a member in one month of a shared organizer, in
+ * integer cents (BR20.3, NFR5.4). One per membership and month; `reported_at` breaks the ties of
+ * the leftover cents (BR20.8) and is never written by the person (column privileges).
+ */
+export const monthlyIncome = appSchema.table(
+  "monthly_income",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    membershipId: uuid("membership_id").notNull(),
+    month: text("month").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    reportedAt: timestamp("reported_at", { withTimezone: true, precision: 6, mode: "string" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 6, mode: "string" })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("monthly_income_month_format", sql`${t.month} ~ ${MONTH_FORMAT}`),
+    check(
+      "monthly_income_amount_cents_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    // The membership belongs to the same organizer (entities.md).
+    foreignKey({
+      name: "monthly_income_membership_same_organizer_fk",
+      columns: [t.organizerId, t.membershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    // One per membership and month; the target of the upsert (NFR9.27, NFR10.14).
+    unique("monthly_income_membership_month_key").on(t.membershipId, t.month),
+    // The incomes of an organizer in a month, read only by app.month_split (NFR10.14).
+    index("monthly_income_organizer_month_idx").on(t.organizerId, t.month),
+  ],
+);
+
+/**
+ * IncomeSharingSettings (entities.md): who sees the value of the member's income and the
+ * consent that is the legal basis of its use (BR20.5, BR20.6, Q3). The row exists only with the
+ * consent; withdrawing it deletes the row.
+ */
+export const incomeSharingSettings = appSchema.table(
+  "income_sharing_settings",
+  {
+    membershipId: uuid("membership_id").primaryKey(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    visibility: text("visibility", { enum: ["proportion", "amount"] })
+      .notNull()
+      .default("proportion"),
+    consentAcceptedAt: timestamp("consent_accepted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("income_sharing_settings_visibility_valid", sql`${t.visibility} in ('proportion', 'amount')`),
+    foreignKey({
+      name: "income_sharing_settings_membership_same_organizer_fk",
+      columns: [t.organizerId, t.membershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    index("income_sharing_settings_organizer_idx").on(t.organizerId),
+  ],
+);
+
+/**
+ * SplitSnapshot (entities.md, Q1): the split of a closed month, frozen when a member leaves or
+ * withdraws the consent (BR20.9). The first freeze of a month stays; no income is kept.
+ */
+export const splitSnapshot = appSchema.table(
+  "split_snapshot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    month: text("month").notNull(),
+    // A month's sum of split expenses can pass the integer range; bigint, read as a safe number.
+    splitTotalCents: bigint("split_total_cents", { mode: "number" }).notNull(),
+    frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
+    reasonMembershipId: uuid("reason_membership_id").notNull(),
+    reason: text("reason", {
+      enum: ["left", "removed", "account-deleted", "consent-withdrawn"],
+    }).notNull(),
+  },
+  (t) => [
+    check("split_snapshot_month_format", sql`${t.month} ~ ${MONTH_FORMAT}`),
+    check("split_snapshot_total_non_negative", sql`${t.splitTotalCents} >= 0`),
+    check(
+      "split_snapshot_reason_valid",
+      sql`${t.reason} in ('left', 'removed', 'account-deleted', 'consent-withdrawn')`,
+    ),
+    foreignKey({
+      name: "split_snapshot_reason_same_organizer_fk",
+      columns: [t.organizerId, t.reasonMembershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    // One per organizer and month: a month already frozen is never frozen again (BR20.9).
+    uniqueIndex("split_snapshot_organizer_month_key").on(t.organizerId, t.month),
+  ],
+);
+
+/** SplitSnapshotShare (entities.md): the proportion and the share of a member in a frozen month. */
+export const splitSnapshotShare = appSchema.table(
+  "split_snapshot_share",
+  {
+    snapshotId: uuid("snapshot_id")
+      .notNull()
+      .references(() => splitSnapshot.id),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => membership.id),
+    // Hundredths of a percentage point: 60,0% is 6000 (NFR5.4).
+    proportionBasisPoints: integer("proportion_basis_points").notNull(),
+    shareCents: bigint("share_cents", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "split_snapshot_share_pkey", columns: [t.snapshotId, t.membershipId] }),
+    check(
+      "split_snapshot_share_proportion_range",
+      sql`${t.proportionBasisPoints} between 0 and 10000`,
+    ),
+    check("split_snapshot_share_non_negative", sql`${t.shareCents} >= 0`),
   ],
 );

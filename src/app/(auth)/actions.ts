@@ -5,6 +5,7 @@
 // without personal data and records the metric after the response.
 import { redirect } from "next/navigation";
 import { activateSignedInPerson } from "@/app/_server/use-cases";
+import { inviteCodeFrom } from "@/app/convite/invite-cookie";
 import { requestMeta } from "@/app/_server/request";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { observe, UnexpectedError } from "@/platform/log/observe";
@@ -51,17 +52,21 @@ export async function signUp(_previous: AuthFormState, form: FormData): Promise<
     password: text(form, "password"),
     displayName: text(form, "displayName"),
   };
+  // BR10.6: with an invitation in progress, the confirmation email brings the person back to it.
   return run("action:signUp", { email: input.email, displayName: input.displayName }, (deps) =>
-    handleSignUp(input, deps),
+    handleSignUp(input, { ...deps, inviteCode: inviteCodeFrom(deps.jar) }),
   );
 }
 
 export async function signIn(_previous: AuthFormState, form: FormData): Promise<AuthFormState> {
   const input = { email: text(form, "email"), password: text(form, "password") };
-  const state = await run("action:signIn", { email: input.email }, (deps) =>
-    handleSignIn(input, { ...deps, activate: activateSignedInPerson }),
-  );
-  if (state.status === "signed_in") redirect("/inicio");
+  let invited = false;
+  const state = await run("action:signIn", { email: input.email }, (deps) => {
+    invited = inviteCodeFrom(deps.jar) !== null;
+    return handleSignIn(input, { ...deps, activate: activateSignedInPerson });
+  });
+  // BR10.6: after signing in, the invitation followed is accepted without asking for the link.
+  if (state.status === "signed_in") redirect(invited ? "/convite" : "/inicio");
   return state;
 }
 
@@ -71,6 +76,6 @@ export async function resendConfirmation(
 ): Promise<AuthFormState> {
   const input = { email: text(form, "email") };
   return run("action:resendConfirmation", { email: input.email }, (deps) =>
-    handleResend(input, deps),
+    handleResend(input, { ...deps, inviteCode: inviteCodeFrom(deps.jar) }),
   );
 }

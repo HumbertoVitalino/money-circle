@@ -6,9 +6,14 @@
 // | Sign-in           | email              | 30    | 60 min | password failures|
 // | Sign-in / sign-up | address            | 20    | 15 min | every attempt    |
 // | Resend link       | email              | 1     | 60 s   | every request    |
+// | Invitation link   | address            | 20    | 15 min | unknown codes    | (U3, NFR3.15)
 // The provider ceiling (300 per 5 min) is configured in supabase/config.jsonc.
+//
+// U3 also takes the invitation sending counters here (BR10.9, NFR3.16): 10 emails per person
+// in 24 h, 1 per invitation in 10 min and 100 per day in the whole application, counted
+// atomically by private.take_invite_quota.
 import { withServerCall, type ServerFunctions } from "@/platform/db/server-call";
-import { addressKey, emailAddressKey, emailKey } from "./keys";
+import { addressKey, emailAddressKey, emailKey, invitationKey, personKey } from "./keys";
 
 export interface Limit {
   action: string;
@@ -25,6 +30,8 @@ export const LIMITS = {
   signInFailuresByEmail: { action: "sign_in_fail_email", max: 30, windowSeconds: 60 * 60 },
   attemptsByAddress: { action: "auth_address", max: 20, windowSeconds: 15 * 60 },
   resendByEmail: { action: "resend_email", max: 1, windowSeconds: 60 },
+  // The same limit as the sign-in by address (security-design.md of U3).
+  unknownInviteCodesByAddress: { action: "invite_open", max: 20, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, Limit>;
 
 type Call = <F extends keyof ServerFunctions>(
@@ -41,6 +48,16 @@ export interface RateLimiter {
   allowSignUp(address: string): Promise<boolean>;
   /** At most one resend per email every 60 s. */
   allowResend(email: string): Promise<boolean>;
+  /** U3. Whether the address may still try an invitation code (below 20 unknown in 15 min). */
+  allowInviteOpen(address: string): Promise<boolean>;
+  /** U3. Counts an unknown invitation code for the address. */
+  recordUnknownInvite(address: string): Promise<void>;
+  /** U3. Takes one invitation email from the three counters; false when any limit is reached. */
+  takeInviteQuota(input: {
+    personId: string;
+    organizerId: string;
+    email: string;
+  }): Promise<boolean>;
 }
 
 export function createRateLimiter(options: { call?: Call; secret?: string } = {}): RateLimiter {
@@ -92,6 +109,21 @@ export function createRateLimiter(options: { call?: Call; secret?: string } = {}
 
     async allowResend(email) {
       return check(LIMITS.resendByEmail, emailKey(email, secret));
+    },
+
+    async allowInviteOpen(address) {
+      return !(await blocked(LIMITS.unknownInviteCodesByAddress, addressKey(address, secret)));
+    },
+
+    async recordUnknownInvite(address) {
+      await fail(LIMITS.unknownInviteCodesByAddress, addressKey(address, secret));
+    },
+
+    async takeInviteQuota({ personId, organizerId, email }) {
+      return call("private.take_invite_quota", {
+        personKey: personKey(personId, secret),
+        invitationKey: invitationKey(organizerId, email, secret),
+      });
     },
   };
 }

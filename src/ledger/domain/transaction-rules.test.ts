@@ -1,11 +1,109 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkUndo,
   decodeCursor,
   encodeCursor,
   isSameRecord,
   MONTH_PAGE_SIZE,
+  normalizeDescription,
+  shiftCivilDate,
   validateAmount,
+  validateKind,
+  validateOccurredOn,
 } from "./transaction-rules";
+
+describe("BR14.1 kind", () => {
+  it("accepts Saída and Entrada only", () => {
+    expect(validateKind("expense")).toEqual({ ok: true, value: "expense" });
+    expect(validateKind("income")).toEqual({ ok: true, value: "income" });
+    expect(validateKind("transfer")).toMatchObject({ error: { reason: "kind.invalid" } });
+  });
+});
+
+describe("BR14.2 date", () => {
+  const today = "2026-11-20";
+
+  it("goes up to 12 months after today, on the last day of shorter months", () => {
+    expect(validateOccurredOn("2027-11-20", today)).toEqual({ ok: true, value: "2027-11-20" });
+    expect(validateOccurredOn("2027-11-21", today)).toMatchObject({
+      error: { code: "VALIDATION", reason: "date.tooFar" },
+    });
+    expect(shiftCivilDate("2027-02-28", -12)).toBe("2026-02-28");
+    expect(shiftCivilDate("2026-01-31", 1)).toBe("2026-02-28");
+  });
+
+  it("lets a recurring transaction start at most 12 months before today", () => {
+    expect(validateOccurredOn("2025-11-20", today, { recurring: true })).toMatchObject({
+      ok: true,
+    });
+    expect(validateOccurredOn("2025-11-19", today, { recurring: true })).toMatchObject({
+      error: { reason: "date.recurringTooOld" },
+    });
+    // A single transaction may be older.
+    expect(validateOccurredOn("2020-01-01", today)).toMatchObject({ ok: true });
+  });
+
+  it("refuses a malformed date", () => {
+    expect(validateOccurredOn("2026-02-30x", today)).toMatchObject({
+      error: { reason: "date.invalid" },
+    });
+    expect(validateOccurredOn(undefined, today)).toMatchObject({ ok: false });
+  });
+});
+
+describe("BR14.3 description", () => {
+  it("trims, joins the lines and turns empty into absent", () => {
+    expect(normalizeDescription("  Mercado  ")).toEqual({ ok: true, value: "Mercado" });
+    expect(normalizeDescription("Linha 1\nLinha 2")).toEqual({
+      ok: true,
+      value: "Linha 1 Linha 2",
+    });
+    expect(normalizeDescription("   ")).toEqual({ ok: true, value: null });
+    expect(normalizeDescription(undefined)).toEqual({ ok: true, value: null });
+  });
+
+  it("accepts 140 characters and refuses 141", () => {
+    expect(normalizeDescription("á".repeat(140))).toMatchObject({ ok: true });
+    expect(normalizeDescription("x".repeat(141))).toMatchObject({
+      error: { reason: "description.tooLong" },
+    });
+    expect(normalizeDescription(42)).toMatchObject({ error: { reason: "description.invalid" } });
+  });
+});
+
+describe("BR14.4 undo window", () => {
+  const record = { authorMembershipId: "m1", createdAt: "2026-11-20T15:00:00.000Z" };
+
+  it("lets the author undo up to 10 s after the record", () => {
+    expect(checkUndo(record, "m1", new Date("2026-11-20T15:00:10.000Z"))).toEqual({
+      ok: true,
+      value: undefined,
+    });
+  });
+
+  it("refuses after 10 s, and refuses someone else", () => {
+    expect(checkUndo(record, "m1", new Date("2026-11-20T15:00:10.001Z"))).toMatchObject({
+      error: { code: "VALIDATION", reason: "undo.expired" },
+    });
+    expect(checkUndo(record, "m2", new Date("2026-11-20T15:00:01.000Z"))).toMatchObject({
+      error: { code: "FORBIDDEN", reason: "undo.notAuthor" },
+    });
+  });
+});
+
+describe("BR14.7 resend comparison with the new fields", () => {
+  const base = { organizerId: "o", kind: "expense" as const, amountCents: 5000, categoryId: "c" };
+  const stored = { ...base, occurredOn: "2026-11-20", description: "Mercado" };
+
+  it("compares the date and the description only when the request names them", () => {
+    expect(isSameRecord(stored, base)).toBe(true);
+    expect(
+      isSameRecord(stored, { ...base, occurredOn: "2026-11-20", description: "Mercado" }),
+    ).toBe(true);
+    expect(isSameRecord(stored, { ...base, occurredOn: "2026-11-21" })).toBe(false);
+    expect(isSameRecord(stored, { ...base, description: null })).toBe(false);
+  });
+});
 
 describe("BR4.1 amount", () => {
   it("accepts R$ 0,01 to R$ 9.999.999,99", () => {

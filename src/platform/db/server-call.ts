@@ -1,10 +1,16 @@
 // Path 2 to the database, without a person (security-design §3): a single call to one of the
 // `private.*` functions, as app_server, without assuming `authenticated`. app_server has no
 // privilege on any application table, so this path cannot read or write anyone's data.
-// Used only by the rate limiter, the health check and the request metrics.
+// Used only by the rate limiter, the health check, the request metrics and, since U3, the
+// invitation preview before a session and the invitation sending counters.
 import type postgres from "postgres";
 import { getDatabase, type DatabaseHandle } from "./client";
 import { toDataAccessError } from "./errors";
+
+/** Answer of private.invitation_preview: never the invited email (BR10.4, BR10.6). */
+export type InvitationPreviewResult =
+  | { state: "valid"; organizerName: string; inviterName: string | null }
+  | { state: "expired" | "not_found" };
 
 export interface ServerFunctions {
   "private.check_attempt": {
@@ -23,6 +29,14 @@ export interface ServerFunctions {
   "private.record_metric": {
     args: { route: string; outcome: string; durationMs: number };
     result: void;
+  };
+  "private.invitation_preview": {
+    args: { tokenHash: string };
+    result: InvitationPreviewResult;
+  };
+  "private.take_invite_quota": {
+    args: { personKey: string; invitationKey: string };
+    result: boolean;
   };
 }
 
@@ -43,6 +57,10 @@ const STATEMENTS: { [F in ServerFunctionName]: Statement<F> } = {
   "private.health": (client) => client`select private.health() as result`,
   "private.record_metric": (client, a) =>
     client`select private.record_metric(${a.route}, ${a.outcome}, ${Math.round(a.durationMs)}::int) as result`,
+  "private.invitation_preview": (client, a) =>
+    client`select private.invitation_preview(${a.tokenHash}) as result`,
+  "private.take_invite_quota": (client, a) =>
+    client`select private.take_invite_quota(${a.personKey}, ${a.invitationKey}) as result`,
 };
 
 /** The only functions this path may call. */

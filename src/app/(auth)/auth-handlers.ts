@@ -69,10 +69,18 @@ export interface AuthDeps {
   client?: SupabaseClient;
   /** Activation of the person after a successful sign-in (BR1.8). */
   activate?: (identity: ActivationIdentity) => Promise<unknown>;
+  /**
+   * U3, BR10.6: the code of the invitation being followed. It goes in the return address of
+   * the confirmation email, so the accept happens even when the email is opened on another
+   * device.
+   */
+  inviteCode?: string | null;
 }
 
-function confirmationUrl(): string {
-  return `${appOrigin()}/auth/confirmar`;
+/** The return address of the confirmation email (R-08; with the invitation code, BR10.6). */
+export function confirmationUrl(inviteCode?: string | null): string {
+  const base = `${appOrigin()}/auth/confirmar`;
+  return inviteCode ? `${base}/convite/${inviteCode}` : base;
 }
 
 function clientOf(deps: AuthDeps): SupabaseClient {
@@ -108,7 +116,7 @@ export async function handleSignUp(
       password: input.password,
       options: {
         data: { display_name: normalizeDisplayName(input.displayName) },
-        emailRedirectTo: confirmationUrl(),
+        emailRedirectTo: confirmationUrl(deps.inviteCode),
       },
     }));
   } catch (thrown) {
@@ -235,7 +243,7 @@ export async function handleResend(
     const { error } = await clientOf(deps).auth.resend({
       type: "signup",
       email,
-      options: { emailRedirectTo: confirmationUrl() },
+      options: { emailRedirectTo: confirmationUrl(deps.inviteCode) },
     });
     if (error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit") {
       return { status: "rate_limited", message: AUTH_MESSAGES.rateLimited, values };

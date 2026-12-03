@@ -122,6 +122,20 @@ jobs:
           echo "::error::/api/saude não respondeu 200"
           exit 1
 
+      # U3: SMTP check. Connects and authenticates with the provider (no email, no quota).
+      # A failure in homologação blocks the promotion to main; in produção it opens the alert.
+      - name: /api/saude/email answers 200
+        env:
+          HEALTH_CHECK_TOKEN: ${{ secrets.HEALTH_CHECK_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if curl -fsS -H "x-health-check-token: $HEALTH_CHECK_TOKEN" "$APP_URL/api/saude/email" | grep -q '"ok"'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::/api/saude/email não respondeu 200 (SMTP indisponível)"
+          exit 1
+
       - name: Demo end to end with the test account (homologação)
         if: github.ref_name == 'develop'
         env:

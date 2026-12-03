@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { InvalidMoneyError, MAX_TRANSACTION_CENTS, Money, sumMoney } from "./money";
+import { InvalidMoneyError, MAX_TRANSACTION_CENTS, Money, splitCents, sumMoney } from "./money";
+
+describe("splitCents (BR17.3, NFR5.2)", () => {
+  it.each([
+    [10_000, 3, [3333, 3333, 3334]],
+    [2, 2, [1, 1]],
+    [15_000 * 10, 10, Array<number>(10).fill(15_000)],
+    [MAX_TRANSACTION_CENTS, 24, [...Array<number>(23).fill(41_666_666), 41_666_681]],
+  ])("splits %i cents in %i parts that add up exactly", (total, parts, expected) => {
+    const split = splitCents(total, parts);
+    expect(split).toEqual(expected);
+    expect(split.reduce((sum, value) => sum + value, 0)).toBe(total);
+    expect(split.every(Number.isSafeInteger)).toBe(true);
+  });
+
+  it("refuses a fractional or negative total and a part count below 1", () => {
+    expect(() => splitCents(10.5, 2)).toThrow(InvalidMoneyError);
+    expect(() => splitCents(-1, 2)).toThrow(InvalidMoneyError);
+    expect(() => splitCents(100, 0)).toThrow(RangeError);
+    expect(() => splitCents(100, 1.5)).toThrow(RangeError);
+  });
+});
 
 describe("Money (NFR5.1)", () => {
   it("holds integer cents at the transaction limits", () => {

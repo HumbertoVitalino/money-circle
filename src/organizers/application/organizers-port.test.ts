@@ -130,6 +130,53 @@ describe("OrganizersPort (BR2.2, BR2.4)", () => {
     expect(await port.getLastUsedOrganizer()).toEqual({ ok: true, value: personalOf(ANA) });
   });
 
+  it("lists the active members and the author labels of the organizer only (U3, BR11.6)", async () => {
+    const { store, portFor, personalOf } = await setup();
+    const organizer = personalOf(ANA);
+    const owner = store.memberships.find((m) => m.organizerId === organizer)!;
+    const ended = {
+      id: "2d3e4f50-6172-4c8d-9e0f-1a2b3c4d5e6f",
+      organizerId: organizer,
+      personId: null,
+      displayName: null,
+      role: "member" as const,
+      status: "ended" as const,
+      joinedAt: new Date(0),
+      lastUsedAt: null,
+    };
+    store.memberships.push(ended);
+    const otherOrganizers = store.memberships.find((m) => m.personId === BETO)!;
+
+    expect(await portFor(ANA).listActiveMembers(organizer)).toEqual({
+      ok: true,
+      value: [
+        { membershipId: owner.id, displayName: "Ana", joinedAt: owner.joinedAt.toISOString() },
+      ],
+    });
+    const labels = await portFor(ANA).getMembershipLabels(organizer, [
+      owner.id,
+      ended.id,
+      otherOrganizers.id,
+      "not-a-uuid",
+    ]);
+    expect(labels.ok && [...labels.value].sort((a, b) => a.label.localeCompare(b.label))).toEqual([
+      { membershipId: owner.id, label: "Ana" },
+      { membershipId: ended.id, label: "ex-membro" },
+    ]);
+  });
+
+  it("gives a non-member NOT_FOUND for the members and the labels (BR13.1)", async () => {
+    const { portFor, personalOf } = await setup();
+    expect(await portFor(BETO).listActiveMembers(personalOf(ANA))).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+    expect(await portFor(BETO).getMembershipLabels(personalOf(ANA), [])).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
   it("answers NOT_FOUND for the last used organizer of a person without memberships", async () => {
     const store = createInMemoryStore();
     const repos = inMemoryRepositories(store, ANA);

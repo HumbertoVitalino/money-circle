@@ -22,3 +22,13 @@ export function pickLastUsedOrganizer(usages: readonly MembershipUsage[]): strin
   if (best) return best.organizerId;
   return usages.find((usage) => usage.organizerKind === "personal")?.organizerId ?? null;
 }
+
+/** BR9.2: the personal organizer first, then the shared ones by name. */
+export function sortForSwitcher<T extends { name: string; kind: "personal" | "shared" }>(
+  organizers: readonly T[],
+): T[] {
+  return [...organizers].sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === "personal" ? -1 : 1;
+    return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+  });
+}

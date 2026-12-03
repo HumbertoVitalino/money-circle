@@ -36,7 +36,8 @@ channels:
         (1) se for a única participante ativa (o espaço pessoal ou um compartilhado
         sem outros membros), apaga o organizador e publica OrganizerDeleted;
         (2) senão, se for dona, a posse passa ao membro ativo mais antigo;
-        (3) em seguida a participação vira ex-membro e publica MembershipEnded.
+        (3) em seguida a participação vira ex-membro e publica MembershipEnded;
+        (4) por fim apaga os convites pendentes para o email da pessoa.
       - 'Ledger (U4): apaga os cartões da pessoa'
   MembershipEnded:
     address: organizers.membership-ended.v1
@@ -45,17 +46,21 @@ channels:
         $ref: '#/components/messages/MembershipEnded'
     x-publisher: Organizers (U3), ao sair, ser removido ou na reação a AccountDeleted
     x-subscribers:
-      - 'IncomeSplit (U6): apaga a renda e a preferência de visibilidade da participação'
+      - 'IncomeSplit (U6): congela os meses fechados e então apaga a renda e a preferência de visibilidade da participação'
   OrganizerDeleted:
     address: organizers.organizer-deleted.v1
     messages:
       OrganizerDeleted:
         $ref: '#/components/messages/OrganizerDeleted'
     x-publisher: Organizers (U3), ao apagar um organizador ou na reação a AccountDeleted
+    # Order inside the transaction (U3): publish OrganizerDeleted first, while the caller is still
+    # the active owner (or the only active participant), and only then delete the invitations,
+    # the memberships and the organizer. Categories (U2) requires that order.
+    x-order: publica antes de apagar convites, participações e o organizador, com a dona ainda ativa
     x-subscribers:
       - 'Categories (U2): apaga as categorias do organizador'
       - 'Ledger (U4): apaga lançamentos, séries recorrentes e compras parceladas do organizador'
-      - 'IncomeSplit (U6): apaga rendas e preferências do organizador'
+      - 'IncomeSplit (U6): apaga rendas, preferências e meses congelados do organizador'
 operations:
   publishAccountActivated: { action: send, channel: { $ref: '#/channels/AccountActivated' } }
   publishOrganizerCreated: { action: send, channel: { $ref: '#/channels/OrganizerCreated' } }

@@ -1,6 +1,7 @@
 // Organizers infrastructure: Organizer repository over `app.organizer`, inside the person's
 // transaction. RLS lets the person see the organizers where she is an active member and her
-// own personal organizer; in U1 she can only create her personal one.
+// own personal organizer; she creates only her personal one directly. Shared organizers are
+// created and deleted by the restricted functions of the u3_organizers_security migration.
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { membership, organizer } from "@/platform/db/schema";
@@ -27,6 +28,18 @@ export interface OrganizerRepository {
   findPersonalOf(personId: string): Promise<OrganizerRecord | null>;
   /** Organizers where the person has an active membership, oldest membership first. */
   listForPerson(personId: string): Promise<OrganizerListItem[]>;
+  /** U3. A shared organizer with the caller as owner (app.create_shared_organizer). */
+  createShared(name: string): Promise<string>;
+  /** U3. Deletes a shared organizer of which the caller is the owner (app.delete_organizer). */
+  deleteShared(organizerId: string): Promise<void>;
+  /**
+   * U3. Marks the transaction as an account deletion (`app.account_deleting`, local to it): the
+   * only way app.delete_sole_organizer_on_account_deletion runs (plan adjustment 2). Answers the
+   * person of the transaction, so the reaction checks it is her own account.
+   */
+  markAccountDeletion(): Promise<string | null>;
+  /** U3. Deletes an organizer whose only active participant is the caller, on account deletion. */
+  deleteSoleOnAccountDeletion(organizerId: string): Promise<void>;
 }
 
 export function createOrganizerRepository(tx: PersonTx): OrganizerRepository {
@@ -50,21 +63,55 @@ export function createOrganizerRepository(tx: PersonTx): OrganizerRepository {
     },
 
     async listForPerson(personId) {
-      const activeMembers = sql<number>`(
-        select count(*)::int from ${membership} m
-        where m.organizer_id = ${organizer.id} and m.status = 'active'
-      )`;
-      return tx
-        .select({
-          organizerId: organizer.id,
-          name: organizer.name,
-          kind: organizer.kind,
-          activeMemberCount: activeMembers,
-        })
-        .from(membership)
-        .innerJoin(organizer, eq(organizer.id, membership.organizerId))
-        .where(and(eq(membership.personId, personId), eq(membership.status, "active")))
-        .orderBy(asc(membership.joinedAt), asc(organizer.id));
+      return buildListForPersonQuery(tx, personId);
+    },
+
+    async createShared(name) {
+      const rows = await tx.execute<{ id: string }>(
+        sql`select app.create_shared_organizer(${name}) as id`,
+      );
+      const id = rows[0]?.id;
+      if (!id) throw new Error("create_shared_organizer returned no organizer");
+      return id;
+    },
+
+    async deleteShared(organizerId) {
+      await tx.execute(sql`select app.delete_organizer(${organizerId}::uuid)`);
+    },
+
+    async markAccountDeletion() {
+      const rows = await tx.execute<{ caller: string | null }>(
+        sql`select set_config('app.account_deleting', 'on', true), auth.uid() as caller`,
+      );
+      return rows[0]?.caller ?? null;
+    },
+
+    async deleteSoleOnAccountDeletion(organizerId) {
+      await tx.execute(
+        sql`select app.delete_sole_organizer_on_account_deletion(${organizerId}::uuid)`,
+      );
     },
   };
+}
+
+/**
+ * The switcher's query, answered through membership_person_status_idx (NFR1.8, NFR10.7);
+ * exported so the integration test can EXPLAIN the very same SQL.
+ */
+export function buildListForPersonQuery(tx: PersonTx, personId: string) {
+  const activeMembers = sql<number>`(
+    select count(*)::int from ${membership} m
+    where m.organizer_id = ${organizer.id} and m.status = 'active'
+  )`;
+  return tx
+    .select({
+      organizerId: organizer.id,
+      name: organizer.name,
+      kind: organizer.kind,
+      activeMemberCount: activeMembers,
+    })
+    .from(membership)
+    .innerJoin(organizer, eq(organizer.id, membership.organizerId))
+    .where(and(eq(membership.personId, personId), eq(membership.status, "active")))
+    .orderBy(asc(membership.joinedAt), asc(organizer.id));
 }

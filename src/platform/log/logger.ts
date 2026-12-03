@@ -13,15 +13,23 @@ export interface LogEntry {
   outcome: string;
   errorType?: string;
   durationMs: number;
+  /** U4: how many rows a step wrote, only as a number (month.ensure, observability-design). */
+  count?: number;
 }
 
 const LEVELS = new Set<LogLevel>(["info", "warn", "error"]);
 const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Route names are code constants such as "action:recordTransaction", "route:auth/confirmar"
-// or, for the category actions, "category.create" (NFR13.7).
-const ROUTE = /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|category\.[a-z_]{1,40})$/;
-// "ok", "unexpected" or a DomainError / limiter code.
-const OUTCOME = /^(ok|unexpected|[A-Z][A-Z_]{1,39})$/;
+// or, for the category, organizer, invitation, membership, transaction, series, installment,
+// card, month, overview, split and income actions, "category.create", "organizer.switch",
+// "invitation.email_failed", "transaction.record", "month.ensure", "overview.export",
+// "split.freeze", "income.save" (NFR13.7, NFR13.9, NFR13.11, NFR13.12, NFR13.13).
+const ROUTE =
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income)\.[a-z_]{1,40})$/;
+// "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
+const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
+/** Outcomes that carry the type of their error. */
+const WITH_ERROR_TYPE = new Set(["unexpected", "email_failed"]);
 const ERROR_TYPE = /^[A-Za-z][A-Za-z0-9_]{0,59}$/;
 
 export type LogSink = (line: string) => void;
@@ -57,11 +65,14 @@ export function sanitizeLogEntry(input: Record<string, unknown>): LogEntry {
     outcome,
     durationMs: Math.max(0, Math.round(duration)),
   };
-  if (outcome === "unexpected") {
+  if (WITH_ERROR_TYPE.has(outcome)) {
     entry.errorType =
       typeof input.errorType === "string" && ERROR_TYPE.test(input.errorType)
         ? input.errorType
         : "Error";
+  }
+  if (typeof input.count === "number" && Number.isSafeInteger(input.count) && input.count >= 0) {
+    entry.count = input.count;
   }
   return entry;
 }

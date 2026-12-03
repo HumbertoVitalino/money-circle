@@ -9,7 +9,91 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "transaction.idempotencyConflict":
     "Este registro já foi feito com outros dados. Abra o registro de novo.",
   input: "Confira os dados e tente de novo.",
+  // U4 (rules.md BR14.x–BR17.x).
+  "kind.invalid": "Escolha Saída ou Entrada",
+  "date.invalid": "Escolha uma data",
+  "date.tooFar": "Escolha uma data até 12 meses à frente",
+  "date.recurringTooOld": "Um recorrente começa no máximo 12 meses atrás",
+  "description.tooLong": "Use até 140 caracteres",
+  "description.invalid": "Confira a descrição",
+  "installments.count": "Escolha de 2 a 24 parcelas",
+  "installments.card": "Escolha um cartão",
+  "installments.tooSmall": "Cada parcela precisa ter pelo menos R$ 0,01",
+  "installments.expenseOnly": "Só saídas podem ser parceladas",
+  "installments.notRecurring": "Um parcelado não se repete todo mês",
+  "transaction.not_found": "Este lançamento não existe mais.",
+  "transaction.isInstallment": "Edite a compra parcelada inteira.",
+  "series.monthBefore": "Escolha um mês a partir do início do recorrente",
+  "series.endBeforeStart": "Escolha um mês a partir do início do recorrente",
+  "series.not_found": "Este recorrente não existe mais.",
+  "month.invalid": "Escolha um mês",
+  "undo.expired": "Não dá mais para desfazer. Edite o lançamento.",
+  "undo.notAuthor": "Não dá mais para desfazer. Edite o lançamento.",
+  // U6 (BR20.7).
+  "splitMode.notAllowed": "Só despesas de organizadores compartilhados são divididas.",
+  "splitMode.invalid": "Escolha Dividida ou Individual",
 };
+
+// pt-BR texts of the Divisão (rules.md BR20.x of U6). Never an income, a proportion or a share.
+export const SPLIT_MESSAGES: Record<string, string> = {
+  "income.zero": "Informe uma renda maior que zero",
+  "income.max": "O valor máximo é R$ 9.999.999,99",
+  "income.invalid": "Informe uma renda maior que zero",
+  "income.futureMonth": "Escolha um mês até o atual",
+  "income.consentRequired": "Marque a concordância para salvar",
+  "income.visibility": "Escolha quem vê o valor",
+  "income.frozen": "Esta divisão foi guardada e não muda mais",
+  "month.invalid": "Escolha um mês",
+  "split.unavailable": "A divisão existe só em organizadores com 2 ou mais membros.",
+  "organizer.not_found": "Não encontrado.",
+  input: "Confira os dados e tente de novo.",
+};
+
+export function splitMessage(reason: string): string {
+  return SPLIT_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
+}
+
+export const SPLIT_TOASTS = {
+  incomeSaved: "Renda salva.",
+  visibilitySaved: "Preferência salva.",
+  consentWithdrawn: "Sua renda não é mais usada neste organizador.",
+} as const;
+
+/** U4 (BR14.7): the failure of a send; what was typed stays. */
+export const SAVE_FAILED = "Não foi possível salvar. Seu lançamento continua aqui.";
+
+/** U4 (BR14.1): the toast of the quick record, with "Desfazer". */
+export function recordedMessage(kind: "expense" | "income"): string {
+  return kind === "income" ? "Receita registrada." : "Gasto registrado.";
+}
+
+export const LEDGER_TOASTS = {
+  undone: "Registro desfeito.",
+  saved: "Alterações salvas.",
+  deleted: "Lançamento excluído.",
+  purchaseDeleted: "Compra excluída.",
+  seriesEnded: "Recorrente encerrado.",
+} as const;
+
+// pt-BR texts of the cards (rules.md BR16.x).
+export const CARD_MESSAGES: Record<string, string> = {
+  "card.nameRequired": "Informe um nome",
+  "card.nameTooLong": "Use até 40 caracteres",
+  "card.closingDay": "Informe um dia entre 1 e 31",
+  "card.not_found": "Não encontrado.",
+  input: "Confira os dados e tente de novo.",
+};
+
+export const CARD_TOASTS = {
+  created: "Cartão cadastrado.",
+  updated: "Cartão alterado.",
+  archived: "Cartão arquivado.",
+  restored: "Cartão restaurado.",
+} as const;
+
+export function cardMessage(reason: string): string {
+  return CARD_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
+}
 
 export const APP_MESSAGES = {
   recorded: "Gasto registrado.",
@@ -47,4 +131,87 @@ export const CATEGORY_TOASTS = {
 
 export function categoryMessage(reason: string): string {
   return CATEGORY_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
+}
+
+// pt-BR texts of the shared organizers (rules.md BR9.x–BR13.x of U3).
+export const ORGANIZER_MESSAGES: Record<string, string> = {
+  "organizer.nameRequired": "Dê um nome ao organizador",
+  "organizer.nameTooLong": "Use até 60 caracteres",
+  "organizer.not_found": "Não encontrado.",
+  "organizer.personal": "O Pessoal não é compartilhado.",
+  "membership.ownerOnly": "Só a dona do organizador pode fazer isso.",
+  "membership.ownerCannotLeave": "Para sair, apague o organizador.",
+  "membership.cannotRemoveSelf": "Para sair, apague o organizador.",
+  "membership.not_found": "Não encontrado.",
+  "invitation.emailInvalid": "Informe um email válido",
+  "invitation.alreadyMember": "Esse email já participa deste organizador",
+  "invitation.limitReached": "Você enviou muitos convites hoje. Tente de novo amanhã.",
+  "invitation.resendTooSoon": "Espere alguns minutos para reenviar.",
+  "invitation.not_found": "Este convite não existe mais.",
+  input: "Confira os dados e tente de novo.",
+};
+
+export function organizerMessage(reason: string): string {
+  return ORGANIZER_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
+}
+
+/** BR10.1: "ana@email.com já participa deste organizador". */
+export function alreadyMemberMessage(email: string): string {
+  return `${email} já participa deste organizador`;
+}
+
+export const ORGANIZER_TEXTS = {
+  emptySwitcher: "Crie um organizador para organizar o dinheiro com outras pessoas.",
+  switcherFailed: "Não foi possível carregar seus organizadores.",
+  createOrganizer: "Criar organizador",
+  inviteSent: (email: string) => `Convite enviado para ${email}`,
+  /** BR10.7 */
+  inviteEmailFailed: "O convite foi criado, mas o email não foi enviado. Tente reenviar.",
+  inviteCancelled: "Convite cancelado.",
+  memberRemoved: (name: string) => `${name} não participa mais deste organizador.`,
+} as const;
+
+/** BR10.4, BR10.5: the screens of a link that cannot be accepted. */
+export const INVITATION_NOTICES = {
+  expired: "Este convite expirou. Peça um novo para quem convidou você.",
+  not_found: "Este convite não vale mais. Peça um novo para quem convidou você.",
+  rate_limited: "Muitas tentativas. Tente de novo em alguns minutos.",
+  otherEmail: (email: string) => `Este convite foi enviado para ${email}`,
+} as const;
+
+/** T12: "Você e Ana organizam este espaço." */
+export function membersSentence(otherNames: readonly string[]): string {
+  if (otherNames.length === 0) return "Só você organiza este espaço.";
+  if (otherNames.length === 1) return `Você e ${otherNames[0]} organizam este espaço.`;
+  const head = otherNames.slice(0, -1).join(", ");
+  return `Você, ${head} e ${otherNames.at(-1)} organizam este espaço.`;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** BR12.1: "Apagar Casa? Isso apaga 42 lançamentos e tira o acesso de 2 membros." */
+export function deleteImpactText(
+  organizerName: string,
+  impact: { transactionCount: number; memberCount: number },
+): { title: string; impact: string } {
+  return {
+    title: `Apagar ${organizerName}?`,
+    impact: `Isso apaga ${plural(impact.transactionCount, "lançamento", "lançamentos")} e tira o acesso de ${plural(impact.memberCount, "membro", "membros")}.`,
+  };
+}
+
+/** "dd/mm" in Brasília. */
+export function dayMonth(iso: string): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+  }).format(new Date(iso));
+}
+
+/** T12: "convite enviado em 20/11, expira em 27/11". */
+export function invitationDates(sentAt: string, expiresAt: string): string {
+  return `convite enviado em ${dayMonth(sentAt)}, expira em ${dayMonth(expiresAt)}`;
 }

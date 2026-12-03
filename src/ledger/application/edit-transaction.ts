@@ -1,0 +1,292 @@
+// Ledger application: the edit screen (T6, F3). Any active member opens, changes and saves a
+// transaction (FR6.4): a single one (BR14.5), an occurrence "só este mês" or "este e os
+// próximos" (BR15.3, BR15.4), or a whole installment purchase, whose installments are written
+// again by the database with the purchase's author (BR17.6, BR15.9). Type and organizer never
+// change. Each save runs in one person transaction (NFR9.18). U6: the split mark changes with the
+// save, for this transaction, the series from this month on, or the whole purchase (BR20.7).
+import type { TransactionViewV1 } from "@/ledger/contracts/ledger-port.v1";
+import {
+  firstInstallmentMonth,
+  installmentSchedule,
+  validateInstallments,
+} from "@/ledger/domain/installment-rules";
+import { type OccurrenceScope, planForward } from "@/ledger/domain/recurring-rules";
+import {
+  normalizeDescription,
+  resolveSplitMode,
+  type SplitMode,
+  type TransactionKind,
+  validateAmount,
+  validateOccurredOn,
+} from "@/ledger/domain/transaction-rules";
+import type { InstallmentPurchaseRecord } from "@/ledger/infrastructure/installment-purchase-repository";
+import type { TransactionRecord } from "@/ledger/infrastructure/transaction-repository";
+import type { Result } from "@/shared-kernel/contracts/result.v1";
+import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
+import { isUuid, notFound, ok, validation } from "@/shared-kernel/result";
+import { type LedgerDeps, required, toTransactionView } from "./record-transaction";
+
+export interface PurchaseSummary {
+  purchaseId: string;
+  totalAmountCents: number;
+  installmentCount: number;
+  purchasedOn: string;
+  categoryId: string;
+  description: string | null;
+  /** Opaque; the screen shows the card's name only to its owner (NFR3.18). */
+  cardId: string | null;
+  firstMonth: string;
+  lastMonth: string;
+  /** The amount of the first and of the last installment (BR17.4). */
+  installmentCents: number;
+  lastInstallmentCents: number;
+}
+
+export type EditableTransaction = {
+  transaction: TransactionViewV1;
+  /** When it was written ("Registrado por Ana em 27/11"). */
+  createdAt: string;
+} & (
+  | { type: "single" }
+  | { type: "occurrence"; seriesId: string; occurrenceMonth: string; startMonth: string }
+  | { type: "installment"; purchase: PurchaseSummary }
+);
+
+export type EditDeps = Pick<
+  LedgerDeps,
+  "organizers" | "categories" | "transactions" | "series" | "purchases" | "account" | "now"
+>;
+
+export const transactionNotFound = () => notFound<never>("transaction.not_found");
+
+/** The transaction of the organizer, when the caller is an active member, with its kind. */
+export async function findVisible(
+  deps: Pick<EditDeps, "organizers" | "transactions">,
+  organizerId: string,
+  transactionId: string,
+): Promise<Result<TransactionRecord & { organizerKind: "personal" | "shared" }>> {
+  const membership = await deps.organizers.requireActiveMembership(organizerId);
+  if (!membership.ok) return membership;
+  const record = isUuid(transactionId) ? await deps.transactions.findById(transactionId) : null;
+  return record && record.organizerId === organizerId
+    ? ok({ ...record, organizerKind: membership.value.organizerKind })
+    : transactionNotFound();
+}
+
+/**
+ * U6, BR20.7: the mark asked by the edit screen, when it asked one. Only an expense of a shared
+ * organizer has a mark; asking it elsewhere is refused.
+ */
+function askedSplitMode(
+  requested: SplitMode | null | undefined,
+  kind: TransactionKind,
+  organizerKind: "personal" | "shared",
+): Result<{ splitMode?: SplitMode }> {
+  if (requested === undefined || requested === null) return ok({});
+  const resolved = resolveSplitMode({ kind, organizerKind, requested });
+  if (!resolved.ok) return resolved;
+  return ok(resolved.value ? { splitMode: resolved.value } : {});
+}
+
+export function summarizePurchase(purchase: InstallmentPurchaseRecord): PurchaseSummary {
+  const schedule = installmentSchedule({
+    purchasedOn: purchase.purchasedOn,
+    closingDay: purchase.closingDayUsed,
+    totalAmountCents: purchase.totalAmountCents,
+    installmentCount: purchase.installmentCount,
+  });
+  return {
+    purchaseId: purchase.purchaseId,
+    totalAmountCents: purchase.totalAmountCents,
+    installmentCount: purchase.installmentCount,
+    purchasedOn: purchase.purchasedOn,
+    categoryId: purchase.categoryId,
+    description: purchase.description,
+    cardId: purchase.cardId,
+    firstMonth: schedule[0]?.month ?? purchase.firstInstallmentMonth,
+    lastMonth: schedule.at(-1)?.month ?? purchase.firstInstallmentMonth,
+    installmentCents: schedule[0]?.amountCents ?? 0,
+    lastInstallmentCents: schedule.at(-1)?.amountCents ?? 0,
+  };
+}
+
+/** F3.1: opens a transaction for editing, with its series or its whole purchase. */
+export async function loadForEdit(
+  input: { organizerId: string; transactionId: string },
+  deps: EditDeps,
+): Promise<Result<EditableTransaction>> {
+  const found = await findVisible(deps, input.organizerId, input.transactionId);
+  if (!found.ok) return found;
+  const record = found.value;
+  const base = { transaction: toTransactionView(record), createdAt: record.createdAt };
+  if (record.installmentPurchaseId) {
+    const purchase = await required(deps.purchases, "the purchase repository").findById(
+      record.installmentPurchaseId,
+    );
+    if (!purchase) return transactionNotFound();
+    return ok({ ...base, type: "installment", purchase: summarizePurchase(purchase) });
+  }
+  if (record.recurringSeriesId && record.occurrenceMonth) {
+    const series = await required(deps.series, "the series repository").findById(
+      record.recurringSeriesId,
+    );
+    if (!series) return transactionNotFound();
+    return ok({
+      ...base,
+      type: "occurrence",
+      seriesId: series.seriesId,
+      occurrenceMonth: record.occurrenceMonth,
+      startMonth: series.startMonth,
+    });
+  }
+  return ok({ ...base, type: "single" });
+}
+
+export interface EditTransactionInput {
+  organizerId: string;
+  transactionId: string;
+  amountCents: number;
+  categoryId: string;
+  occurredOn: string;
+  description: string | null;
+  /** Only for an occurrence: "só este mês" (default) or "este e os próximos". */
+  scope?: OccurrenceScope;
+  /** U6 (BR20.7): "Dividida" or "Individual", only for an expense of a shared organizer. */
+  splitMode?: SplitMode | null;
+}
+
+/** BR14.5, BR15.3, BR15.4: saves a single transaction or an occurrence. */
+export async function editTransaction(
+  input: EditTransactionInput,
+  deps: EditDeps,
+): Promise<Result<TransactionViewV1>> {
+  const found = await findVisible(deps, input.organizerId, input.transactionId);
+  if (!found.ok) return found;
+  const record = found.value;
+  if (record.installmentPurchaseId) return validation("transaction", "transaction.isInstallment");
+
+  const amount = validateAmount(input.amountCents);
+  if (!amount.ok) return amount;
+  const category = await deps.categories.validateForTransaction(
+    input.organizerId,
+    input.categoryId,
+    record.kind,
+  );
+  if (!category.ok) return category;
+  const today = civilDateInSaoPaulo((deps.now ?? (() => new Date()))());
+  // Editing the date of an existing occurrence only follows the 12 months ahead (NFR9 note).
+  const date = validateOccurredOn(input.occurredOn, today);
+  if (!date.ok) return date;
+  const description = normalizeDescription(input.description);
+  if (!description.ok) return description;
+  const split = askedSplitMode(input.splitMode, record.kind, record.organizerKind);
+  if (!split.ok) return split;
+  const changes = {
+    amountCents: amount.value.cents,
+    categoryId: input.categoryId,
+    occurredOn: date.value,
+    description: description.value,
+    ...split.value,
+  };
+
+  let seriesWritten = false;
+  if (input.scope === "forward" && record.recurringSeriesId && record.occurrenceMonth) {
+    const series = required(deps.series, "the series repository");
+    const current = await series.findById(record.recurringSeriesId);
+    if (!current) return transactionNotFound();
+    const plan = planForward(current, record.occurrenceMonth, changes);
+    if (!plan.ok) return plan;
+    const values = { ...plan.value.series, ...split.value };
+    if (!(await series.update(current.seriesId, values))) return transactionNotFound();
+    seriesWritten = true;
+    await series.updateOccurrencesFrom(current.seriesId, plan.value.fromMonth, values);
+  }
+
+  const updated = await deps.transactions.update(record.transactionId, changes);
+  if (updated) return ok(toTransactionView(updated));
+  // NFR9.18: the series and its occurrences were already written in this transaction; an
+  // expected-error result would commit them half done, so throw to roll the whole edit back.
+  if (seriesWritten) throw new ForwardEditInterruptedError();
+  return transactionNotFound();
+}
+
+/** Thrown when "este e os próximos" cannot finish after writing the series (NFR9.18). */
+export class ForwardEditInterruptedError extends Error {
+  override readonly name = "ForwardEditInterruptedError";
+  constructor() {
+    super("the forward edit could not update the occurrence after writing the series");
+  }
+}
+
+export interface EditPurchaseInput {
+  organizerId: string;
+  purchaseId: string;
+  totalAmountCents: number;
+  installmentCount: number;
+  purchasedOn: string;
+  categoryId: string;
+  description: string | null;
+  /** A new card: only one of the caller's own active cards (BR17.6). */
+  cardId?: string | null;
+  /** U6 (BR20.7): copied to every installment by app.write_installments. */
+  splitMode?: SplitMode | null;
+}
+
+/** BR17.6: changes the whole purchase and writes all its installments again. */
+export async function editPurchase(
+  input: EditPurchaseInput,
+  deps: EditDeps,
+): Promise<Result<PurchaseSummary>> {
+  const membership = await deps.organizers.requireActiveMembership(input.organizerId);
+  if (!membership.ok) return membership;
+  const purchases = required(deps.purchases, "the purchase repository");
+  const purchase = isUuid(input.purchaseId) ? await purchases.findById(input.purchaseId) : null;
+  if (!purchase || purchase.organizerId !== input.organizerId) return transactionNotFound();
+
+  const checked = validateInstallments({
+    kind: "expense",
+    totalAmountCents: input.totalAmountCents,
+    installmentCount: input.installmentCount,
+  });
+  if (!checked.ok) return checked;
+  const amount = validateAmount(input.totalAmountCents);
+  if (!amount.ok) return amount;
+  const category = await deps.categories.validateForTransaction(
+    input.organizerId,
+    input.categoryId,
+    "expense",
+  );
+  if (!category.ok) return category;
+  const today = civilDateInSaoPaulo((deps.now ?? (() => new Date()))());
+  const date = validateOccurredOn(input.purchasedOn, today);
+  if (!date.ok) return date;
+  const description = normalizeDescription(input.description);
+  if (!description.ok) return description;
+  const split = askedSplitMode(input.splitMode, "expense", membership.value.organizerKind);
+  if (!split.ok) return split;
+
+  let card: { cardId: string; closingDayUsed: number } | undefined;
+  if (input.cardId && input.cardId !== purchase.cardId) {
+    const closing = isUuid(input.cardId)
+      ? await required(deps.account, "the account port").getCardClosingDay(input.cardId)
+      : null;
+    if (!closing?.ok) return validation("cardId", "installments.card");
+    card = { cardId: input.cardId, closingDayUsed: closing.value.closingDay };
+  }
+  const closingDay = card?.closingDayUsed ?? purchase.closingDayUsed;
+
+  const changed = await purchases.update(purchase.purchaseId, {
+    totalAmountCents: input.totalAmountCents,
+    installmentCount: input.installmentCount,
+    purchasedOn: date.value,
+    firstInstallmentMonth: firstInstallmentMonth(date.value, closingDay),
+    categoryId: input.categoryId,
+    description: description.value,
+    card,
+    ...split.value,
+  });
+  if (!changed) return transactionNotFound();
+  await purchases.writeInstallments(purchase.purchaseId);
+  const saved = await purchases.findById(purchase.purchaseId);
+  return saved ? ok(summarizePurchase(saved)) : transactionNotFound();
+}

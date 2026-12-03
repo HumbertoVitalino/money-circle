@@ -58,6 +58,63 @@ export function monthBounds(month: MonthRef): { fromDate: CivilDate; toDate: Civ
   };
 }
 
+function parseMonth(month: MonthRef): { year: number; monthNumber: number } {
+  const match = MONTH_REF.exec(month);
+  if (!match) throw new RangeError("Invalid MonthRef");
+  return { year: Number(match[1]), monthNumber: Number(match[2]) };
+}
+
+function formatMonth(index: number): MonthRef {
+  const year = Math.floor(index / 12);
+  const monthNumber = (index % 12) + 1;
+  return `${String(year).padStart(4, "0")}-${String(monthNumber).padStart(2, "0")}`;
+}
+
+function monthIndex(month: MonthRef): number {
+  const { year, monthNumber } = parseMonth(month);
+  return year * 12 + monthNumber - 1;
+}
+
+/** The last day of a month: 28, 29, 30 or 31. */
+export function lastDayOfMonth(month: MonthRef): number {
+  const { year, monthNumber } = parseMonth(month);
+  return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+}
+
+/** BR15.2, BR17.2: the day in the month, or the month's last day when the month is shorter. */
+export function effectiveDay(month: MonthRef, day: number): number {
+  if (!Number.isInteger(day) || day < 1 || day > 31) throw new RangeError("Invalid day");
+  return Math.min(day, lastDayOfMonth(month));
+}
+
+/** The civil date of `day` in `month`, on the last day of shorter months (BR15.2). */
+export function dateInMonth(month: MonthRef, day: number): CivilDate {
+  return `${month}-${String(effectiveDay(month, day)).padStart(2, "0")}`;
+}
+
+/** The month `count` months after `month` (before, when negative). */
+export function addMonths(month: MonthRef, count: number): MonthRef {
+  if (!Number.isInteger(count)) throw new RangeError("Invalid month count");
+  return formatMonth(monthIndex(month) + count);
+}
+
+/** How many months from `from` to `to`: 0 for the same month, negative when `to` is before. */
+export function monthDistance(from: MonthRef, to: MonthRef): number {
+  return monthIndex(to) - monthIndex(from);
+}
+
+/** The months from `from` to `to`, both included; empty when `to` is before `from`. */
+export function monthRange(from: MonthRef, to: MonthRef): MonthRef[] {
+  const start = monthIndex(from);
+  const length = monthIndex(to) - start + 1;
+  return Array.from({ length: Math.max(0, length) }, (_, offset) => formatMonth(start + offset));
+}
+
+/** The day of a civil date (1 to 31). */
+export function dayOfDate(date: CivilDate): number {
+  return Number(date.slice(8, 10));
+}
+
 /** The civil date one day before (for "Ontem"). */
 export function previousCivilDate(date: CivilDate): CivilDate {
   const [year, month, day] = date.split("-").map(Number) as [number, number, number];

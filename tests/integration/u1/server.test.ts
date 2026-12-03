@@ -266,7 +266,8 @@ describe("recordTransaction (F4, AC4.8.1, AC4.8.3)", () => {
     });
     await vi.waitFor(async () => {
       const metrics =
-        await admin`select outcome from private.request_metric where route = 'action:recordTransaction'`;
+        // U4 logs the record as transaction.record (NFR13.11).
+        await admin`select outcome from private.request_metric where route = 'transaction.record'`;
       expect(metrics.map((m) => m.outcome)).toContain("ok");
     });
   });

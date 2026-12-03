@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { resendConfirmation, signIn } from "../actions";
+import { InviteBanner } from "../InviteBanner";
 import { type LinkNotice, SignInForm } from "./SignInForm";
 
 export const metadata: Metadata = { title: "Entrar · Orçabeto" };
@@ -11,5 +12,10 @@ export default async function SignInPage({
 }) {
   const { link } = await searchParams;
   const notice: LinkNotice = link === "invalido" || link === "indisponivel" ? link : null;
-  return <SignInForm signInAction={signIn} resendAction={resendConfirmation} linkNotice={notice} />;
+  return (
+    <>
+      <InviteBanner />
+      <SignInForm signInAction={signIn} resendAction={resendConfirmation} linkNotice={notice} />
+    </>
+  );
 }

@@ -3,7 +3,12 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "@/ui-kit/Button/Button";
-import { profileItems, visibleTabs } from "@/ui-kit/extension-registry";
+import {
+  formSections,
+  profileItems,
+  transactionMarks,
+  visibleTabs,
+} from "@/ui-kit/extension-registry";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import { EmptyState, ErrorState, LoadingRows } from "./States";
 
@@ -60,14 +65,82 @@ describe("toast and button", () => {
 });
 
 describe("extension points (contract 8)", () => {
-  it("registers the Lançamentos tab and the profile items", () => {
+  it("registers the Lançamentos and Resumo tabs and the profile items", () => {
     expect(
       visibleTabs({ organizerKind: "personal", activeMemberCount: 1 }).map((t) => t.label),
-    ).toEqual(["Lançamentos"]);
+    ).toEqual(["Lançamentos", "Resumo"]);
+    // U5 (T7): Resumo in every organizer, before Membros. U6 (T8): Divisão only with 2 or more
+    // active members of a shared organizer (BR20.1, FR8.9).
+    expect(
+      visibleTabs({ organizerKind: "shared", activeMemberCount: 2 }).map((t) => t.label),
+    ).toEqual(["Lançamentos", "Resumo", "Divisão", "Membros"]);
+    expect(
+      visibleTabs({ organizerKind: "shared", activeMemberCount: 1 }).map((t) => t.label),
+    ).toEqual(["Lançamentos", "Resumo", "Membros"]);
     expect(profileItems()).toEqual([
       { id: "account", label: "Nome e email", order: 10, href: "/perfil" },
+      // U5: the first item of the profile (T13)
+      {
+        id: "export",
+        label: "Exportar meus dados (CSV)",
+        order: 20,
+        href: "/perfil/exportar",
+      },
+      // U4, in the order of mockups.md (T13)
+      { id: "cards", label: "Cartões", order: 30, href: "/perfil/cartoes" },
       // U2
       { id: "categories", label: "Categorias", order: 40, href: "/perfil/categorias" },
+      // U4
+      {
+        id: "recurring",
+        label: "Lançamentos recorrentes",
+        order: 50,
+        href: "/perfil/recorrentes",
+      },
     ]);
+  });
+
+  it("registers the U4 marks and form sections (T5, T4, T6)", () => {
+    expect(transactionMarks({ recurring: true, installment: null, splitMode: null })).toEqual([
+      "recorrente",
+    ]);
+    expect(
+      transactionMarks({
+        recurring: false,
+        installment: { number: 3, count: 10 },
+        splitMode: null,
+      }),
+    ).toEqual(["3/10"]);
+    expect(transactionMarks({ recurring: false, installment: null, splitMode: null })).toEqual([]);
+    const ctx = { organizerKind: "personal" as const, activeMemberCount: 1 };
+    expect(formSections({ ...ctx, mode: "create" }).map((s) => s.id)).toEqual([
+      "description",
+      "recurring",
+      "installments",
+    ]);
+    expect(formSections({ ...ctx, mode: "edit" }).map((s) => s.id)).toEqual(["description"]);
+  });
+
+  it("registers the U6 split mark and the split-mode section only with 2 or more members (BR20.1, BR20.7)", () => {
+    const none = { recurring: false, installment: null };
+    expect(transactionMarks({ ...none, splitMode: "split" })).toEqual(["dividida"]);
+    expect(transactionMarks({ ...none, splitMode: "individual" })).toEqual(["individual"]);
+    expect(
+      transactionMarks({ recurring: true, installment: null, splitMode: "individual" }),
+    ).toEqual(["recorrente", "individual"]);
+    const shared = { organizerKind: "shared" as const, activeMemberCount: 2 };
+    expect(formSections({ ...shared, mode: "create" }).map((s) => s.id)).toEqual([
+      "description",
+      "recurring",
+      "installments",
+      "split-mode",
+    ]);
+    expect(formSections({ ...shared, mode: "edit" }).map((s) => s.id)).toEqual([
+      "description",
+      "split-mode",
+    ]);
+    expect(
+      formSections({ ...shared, activeMemberCount: 1, mode: "create" }).map((s) => s.id),
+    ).not.toContain("split-mode");
   });
 });

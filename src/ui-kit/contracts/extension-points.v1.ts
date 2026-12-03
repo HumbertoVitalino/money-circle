@@ -37,6 +37,8 @@ export interface OrganizerTabV1 {
   id: string;
   label: string;
   order: number;
+  /** Optional, added by U3: the address of the tab's screen (for example "/membros"). */
+  href?: string;
   visibleWhen: (ctx: {
     organizerKind: "personal" | "shared";
     activeMemberCount: number;

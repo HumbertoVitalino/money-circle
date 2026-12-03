@@ -3,7 +3,9 @@
 //
 // `node scripts/local-env.mjs` (run by `npm run db:start` and `npm run db:reset`):
 //   1. writes `.env.local` from `supabase status` the first time (the file is git-ignored and
-//      holds only local, throw-away values: a random app_server password and HMAC secret);
+//      holds only local, throw-away values: a random app_server password and HMAC secret, the
+//      SMTP port of the local mail catcher and a random health-check token), and adds the
+//      variables of later Units to an existing file when they are missing;
 //   2. sets the password of the `app_server` login role from DATABASE_URL. The migration creates
 //      the role without a password (NFR4.4); the password always comes from the environment.
 //
@@ -53,13 +55,30 @@ function localTestLines(status) {
   };
 }
 
+/**
+ * Server variables of the invitation emails (U3, infrastructure-specification.md): the SMTP port
+ * of the local mail catcher, without user or password, and a local health-check token. Added to
+ * an existing `.env.local` when missing.
+ */
+function localMailLines() {
+  return {
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: "54325",
+    SMTP_USER: "",
+    SMTP_PASSWORD: "",
+    INVITE_FROM: "convites@orcabeto.local",
+    HEALTH_CHECK_TOKEN: randomBytes(32).toString("hex"),
+  };
+}
+
 /** Writes `.env.local` from the running local stack, unless it already exists. */
 export function ensureLocalEnvFile() {
   if (existsSync(ENV_FILE)) {
     const current = readFileSync(ENV_FILE, "utf8");
-    const missing = Object.entries(localTestLines(readSupabaseStatus())).filter(
-      ([key]) => !new RegExp(`^${key}=`, "m").test(current),
-    );
+    const missing = Object.entries({
+      ...localTestLines(readSupabaseStatus()),
+      ...localMailLines(),
+    }).filter(([key]) => !new RegExp(`^${key}=`, "m").test(current));
     if (missing.length > 0) {
       const suffix = current.endsWith("\n") ? "" : "\n";
       appendFileSync(ENV_FILE, `${suffix}${missing.map(([k, v]) => `${k}=${v}`).join("\n")}\n`);
@@ -80,6 +99,8 @@ export function ensureLocalEnvFile() {
     `SUPABASE_PUBLISHABLE_KEY=${pick(status, "PUBLISHABLE_KEY", "ANON_KEY")}`,
     `AUTH_ATTEMPT_HMAC_SECRET=${randomBytes(32).toString("hex")}`,
     `APP_ORIGIN=${APP_ORIGIN}`,
+    "# Invitation emails: the SMTP port of the local mail catcher, no user or password.",
+    ...Object.entries(localMailLines()).map(([key, value]) => `${key}=${value}`),
     "# Test-only variables (local stack): migration owner, mail catcher and admin key.",
     ...Object.entries(localTestLines(status)).map(([key, value]) => `${key}=${value}`),
     "",

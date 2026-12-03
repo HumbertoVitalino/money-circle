@@ -50,6 +50,56 @@ export class UnexpectedError extends Error {
 }
 
 /**
+ * U4: logs a step that wrote `count` rows (only the number) and schedules its metric, at the
+ * warning level above `warnAbove` so it shows in the search for warnings (month.ensure,
+ * observability-design.md). Never throws.
+ */
+export function reportCount(
+  input: {
+    route: string;
+    correlationId: string;
+    count: number;
+    durationMs: number;
+    warnAbove: number;
+  },
+  options: ObserveOptions = {},
+): void {
+  const durationMs = Math.max(0, Math.round(input.durationMs));
+  writeLog(
+    {
+      ts: new Date().toISOString(),
+      level: input.count > input.warnAbove ? "warn" : "info",
+      correlationId: input.correlationId,
+      route: input.route,
+      outcome: "ok",
+      count: input.count,
+      durationMs,
+    },
+    options.sink,
+  );
+  const recordMetric = options.recordMetric ?? defaultRecordMetric;
+  const schedule = options.schedule ?? ((task) => void defaultSchedule(task));
+  schedule(async () => {
+    try {
+      await recordMetric(input.route, "ok", durationMs);
+    } catch (error) {
+      writeLog(
+        {
+          ts: new Date().toISOString(),
+          level: "warn",
+          correlationId: input.correlationId,
+          route: input.route,
+          outcome: "unexpected",
+          errorType: errorTypeOf(error),
+          durationMs: 0,
+        },
+        options.sink,
+      );
+    }
+  });
+}
+
+/**
  * Runs `work`, logs it and schedules the metric. `outcomeOf` maps the work's value to the
  * outcome ("ok" or a DomainError code). An exception is logged as "unexpected" with only its
  * type and rethrown as UnexpectedError carrying the correlation id (NFR13.2).

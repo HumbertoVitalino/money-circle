@@ -18,14 +18,39 @@ function fakeClient(rows: unknown[] = [{ result: true }], error?: unknown) {
 }
 
 describe("withServerCall", () => {
-  it("accepts exactly the five private functions", () => {
+  it("accepts exactly the seven private functions (U1, and U3's preview and counters)", () => {
     expect([...SERVER_FUNCTIONS].sort()).toEqual([
       "private.check_attempt",
       "private.health",
+      "private.invitation_preview",
       "private.is_blocked",
       "private.record_failure",
       "private.record_metric",
+      "private.take_invite_quota",
     ]);
+  });
+
+  it("calls the U3 functions with their arguments only", async () => {
+    const preview = fakeClient([{ result: { state: "expired" } }]);
+    expect(
+      await withServerCall(
+        "private.invitation_preview",
+        { tokenHash: "f".repeat(64) },
+        { database: preview.database },
+      ),
+    ).toEqual({ state: "expired" });
+    expect(preview.calls[0]?.text).toContain("private.invitation_preview(");
+    expect(preview.calls[0]?.values).toEqual(["f".repeat(64)]);
+
+    const quota = fakeClient([{ result: false }]);
+    expect(
+      await withServerCall(
+        "private.take_invite_quota",
+        { personKey: "p", invitationKey: "i" },
+        { database: quota.database },
+      ),
+    ).toBe(false);
+    expect(quota.calls[0]?.values).toEqual(["p", "i"]);
   });
 
   it.each(["app.is_active_member", "private.health; drop table app.transaction", "toString"])(

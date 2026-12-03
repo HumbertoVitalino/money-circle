@@ -92,9 +92,31 @@ describe("event catalog (contract 5)", () => {
     }
   });
 
-  it("delivers OrganizerDeleted to Categories (U2)", () => {
+  it("delivers OrganizerDeleted to Categories (U2), then to the Ledger (U4), then to IncomeSplit (U6)", () => {
     expect(UNITS_WITH_SUBSCRIBERS).toContain("U2");
-    expect(eventBus.subscribersOf("OrganizerDeleted")).toEqual(["Categories (U2)"]);
+    expect(UNITS_WITH_SUBSCRIBERS).toContain("U4");
+    expect(UNITS_WITH_SUBSCRIBERS).toContain("U6");
+    expect(eventBus.subscribersOf("OrganizerDeleted")).toEqual([
+      "Categories (U2)",
+      "Ledger (U4)",
+      "IncomeSplit (U6)",
+    ]);
+  });
+
+  it("delivers MembershipEnded to IncomeSplit (U6) alone (BR20.9, BR20.13)", () => {
+    expect(eventBus.subscribersOf("MembershipEnded")).toEqual(["IncomeSplit (U6)"]);
+    expect(catalog.get("MembershipEnded")?.subscribers).toEqual([
+      { name: "IncomeSplit (U6)", unit: "U6" },
+    ]);
+  });
+
+  it("delivers AccountDeleted to Organizers (U3), then to the Ledger (U4), and states the order of OrganizerDeleted", () => {
+    expect(UNITS_WITH_SUBSCRIBERS).toContain("U3");
+    expect(eventBus.subscribersOf("AccountDeleted")).toEqual(["Organizers (U3)", "Ledger (U4)"]);
+    const text = readFileSync(new URL("./catalog.asyncapi.yaml", import.meta.url), "utf8");
+    expect(text).toContain(
+      "x-order: publica antes de apagar convites, participações e o organizador, com a dona ainda ativa",
+    );
   });
 
   it("reads the folded and quoted subscriber entries", () => {

@@ -24,8 +24,21 @@ export async function recordTransactionAction(input: {
   amountCents: number;
   categoryId: string;
   idempotencyKey: string;
+  kind?: "expense" | "income";
+  occurredOn?: string;
+  description?: string | null;
+  recurring?: boolean;
+  installments?: { cardId: string; count: number } | null;
+  splitMode?: "split" | "individual";
 }): Promise<ActionResult<TransactionItem>> {
-  return handleRecordTransaction(input, await deps());
+  const result = await handleRecordTransaction(input, await deps());
+  // U4: a row of another organizer, a series or a purchase changes other screens too; U6: the
+  // split total of the month.
+  if (result.ok) {
+    revalidatePath("/perfil/recorrentes");
+    revalidatePath("/divisao");
+  }
+  return result;
 }
 
 export async function loadMoreTransactionsAction(input: {

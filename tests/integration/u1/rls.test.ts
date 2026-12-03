@@ -16,6 +16,16 @@ import {
 // NFR3.1–NFR3.3, NFR4.4, NFR4.5, BR5.1, AC4.8.2: Row Level Security proven against the local
 // Supabase with two real people, A and B.
 const APP_TABLES = ["user_profile", "organizer", "membership", "category", "transaction"] as const;
+// Tables of later Units, with their own RLS tests (U3: tests/integration/u3/rls.test.ts; U4:
+// tests/integration/u4/rls.test.ts).
+const LATER_APP_TABLES = [
+  "invitation",
+  "recurring_series",
+  "installment_purchase",
+  "card",
+] as const;
+// U4 lets active members change and delete transactions (BR14.5, BR14.6, FR6.4).
+const TABLES_WITHOUT_DELETE = APP_TABLES.filter((table) => table !== "transaction");
 
 const admin = adminSql();
 const appServer = appServerSql();
@@ -43,13 +53,13 @@ describe("catalog", () => {
     const [tables] = await admin<{ count: number }[]>`
       select count(*)::int as count from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'app' and c.relkind = 'r'`;
-    expect(tables?.count).toBe(APP_TABLES.length);
+    expect(tables?.count).toBe(APP_TABLES.length + LATER_APP_TABLES.length);
   });
 
   it("has a read and an insert policy on every app table", async () => {
     const rows = await admin<{ table: string; cmd: string }[]>`
       select tablename as table, cmd from pg_policies where schemaname = 'app'`;
-    for (const table of APP_TABLES) {
+    for (const table of [...APP_TABLES, ...LATER_APP_TABLES]) {
       const commands = rows.filter((row) => row.table === table).map((row) => row.cmd);
       expect(commands, table).toEqual(expect.arrayContaining(["SELECT", "INSERT"]));
     }
@@ -191,7 +201,7 @@ describe("person B against person A's data", () => {
 
   it.each([
     ["organizer", "name = 'X'", "id"],
-    ["transaction", "amount_cents = 1", "organizer_id"],
+    ["transaction", "organizer_id = organizer_id", "organizer_id"],
   ])("cannot update %s at all (no privilege)", async (table, assignment, column) => {
     await expectDbError(
       asPerson(appServer, personB.id, (tx) =>
@@ -215,7 +225,22 @@ describe("person B against person A's data", () => {
     expect(names.map((row) => row.name)).toEqual(["Alimentação", "Salário"]);
   });
 
-  it.each(APP_TABLES)("cannot delete from %s (no DELETE in U1)", async (table) => {
+  // U4 lets a member change and delete transactions (BR14.5, BR14.6); A's stay untouched.
+  it("changes and deletes no transaction of A", async () => {
+    await asPerson(appServer, personB.id, async (tx) => {
+      const changed = await tx`update app.transaction set amount_cents = 1
+                               where organizer_id = ${spaceA.organizerId}`;
+      expect(changed.count).toBe(0);
+      const deleted =
+        await tx`delete from app.transaction where organizer_id = ${spaceA.organizerId}`;
+      expect(deleted.count).toBe(0);
+    });
+    const rows = await admin`select amount_cents from app.transaction
+                             where organizer_id = ${spaceA.organizerId}`;
+    expect(rows.map((row) => row.amount_cents)).toEqual([5000]);
+  });
+
+  it.each(TABLES_WITHOUT_DELETE)("cannot delete from %s (no DELETE)", async (table) => {
     await expectDbError(
       asPerson(appServer, personB.id, (tx) => tx.unsafe(`delete from app.${table}`)),
       SQLSTATE.insufficientPrivilege,

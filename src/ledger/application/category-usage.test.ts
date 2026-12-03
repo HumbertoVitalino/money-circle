@@ -40,6 +40,12 @@ async function setup() {
       authorMembershipId,
       idempotencyKey: randomUUID(),
       createdAt: "2026-11-01T00:00:00.000Z",
+      recurringSeriesId: null,
+      occurrenceMonth: null,
+      installmentPurchaseId: null,
+      installmentNumber: null,
+      installmentCount: null,
+      splitMode: null,
     });
   return { store, organizerId, ledgerFor, add };
 }
