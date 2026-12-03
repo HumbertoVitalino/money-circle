@@ -1,0 +1,27 @@
+## Review
+
+**Verdict:** READY
+**Reviewer:** aidlc-architecture-reviewer-agent
+**Date:** 2026-11-29T20:03:41Z
+**Iteration:** 1
+**Verdict Dictated:** no
+
+### Findings
+
+| ID | Severity | Location | Finding | Required action | Status |
+|---|---|---|---|---|---|
+| R-01 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-design/security-design.md > Caminhos restritos, `private.take_invite_quota`, e Mudanças no esquema, `private.invite_quota` | A função incrementa "numa única instrução" os contadores da pessoa, do convite e da aplicação e só então devolve se cabe. Se o incremento for incondicional, os pedidos recusados de uma pessoa abusiva também consomem o teto de 100 por dia da aplicação, e uma só pessoa passa a bloquear os convites de todos. A tabela `private.invite_quota` não tem colunas, nem a definição das janelas (10 por 24 h, 1 a cada 10 min, 100 por dia: fixas ou deslizantes), nem limpeza de linhas antigas. A U1 já resolve isso com `auth_attempt` e `check_attempt`, e a U3 não diz se reaproveita esse modelo. O contador diário também é usado em observability-design.md como "emails de convite do dia", mas contaria tentativas e não envios | Definir a tabela (colunas, chave primária, janela) e a regra de incremento: o contador da aplicação só sobe quando os da pessoa e do convite aceitam, ou os três são checados antes de qualquer incremento, sem perder a atomicidade. Dizer se a janela é fixa como na U1 e como as linhas antigas são apagadas. Ajustar o texto da contagem diária para o que ela realmente mede, ou separar o contador de envios efetivos | New |
+| R-02 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-design/security-design.md > Caminhos restritos, `app.delete_organizer(organizador)`, e Ordem nas transações, Exclusão da conta | A função aceita "a única participante ativa na exclusão da conta", mas só recebe o organizador e não tem como saber que está na exclusão da conta. O Pessoal tem sempre uma só participante ativa. Assim, qualquer pessoa pode chamar a função direto contra o próprio Pessoal e apagá-lo a qualquer momento, o que a regra de que o Pessoal não é apagado (rules.md, linha 36: recusada no servidor) proíbe. A chamada isolada não aparece nos testes de segurança | Dar à função um parâmetro de motivo, ou duas funções separadas, e recusar o Pessoal fora da exclusão da conta. Definir como a exclusão da conta é reconhecida de forma que a pessoa não possa forjar, por exemplo por um estado que só a U7 fixa. Incluir nos testes de segurança o apagamento do Pessoal por chamada direta, que deve ser recusado | New |
+| R-03 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-design/security-design.md > `app.transfer_ownership_on_exit` e índice único parcial de dona ativa | O índice único parcial de dona ativa não é adiável. Promover o membro mais antigo antes de rebaixar ou encerrar a dona atual viola o índice. O desenho só diz "passa a posse" e depois `end_membership` | Escrever a ordem exata dentro da função: rebaixar a dona que sai e depois promover a nova, na mesma instrução ou em instruções seguidas, com teste de concorrência da saída da dona | New |
+| R-04 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-design/scalability-design.md > Índices novos | Os índices parciais de `membership` por pessoa e por organizador e data se sobrepõem aos índices da migração da U1 (`membership_person_status_idx`, `membership_organizer_status_idx`) e ao índice único parcial `membership_one_active_per_person`. O desenho não diz se os da U1 ficam, são trocados ou removidos | Dizer quais índices da U1 ficam e quais são substituídos, para a migração não duplicar escrita em `membership` | New |
+| R-05 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-design/security-design.md > Regras de acesso diretas, `invitation` e `app.accept_invitation` | Nada limita `expires_at` na inserção direta pelo membro: um membro pode gravar um prazo muito distante, e o texto não exige que o aceite confira que o perfil está ativado (`activated_at`) | Acrescentar uma restrição de prazo máximo à tabela `invitation` e dizer se o aceite exige perfil ativado | New |
+
+### Validation Tool Results
+
+| Tool | Result | Interpretation |
+|---|---|---|
+| Sem ferramentas de validação listadas pelo estágio | Não se aplica | Conferi à mão contra `supabase/migrations/20261128211632_u1_tables.sql`, `20261128211700_u1_security.sql` e `20261129023200_u2_categories_security.sql`, e contra `src/platform/db/server-call.ts`. A lista fechada da U1 tem 5 funções, então "passa a ter 7" confere. `FORCE ROW LEVEL SECURITY` com `SECURITY DEFINER` segue o precedente de `app.is_active_member` e `private.check_attempt` (dono com BYPASSRLS), e `ON CONFLICT` com índice parcial é viável. A sequência de apagamento é coerente com `app.delete_organizer_categories` da U2, que exige dona ativa e chave adiável |
+
+### Summary
+
+O desenho cobre os requisitos e se apoia bem nas migrações da U1 e da U2, mas deixa duas lacunas que o desenvolvedor teria de adivinhar. A primeira é o contador de convites, cujo incremento pode deixar uma pessoa abusiva esgotar o teto global e cujo esquema não está definido. A segunda é o apagamento do Pessoal por `delete_organizer`. Com 2 Major e nenhum Critical o veredito é READY, e os dois devem ser corrigidos antes da geração de código.

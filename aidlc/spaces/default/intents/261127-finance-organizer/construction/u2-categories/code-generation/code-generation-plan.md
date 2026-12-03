@@ -115,7 +115,7 @@
 
 ### Step 13 — Configuração
 
-- [ ] Nenhuma variável de ambiente nova. Rodar `npm run verify` inteiro e conferir que os testes da U1 continuam verdes e o piso de 80% se mantém.
+- [x] Nenhuma variável de ambiente nova. Rodar `npm run verify` inteiro e conferir que os testes da U1 continuam verdes e o piso de 80% se mantém.
 
 ### Step 14 — Documentação e rastreabilidade
 

@@ -151,6 +151,7 @@ export interface CategoriesPortV1 {
 - **U1:** `listMonthTransactions`.
 - **U2:** `getCategoryUsage`.
 - **U4:** `ensureMonth`, `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listTransactionsForExport` e `getSplitExpensesTotal`.
+- **U5 (mudança que acrescenta):** `getTransactionMonthRange(organizerIds)`, que devolve o primeiro e o último mês com lançamento (`{ first: MonthRef; last: MonthRef } | null`), e `getMonthTotalsByOrganizer(organizerIds, month)`, que garante o mês de cada organizador e devolve os totais de cada um numa consulta agrupada (`{ organizerId; incomeCents; expenseCents }[]`). As duas devolvem `NOT_FOUND` se a pessoa não for membro ativo de algum dos ids.
 
 **Quem consome:**
 - **U2:** as contagens de uso.

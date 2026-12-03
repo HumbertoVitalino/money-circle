@@ -1,0 +1,21 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u6-income-split",
+  "upstream_ids": ["NFR1","NFR2","NFR3","NFR4","NFR5","NFR6","NFR7","NFR8","NFR9","NFR10","NFR11","NFR12","NFR13","NFR14"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.21, NFR1.22, NFR1.23" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.5" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.26, NFR3.27, NFR3.28, NFR3.29" },
+    { "id": "NFR4", "status": "N/A", "target": "nenhum segredo novo nesta unidade" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.4" },
+    { "id": "NFR6", "status": "N/A", "target": "as tabelas novas ficam no banco de São Paulo já existente" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.13, NFR7.14, NFR7.15" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.6" },
+    { "id": "NFR9", "status": "OK", "target": "NFR9.25, NFR9.26, NFR9.27, NFR9.28" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.14, NFR10.15" },
+    { "id": "NFR11", "status": "OK", "target": "NFR11.9" },
+    { "id": "NFR12", "status": "N/A", "target": "as tabelas novas entram no backup da U1, sem trabalho desta unidade" },
+    { "id": "NFR13", "status": "OK", "target": "NFR13.13, NFR13.14" },
+    { "id": "NFR14", "status": "OK", "target": "NFR14.7" }
+  ]
+}

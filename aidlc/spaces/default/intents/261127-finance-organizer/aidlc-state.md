@@ -76,7 +76,58 @@
 
 
 
-- **Active Unit**: u2-categories
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- **Active Unit**: u6-income-split
 
 - **Unit Stage**: code-generation
 
@@ -142,7 +193,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-11-29T02:25:15Z
+- **Last Updated**: 2026-12-03T14:20:29Z
 
 - **Construction Autonomy Mode**: autonomous
 
