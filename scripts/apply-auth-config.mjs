@@ -132,6 +132,9 @@ export async function main({
   fetchImpl = fetch,
   log = console.log,
   templates,
+  attempts = 6,
+  waitMs = 5_000,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   for (const name of ["SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF", "APP_ORIGIN"]) {
     if (!env[name]) {
@@ -168,7 +171,14 @@ export async function main({
   if (!hasSmtp)
     log("Pendente: modelos de email — aplicados junto com o SMTP (exigência do Supabase)");
 
-  const divergent = divergentFields(await call(fetchImpl, url, token), env.APP_ORIGIN);
+  // The saved configuration takes a few seconds to be read back: while a field this call has
+  // just set still diverges, wait and read again, up to `attempts` times.
+  let divergent = [];
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    divergent = divergentFields(await call(fetchImpl, url, token), env.APP_ORIGIN);
+    if (!divergent.some((field) => field in patch) || attempt === attempts) break;
+    await sleep(waitMs);
+  }
   if (divergent.length === 0) {
     log("Conferência: ok");
     return 0;

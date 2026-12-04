@@ -22,16 +22,26 @@ const GOOGLE_ENV = {
 };
 
 /** A fake Management API that keeps the configuration and applies each PATCH to it. */
-function fakeApi(initial = {}, { failPatch } = {}) {
+function fakeApi(initial = {}, { failPatch, staleReads = 0 } = {}) {
   const state = { ...initial };
   const calls = [];
+  // After a PATCH, the next `staleReads` reads still return the configuration from before it.
+  let stale = null;
+  let staleLeft = 0;
   const impl = async (url, init = {}) => {
     calls.push({ url, method: init.method ?? "GET", headers: init.headers });
     if (init.method === "PATCH") {
       if (failPatch) {
         return { ok: false, status: 400, json: async () => ({ message: failPatch }) };
       }
+      stale = { ...state };
+      staleLeft = staleReads;
       Object.assign(state, JSON.parse(init.body));
+      return { ok: true, status: 200, json: async () => ({ ...state }) };
+    }
+    if (staleLeft > 0) {
+      staleLeft -= 1;
+      return { ok: true, status: 200, json: async () => ({ ...stale }) };
     }
     return { ok: true, status: 200, json: async () => ({ ...state }) };
   };
@@ -157,5 +167,38 @@ describe("apply-auth-config", () => {
     const templates = await loadTemplates();
     assert.match(templates.confirmation, /TokenHash/);
     assert.match(templates.recovery, /TokenHash/);
+  });
+
+  it("waits for the saved configuration to be read back before checking", async () => {
+    const api = fakeApi({}, { staleReads: 2 });
+    const out = collect();
+    const waits = [];
+    const env = { ...BASE_ENV, ...SMTP_ENV, ...GOOGLE_ENV };
+    const code = await main({
+      env,
+      fetchImpl: api.impl,
+      log: out.log,
+      templates: TEMPLATES,
+      sleep: async (ms) => waits.push(ms),
+    });
+    assert.equal(code, 0);
+    assert.equal(out.lines.at(-1), "Conferência: ok");
+    assert.equal(waits.length, 2);
+  });
+
+  it("gives up waiting after the last attempt and reports what still diverges", async () => {
+    const api = fakeApi({}, { staleReads: 99 });
+    const out = collect();
+    const code = await main({
+      env: { ...BASE_ENV, ...GOOGLE_ENV },
+      fetchImpl: api.impl,
+      log: out.log,
+      templates: TEMPLATES,
+      attempts: 3,
+      sleep: async () => {},
+    });
+    assert.equal(code, 1);
+    assert.equal(api.calls.filter((c) => c.method === "GET").length, 4);
+    assert.match(out.lines.join("\n"), /Diverge sem motivo conhecido: .*site_url/);
   });
 });
