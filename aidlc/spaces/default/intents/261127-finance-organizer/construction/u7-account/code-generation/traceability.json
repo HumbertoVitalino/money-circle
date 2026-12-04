@@ -1,0 +1,398 @@
+{
+  "stage": "code-generation",
+  "unit": "u7-account",
+  "upstream_ids": [
+    "AC1.2.1",
+    "AC1.2.2",
+    "AC1.2.3",
+    "AC1.3.1",
+    "AC1.3.2",
+    "AC1.4.1",
+    "AC1.4.2",
+    "AC1.4.3",
+    "AC1.6.1",
+    "AC1.6.2",
+    "AC1.6.3",
+    "AC6.2.1",
+    "AC6.2.2",
+    "AC6.2.3",
+    "AC6.3.1",
+    "NFR1.24",
+    "NFR1.25",
+    "NFR1.26",
+    "NFR2.6",
+    "NFR14.15",
+    "NFR12.3",
+    "NFR3.30",
+    "NFR3.31",
+    "NFR3.32",
+    "NFR4.7",
+    "NFR7.16",
+    "NFR7.17",
+    "NFR12.2",
+    "NFR7.18",
+    "NFR14.13",
+    "NFR14.8",
+    "NFR14.9",
+    "NFR14.10",
+    "NFR14.12",
+    "NFR14.11",
+    "NFR14.14",
+    "NFR14.16",
+    "NFR7.20",
+    "NFR4.2",
+    "NFR6.4",
+    "NFR7.19",
+    "NFR14.2",
+    "NFR10.16",
+    "NFR10.17",
+    "NFR10.18",
+    "NFR9.29",
+    "NFR9.30",
+    "NFR9.31",
+    "NFR9.32",
+    "NFR9.33",
+    "BR21.1",
+    "BR21.2",
+    "BR21.3",
+    "BR21.4",
+    "BR21.24",
+    "BR21.5",
+    "BR21.6",
+    "BR1.3",
+    "BR21.7",
+    "BR21.9",
+    "BR21.8",
+    "BR1.1",
+    "BR21.20",
+    "BR21.10",
+    "BR1.2",
+    "BR21.11",
+    "BR21.12",
+    "BR21.13",
+    "BR21.14",
+    "BR21.15",
+    "BR21.16",
+    "BR21.17",
+    "BR21.22",
+    "BR21.18",
+    "BR21.19",
+    "BR21.21",
+    "BR21.23",
+    "BR21.25"
+  ],
+  "coverage": [
+    {
+      "id": "AC1.2.1",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.2.2",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.2.3",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.3.1",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.3.2",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.4.1",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.4.2",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.4.3",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.6.1",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.6.2",
+      "status": "GAP"
+    },
+    {
+      "id": "AC1.6.3",
+      "status": "GAP"
+    },
+    {
+      "id": "AC6.2.1",
+      "status": "GAP"
+    },
+    {
+      "id": "AC6.2.2",
+      "status": "GAP"
+    },
+    {
+      "id": "AC6.2.3",
+      "status": "GAP"
+    },
+    {
+      "id": "AC6.3.1",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR1.24",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR1.25",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR1.26",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR2.6",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.15",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR12.3",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR3.30",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR3.31",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR3.32",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR4.7",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR7.16",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR7.17",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR12.2",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR7.18",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.13",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.8",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.9",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.10",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.12",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.11",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.14",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.16",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR7.20",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR4.2",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR6.4",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR7.19",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR14.2",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR10.16",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR10.17",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR10.18",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR9.29",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR9.30",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR9.31",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR9.32",
+      "status": "GAP"
+    },
+    {
+      "id": "NFR9.33",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.1",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.2",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.3",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.4",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.24",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.5",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.6",
+      "status": "GAP"
+    },
+    {
+      "id": "BR1.3",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.7",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.9",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.8",
+      "status": "GAP"
+    },
+    {
+      "id": "BR1.1",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.20",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.10",
+      "status": "GAP"
+    },
+    {
+      "id": "BR1.2",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.11",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.12",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.13",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.14",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.15",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.16",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.17",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.22",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.18",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.19",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.21",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.23",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.25",
+      "status": "GAP"
+    }
+  ]
+}

@@ -40,7 +40,7 @@
 
 ## Runtime State
 - **Revision Count**: 0
-- **Construction Checkpoints**: enabled
+- **Construction Checkpoints**: disabled
 - **Construction Iteration**: unit-major
 - **Construction Execution**: serial
 
@@ -127,7 +127,25 @@
 
 
 
-- **Active Unit**: u6-income-split
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- **Active Unit**: u7-account
 
 - **Unit Stage**: code-generation
 
@@ -193,7 +211,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-03T14:20:29Z
+- **Last Updated**: 2026-12-04T03:10:55Z
 
 - **Construction Autonomy Mode**: autonomous
 

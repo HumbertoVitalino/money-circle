@@ -148,21 +148,21 @@
 
 ### Step 13 — Testes das telas e ponta a ponta
 
-- [ ] Testes de componente do IncomeDialog, do SplitPanel, da faixa e da seção.
-- [ ] `e2e/u6/income.spec.ts`: AC5.1.1–AC5.1.4, AC5.2.1 e AC5.2.2.
-- [ ] `e2e/u6/split.spec.ts`: AC5.3.1, AC5.3.2, AC5.4.1, AC5.4.2, AC5.5.1, AC5.5.2, AC5.6.1, AC5.6.2 e a marca na lista (AC3.4.2).
-- [ ] `e2e/u6/leave.spec.ts`: um membro sai, e o mês fechado aparece congelado para quem ficou.
-- [ ] `e2e/u6/a11y-keyboard.spec.ts`: axe sem violação AA; informar a renda e marcar uma despesa como individual só com o teclado (NFR8.6).
-- [ ] Rodar os testes de componente e `npx playwright test e2e/u6`. Conferir que `e2e/u1/minimal-path.spec.ts` e `e2e/u4/record.spec.ts` continuam verdes (NFR2.5).
+- [x] Testes de componente do IncomeDialog, do SplitPanel, da faixa e da seção.
+- [x] `e2e/u6/income.spec.ts`: AC5.1.1–AC5.1.4, AC5.2.1 e AC5.2.2.
+- [x] `e2e/u6/split.spec.ts`: AC5.3.1, AC5.3.2, AC5.4.1, AC5.4.2, AC5.5.1, AC5.5.2, AC5.6.1, AC5.6.2 e a marca na lista (AC3.4.2).
+- [x] `e2e/u6/leave.spec.ts`: um membro sai, e o mês fechado aparece congelado para quem ficou.
+- [x] `e2e/u6/a11y-keyboard.spec.ts`: axe sem violação AA; informar a renda e marcar uma despesa como individual só com o teclado (NFR8.6).
+- [x] Rodar os testes de componente e `npx playwright test e2e/u6`. Conferir que `e2e/u1/minimal-path.spec.ts` e `e2e/u4/record.spec.ts` continuam verdes (NFR2.5).
 
 ### Step 14 — Configuração e documentação de operação
 
-- [ ] `docs/operacao/observabilidade.md`: os códigos novos e a consulta da métrica de sucesso, rodada pelo dono do banco (NFR13.14).
+- [x] `docs/operacao/observabilidade.md`: os códigos novos e a consulta da métrica de sucesso, rodada pelo dono do banco (NFR13.14).
 - [ ] Rodar `npm run verify` inteiro e conferir que os testes da U1 à U5 continuam verdes e o piso de 80% se mantém (NFR11.9).
 
 ### Step 15 — Documentação e rastreabilidade
 
-- [ ] `code-summary.md`, `traceability.json` e `source-manifest.json`.
+- [x] `code-summary.md`, `traceability.json` e `source-manifest.json`.
 
 ## Fora deste plano
 
