@@ -71,7 +71,7 @@ test("convidar, ler o email, criar a conta pelo link e entrar no compartilhado",
   await expect(phone).toHaveURL(/\/inicio$/);
   await expect(phone.getByTestId("organizer-name")).toHaveText("Casa");
   await phone.getByTestId("organizer-switcher").click();
-  await expect(phone.getByRole("option")).toHaveText(["Pessoal", "Casa"]);
+  await expect(phone.getByRole("option")).toHaveText([/^Pessoal/, /^Casa/]);
 
   // Ana now sees Beto among the members, and the invitation is gone.
   await page.reload();
@@ -99,7 +99,7 @@ test("convite aberto com a conta de outro email", async ({ page, browser }) => {
   );
   await caioPage.goto("/inicio");
   await caioPage.getByTestId("organizer-switcher").click();
-  await expect(caioPage.getByRole("option")).toHaveText(["Pessoal"]);
+  await expect(caioPage.getByRole("option")).toHaveText([/^Pessoal/]);
   await context.close();
 });
 

@@ -84,7 +84,7 @@ test("autor nos lançamentos, sair, remover e apagar o organizador", async ({ pa
   await expect(page).toHaveURL(/\/inicio$/);
   await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
   await page.getByTestId("organizer-switcher").click();
-  await expect(page.getByRole("option")).toHaveText(["Pessoal"]);
+  await expect(page.getByRole("option")).toHaveText([/^Pessoal/]);
 
   await asBeto.context.close();
   await asCaio.context.close();

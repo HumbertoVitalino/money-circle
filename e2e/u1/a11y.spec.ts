@@ -4,6 +4,8 @@ import { signUpAndConfirm } from "../support/account";
 
 // NFR8.1: no WCAG 2.1 AA violation found by axe on the U1 screens.
 async function expectNoViolations(page: Page, name: string) {
+  // The page title is rewritten after a server action; wait for it, then axe checks the page.
+  await expect(page, name).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
