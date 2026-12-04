@@ -1,0 +1,25 @@
+{
+  "stage": "functional-design",
+  "unit": "u5-monthly-overview",
+  "upstream_ids": ["AC3.1.1","AC3.1.2","AC3.1.3","AC3.2.1","AC3.2.2","AC3.2.3","AC3.3.1","AC3.3.2","AC4.4.1","AC4.4.2","AC6.1.1","AC6.1.2","AC6.1.3"],
+  "coverage": [
+    { "id": "AC3.1.1", "status": "OK", "target": "BR19.1" },
+    { "id": "AC3.1.2", "status": "OK", "target": "BR19.2" },
+    { "id": "AC3.1.3", "status": "OK", "target": "BR19.14" },
+    { "id": "AC3.2.1", "status": "OK", "target": "BR19.3, BR19.4" },
+    { "id": "AC3.2.2", "status": "OK", "target": "BR19.3" },
+    { "id": "AC3.2.3", "status": "OK", "target": "BR19.13" },
+    { "id": "AC3.3.1", "status": "OK", "target": "BR19.5" },
+    { "id": "AC3.3.2", "status": "OK", "target": "BR19.5" },
+    { "id": "AC4.4.1", "status": "OK", "target": "BR19.7" },
+    { "id": "AC4.4.2", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC6.1.1", "status": "OK", "target": "BR19.8, BR19.12" },
+    { "id": "AC6.1.2", "status": "OK", "target": "BR19.9" },
+    { "id": "AC6.1.3", "status": "OK", "target": "BR19.11" }
+  ],
+  "reverse": [
+    { "id": "BR19.6", "status": "N/A", "target": "FR7.4: navegação entre meses, sem critério de aceite próprio" },
+    { "id": "BR19.10", "status": "N/A", "target": "FR9.1: formato do arquivo decidido na Q4" },
+    { "id": "BR15.8", "status": "N/A", "target": "regra da U4 citada em BR19.8; não é uma regra desta unidade" }
+  ]
+}

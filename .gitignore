@@ -27,3 +27,12 @@ aidlc/diagnostics/
 .aidlc/base-source-listing.tsv
 .claude/settings.local.json
 # END AI-DLC:gitignore
+
+# Node
+node_modules/
+.next/
+.env*.local
+coverage/
+
+# graphify knowledge graph (generated)
+graphify-out/

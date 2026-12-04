@@ -1,0 +1,12 @@
+# Findings reviewed by hand on 2026-12-04 (first GitHub CI run, PR #1). Each one is a fake value
+# written only for tests: passwords of people created in the local Supabase, a test-only HMAC
+# secret and made-up PKCE tokens. None is a real credential. Only these exact findings are
+# ignored (commit:file:rule:line); any new finding still fails the CI.
+0279722c85670c4562af8a165234d2ff58185328:tests/integration/u7/server.test.ts:generic-api-key:374
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/account/domain/session-meta.test.ts:generic-api-key:13
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/app/auth/recuperar/RecoveryContinue.test.tsx:generic-api-key:9
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/app/auth/recuperar/recovery-link.test.ts:generic-api-key:7
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/platform/log/logger.test.ts:generic-api-key:333
+55369ccc9947c7b1c977a1eefda27d64454cb674:tests/integration/u1/server.test.ts:generic-api-key:79
+56aa388ddc61fd32659d9f389c246b2de8ddf116:e2e/u3/invite.spec.ts:generic-api-key:31
+65fce3087bc2bbb66652df9c8446660c42af3247:tests/integration/u1/server.test.ts:generic-api-key:71

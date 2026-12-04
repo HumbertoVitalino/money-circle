@@ -1,0 +1,530 @@
+{
+  "stage": "code-generation",
+  "unit": "u1-walking-skeleton",
+  "upstream_ids": [
+    "AC1.1.1",
+    "AC1.1.2",
+    "AC1.1.3",
+    "AC1.5.1",
+    "AC1.5.2",
+    "AC2.1.1",
+    "AC2.1.2",
+    "AC2.1.3",
+    "AC2.1.4",
+    "AC3.4.1",
+    "AC3.4.2",
+    "AC3.4.3",
+    "AC4.8.1",
+    "AC4.8.2",
+    "AC4.8.3",
+    "NFR1.1",
+    "NFR1.2",
+    "NFR1.3",
+    "NFR13.6",
+    "NFR1.4",
+    "NFR2.1",
+    "NFR6.2",
+    "NFR3.1",
+    "NFR3.4",
+    "NFR3.5",
+    "NFR3.6",
+    "NFR4.1",
+    "NFR4.3",
+    "NFR7.4",
+    "NFR7.2",
+    "NFR13.1",
+    "NFR13.2",
+    "NFR14.1",
+    "NFR7.3",
+    "NFR6.1",
+    "NFR7.5",
+    "NFR4.4",
+    "NFR4.5",
+    "NFR3.7",
+    "NFR14.2",
+    "NFR3.2",
+    "NFR3.3",
+    "NFR4.2",
+    "NFR7.1",
+    "NFR10.1",
+    "NFR10.2",
+    "NFR10.3",
+    "NFR10.4",
+    "NFR5.1",
+    "NFR9.1",
+    "NFR9.2",
+    "NFR9.3",
+    "NFR9.4",
+    "NFR9.5",
+    "NFR9.6",
+    "NFR12.1",
+    "NFR11.1",
+    "NFR11.2",
+    "NFR11.3",
+    "NFR11.4",
+    "BR1.1",
+    "BR1.2",
+    "BR1.3",
+    "BR1.4",
+    "BR1.5",
+    "BR1.6",
+    "BR1.7",
+    "BR1.8",
+    "BR2.1",
+    "BR2.2",
+    "BR2.3",
+    "BR2.4",
+    "BR3.1",
+    "BR3.2",
+    "BR4.1",
+    "BR4.2",
+    "BR4.3",
+    "BR4.4",
+    "BR4.5",
+    "BR4.6",
+    "BR4.7",
+    "BR4.8",
+    "BR4.9",
+    "BR4.10",
+    "BR4.11",
+    "BR5.1",
+    "BR5.2"
+  ],
+  "coverage": [
+    {
+      "id": "AC1.1.1",
+      "status": "OK",
+      "target": "e2e/u1/demo.spec.ts"
+    },
+    {
+      "id": "AC1.1.2",
+      "status": "OK",
+      "target": "src/app/(auth)/entrar/SignInForm.test.tsx"
+    },
+    {
+      "id": "AC1.1.3",
+      "status": "OK",
+      "target": "tests/integration/u1/server.test.ts"
+    },
+    {
+      "id": "AC1.5.1",
+      "status": "OK",
+      "target": "src/app/(app)/inicio/HomeScreen.test.tsx"
+    },
+    {
+      "id": "AC1.5.2",
+      "status": "OK",
+      "target": "src/account/application/activate-person.ts"
+    },
+    {
+      "id": "AC2.1.1",
+      "status": "OK",
+      "target": "e2e/u1/demo.spec.ts"
+    },
+    {
+      "id": "AC2.1.2",
+      "status": "OK",
+      "target": "src/ui-kit/QuickAdd/QuickAdd.test.tsx"
+    },
+    {
+      "id": "AC2.1.3",
+      "status": "OK",
+      "target": "src/shared-kernel/amount-input.test.ts"
+    },
+    {
+      "id": "AC2.1.4",
+      "status": "N/A",
+      "target": "teste de uso com pelo menos 5 pessoas, fora do código; o caminho mínimo de toques é verificado por e2e/u1/minimal-path.spec.ts"
+    },
+    {
+      "id": "AC3.4.1",
+      "status": "OK",
+      "target": "src/ledger/application/ledger-port.ts"
+    },
+    {
+      "id": "AC3.4.2",
+      "status": "N/A",
+      "target": "u4-ledger"
+    },
+    {
+      "id": "AC3.4.3",
+      "status": "OK",
+      "target": "src/app/(app)/inicio/HomeScreen.test.tsx"
+    },
+    {
+      "id": "AC4.8.1",
+      "status": "OK",
+      "target": "src/organizers/application/organizers-port.test.ts"
+    },
+    {
+      "id": "AC4.8.2",
+      "status": "OK",
+      "target": "tests/integration/u1/rls.test.ts"
+    },
+    {
+      "id": "AC4.8.3",
+      "status": "OK",
+      "target": "src/platform/log/observe.test.ts"
+    },
+    {
+      "id": "NFR1.1",
+      "status": "OK",
+      "target": ".github/workflows/deliver.yml"
+    },
+    {
+      "id": "NFR1.2",
+      "status": "OK",
+      "target": "src/app/(app)/inicio/HomeScreen.tsx"
+    },
+    {
+      "id": "NFR1.3",
+      "status": "OK",
+      "target": "src/platform/log/observe.ts"
+    },
+    {
+      "id": "NFR13.6",
+      "status": "OK",
+      "target": "docs/operacao/observabilidade.md"
+    },
+    {
+      "id": "NFR1.4",
+      "status": "OK",
+      "target": "tests/integration/u1/repositories.test.ts"
+    },
+    {
+      "id": "NFR2.1",
+      "status": "OK",
+      "target": "e2e/u1/minimal-path.spec.ts"
+    },
+    {
+      "id": "NFR6.2",
+      "status": "OK",
+      "target": "vercel.json"
+    },
+    {
+      "id": "NFR3.1",
+      "status": "OK",
+      "target": "tests/integration/u1/rls.test.ts"
+    },
+    {
+      "id": "NFR3.4",
+      "status": "OK",
+      "target": "src/organizers/application/organizers-port.ts"
+    },
+    {
+      "id": "NFR3.5",
+      "status": "OK",
+      "target": "tests/integration/u1/rls.test.ts"
+    },
+    {
+      "id": "NFR3.6",
+      "status": "OK",
+      "target": "tests/integration/u1/constraints.test.ts"
+    },
+    {
+      "id": "NFR4.1",
+      "status": "OK",
+      "target": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "NFR4.3",
+      "status": "OK",
+      "target": "src/platform/db/person-transaction.ts"
+    },
+    {
+      "id": "NFR7.4",
+      "status": "OK",
+      "target": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "id": "NFR7.2",
+      "status": "OK",
+      "target": "e2e/u1/privacy.spec.ts"
+    },
+    {
+      "id": "NFR13.1",
+      "status": "OK",
+      "target": "src/platform/log/logger.ts"
+    },
+    {
+      "id": "NFR13.2",
+      "status": "OK",
+      "target": "src/platform/log/observe.ts"
+    },
+    {
+      "id": "NFR14.1",
+      "status": "OK",
+      "target": "src/platform/auth/cookies.ts"
+    },
+    {
+      "id": "NFR7.3",
+      "status": "OK",
+      "target": "next.config.ts"
+    },
+    {
+      "id": "NFR6.1",
+      "status": "OK",
+      "target": "docs/operacao/ambientes.md"
+    },
+    {
+      "id": "NFR7.5",
+      "status": "OK",
+      "target": "docs/operacao/ambientes.md"
+    },
+    {
+      "id": "NFR4.4",
+      "status": "OK",
+      "target": "supabase/migrations/20261128211700_u1_security.sql"
+    },
+    {
+      "id": "NFR4.5",
+      "status": "OK",
+      "target": "src/platform/db/server-call.ts"
+    },
+    {
+      "id": "NFR3.7",
+      "status": "OK",
+      "target": "src/platform/rate-limit/limiter.ts"
+    },
+    {
+      "id": "NFR14.2",
+      "status": "OK",
+      "target": "src/platform/http/origin.ts"
+    },
+    {
+      "id": "NFR3.2",
+      "status": "OK",
+      "target": "supabase/migrations/20261128211700_u1_security.sql"
+    },
+    {
+      "id": "NFR3.3",
+      "status": "OK",
+      "target": "tests/integration/u1/rls.test.ts"
+    },
+    {
+      "id": "NFR4.2",
+      "status": "OK",
+      "target": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "NFR7.1",
+      "status": "OK",
+      "target": "src/platform/db/schema.ts"
+    },
+    {
+      "id": "NFR10.1",
+      "status": "OK",
+      "target": "src/platform/db/client.ts"
+    },
+    {
+      "id": "NFR10.2",
+      "status": "OK",
+      "target": "src/platform/db/client.ts"
+    },
+    {
+      "id": "NFR10.3",
+      "status": "OK",
+      "target": "tests/integration/u1/repositories.test.ts"
+    },
+    {
+      "id": "NFR10.4",
+      "status": "OK",
+      "target": "vercel.json"
+    },
+    {
+      "id": "NFR5.1",
+      "status": "OK",
+      "target": "src/shared-kernel/money.ts"
+    },
+    {
+      "id": "NFR9.1",
+      "status": "OK",
+      "target": "src/ui-kit/QuickAdd/QuickAdd.tsx"
+    },
+    {
+      "id": "NFR9.2",
+      "status": "OK",
+      "target": "e2e/u1/failure.spec.ts"
+    },
+    {
+      "id": "NFR9.3",
+      "status": "OK",
+      "target": "src/account/infrastructure/user-profile-repository.ts"
+    },
+    {
+      "id": "NFR9.4",
+      "status": "OK",
+      "target": "src/ledger/infrastructure/transaction-repository.ts"
+    },
+    {
+      "id": "NFR9.5",
+      "status": "OK",
+      "target": "src/platform/db/errors.ts"
+    },
+    {
+      "id": "NFR9.6",
+      "status": "OK",
+      "target": "src/app/api/saude/route.ts"
+    },
+    {
+      "id": "NFR12.1",
+      "status": "OK",
+      "target": "scripts/backup.sh"
+    },
+    {
+      "id": "BR1.1",
+      "status": "OK",
+      "target": "src/account/domain/registration.ts"
+    },
+    {
+      "id": "BR1.2",
+      "status": "OK",
+      "target": "src/account/domain/registration.ts"
+    },
+    {
+      "id": "BR1.3",
+      "status": "OK",
+      "target": "src/app/(auth)/criar-conta/SignUpForm.tsx"
+    },
+    {
+      "id": "BR1.4",
+      "status": "OK",
+      "target": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "id": "BR1.5",
+      "status": "OK",
+      "target": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "id": "BR1.6",
+      "status": "OK",
+      "target": "src/app/auth/confirmar/confirm.ts"
+    },
+    {
+      "id": "BR1.7",
+      "status": "OK",
+      "target": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "id": "BR1.8",
+      "status": "OK",
+      "target": "src/account/application/activate-person.ts"
+    },
+    {
+      "id": "BR2.1",
+      "status": "OK",
+      "target": "src/organizers/application/on-account-activated.ts"
+    },
+    {
+      "id": "BR2.2",
+      "status": "OK",
+      "target": "src/organizers/application/organizers-port.ts"
+    },
+    {
+      "id": "BR2.3",
+      "status": "OK",
+      "target": "src/organizers/domain/organizer.ts"
+    },
+    {
+      "id": "BR2.4",
+      "status": "OK",
+      "target": "src/organizers/domain/organizer.ts"
+    },
+    {
+      "id": "BR3.1",
+      "status": "OK",
+      "target": "src/categories/domain/default-categories.ts"
+    },
+    {
+      "id": "BR3.2",
+      "status": "OK",
+      "target": "src/categories/domain/category-rules.ts"
+    },
+    {
+      "id": "BR4.1",
+      "status": "OK",
+      "target": "src/ledger/domain/transaction-rules.ts"
+    },
+    {
+      "id": "BR4.2",
+      "status": "OK",
+      "target": "src/shared-kernel/money.ts"
+    },
+    {
+      "id": "BR4.3",
+      "status": "OK",
+      "target": "src/ui-kit/QuickAdd/QuickAdd.tsx"
+    },
+    {
+      "id": "BR4.4",
+      "status": "OK",
+      "target": "src/shared-kernel/month-ref.ts"
+    },
+    {
+      "id": "BR4.5",
+      "status": "OK",
+      "target": "src/ledger/application/record-transaction.ts"
+    },
+    {
+      "id": "BR4.6",
+      "status": "OK",
+      "target": "src/ledger/infrastructure/transaction-repository.ts"
+    },
+    {
+      "id": "BR4.7",
+      "status": "OK",
+      "target": "src/ui-kit/QuickAdd/QuickAdd.tsx"
+    },
+    {
+      "id": "BR4.8",
+      "status": "OK",
+      "target": "src/ledger/application/ledger-port.ts"
+    },
+    {
+      "id": "BR4.9",
+      "status": "OK",
+      "target": "src/app/(app)/inicio/TransactionList.tsx"
+    },
+    {
+      "id": "BR4.10",
+      "status": "OK",
+      "target": "src/ui-kit/TransactionRow/group-by-day.ts"
+    },
+    {
+      "id": "BR4.11",
+      "status": "OK",
+      "target": "src/ui-kit/TransactionRow/TransactionRow.tsx"
+    },
+    {
+      "id": "BR5.1",
+      "status": "OK",
+      "target": "supabase/migrations/20261128211700_u1_security.sql"
+    },
+    {
+      "id": "BR5.2",
+      "status": "OK",
+      "target": "src/platform/log/logger.ts"
+    },
+    {
+      "id": "NFR11.1",
+      "status": "OK",
+      "target": "vitest.config.ts"
+    },
+    {
+      "id": "NFR11.2",
+      "status": "OK",
+      "target": "scripts/verify.mjs"
+    },
+    {
+      "id": "NFR11.3",
+      "status": "OK",
+      "target": "scripts/verify.mjs"
+    },
+    {
+      "id": "NFR11.4",
+      "status": "OK",
+      "target": ".github/workflows/ci.yml"
+    }
+  ]
+}

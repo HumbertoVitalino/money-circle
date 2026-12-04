@@ -1,0 +1,21 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u5-monthly-overview",
+  "upstream_ids": ["NFR1","NFR2","NFR3","NFR4","NFR5","NFR6","NFR7","NFR8","NFR9","NFR10","NFR11","NFR12","NFR13","NFR14"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.17, NFR1.18, NFR1.19, NFR1.20" },
+    { "id": "NFR2", "status": "N/A", "target": "a U5 não muda o caminho mínimo do registro" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.23, NFR3.24, NFR3.25" },
+    { "id": "NFR4", "status": "N/A", "target": "nenhum segredo novo nesta unidade" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.3" },
+    { "id": "NFR6", "status": "N/A", "target": "nenhum armazenamento novo; o arquivo não é guardado" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.11, NFR7.12" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.5" },
+    { "id": "NFR9", "status": "OK", "target": "NFR9.22, NFR9.23, NFR9.24" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.11, NFR10.12, NFR10.13" },
+    { "id": "NFR11", "status": "OK", "target": "NFR11.8" },
+    { "id": "NFR12", "status": "N/A", "target": "a U5 não guarda dados; o backup não muda" },
+    { "id": "NFR13", "status": "OK", "target": "NFR13.12" },
+    { "id": "NFR14", "status": "OK", "target": "NFR14.6" }
+  ]
+}

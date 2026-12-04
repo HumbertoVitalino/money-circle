@@ -1,0 +1,56 @@
+"use server";
+
+// Server Actions of the home and quick record. Thin wrappers over app-handlers.ts with the
+// request facts and the validated identity of the session cookies.
+import { revalidatePath } from "next/cache";
+import { requestMeta } from "@/app/_server/request";
+import type { TransactionItem, TransactionPage } from "@/app/_server/use-cases";
+import { getIdentity } from "@/platform/auth/identity";
+import { nextCookieJar } from "@/platform/auth/next-cookies";
+import {
+  type ActionResult,
+  handleLoadMore,
+  handleRecordTransaction,
+  handleRetryActivation,
+} from "./app-handlers";
+
+async function deps() {
+  const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
+  return { meta, jar, identity: await getIdentity(jar) };
+}
+
+export async function recordTransactionAction(input: {
+  organizerId: string;
+  amountCents: number;
+  categoryId: string;
+  idempotencyKey: string;
+  kind?: "expense" | "income";
+  occurredOn?: string;
+  description?: string | null;
+  recurring?: boolean;
+  installments?: { cardId: string; count: number } | null;
+  splitMode?: "split" | "individual";
+}): Promise<ActionResult<TransactionItem>> {
+  const result = await handleRecordTransaction(input, await deps());
+  // U4: a row of another organizer, a series or a purchase changes other screens too; U6: the
+  // split total of the month.
+  if (result.ok) {
+    revalidatePath("/perfil/recorrentes");
+    revalidatePath("/divisao");
+  }
+  return result;
+}
+
+export async function loadMoreTransactionsAction(input: {
+  organizerId: string;
+  month: string;
+  cursor: string;
+}): Promise<ActionResult<TransactionPage>> {
+  return handleLoadMore(input, await deps());
+}
+
+export async function retryActivationAction(): Promise<ActionResult<{ activated: boolean }>> {
+  const result = await handleRetryActivation(await deps());
+  if (result.ok) revalidatePath("/inicio");
+  return result;
+}

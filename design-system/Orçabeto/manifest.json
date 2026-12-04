@@ -1,0 +1,84 @@
+{
+  "manifestVersion": 3,
+  "name": "Orçabeto",
+  "namespace": "Orcabeto",
+  "files": [
+    "assets/Logos/README.md",
+    "components/BalanceCard/README.md",
+    "components/Button/README.md",
+    "components/QuickAdd/README.md",
+    "components/TransactionRow/README.md",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "BalanceCard",
+      "group": "Produto",
+      "summary": "O cartão de topo de um organizador: nome em Fraunces, membros, saldo do mês, entradas e saídas, e no máximo uma meta."
+    },
+    {
+      "name": "Button",
+      "group": "Ações",
+      "summary": "O Button do shadcn com as cores do Orçabeto e uma regra: uma ação primary por tela."
+    },
+    {
+      "name": "QuickAdd",
+      "group": "Produto",
+      "summary": "O coração do Orçabeto: registrar em dois toques, digitar o valor e escolher a categoria."
+    },
+    {
+      "name": "TransactionRow",
+      "group": "Produto",
+      "summary": "Uma linha da lista de lançamentos: ícone da categoria, descrição, metadados (quando e quem registrou) e valor."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Logos",
+      "tile": "l",
+      "order": [
+        "orcabeto-mark.svg",
+        "orcabeto-mark-dark.svg",
+        "orcabeto-mark-mono.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Logos/orcabeto-mark.svg",
+          "id": "3ef524378da3d0a7b86340d3e15777a4"
+        },
+        {
+          "path": "assets/Logos/orcabeto-mark-dark.svg",
+          "id": "96bb171c3ab76e0223a7e5bb3b1fd959"
+        },
+        {
+          "path": "assets/Logos/orcabeto-mark-mono.svg",
+          "id": "051aa3ba33cef5079087f0ca7f590e08"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Logos/orcabeto-mark-dark.svg": {
+        "store": "blob",
+        "id": "96bb171c3ab76e0223a7e5bb3b1fd959",
+        "bytes": 509,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/orcabeto-mark-mono.svg": {
+        "store": "blob",
+        "id": "051aa3ba33cef5079087f0ca7f590e08",
+        "bytes": 509,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/orcabeto-mark.svg": {
+        "store": "blob",
+        "id": "3ef524378da3d0a7b86340d3e15777a4",
+        "bytes": 509,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 1527
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u2-categories",
+  "upstream_ids": [
+    "NFR1",
+    "NFR2",
+    "NFR3",
+    "NFR4",
+    "NFR5",
+    "NFR6",
+    "NFR7",
+    "NFR8",
+    "NFR9",
+    "NFR10",
+    "NFR11",
+    "NFR12",
+    "NFR13",
+    "NFR14"
+  ],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.5, NFR1.6, NFR1.7" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.2" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.8, NFR3.9, NFR3.10, NFR3.11" },
+    { "id": "NFR4", "status": "N/A", "target": "nenhum segredo novo; valem os requisitos da U1" },
+    { "id": "NFR5", "status": "N/A", "target": "a unidade não guarda nem calcula valores" },
+    { "id": "NFR6", "status": "N/A", "target": "nenhum armazenamento novo; vale o da U1" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.6" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.2" },
+    { "id": "NFR9", "status": "OK", "target": "NFR9.7, NFR9.8, NFR9.9, NFR9.10" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.5, NFR10.6" },
+    { "id": "NFR11", "status": "OK", "target": "NFR11.5" },
+    { "id": "NFR12", "status": "N/A", "target": "a tabela já entra no backup definido pela U1" },
+    { "id": "NFR13", "status": "OK", "target": "NFR13.7" },
+    { "id": "NFR14", "status": "OK", "target": "NFR14.3" }
+  ]
+}

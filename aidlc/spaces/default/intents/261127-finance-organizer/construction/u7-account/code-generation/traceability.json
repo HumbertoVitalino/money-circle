@@ -1,0 +1,475 @@
+{
+  "stage": "code-generation",
+  "unit": "u7-account",
+  "upstream_ids": [
+    "AC1.2.1",
+    "AC1.2.2",
+    "AC1.2.3",
+    "AC1.3.1",
+    "AC1.3.2",
+    "AC1.4.1",
+    "AC1.4.2",
+    "AC1.4.3",
+    "AC1.6.1",
+    "AC1.6.2",
+    "AC1.6.3",
+    "AC6.2.1",
+    "AC6.2.2",
+    "AC6.2.3",
+    "AC6.3.1",
+    "NFR1.24",
+    "NFR1.25",
+    "NFR1.26",
+    "NFR2.6",
+    "NFR14.15",
+    "NFR12.3",
+    "NFR3.30",
+    "NFR3.31",
+    "NFR3.32",
+    "NFR4.7",
+    "NFR7.16",
+    "NFR7.17",
+    "NFR12.2",
+    "NFR7.18",
+    "NFR14.13",
+    "NFR14.8",
+    "NFR14.9",
+    "NFR14.10",
+    "NFR14.12",
+    "NFR14.11",
+    "NFR14.14",
+    "NFR14.16",
+    "NFR7.20",
+    "NFR4.2",
+    "NFR6.4",
+    "NFR7.19",
+    "NFR14.2",
+    "NFR10.16",
+    "NFR10.17",
+    "NFR10.18",
+    "NFR9.29",
+    "NFR9.30",
+    "NFR9.31",
+    "NFR9.32",
+    "NFR9.33",
+    "BR21.1",
+    "BR21.2",
+    "BR21.3",
+    "BR21.4",
+    "BR21.24",
+    "BR21.5",
+    "BR21.6",
+    "BR1.3",
+    "BR21.7",
+    "BR21.9",
+    "BR21.8",
+    "BR1.1",
+    "BR21.20",
+    "BR21.10",
+    "BR1.2",
+    "BR21.11",
+    "BR21.12",
+    "BR21.13",
+    "BR21.14",
+    "BR21.15",
+    "BR21.16",
+    "BR21.17",
+    "BR21.22",
+    "BR21.18",
+    "BR21.19",
+    "BR21.21",
+    "BR21.23",
+    "BR21.25"
+  ],
+  "coverage": [
+    {
+      "id": "AC1.2.1",
+      "status": "OK",
+      "target": "src/app/auth/google/google.ts"
+    },
+    {
+      "id": "AC1.2.2",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "AC1.2.3",
+      "status": "OK",
+      "target": "src/app/auth/google/google.test.ts"
+    },
+    {
+      "id": "AC1.3.1",
+      "status": "OK",
+      "target": "e2e/u7/recovery.spec.ts"
+    },
+    {
+      "id": "AC1.3.2",
+      "status": "OK",
+      "target": "e2e/u7/recovery.spec.ts"
+    },
+    {
+      "id": "AC1.4.1",
+      "status": "OK",
+      "target": "src/account/domain/session-meta.test.ts"
+    },
+    {
+      "id": "AC1.4.2",
+      "status": "OK",
+      "target": "src/proxy.test.ts"
+    },
+    {
+      "id": "AC1.4.3",
+      "status": "OK",
+      "target": "e2e/u7/session.spec.ts"
+    },
+    {
+      "id": "AC1.6.1",
+      "status": "OK",
+      "target": "src/app/(auth)/criar-conta/SignUpForm.test.tsx"
+    },
+    {
+      "id": "AC1.6.2",
+      "status": "OK",
+      "target": "e2e/u7/signup-acceptance.spec.ts"
+    },
+    {
+      "id": "AC1.6.3",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "AC6.2.1",
+      "status": "OK",
+      "target": "src/ui-kit/DeleteAccountDialog/DeleteAccountDialog.test.tsx"
+    },
+    {
+      "id": "AC6.2.2",
+      "status": "OK",
+      "target": "e2e/u7/delete-account.spec.ts"
+    },
+    {
+      "id": "AC6.2.3",
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
+    },
+    {
+      "id": "AC6.3.1",
+      "status": "OK",
+      "target": "src/app/(app)/perfil/privacidade/PrivacyScreen.test.tsx"
+    },
+    {
+      "id": "NFR1.24",
+      "status": "OK",
+      "target": "src/proxy.test.ts"
+    },
+    {
+      "id": "NFR1.25",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "NFR1.26",
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
+    },
+    {
+      "id": "NFR2.6",
+      "status": "OK",
+      "target": "e2e/u1/minimal-path.spec.ts"
+    },
+    {
+      "id": "NFR14.15",
+      "status": "OK",
+      "target": "tests/integration/u7/live-session.test.ts"
+    },
+    {
+      "id": "NFR12.3",
+      "status": "OK",
+      "target": "tests/integration/u7/restore.test.ts"
+    },
+    {
+      "id": "NFR3.30",
+      "status": "OK",
+      "target": "tests/integration/u7/rls.test.ts"
+    },
+    {
+      "id": "NFR3.31",
+      "status": "OK",
+      "target": "supabase/migrations/20261204011300_u7_account_security.sql"
+    },
+    {
+      "id": "NFR3.32",
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
+    },
+    {
+      "id": "NFR4.7",
+      "status": "OK",
+      "target": "docs/operacao/segredos.md"
+    },
+    {
+      "id": "NFR7.16",
+      "status": "OK",
+      "target": "src/app/_server/redirect-response.ts"
+    },
+    {
+      "id": "NFR7.17",
+      "status": "OK",
+      "target": "tests/integration/u7/deletion-feasibility.test.ts"
+    },
+    {
+      "id": "NFR12.2",
+      "status": "OK",
+      "target": "scripts/backup.sh"
+    },
+    {
+      "id": "NFR7.18",
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
+    },
+    {
+      "id": "NFR14.13",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "NFR14.8",
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
+    },
+    {
+      "id": "NFR14.9",
+      "status": "OK",
+      "target": "e2e/u7/session.spec.ts"
+    },
+    {
+      "id": "NFR14.10",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "NFR14.12",
+      "status": "OK",
+      "target": "scripts/check-auth-config.mjs"
+    },
+    {
+      "id": "NFR14.11",
+      "status": "OK",
+      "target": "src/app/(app)/perfil/account-handlers.test.ts"
+    },
+    {
+      "id": "NFR14.14",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "NFR14.16",
+      "status": "OK",
+      "target": "scripts/check-auth-config.mjs"
+    },
+    {
+      "id": "NFR7.20",
+      "status": "OK",
+      "target": "src/account/legal/privacy-policy/2026-12-v1.md"
+    },
+    {
+      "id": "NFR4.2",
+      "status": "OK",
+      "target": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "NFR6.4",
+      "status": "OK",
+      "target": "docs/operacao/ambientes.md"
+    },
+    {
+      "id": "NFR7.19",
+      "status": "OK",
+      "target": "src/account/legal/catalog.test.ts"
+    },
+    {
+      "id": "NFR14.2",
+      "status": "OK",
+      "target": "src/proxy.test.ts"
+    },
+    {
+      "id": "NFR10.16",
+      "status": "OK",
+      "target": "src/account/domain/session-meta.ts"
+    },
+    {
+      "id": "NFR10.17",
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
+    },
+    {
+      "id": "NFR10.18",
+      "status": "OK",
+      "target": "src/platform/db/schema.ts"
+    },
+    {
+      "id": "NFR9.29",
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
+    },
+    {
+      "id": "NFR9.30",
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
+    },
+    {
+      "id": "NFR9.31",
+      "status": "OK",
+      "target": "src/account/application/activate-person.test.ts"
+    },
+    {
+      "id": "NFR9.32",
+      "status": "OK",
+      "target": "src/app/(auth)/recuperar-senha/recovery-handlers.test.ts"
+    },
+    {
+      "id": "NFR9.33",
+      "status": "OK",
+      "target": "tests/integration/u7/repositories.test.ts"
+    },
+    {
+      "id": "BR21.1",
+      "status": "OK",
+      "target": "src/app/(auth)/criar-conta/SignUpForm.test.tsx"
+    },
+    {
+      "id": "BR21.2",
+      "status": "OK",
+      "target": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "id": "BR21.3",
+      "status": "OK",
+      "target": "src/account/application/activate-person.ts"
+    },
+    {
+      "id": "BR21.4",
+      "status": "OK",
+      "target": "src/proxy.test.ts"
+    },
+    {
+      "id": "BR21.24",
+      "status": "OK",
+      "target": "src/account/application/give-up-signup.ts"
+    },
+    {
+      "id": "BR21.5",
+      "status": "OK",
+      "target": "src/account/application/accept-policy.test.ts"
+    },
+    {
+      "id": "BR21.6",
+      "status": "OK",
+      "target": "src/app/auth/google/google.ts"
+    },
+    {
+      "id": "BR1.3",
+      "status": "OK",
+      "target": "src/account/domain/registration.ts"
+    },
+    {
+      "id": "BR21.7",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "BR21.9",
+      "status": "OK",
+      "target": "src/account/application/request-password-recovery.ts"
+    },
+    {
+      "id": "BR21.8",
+      "status": "OK",
+      "target": "src/app/auth/google/google.test.ts"
+    },
+    {
+      "id": "BR1.1",
+      "status": "OK",
+      "target": "src/account/application/request-password-recovery.ts"
+    },
+    {
+      "id": "BR21.20",
+      "status": "OK",
+      "target": "src/platform/log/logger.test.ts"
+    },
+    {
+      "id": "BR21.10",
+      "status": "OK",
+      "target": "src/app/auth/recuperar/recovery-link.ts"
+    },
+    {
+      "id": "BR1.2",
+      "status": "OK",
+      "target": "src/app/nova-senha/new-password.ts"
+    },
+    {
+      "id": "BR21.11",
+      "status": "OK",
+      "target": "src/app/nova-senha/new-password.test.ts"
+    },
+    {
+      "id": "BR21.12",
+      "status": "OK",
+      "target": "src/account/domain/session-meta.ts"
+    },
+    {
+      "id": "BR21.13",
+      "status": "OK",
+      "target": "src/app/(app)/perfil/account-handlers.ts"
+    },
+    {
+      "id": "BR21.14",
+      "status": "OK",
+      "target": "src/app/(app)/perfil/privacidade/PrivacyScreen.tsx"
+    },
+    {
+      "id": "BR21.15",
+      "status": "OK",
+      "target": "src/account/domain/theme.ts"
+    },
+    {
+      "id": "BR21.16",
+      "status": "OK",
+      "target": "src/account/domain/account-deletion.ts"
+    },
+    {
+      "id": "BR21.17",
+      "status": "OK",
+      "target": "src/account/application/delete-account.ts"
+    },
+    {
+      "id": "BR21.22",
+      "status": "OK",
+      "target": "src/app/(app)/app-handlers.ts"
+    },
+    {
+      "id": "BR21.18",
+      "status": "OK",
+      "target": "src/account/application/delete-account.test.ts"
+    },
+    {
+      "id": "BR21.19",
+      "status": "OK",
+      "target": "e2e/u7/delete-account.spec.ts"
+    },
+    {
+      "id": "BR21.21",
+      "status": "GAP"
+    },
+    {
+      "id": "BR21.23",
+      "status": "OK",
+      "target": "src/account/legal/catalog.ts"
+    },
+    {
+      "id": "BR21.25",
+      "status": "OK",
+      "target": "src/account/domain/policy-acceptance.ts"
+    }
+  ]
+}

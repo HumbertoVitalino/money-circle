@@ -1,0 +1,218 @@
+# Observabilidade
+
+A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda, depois de cada resposta, uma métrica em `private.request_metric` (90 dias, sem dados pessoais). Não há serviço de alertas no MVP: confira os indicadores uma vez por dia.
+
+## Linha de registro
+
+```json
+{
+  "ts": "2026-11-28T15:00:00.000Z",
+  "level": "info",
+  "correlationId": "9f1c…",
+  "route": "transaction.record",
+  "outcome": "ok",
+  "durationMs": 212
+}
+```
+
+- **Campos (lista fechada):** `ts`, `level`, `correlationId`, `route`, `outcome` (`ok`, o código do erro de domínio, `RATE_LIMITED`, `email_failed` ou `unexpected`), `errorType` (só em `unexpected` e `email_failed`), `durationMs` e `count` (só um número: na U4, em `month.ensure`; na U5, em `overview.export`; na U6, em `split.freeze`). Qualquer outro campo é descartado antes de escrever.
+- **Códigos da U4:** `transaction.record` (antes `action:recordTransaction`), `transaction.undo`, `transaction.edit`, `transaction.delete`, `series.edit`, `series.end`, `installment.edit`, `installment.delete`, `card.create`, `card.rename` (nome e dia de fechamento), `card.archive`, `card.restore` e `month.ensure`. Nenhum leva nome de cartão, descrição, valor ou identificador de lançamento, série, compra, cartão ou organizador (NFR7.10, NFR13.11).
+- **Garantir o mês (`month.ensure`):** a linha só aparece quando alguma série estava atrasada e traz em `count` quantas ocorrências foram gravadas. Acima de 500 ocorrências numa chamada, a linha sai com `"level":"warn"`: é uma série parada há muito tempo. Para achá-las, filtre os registros da Vercel por `"route":"month.ensure"` e `"level":"warn"`.
+- **Códigos da U5:** `overview.month` (o início com o saldo do mês e o Resumo, inclusive a troca de mês), `overview.balances` (os saldos do seletor) e `overview.export` (a exportação em CSV). A linha de `overview.export` traz em `count` só a quantidade de lançamentos do arquivo; o nome do arquivo não é registrado. Nenhum leva valor, saldo, nome de organizador, categoria ou pessoa, descrição ou identificador, e o mês da navegação também não (NFR7.12, NFR13.12).
+- **Exportação sem arquivo:** uma falha da exportação aparece como `"route":"overview.export"` com `outcome` igual ao código do erro de domínio ou `unexpected` (com o `errorType`); a pessoa vê "Não foi possível exportar." e nenhum arquivo é entregue pela metade (NFR9.24).
+- **Códigos da U6:** `split.view` (a aba Divisão, inclusive a troca de mês), `income.save` (informar ou alterar a renda), `income.visibility` (quem vê o valor), `income.consent_withdraw` ("Parar de usar minha renda"), `transaction.split_mode` (a marca "Dividida / Individual" mudada sozinha na edição) e `split.freeze` (o congelamento dos meses fechados quando um membro sai, é removido, exclui a conta ou retira o consentimento). A linha de `split.freeze` traz em `count` só a quantidade de meses congelados naquela saída. Nenhum leva renda, proporção, cota, total dividido, nome, mês ou identificador de pessoa, participação ou organizador (NFR7.14, NFR13.13).
+- **Congelamento que falhou:** o congelamento roda na mesma transação que encerra a participação; se ele falhar, a saída, a remoção ou a retirada do consentimento é desfeita e aparece como `"route":"membership.leave"`, `"membership.remove"` ou `"income.consent_withdraw"` com `outcome` igual a `unexpected` (com o `errorType`). Nada fica congelado pela metade (BR20.9, BR20.13).
+- **Códigos da U3:** `organizer.create`, `organizer.switch`, `organizer.delete`, `invitation.create`, `invitation.resend`, `invitation.cancel`, `invitation.open`, `invitation.accept`, `membership.leave`, `membership.remove` e `invitation.email_failed`. Nenhum leva email, nome, nome de organizador ou código de convite (NFR13.8).
+- **Falha de envio de convite:** a linha `invitation.email_failed` traz em `errorType` o tipo da falha do SMTP (`SmtpTimeout`, `SmtpAuth`, `SmtpRejected`, `SmtpUnavailable` ou `SmtpNotConfigured`) e o mesmo identificador de correlação da ação de convidar, para ligar a falha ao pedido.
+- **Seguir um pedido:** o identificador de correlação vem no cabeçalho `x-correlation-id` de toda resposta e aparece na mensagem de erro inesperado ("Código: …"). Procure-o nos registros da Vercel (Logs, filtro por texto).
+
+## Saúde
+
+`GET <APP_ORIGIN>/api/saude` responde `200 {"status":"ok"}` com o banco no ar e `503 {"status":"indisponível"}` sem ele. O `deliver.yml` confere depois de cada publicação.
+
+**SMTP (U3):** `GET <APP_ORIGIN>/api/saude/email` com o cabeçalho `x-health-check-token: <HEALTH_CHECK_TOKEN>` abre a conexão SMTP e autentica, sem enviar email nem gastar cota. Responde `200 {"status":"ok"}` ou `503 {"status":"indisponível"}`; sem o token, ou com outro, `401`. O `deliver.yml` confere depois de cada publicação: falha em homologação impede a promoção para `main`; em produção, abre o alerta da etapa 7.
+
+## Indicadores do dia
+
+Rode pela CLI, com a credencial do dono do banco (pooler em modo de sessão), por exemplo:
+
+```bash
+psql "$BACKUP_DB_URL" -f consulta.sql
+```
+
+com esta consulta:
+
+```sql
+-- Por dia (fuso de Brasília), nos últimos 14 dias.
+select
+  day,
+  count(*) as pedidos,
+  round(100.0 * count(*) filter (where outcome = 'unexpected') / nullif(count(*), 0), 2) as taxa_erros_pct,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route in ('action:recordTransaction', 'transaction.record')) as p95_registro_ms,
+  count(*) filter (where outcome = 'RATE_LIMITED') as recusas_limitador
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+group by day
+order by day desc;
+```
+
+| Indicador                                               | Limite que pede investigação    | Requisito         |
+| ------------------------------------------------------- | ------------------------------- | ----------------- |
+| `taxa_erros_pct`                                        | acima de 1% num dia             | NFR13.5           |
+| `p95_registro_ms`                                       | acima de 700 ms                 | NFR13.6, NFR1.3   |
+| `recusas_limitador`                                     | mais de 50 num dia              | NFR3.7            |
+| Uso do plano gratuito (painéis da Vercel e do Supabase) | acima de 70% de qualquer limite | NFR10.4           |
+| `falhas_envio_convite` (consulta abaixo)                | 3 ou mais num dia               | NFR13.10          |
+| `emails_convite` (consulta abaixo)                      | perto de 100 num dia (o teto)   | BR10.9, NFR13.10  |
+| p95 das ações da U3 (consulta abaixo)                   | acima de 700 ms                 | NFR1.10           |
+| p95 das ações da U4 (consulta abaixo)                   | acima de 700 ms                 | NFR1.12           |
+| `month.ensure` com aviso (busca abaixo)                 | qualquer um                     | NFR1.13, NFR10.10 |
+| `p95_divisao_ms` (consulta abaixo)                      | acima de 400 ms                 | NFR1.21           |
+| `p95_renda_ms` (consulta abaixo)                        | acima de 300 ms                 | NFR1.22           |
+| `organizers` da métrica de sucesso (consulta abaixo)    | acompanhar a tendência          | NFR13.14, BR20.14 |
+
+### Convites e organizadores (U3)
+
+```sql
+-- Falhas de envio de convite e p95 das ações da U3, por dia, nos últimos 14 dias.
+select
+  day,
+  count(*) filter (where route = 'invitation.email_failed') as falhas_envio_convite,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route ~ '^(organizer|invitation|membership)\.' and route <> 'invitation.email_failed')
+    as p95_acoes_u3_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+group by day
+order by day desc;
+
+-- Emails de convite enviados no dia (o contador da aplicação, sem dado pessoal). Os contadores
+-- de dias anteriores são apagados pela própria contagem: consulte uma vez por dia.
+select window_start as dia_utc, count as emails_convite
+from private.invite_quota
+where kind = 'app'
+order by window_start desc;
+```
+
+### Lançamentos, recorrentes, parcelados e cartões (U4)
+
+```sql
+-- p95 das ações da U4 e quantas vezes o mês precisou ser garantido, por dia, nos últimos 14 dias.
+select
+  day,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route ~ '^(transaction|series|installment|card)\.') as p95_acoes_u4_ms,
+  count(*) filter (where route = 'month.ensure') as meses_garantidos,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route = 'month.ensure') as p95_garantir_mes_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+group by day
+order by day desc;
+```
+
+A contagem de ocorrências gravadas fica só na linha de registro (campo `count`), não na métrica. Os avisos de `month.ensure` acima de 500 ocorrências aparecem na busca de avisos da Vercel: filtro por texto `"route":"month.ensure"` com `"level":"warn"`.
+
+### Divisão proporcional à renda (U6)
+
+```sql
+-- p95 da aba Divisão e de salvar a renda, e quantas saídas congelaram meses, por dia, nos
+-- últimos 14 dias.
+select
+  day,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route = 'split.view') as p95_divisao_ms,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route = 'income.save') as p95_renda_ms,
+  count(*) filter (where route = 'split.freeze') as congelamentos,
+  count(*) filter (where route ~ '^(split|income)\.' and outcome = 'unexpected') as erros_u6
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+group by day
+order by day desc;
+```
+
+A quantidade de meses de cada congelamento fica só na linha de registro (campo `count` de `"route":"split.freeze"`), não na métrica.
+
+**Métrica de sucesso (NFR13.14, BR20.14, AC5.4.3).** Quantos organizadores têm dois meses seguidos com a divisão fechada. Um mês conta como fechado quando está congelado, ou quando todos os membros ativos hoje (2 ou mais) informaram a renda dele e o total dividido é maior que zero. A pessoa responsável pela operação roda a consulta no editor SQL do Supabase (ou pela CLI, como acima) com o papel do dono do banco, que contorna o Row Level Security; ela só lê e devolve apenas um número, sem renda, valor, nome ou identificador. Abrir a Divisão não grava nada para esta métrica. O teste de integração `tests/integration/u6/server.test.ts` roda a mesma consulta e confere que a resposta é só esse número.
+
+```sql
+with members as (
+  select organizer_id, count(*) as active
+  from app.membership where status = 'active' group by organizer_id
+), reported as (
+  select i.organizer_id, i.month, count(*) as incomes
+  from app.monthly_income i
+  join app.membership m on m.id = i.membership_id and m.status = 'active'
+  group by i.organizer_id, i.month
+), totals as (
+  select t.organizer_id, to_char(t.occurred_on, 'YYYY-MM') as month, sum(t.amount_cents) as split
+  from app.transaction t
+  where t.kind = 'expense' and t.split_mode = 'split'
+  group by t.organizer_id, to_char(t.occurred_on, 'YYYY-MM')
+), closed as (
+  select s.organizer_id, s.month from app.split_snapshot s
+  union
+  select r.organizer_id, r.month
+  from reported r
+  join members mb on mb.organizer_id = r.organizer_id and mb.active >= 2 and r.incomes = mb.active
+  join totals t on t.organizer_id = r.organizer_id and t.month = r.month and t.split > 0
+)
+select count(distinct c.organizer_id)::int as organizers
+from closed c
+join closed n
+  on n.organizer_id = c.organizer_id
+ and to_date(n.month || '-01', 'YYYY-MM-DD') = to_date(c.month || '-01', 'YYYY-MM-DD') + interval '1 month';
+```
+
+### Acesso, sessão e exclusão de conta (U7)
+
+Rodada pelo dono do banco (editor SQL do Supabase ou CLI, como acima). Tudo sai como números e estados, sem identificador, email ou nome (NFR13.15, NFR13.16).
+
+```sql
+-- Exclusões concluídas por dia (últimos 14 dias) e p95 da exclusão pelas métricas.
+select
+  d.day,
+  (select count(*)::int from app.account_deletion_log l
+    where (l.deleted_at at time zone 'America/Sao_Paulo')::date = d.day) as exclusoes,
+  (select percentile_cont(0.95) within group (order by m.duration_ms) from private.request_metric m
+    where m.day = d.day and m.route = 'account.delete' and m.outcome = 'ok') as p95_exclusao_ms,
+  (select count(*)::int from private.request_metric m
+    where m.day = d.day and m.route = 'account.delete' and m.outcome = 'unexpected') as exclusoes_com_falha
+from generate_series((now() at time zone 'America/Sao_Paulo')::date - 14,
+                     (now() at time zone 'America/Sao_Paulo')::date, interval '1 day') as d(day)
+order by d.day desc;
+
+-- Última execução de cada tarefa da U7, quanto removeu e se deu certo.
+select distinct on (job) job, ran_at, removed, pending, ok
+from private.job_run_log
+order by job, ran_at desc;
+
+-- O mesmo pelo próprio pg_cron (uma tarefa que nem chegou a rodar aparece aqui).
+select j.jobname, d.status, d.start_time
+from cron.job j
+left join lateral (
+  select status, start_time from cron.job_run_details r
+  where r.jobid = j.jobid order by start_time desc limit 1
+) d on true
+where j.jobname in ('revoke_idle_sessions', 'cleanup_unactivated_users',
+                    'purge_deletion_log', 'purge_recovery_link_use');
+
+-- Pessoas sem perfil há mais de 7 dias, esperando a limpeza diária.
+select count(*)::int as sem_perfil_esperando
+from auth.users u
+where u.created_at < now() - interval '7 days'
+  and not exists (select 1 from app.user_profile p where p.person_id = u.id);
+```
+
+- **Na Vercel (registros):** as falhas de `account.delete` aparecem com `"outcome":"unexpected"` e o `correlationId`; as entradas por Google, pedidos de recuperação, trocas de senha, "Sair", aceites (`policy.accept`) e desistências (`account.give_up`) aparecem com as rotas `auth.*`, `policy.accept` e `account.give_up`, sem email, nome, código ou link.
+- **Atenção:** uma tarefa com `ok = false`, ou sem execução nas últimas 26 horas, ou `sem_perfil_esperando` crescendo dia após dia, pede investigação no mesmo dia. Exclusões com falha nunca apagam nada pela metade (a exclusão é tudo ou nada); a pessoa pode tentar de novo.
+
+## Metas internas (SLO)
+
+| Indicador                                        | Meta             | Janela           |
+| ------------------------------------------------ | ---------------- | ---------------- |
+| Pedidos sem erro inesperado                      | 99%              | 30 dias corridos |
+| Registros com resposta do servidor em até 700 ms | 95%              | 30 dias corridos |
+| Conferências pós-publicação aprovadas            | 100% em produção | por publicação   |

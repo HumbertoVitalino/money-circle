@@ -1,0 +1,27 @@
+## Review
+
+**Verdict:** READY
+**Reviewer:** aidlc-architecture-reviewer-agent
+**Date:** 2026-11-29T19:59:58Z
+**Iteration:** 1
+**Verdict Dictated:** no
+
+### Findings
+
+| ID | Severity | Location | Finding | Required action | Status |
+|---|---|---|---|---|---|
+| R-01 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-requirements/security-requirements.md > NFR3.13 (prévia do convite "sem sessão") | A prévia do convite roda antes de a pessoa entrar, e a regra BR10.8 ainda apaga convites vencidos ao abrir o link. A U1 exige que toda transação aplique a identidade da pessoa e falhe sem ela (NFR4.5), e que o papel do servidor só assuma o usuário autenticado (NFR4.4). O requisito diz "nenhum usa chave de serviço", mas não diz por qual caminho um pedido anônimo chega ao banco. Hoje só as funções `private.*`, exclusivas do papel do servidor, rodam sem identidade. O requisito também não limita o que a prévia devolve a quem tem só o código (nome de quem convidou, nome do organizador, email convidado). | Dizer que a prévia e a limpeza de vencidos passam por função `private.*` restrita ao papel do servidor, sem abrir transação sem identidade. Listar os campos que a prévia devolve a quem só tem o código. Acrescentar um teste de que um papel autenticado comum e o papel anônimo não executam essa função. | New |
+| R-02 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-requirements/security-requirements.md > NFR3.16 e ameaça "O produto vira disparador de email" | O limite por participação (10 a cada 24 h) é furado criando organizadores. NFR10.8 diz que não há limite de organizadores, e cada organizador novo traz uma participação nova com outra cota de 10. O limite global de 100 por dia protege o provedor, mas deixa uma só pessoa gastar a cota de todo mundo e bloquear os convites do produto inteiro. Os dois limites são exatamente a defesa contra a ameaça listada. | Acrescentar um limite por pessoa, somando todas as participações, ou um limite de criação de organizadores por dia. Acrescentar ao teste de NFR3.16 o caso de uma pessoa que cria vários organizadores. Dizer o que acontece com os convites dos outros quando o limite global é atingido. | New |
+| R-03 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-requirements/security-requirements.md > NFR3.15, NFR14.4, NFR7.7 | O código do convite viaja em URL: no link do email, no endereço de volta do email de confirmação (BR10.6) e no cookie. NFR13.8 cobre só os registros da aplicação. Nada pede que a página do convite envie `Referrer-Policy: no-referrer` nem `Cache-Control: no-store`, nem que o código saia da URL depois de lido. Os registros de requisição da Vercel guardam a URL. NFR3.15 manda contar códigos inexistentes no limitador da U1, mas não dá número: os limites da U1 são só para entradas, cadastros e reenvios. | Exigir `no-referrer` e `no-store` na rota do convite, e redirecionar para uma URL sem o código depois de guardá-lo no cookie. Registrar que a URL com o código aparece nos registros da Vercel. Definir o limite numérico de tentativas de código por origem. | New |
+| R-04 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-requirements/performance-requirements.md > NFR1.11 | O critério usa 5.000 lançamentos e 10 membros, mas a limpeza dos lançamentos ao receber `OrganizerDeleted` é de Ledger e, pela divisão de unidades, só chega completa na U4. Na U3 o teste mede só parte do trabalho, e o resultado de 5 s vale pouco depois que as outras unidades acrescentarem assinantes na mesma transação. A verificação do limite da função na Vercel é atribuída ao B1, que é a configuração da U1 e já passou. | Dizer quais assinantes existem na hora da medição e repetir a medição quando a U4 entregar a reação. Dar um valor e um dono para a verificação do limite da Vercel, em vez de remeter ao B1. | New |
+| R-05 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u3-organizers/nfr-requirements/observability-requirements.md > NFR13.10 ("Não há alerta novo"), reliability-requirements.md > NFR12 | O limite global de 100 convites por dia bloqueia todo convite quando acaba, e nenhum alerta ou limiar avisa antes disso: a contagem só é consultada à mão. O email do convite apagado por BR10.8 continua nas cópias de backup, e NFR12 só diz que as tabelas novas entram no backup, sem dizer como isso combina com NFR7.7. | Definir um limiar de aviso da contagem diária, por exemplo 80%, e quem o confere. Registrar o prazo em que o email apagado sai dos backups, ou aceitar essa exceção de forma explícita. | New |
+
+### Validation Tool Results
+
+| Tool | Result | Interpretation |
+|---|---|---|
+| none | not applicable | A etapa não lista ferramentas de validação. A cobertura de `traceability.json` (NFR1 a NFR14) confere com os IDs dos documentos: todos os NFR3.12 a NFR3.16, NFR9.11 a NFR9.15 e os demais resolvem. |
+
+### Summary
+
+Os requisitos cobrem as regras BR9.x a BR13.x com critérios testáveis e coerentes com a U1. Há duas lacunas de segurança: o caminho anônimo da prévia do convite, que precisa ser definido sem quebrar a regra de identidade da U1, e a cota de envio por organizador, que pode ser furada criando organizadores. Nenhuma das duas bloqueia a implementação, e ambas se resolvem com texto.

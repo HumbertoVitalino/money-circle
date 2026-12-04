@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Button } from "@/ui-kit/Button/Button";
+import {
+  formSections,
+  profileItems,
+  transactionMarks,
+  visibleTabs,
+} from "@/ui-kit/extension-registry";
+import { Toast } from "@/ui-kit/Toast/Toast";
+import { EmptyState, ErrorState, LoadingRows } from "./States";
+
+describe("states (FR10.3)", () => {
+  it("empty brings the sentence and the action", () => {
+    render(<EmptyState>Nenhum lançamento ainda. Toque em + para registrar o primeiro.</EmptyState>);
+    expect(screen.getByTestId("empty-state")).toHaveTextContent(
+      "Nenhum lançamento ainda. Toque em + para registrar o primeiro.",
+    );
+  });
+
+  it("loading shows 3 rows shaped like the list and is announced", () => {
+    render(<LoadingRows />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status.querySelectorAll("[aria-hidden='true']")).toHaveLength(3);
+  });
+
+  it("error says it could not load and retries", async () => {
+    const onRetry = vi.fn();
+    render(<ErrorState onRetry={onRetry} detail="Código: x" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar.");
+    expect(screen.getByText("Código: x")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("toast and button", () => {
+  it("announces the toast politely and closes it after 5 s", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Toast message="Gasto registrado." onDismiss={onDismiss} />);
+    expect(screen.getByTestId("toast")).toHaveTextContent("Gasto registrado.");
+    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("renders the primary and the gold variants with button type by default", () => {
+    render(
+      <>
+        <Button>Registrar</Button>
+        <Button variant="gold">Premium</Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Registrar" })).toHaveAttribute("type", "button");
+    expect(screen.getByRole("button", { name: "Registrar" })).toHaveClass("bg-primary");
+    expect(screen.getByRole("button", { name: "Premium" }).className).toContain("bg-(--ink-900)");
+  });
+});
+
+describe("extension points (contract 8)", () => {
+  it("registers the Lançamentos and Resumo tabs and the profile items", () => {
+    expect(
+      visibleTabs({ organizerKind: "personal", activeMemberCount: 1 }).map((t) => t.label),
+    ).toEqual(["Lançamentos", "Resumo"]);
+    // U5 (T7): Resumo in every organizer, before Membros. U6 (T8): Divisão only with 2 or more
+    // active members of a shared organizer (BR20.1, FR8.9).
+    expect(
+      visibleTabs({ organizerKind: "shared", activeMemberCount: 2 }).map((t) => t.label),
+    ).toEqual(["Lançamentos", "Resumo", "Divisão", "Membros"]);
+    expect(
+      visibleTabs({ organizerKind: "shared", activeMemberCount: 1 }).map((t) => t.label),
+    ).toEqual(["Lançamentos", "Resumo", "Membros"]);
+    expect(profileItems()).toEqual([
+      { id: "account", label: "Nome e email", order: 10, href: "/perfil" },
+      // U5: the first item of the profile (T13)
+      {
+        id: "export",
+        label: "Exportar meus dados (CSV)",
+        order: 20,
+        href: "/perfil/exportar",
+      },
+      // U4, in the order of mockups.md (T13)
+      { id: "cards", label: "Cartões", order: 30, href: "/perfil/cartoes" },
+      // U2
+      { id: "categories", label: "Categorias", order: 40, href: "/perfil/categorias" },
+      // U4
+      {
+        id: "recurring",
+        label: "Lançamentos recorrentes",
+        order: 50,
+        href: "/perfil/recorrentes",
+      },
+      // U7 (F7): Tema, Privacidade e dados, Sair and the destructive Excluir minha conta
+      { id: "theme", label: "Tema", order: 60, href: "/perfil#tema" },
+      {
+        id: "privacy",
+        label: "Privacidade e dados",
+        order: 70,
+        href: "/perfil/privacidade",
+      },
+      { id: "sign-out", label: "Sair", order: 80, href: "/perfil#sair" },
+      {
+        id: "delete-account",
+        label: "Excluir minha conta",
+        order: 90,
+        href: "/perfil#excluir",
+        destructive: true,
+      },
+    ]);
+  });
+
+  it("registers the U4 marks and form sections (T5, T4, T6)", () => {
+    expect(transactionMarks({ recurring: true, installment: null, splitMode: null })).toEqual([
+      "recorrente",
+    ]);
+    expect(
+      transactionMarks({
+        recurring: false,
+        installment: { number: 3, count: 10 },
+        splitMode: null,
+      }),
+    ).toEqual(["3/10"]);
+    expect(transactionMarks({ recurring: false, installment: null, splitMode: null })).toEqual([]);
+    const ctx = { organizerKind: "personal" as const, activeMemberCount: 1 };
+    expect(formSections({ ...ctx, mode: "create" }).map((s) => s.id)).toEqual([
+      "description",
+      "recurring",
+      "installments",
+    ]);
+    expect(formSections({ ...ctx, mode: "edit" }).map((s) => s.id)).toEqual(["description"]);
+  });
+
+  it("registers the U6 split mark and the split-mode section only with 2 or more members (BR20.1, BR20.7)", () => {
+    const none = { recurring: false, installment: null };
+    expect(transactionMarks({ ...none, splitMode: "split" })).toEqual(["dividida"]);
+    expect(transactionMarks({ ...none, splitMode: "individual" })).toEqual(["individual"]);
+    expect(
+      transactionMarks({ recurring: true, installment: null, splitMode: "individual" }),
+    ).toEqual(["recorrente", "individual"]);
+    const shared = { organizerKind: "shared" as const, activeMemberCount: 2 };
+    expect(formSections({ ...shared, mode: "create" }).map((s) => s.id)).toEqual([
+      "description",
+      "recurring",
+      "installments",
+      "split-mode",
+    ]);
+    expect(formSections({ ...shared, mode: "edit" }).map((s) => s.id)).toEqual([
+      "description",
+      "split-mode",
+    ]);
+    expect(
+      formSections({ ...shared, activeMemberCount: 1, mode: "create" }).map((s) => s.id),
+    ).not.toContain("split-mode");
+  });
+});

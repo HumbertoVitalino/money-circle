@@ -1,0 +1,155 @@
+/* Orçabeto — generated from tokens.json */
+:root, [data-theme="light"] {
+  --emerald-900: #0b3d31; /* Marca. Esmeralda profunda: blocos de destaque, hero, cabeçalho de relatórios. Texto marfim sobre ela (11:1). */
+  --emerald-700: #0f5a47; /* Marca. A cor do Orçabeto: símbolo, botão primário no tema claro. */
+  --emerald-400: #4cc29a; /* Marca. Esmeralda clara: primário no tema escuro, símbolo sobre fundo escuro. */
+  --emerald-100: #e4eee8; /* Marca. Tinta clara de esmeralda: hover, seleção, fundo de destaque suave no tema claro. */
+  --gold-500: #c9a24b; /* Marca. Ouro: detalhe de excelência (aro do símbolo, metas atingidas, plano premium). Nunca texto pequeno sobre claro; use gold-ink. */
+  --gold-300: #e2c98a; /* Marca. Ouro claro: ilustrações e gráficos sobre fundo escuro. */
+  --ivory-100: #f8f5ee; /* Marca. Marfim: o papel do Orçabeto, fundo do tema claro e texto sobre esmeralda. */
+  --ink-900: #0e1f1a; /* Marca. Tinta verde-negra: texto principal no claro e fundo de base do escuro. */
+  --background: #f8f5ee; /* shadcn --background. Fundo da página. */
+  --foreground: #0e1f1a; /* shadcn --foreground. Texto sobre background (15.7:1 claro, 15.6:1 escuro). */
+  --card: #ffffff; /* shadcn --card. Superfície de cartões, diálogos e linhas de lançamento. */
+  --card-foreground: var(--foreground); /* shadcn --card-foreground. Texto sobre card. */
+  --popover: #ffffff; /* shadcn --popover. Menus, selects, tooltips. */
+  --popover-foreground: var(--foreground); /* shadcn --popover-foreground. */
+  --primary: #0f5a47; /* shadcn --primary. Ação principal (Registrar, Salvar, Convidar). Uma por tela. */
+  --primary-foreground: #f8f5ee; /* shadcn --primary-foreground. Texto sobre primary (7.5:1 claro, 8.7:1 escuro). */
+  --secondary: #efebe2; /* shadcn --secondary. Botões e chips secundários. */
+  --secondary-foreground: var(--foreground); /* shadcn --secondary-foreground. */
+  --muted: #efebe2; /* shadcn --muted. Fundos discretos: trilhos de progresso, áreas vazias. */
+  --muted-foreground: #56615c; /* shadcn --muted-foreground. Texto de apoio: datas, categorias, legendas (5.9:1 claro, 7.5:1 escuro). */
+  --accent: #e4eee8; /* shadcn --accent. Hover e item ativo em menus e listas. */
+  --accent-foreground: #0b4535; /* shadcn --accent-foreground. Texto sobre accent. */
+  --destructive: #b3261e; /* shadcn --destructive. Excluir, erros. Não é a cor de despesa. */
+  --border: #ddd6c8; /* shadcn --border. Filete decorativo entre seções e linhas (não é borda de controle). */
+  --input: #8f887a; /* shadcn --input. Borda de campos e controles (3.5:1 claro, 3.4:1 escuro). */
+  --ring: var(--primary); /* shadcn --ring. Anel de foco. */
+  --gold-ink: #85621f; /* Ouro legível como texto: rótulos de meta atingida e plano premium (5.1:1 claro, 9:1 escuro). */
+  --income: #1a7048; /* Valores de entrada (receitas). Sempre com sinal + além da cor. */
+  --expense: #0e1f1a; /* Valores de saída. Despesa é rotina, não alarme: tinta normal com sinal −, nunca vermelho. */
+  --chart-1: #0f5a47; /* shadcn --chart-1. Primeira série/categoria. */
+  --chart-2: #b08a35; /* shadcn --chart-2. Segunda série. */
+  --chart-3: #3e6f9e; /* shadcn --chart-3. Terceira série. */
+  --chart-4: #a85a3f; /* shadcn --chart-4. Quarta série. */
+  --chart-5: #7c8a84; /* shadcn --chart-5. Quinta série e 'Outros'. */
+  --shadow-card: 0 1px 2px rgba(14,31,26,0.06), 0 8px 24px rgba(14,31,26,0.06); /* Cartões elevados (saldo, registro rápido). No escuro a separação vem da superfície card. */
+}
+[data-theme="dark"] {
+  --background: #0a1512;
+  --foreground: #efebe2;
+  --card: #10201b;
+  --card-foreground: var(--foreground);
+  --popover: #10201b;
+  --popover-foreground: var(--foreground);
+  --primary: #4cc29a;
+  --primary-foreground: #06110e;
+  --secondary: #16271f;
+  --secondary-foreground: var(--foreground);
+  --muted: #16271f;
+  --muted-foreground: #9aa8a1;
+  --accent: #173328;
+  --accent-foreground: #bfe8d6;
+  --destructive: #f2867d;
+  --border: #25392f;
+  --input: #5e7469;
+  --ring: var(--primary);
+  --gold-ink: #d4af62;
+  --income: #5bd19a;
+  --expense: #efebe2;
+  --chart-1: #4cc29a;
+  --chart-2: #e2c98a;
+  --chart-3: #8db6de;
+  --chart-4: #e39a7d;
+  --chart-5: #b5c2bc;
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.5);
+}
+:root {
+  --space-1: 4px; /* Ícone ↔ texto. */
+  --space-2: 8px; /* Entre itens de um grupo (chips, botões lado a lado). */
+  --space-3: 12px; /* Padding vertical de linhas de lançamento; símbolo ↔ nome no lockup. */
+  --space-4: 16px; /* Padding de controles e de cartões compactos. */
+  --space-6: 24px; /* Padding de cartões; margem lateral no mobile. */
+  --space-8: 32px; /* Entre seções de uma tela. */
+  --space-12: 48px; /* Respiro de hero e de topo de página. */
+  --radius-sm: 6px; /* Chips, badges, checkbox. */
+  --radius-md: 10px; /* shadcn --radius (0.625rem). Botões, inputs. */
+  --radius-lg: 16px; /* Cartões e diálogos. */
+  --radius-full: 999px; /* Avatares de membros e o botão flutuante de registro. */
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --text-display-xl: 600 56px/60px var(--font-display); /* Hero da landing e tela de boas-vindas. */
+  --text-display-lg: 600 40px/46px var(--font-display); /* Título de organizador e de página. */
+  --text-display-md: 500 28px/34px var(--font-display); /* Seções principais e meses. */
+  --text-title: 600 18px/26px var(--font-sans); /* Títulos de cartão e diálogos. */
+  --text-body: 400 15px/22px var(--font-sans); /* Texto corrido e descrições. */
+  --text-label: 500 13px/18px var(--font-sans); /* Rótulos de campo, chips, abas. */
+  --text-caption: 400 12px/16px var(--font-sans); /* Metadados: data, autor do lançamento. */
+  --text-amount-xl: 600 44px/48px var(--font-sans); /* Saldo principal. Sempre com font-variant-numeric: tabular-nums. */
+  --text-amount: 600 16px/22px var(--font-sans); /* Valor em linhas de lançamento, alinhado à direita, tabular-nums. */
+}
+.display-xl {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 60px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.display-lg {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 46px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.display-md {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.title {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.amount-xl {
+  font-family: var(--font-sans);
+  font-size: 44px;
+  line-height: 48px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.amount {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+}

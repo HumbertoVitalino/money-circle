@@ -1,0 +1,370 @@
+import { describe, expect, it } from "vitest";
+import { errorTypeOf, sanitizeLogEntry, writeLog } from "./logger";
+
+const CORRELATION = "9f1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+
+function capture() {
+  const lines: string[] = [];
+  return { lines, sink: (line: string) => void lines.push(line) };
+}
+
+describe("structured log (NFR13.1, BR5.2)", () => {
+  it("writes one JSON line with the closed list of fields", () => {
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-11-28T15:00:00.000Z",
+        level: "info",
+        correlationId: CORRELATION,
+        route: "action:recordTransaction",
+        outcome: "ok",
+        durationMs: 212.4,
+      },
+      sink,
+    );
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-11-28T15:00:00.000Z",
+      level: "info",
+      correlationId: CORRELATION,
+      route: "action:recordTransaction",
+      outcome: "ok",
+      durationMs: 212,
+    });
+  });
+
+  it("drops personal and financial data even when a caller forces it", () => {
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-11-28T15:00:00.000Z",
+        level: "error",
+        correlationId: CORRELATION,
+        route: "action:signIn",
+        outcome: "unexpected",
+        errorType: "TypeError",
+        durationMs: 5,
+        email: "ana@exemplo.com",
+        displayName: "Ana Souza",
+        amountCents: 5000,
+        description: "Mercado do mês",
+        token: "eyJhbGciOi",
+        password: "senha123",
+        message: "Failed for ana@exemplo.com",
+        stack: "at secret()",
+      },
+      sink,
+    );
+    const line = lines[0]!;
+    for (const secret of [
+      "ana@exemplo.com",
+      "Ana Souza",
+      "5000",
+      "Mercado",
+      "eyJhbGciOi",
+      "senha123",
+      "secret()",
+    ]) {
+      expect(line).not.toContain(secret);
+    }
+    expect(Object.keys(JSON.parse(line)).sort()).toEqual(
+      ["correlationId", "durationMs", "errorType", "level", "outcome", "route", "ts"].sort(),
+    );
+  });
+
+  it("replaces unsafe values of allowed fields", () => {
+    const entry = sanitizeLogEntry({
+      ts: "not a date",
+      level: "debug",
+      correlationId: "ana@exemplo.com",
+      route: "/inicio?email=ana@exemplo.com",
+      outcome: "Saldo de R$ 50,00",
+      errorType: "Erro com ana@exemplo.com",
+      durationMs: Number.NaN,
+    });
+    expect(entry).toMatchObject({
+      level: "info",
+      correlationId: "unknown",
+      route: "unknown",
+      outcome: "unexpected",
+      errorType: "Error",
+      durationMs: 0,
+    });
+    expect(JSON.stringify(entry)).not.toContain("ana@exemplo.com");
+    expect(Date.parse(entry.ts)).not.toBeNaN();
+  });
+
+  it("keeps the category action codes and no other dotted route (NFR13.7)", () => {
+    for (const route of [
+      "category.create",
+      "category.rename",
+      "category.archive",
+      "category.restore",
+      "category.order",
+      "category.usage_unavailable",
+    ]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["category.Pet", "category.ana@exemplo.com", "person.ana"]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+  });
+
+  it("keeps the U4 codes and the count of month.ensure, never a card name, description, amount or id (NFR13.11)", () => {
+    for (const route of [
+      "transaction.record",
+      "transaction.undo",
+      "transaction.edit",
+      "transaction.delete",
+      "series.edit",
+      "series.end",
+      "installment.edit",
+      "installment.delete",
+      "card.create",
+      "card.rename",
+      "card.archive",
+      "card.restore",
+      "month.ensure",
+    ]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["card.Nubank", "transaction.Mercado do mês", "month.2026-11"]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-11-28T15:00:00.000Z",
+        level: "warn",
+        correlationId: CORRELATION,
+        route: "month.ensure",
+        outcome: "ok",
+        durationMs: 40,
+        count: 2160,
+        cardName: "Nubank da Ana",
+        description: "Aluguel",
+        amountCents: 210_000,
+        organizerId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+      },
+      sink,
+    );
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-11-28T15:00:00.000Z",
+      level: "warn",
+      correlationId: CORRELATION,
+      route: "month.ensure",
+      outcome: "ok",
+      durationMs: 40,
+      count: 2160,
+    });
+    for (const count of [-1, 1.5, "10"]) {
+      expect(sanitizeLogEntry({ route: "month.ensure", count }).count).toBeUndefined();
+    }
+  });
+
+  it("keeps the U3 action codes and the email failure kind, never personal data (NFR13.8, NFR13.9)", () => {
+    for (const route of [
+      "organizer.create",
+      "organizer.switch",
+      "organizer.delete",
+      "invitation.create",
+      "invitation.resend",
+      "invitation.cancel",
+      "invitation.open",
+      "invitation.accept",
+      "invitation.email_failed",
+      "membership.leave",
+      "membership.remove",
+      "api:saude/email",
+    ]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["organizer.Casa", "invitation.ana@email.com", "membership.Ana Souza"]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        level: "warn",
+        correlationId: CORRELATION,
+        route: "invitation.email_failed",
+        outcome: "email_failed",
+        errorType: "SmtpTimeout",
+        durationMs: 5_000,
+        email: "beto@exemplo.com",
+        organizerName: "Casa da praia",
+        inviteCode: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ",
+      },
+      sink,
+    );
+    const entry = JSON.parse(lines[0]!) as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      route: "invitation.email_failed",
+      outcome: "email_failed",
+      errorType: "SmtpTimeout",
+    });
+    for (const secret of ["beto@exemplo.com", "Casa da praia", "abcdefghijklmnop"]) {
+      expect(lines[0]).not.toContain(secret);
+    }
+    expect(sanitizeLogEntry({ outcome: "ok", errorType: "SmtpTimeout" }).errorType).toBeUndefined();
+  });
+
+  it("keeps the U5 codes and the export's row count, never an amount, a name or an id (NFR13.12, NFR7.12)", () => {
+    for (const route of ["overview.month", "overview.balances", "overview.export"]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["overview.Casa", "overview.2026-11", "overview.R$ 50,00", "overview."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-12-03T15:00:00.000Z",
+        level: "error",
+        correlationId: CORRELATION,
+        route: "overview.export",
+        outcome: "unexpected",
+        errorType: "DataAccessError",
+        durationMs: 812,
+        count: 10_000,
+        organizerName: "Casa da praia",
+        categoryName: "Moradia",
+        description: "=SOMA(1)",
+        balanceCents: -210_000,
+        fileName: "orcabeto-lancamentos-2026-12-03.csv",
+        organizerId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+      },
+      sink,
+    );
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-12-03T15:00:00.000Z",
+      level: "error",
+      correlationId: CORRELATION,
+      route: "overview.export",
+      outcome: "unexpected",
+      errorType: "DataAccessError",
+      durationMs: 812,
+      count: 10_000,
+    });
+    for (const secret of ["Casa da praia", "Moradia", "SOMA", "210000", "orcabeto", "0b1c2d3e"]) {
+      expect(lines[0]).not.toContain(secret);
+    }
+  });
+
+  it("keeps each U6 code as its own route and the count of split.freeze, never an income, a proportion, a share or a name (NFR13.13, NFR7.14)", () => {
+    for (const route of [
+      "split.view",
+      "split.freeze",
+      "income.save",
+      "income.visibility",
+      "income.consent_withdraw",
+      "transaction.split_mode",
+    ]) {
+      const { lines, sink } = capture();
+      writeLog({ route, outcome: "ok", correlationId: CORRELATION, durationMs: 3 }, sink);
+      expect(JSON.parse(lines[0]!).route).toBe(route);
+      expect(sanitizeLogEntry({ route }).route).not.toBe("unknown");
+    }
+    for (const route of ["split.Ana", "income.600000", "income.60,0%", "split."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-12-03T15:00:00.000Z",
+        level: "error",
+        correlationId: CORRELATION,
+        route: "income.save",
+        outcome: "unexpected",
+        errorType: "DataAccessError",
+        durationMs: 25,
+        amountCents: 612_345,
+        incomeCents: 612_345,
+        proportionBasisPoints: 6_000,
+        shareCents: 192_000,
+        displayName: "Ana Souza",
+        membershipId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+        message: "income 612345 of Ana Souza",
+      },
+      sink,
+    );
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-12-03T15:00:00.000Z",
+      level: "error",
+      correlationId: CORRELATION,
+      route: "income.save",
+      outcome: "unexpected",
+      errorType: "DataAccessError",
+      durationMs: 25,
+    });
+    for (const secret of ["612345", "6000", "192000", "Ana Souza", "0b1c2d3e"]) {
+      expect(lines[0]).not.toContain(secret);
+    }
+    expect(sanitizeLogEntry({ route: "split.freeze", count: 24 }).count).toBe(24);
+  });
+
+  it("keeps the U7 auth, policy and account codes, never an email, a name, an id, a code or a link (NFR13.15, BR21.20)", () => {
+    for (const route of [
+      "auth.google",
+      "auth.recovery_request",
+      "auth.password_reset",
+      "auth.sign_out",
+      "policy.accept",
+      "account.give_up",
+      "account.delete",
+    ]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["auth.ana@exemplo.com", "account.Ana", "policy.2026-12-v1", "account."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-12-03T15:00:00.000Z",
+        level: "info",
+        correlationId: CORRELATION,
+        route: "account.delete",
+        outcome: "ok",
+        durationMs: 1_234,
+        email: "ana@exemplo.com",
+        displayName: "Ana Souza",
+        personId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+        tokenHash: "pkce_abcdef0123456789",
+        link: "https://orcabeto.app/auth/recuperar?token_hash=abc",
+      },
+      sink,
+    );
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-12-03T15:00:00.000Z",
+      level: "info",
+      correlationId: CORRELATION,
+      route: "account.delete",
+      outcome: "ok",
+      durationMs: 1_234,
+    });
+    for (const secret of ["ana@exemplo.com", "Ana Souza", "0b1c2d3e", "pkce_", "token_hash"]) {
+      expect(lines[0]).not.toContain(secret);
+    }
+  });
+
+  it("never throws when the sink fails", () => {
+    expect(() =>
+      writeLog({ route: "api:saude" }, () => {
+        throw new Error("stdout closed");
+      }),
+    ).not.toThrow();
+  });
+
+  it("keeps only the class name of an error, never its message", () => {
+    class DatabaseUnavailableError extends Error {
+      override name = "DatabaseUnavailableError";
+    }
+    expect(errorTypeOf(new DatabaseUnavailableError("host ana@exemplo.com"))).toBe(
+      "DatabaseUnavailableError",
+    );
+    expect(errorTypeOf(new TypeError("x"))).toBe("TypeError");
+    expect(errorTypeOf("text")).toBe("NonError");
+    expect(errorTypeOf(Object.assign(new Error("x"), { name: "ana@exemplo.com" }))).toBe("Error");
+  });
+});

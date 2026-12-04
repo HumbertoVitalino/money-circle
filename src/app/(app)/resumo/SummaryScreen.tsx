@@ -1,0 +1,148 @@
+"use client";
+
+// Resumo (T7, F2, F3): the switcher and Perfil at the top, the tabs, the month navigation, the
+// BalanceCard of the month, "Por categoria" and "Por mês, últimos 6". The month changes on the
+// spot through the summary action, with four states (functional-spec "Estados"): loading,
+// with data, "Sem gastos neste mês." and the failure with "Tentar de novo", which reads again
+// (NFR9.22). The chosen month stays in the address as "?mes=YYYY-MM" (BR19.6).
+import { User } from "lucide-react";
+import Link from "next/link";
+import { type ReactNode, useCallback, useRef, useState } from "react";
+import type { SummaryData } from "@/app/_server/overview-use-cases";
+import { BalanceCard } from "@/ui-kit/BalanceCard/BalanceCard";
+import { CategoryBars } from "@/ui-kit/CategoryBars/CategoryBars";
+import { MonthlyBars } from "@/ui-kit/MonthlyBars/MonthlyBars";
+import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
+import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
+import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
+import type { ActionResult } from "../app-handlers";
+import { APP_MESSAGES } from "../messages";
+
+export type MonthOverviewAction = (input: { month: string }) => Promise<ActionResult<SummaryData>>;
+
+export interface SummaryScreenProps {
+  initial: SummaryData;
+  switcher?: ReactNode;
+  loadMonth: MonthOverviewAction;
+}
+
+type Status = "ready" | "loading" | "error" | "not_found";
+
+/** The address of a month: the current month has no "?mes" (BR19.6). */
+export function summaryHref(month: string, currentMonth: string): string {
+  return month === currentMonth ? "/resumo" : `/resumo?mes=${month}`;
+}
+
+export function SummaryScreen({ initial, switcher, loadMonth }: SummaryScreenProps) {
+  const [data, setData] = useState(initial);
+  const [month, setMonth] = useState(initial.month);
+  const [status, setStatus] = useState<Status>("ready");
+  const request = useRef(0);
+  const { organizer, currentMonth } = initial;
+
+  const load = useCallback(
+    async (target: string) => {
+      const ticket = ++request.current;
+      setMonth(target);
+      setStatus("loading");
+      try {
+        const result = await loadMonth({ month: target });
+        if (ticket !== request.current) return;
+        if (result.ok) {
+          setData(result.value);
+          setStatus("ready");
+        } else {
+          setStatus(result.kind === "not_found" ? "not_found" : "error");
+        }
+      } catch {
+        if (ticket === request.current) setStatus("error");
+      }
+    },
+    [loadMonth],
+  );
+
+  function navigate(target: string) {
+    window.history.pushState(null, "", summaryHref(target, currentMonth));
+    void load(target);
+  }
+
+  return (
+    <>
+      <header className="flex items-center justify-between gap-4 pt-6">
+        {switcher ?? (
+          <h1
+            className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
+            data-testid="organizer-name"
+          >
+            {organizer.name}
+          </h1>
+        )}
+        <Link
+          href="/perfil"
+          aria-label="Perfil"
+          data-testid="profile-link"
+          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <User aria-hidden="true" className="size-5" />
+        </Link>
+      </header>
+
+      <OrganizerTabs
+        current="summary"
+        organizerKind={organizer.kind}
+        activeMemberCount={organizer.activeMemberCount}
+        month={month !== currentMonth ? month : null}
+      />
+
+      <main className="flex-1 pb-12" data-testid="summary">
+        <MonthNav month={month} currentMonth={currentMonth} onChange={navigate} />
+        <SummaryBody status={status} data={data} onRetry={() => void load(month)} />
+      </main>
+    </>
+  );
+}
+
+function SummaryBody({
+  status,
+  data,
+  onRetry,
+}: {
+  status: Status;
+  data: SummaryData;
+  onRetry: () => void;
+}) {
+  if (status === "loading") {
+    return (
+      <div className="pt-6">
+        <LoadingRows rows={3} />
+      </div>
+    );
+  }
+  if (status === "error") return <ErrorState onRetry={onRetry} />;
+  if (status === "not_found") return <EmptyState>{APP_MESSAGES.notFound}</EmptyState>;
+  const { summary, categories, months } = data.overview;
+  return (
+    <>
+      <BalanceCard
+        month={summary.month}
+        incomeCents={summary.incomeCents}
+        expenseCents={summary.expenseCents}
+        balanceCents={summary.balanceCents}
+      />
+      <section aria-labelledby="summary-categories" className="pt-8">
+        <h3 id="summary-categories" className="pb-3 text-base font-semibold">
+          Por categoria
+        </h3>
+        <CategoryBars bars={categories} />
+      </section>
+      {months.length > 0 ? (
+        <section aria-labelledby="summary-months" className="pt-8">
+          <h3 id="summary-months" className="pb-3 text-base font-semibold">
+            Por mês, últimos 6
+          </h3>
+          <MonthlyBars points={months} />
+        </section>
+      ) : null}
+    </>
+  );
+}

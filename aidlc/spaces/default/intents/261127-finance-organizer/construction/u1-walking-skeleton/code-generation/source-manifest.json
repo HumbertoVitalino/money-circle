@@ -1,0 +1,550 @@
+{
+  "stage": "code-generation",
+  "unit": "u1-walking-skeleton",
+  "version": 1,
+  "writes": [
+    {
+      "path": ".env.example"
+    },
+    {
+      "path": ".github/pull_request_template.md"
+    },
+    {
+      "path": ".github/workflows/ci.yml"
+    },
+    {
+      "path": ".github/workflows/deliver.yml"
+    },
+    {
+      "path": ".gitignore"
+    },
+    {
+      "path": ".prettierignore"
+    },
+    {
+      "path": ".prettierrc"
+    },
+    {
+      "path": "components.json"
+    },
+    {
+      "path": "docs/operacao/ambientes.md"
+    },
+    {
+      "path": "docs/operacao/backup.md"
+    },
+    {
+      "path": "docs/operacao/observabilidade.md"
+    },
+    {
+      "path": "docs/operacao/segredos.md"
+    },
+    {
+      "path": "docs/operacao/volta-atras.md"
+    },
+    {
+      "path": "drizzle.config.ts"
+    },
+    {
+      "path": "e2e/global-setup.ts"
+    },
+    {
+      "path": "e2e/homologacao/entrega.spec.ts"
+    },
+    {
+      "path": "e2e/support/account.ts"
+    },
+    {
+      "path": "e2e/u1/a11y.spec.ts"
+    },
+    {
+      "path": "e2e/u1/demo.spec.ts"
+    },
+    {
+      "path": "e2e/u1/failure.spec.ts"
+    },
+    {
+      "path": "e2e/u1/keyboard.spec.ts"
+    },
+    {
+      "path": "e2e/u1/minimal-path.spec.ts"
+    },
+    {
+      "path": "e2e/u1/privacy.spec.ts"
+    },
+    {
+      "path": "eslint.config.mjs"
+    },
+    {
+      "path": "next.config.ts"
+    },
+    {
+      "path": "next-env.d.ts"
+    },
+    {
+      "path": "package.json"
+    },
+    {
+      "path": "package-lock.json"
+    },
+    {
+      "path": "playwright.config.ts"
+    },
+    {
+      "path": "playwright.homologacao.config.ts"
+    },
+    {
+      "path": "postcss.config.mjs"
+    },
+    {
+      "path": "scripts/backup.sh"
+    },
+    {
+      "path": "scripts/local-env.d.mts"
+    },
+    {
+      "path": "scripts/local-env.mjs"
+    },
+    {
+      "path": "scripts/verify.mjs"
+    },
+    {
+      "path": "src/account/application/account-port.ts"
+    },
+    {
+      "path": "src/account/application/activate-person.test.ts"
+    },
+    {
+      "path": "src/account/application/activate-person.ts"
+    },
+    {
+      "path": "src/account/contracts/account-port.v1.ts"
+    },
+    {
+      "path": "src/account/domain/registration.test.ts"
+    },
+    {
+      "path": "src/account/domain/registration.ts"
+    },
+    {
+      "path": "src/account/infrastructure/user-profile-repository.ts"
+    },
+    {
+      "path": "src/app/(app)/actions.ts"
+    },
+    {
+      "path": "src/app/(app)/app-handlers.ts"
+    },
+    {
+      "path": "src/app/(app)/inicio/error.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/HomeScreen.test.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/HomeScreen.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/loading.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/page.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/SpaceNotReady.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/TransactionList.tsx"
+    },
+    {
+      "path": "src/app/(app)/layout.tsx"
+    },
+    {
+      "path": "src/app/(app)/messages.ts"
+    },
+    {
+      "path": "src/app/(app)/perfil/page.tsx"
+    },
+    {
+      "path": "src/app/(auth)/actions.ts"
+    },
+    {
+      "path": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "path": "src/app/(auth)/auth-state.ts"
+    },
+    {
+      "path": "src/app/(auth)/criar-conta/page.tsx"
+    },
+    {
+      "path": "src/app/(auth)/criar-conta/SignUpForm.test.tsx"
+    },
+    {
+      "path": "src/app/(auth)/criar-conta/SignUpForm.tsx"
+    },
+    {
+      "path": "src/app/(auth)/entrar/page.tsx"
+    },
+    {
+      "path": "src/app/(auth)/entrar/SignInForm.test.tsx"
+    },
+    {
+      "path": "src/app/(auth)/entrar/SignInForm.tsx"
+    },
+    {
+      "path": "src/app/(auth)/layout.tsx"
+    },
+    {
+      "path": "src/app/(auth)/messages.ts"
+    },
+    {
+      "path": "src/app/(auth)/ResendLink.tsx"
+    },
+    {
+      "path": "src/app/_server/request.ts"
+    },
+    {
+      "path": "src/app/_server/use-cases.ts"
+    },
+    {
+      "path": "src/app/api/saude/health.ts"
+    },
+    {
+      "path": "src/app/api/saude/route.ts"
+    },
+    {
+      "path": "src/app/auth/confirmar/confirm.ts"
+    },
+    {
+      "path": "src/app/auth/confirmar/route.ts"
+    },
+    {
+      "path": "src/app/globals.css"
+    },
+    {
+      "path": "src/app/layout.tsx"
+    },
+    {
+      "path": "src/app/page.tsx"
+    },
+    {
+      "path": "src/categories/application/categories-port.test.ts"
+    },
+    {
+      "path": "src/categories/application/categories-port.ts"
+    },
+    {
+      "path": "src/categories/application/on-organizer-created.ts"
+    },
+    {
+      "path": "src/categories/contracts/categories-port.v1.ts"
+    },
+    {
+      "path": "src/categories/domain/category-rules.ts"
+    },
+    {
+      "path": "src/categories/domain/default-categories.ts"
+    },
+    {
+      "path": "src/categories/infrastructure/category-repository.ts"
+    },
+    {
+      "path": "src/components/ui/button.tsx"
+    },
+    {
+      "path": "src/ledger/application/ledger-port.ts"
+    },
+    {
+      "path": "src/ledger/application/record-transaction.test.ts"
+    },
+    {
+      "path": "src/ledger/application/record-transaction.ts"
+    },
+    {
+      "path": "src/ledger/contracts/ledger-port.v1.ts"
+    },
+    {
+      "path": "src/ledger/domain/transaction-rules.test.ts"
+    },
+    {
+      "path": "src/ledger/domain/transaction-rules.ts"
+    },
+    {
+      "path": "src/ledger/infrastructure/transaction-repository.ts"
+    },
+    {
+      "path": "src/lib/utils.ts"
+    },
+    {
+      "path": "src/organizers/application/on-account-activated.ts"
+    },
+    {
+      "path": "src/organizers/application/organizers-port.test.ts"
+    },
+    {
+      "path": "src/organizers/application/organizers-port.ts"
+    },
+    {
+      "path": "src/organizers/contracts/organizers-port.v1.ts"
+    },
+    {
+      "path": "src/organizers/domain/organizer.test.ts"
+    },
+    {
+      "path": "src/organizers/domain/organizer.ts"
+    },
+    {
+      "path": "src/organizers/infrastructure/membership-repository.ts"
+    },
+    {
+      "path": "src/organizers/infrastructure/organizer-repository.ts"
+    },
+    {
+      "path": "src/platform/auth/cookies.test.ts"
+    },
+    {
+      "path": "src/platform/auth/cookies.ts"
+    },
+    {
+      "path": "src/platform/auth/identity.ts"
+    },
+    {
+      "path": "src/platform/auth/next-cookies.ts"
+    },
+    {
+      "path": "src/platform/auth/supabase-server.ts"
+    },
+    {
+      "path": "src/platform/db/client.ts"
+    },
+    {
+      "path": "src/platform/db/errors.test.ts"
+    },
+    {
+      "path": "src/platform/db/errors.ts"
+    },
+    {
+      "path": "src/platform/db/person-transaction.test.ts"
+    },
+    {
+      "path": "src/platform/db/person-transaction.ts"
+    },
+    {
+      "path": "src/platform/db/schema.ts"
+    },
+    {
+      "path": "src/platform/db/server-call.test.ts"
+    },
+    {
+      "path": "src/platform/db/server-call.ts"
+    },
+    {
+      "path": "src/platform/db/testing/fake-postgres.ts"
+    },
+    {
+      "path": "src/platform/events/bus.test.ts"
+    },
+    {
+      "path": "src/platform/events/bus.ts"
+    },
+    {
+      "path": "src/platform/events/catalog.asyncapi.yaml"
+    },
+    {
+      "path": "src/platform/events/catalog.test.ts"
+    },
+    {
+      "path": "src/platform/events/events.v1.ts"
+    },
+    {
+      "path": "src/platform/events/registry.ts"
+    },
+    {
+      "path": "src/platform/http/origin.test.ts"
+    },
+    {
+      "path": "src/platform/http/origin.ts"
+    },
+    {
+      "path": "src/platform/log/logger.test.ts"
+    },
+    {
+      "path": "src/platform/log/logger.ts"
+    },
+    {
+      "path": "src/platform/log/observe.test.ts"
+    },
+    {
+      "path": "src/platform/log/observe.ts"
+    },
+    {
+      "path": "src/platform/rate-limit/keys.ts"
+    },
+    {
+      "path": "src/platform/rate-limit/limiter.test.ts"
+    },
+    {
+      "path": "src/platform/rate-limit/limiter.ts"
+    },
+    {
+      "path": "src/proxy.test.ts"
+    },
+    {
+      "path": "src/proxy.ts"
+    },
+    {
+      "path": "src/shared-kernel/amount-input.test.ts"
+    },
+    {
+      "path": "src/shared-kernel/amount-input.ts"
+    },
+    {
+      "path": "src/shared-kernel/contracts/result.v1.ts"
+    },
+    {
+      "path": "src/shared-kernel/format-brl.test.ts"
+    },
+    {
+      "path": "src/shared-kernel/format-brl.ts"
+    },
+    {
+      "path": "src/shared-kernel/money.test.ts"
+    },
+    {
+      "path": "src/shared-kernel/money.ts"
+    },
+    {
+      "path": "src/shared-kernel/month-ref.test.ts"
+    },
+    {
+      "path": "src/shared-kernel/month-ref.ts"
+    },
+    {
+      "path": "src/shared-kernel/result.test.ts"
+    },
+    {
+      "path": "src/shared-kernel/result.ts"
+    },
+    {
+      "path": "src/testing/activation-harness.ts"
+    },
+    {
+      "path": "src/testing/in-memory.ts"
+    },
+    {
+      "path": "src/ui-kit/AmountField/AmountField.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/AmountField/AmountField.tsx"
+    },
+    {
+      "path": "src/ui-kit/AppShell/AppShell.tsx"
+    },
+    {
+      "path": "src/ui-kit/Button/Button.tsx"
+    },
+    {
+      "path": "src/ui-kit/contracts/extension-points.v1.ts"
+    },
+    {
+      "path": "src/ui-kit/extension-registry.ts"
+    },
+    {
+      "path": "src/ui-kit/QuickAdd/QuickAdd.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/QuickAdd/QuickAdd.tsx"
+    },
+    {
+      "path": "src/ui-kit/registrations/u1.ts"
+    },
+    {
+      "path": "src/ui-kit/States/States.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/States/States.tsx"
+    },
+    {
+      "path": "src/ui-kit/TextField/TextField.tsx"
+    },
+    {
+      "path": "src/ui-kit/Toast/Toast.tsx"
+    },
+    {
+      "path": "src/ui-kit/tokens.css"
+    },
+    {
+      "path": "src/ui-kit/TransactionRow/category-icon.tsx"
+    },
+    {
+      "path": "src/ui-kit/TransactionRow/group-by-day.ts"
+    },
+    {
+      "path": "src/ui-kit/TransactionRow/TransactionRow.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/TransactionRow/TransactionRow.tsx"
+    },
+    {
+      "path": "supabase/.gitignore"
+    },
+    {
+      "path": "supabase/config.jsonc"
+    },
+    {
+      "path": "supabase/migrations/20261128211632_u1_tables.sql"
+    },
+    {
+      "path": "supabase/migrations/20261128211700_u1_security.sql"
+    },
+    {
+      "path": "supabase/migrations/meta/_journal.json"
+    },
+    {
+      "path": "supabase/migrations/meta/20261128211632_snapshot.json"
+    },
+    {
+      "path": "supabase/templates/confirmation.html"
+    },
+    {
+      "path": "tests/integration/env-setup.ts"
+    },
+    {
+      "path": "tests/integration/global-setup.ts"
+    },
+    {
+      "path": "tests/integration/support/db.ts"
+    },
+    {
+      "path": "tests/integration/u1/constraints.test.ts"
+    },
+    {
+      "path": "tests/integration/u1/person-transaction.test.ts"
+    },
+    {
+      "path": "tests/integration/u1/repositories.test.ts"
+    },
+    {
+      "path": "tests/integration/u1/rls.test.ts"
+    },
+    {
+      "path": "tests/integration/u1/server.test.ts"
+    },
+    {
+      "path": "tests/setup/unit-setup.ts"
+    },
+    {
+      "path": "tests/support/mail.ts"
+    },
+    {
+      "path": "tsconfig.json"
+    },
+    {
+      "path": "vercel.json"
+    },
+    {
+      "path": "vitest.config.ts"
+    }
+  ]
+}

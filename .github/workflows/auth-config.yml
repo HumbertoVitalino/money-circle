@@ -1,0 +1,67 @@
+# U7 Auth configuration drift (cicd-pipeline.md): every Monday 09:00 UTC, and on demand.
+# A scheduled workflow runs only on the default branch (main), and each GitHub environment
+# releases its secrets only to its branch. So the schedule has two jobs: one checks produção
+# right there; the other runs this same workflow on develop, which checks homologação.
+# Only "ok" or the names of the divergent fields are printed. A failure shows as a failed run.
+name: auth-config
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # On main (schedule or manual run): produção.
+  producao:
+    name: conferir produção
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    environment: producao
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Auth configuration check
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: node scripts/check-auth-config.mjs
+
+  # On main: starts this workflow on develop, where the homologacao environment is released.
+  disparar-homologacao:
+    name: disparar homologação
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Run on develop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run auth-config.yml --ref develop --repo "${{ github.repository }}"
+
+  # On develop (started by the job above or by hand): homologação.
+  homologacao:
+    name: conferir homologação
+    if: github.ref_name == 'develop'
+    runs-on: ubuntu-latest
+    environment: homologacao
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Auth configuration check
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: node scripts/check-auth-config.mjs
