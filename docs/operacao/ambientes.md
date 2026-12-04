@@ -25,6 +25,12 @@ Pré-requisitos: Node.js 24, npm 11 e o Docker ligado.
 
 Para cada ambiente, no painel do Supabase:
 
+> **Atalho para o Auth:** `scripts/apply-auth-config.mjs` aplica pela API de gerenciamento os passos 2 a 6 desta seção e os passos 1 a 5 da seção 7 (o SMTP e o Google só quando as variáveis `AUTH_SMTP_*` e `GOOGLE_CLIENT_*` estiverem definidas) e termina com a mesma conferência do `deliver.yml`. Pode ser rodado de novo a qualquer momento, por exemplo quando o `APP_ORIGIN` mudar:
+>
+> ```bash
+> SUPABASE_ACCESS_TOKEN='<token>' SUPABASE_PROJECT_REF='<ref>' APP_ORIGIN='https://<endereço>' node scripts/apply-auth-config.mjs
+> ```
+
 1. Crie o projeto na região **South America (São Paulo) — `sa-east-1`**. Anote a referência do projeto e a senha do banco (dono das migrações) no seu gerenciador de senhas.
 2. **Authentication → URL Configuration:**
    - _Site URL_: o domínio da aplicação do ambiente (o mesmo valor de `APP_ORIGIN`);
@@ -47,6 +53,7 @@ Para cada ambiente, no painel do Supabase:
 1. Importe o repositório como um projeto Next.js. A publicação automática por push fica desligada por `vercel.json` (`git.deploymentEnabled: false`): quem publica é o `deliver.yml`.
 2. Confira que as funções ficam em `gru1` (Settings → Functions). Se o plano gratuito recusar, pare e decida antes de seguir (NFR6.2).
 3. Desligue a proteção de prévias (Settings → Deployment Protection) para a URL de homologação ser alcançável pelo `deliver.yml`. Ela só recebe dados de teste.
+   - **Endereço fixo de homologação:** cada publicação de prévia tem uma URL própria, mas o app só aceita ações vindas do `APP_ORIGIN` e os emails apontam para ele. Por isso o `deliver.yml` aponta o endereço do `APP_ORIGIN` de homologação (por exemplo `orcabeto-homologacao.vercel.app`) para cada publicação nova (`vercel alias set`) e faz as conferências por ele. Em produção, o `--prod` já entrega o domínio de produção do projeto.
 4. Cadastre as variáveis por ambiente (Production e Preview), **sem** o prefixo `NEXT_PUBLIC_`:
 
 | Variável                     | Valor                                                                                                      |

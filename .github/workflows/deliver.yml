@@ -122,22 +122,33 @@ jobs:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      APP_ORIGIN: ${{ vars.APP_ORIGIN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      # The app only accepts data-changing requests from APP_ORIGIN and its emails link there, so
+      # the checks run on APP_ORIGIN, never on the deployment's own one-off URL. In homologação a
+      # preview deployment has no fixed address: APP_ORIGIN's host is pointed at it as an alias.
+      # In produção, --prod assigns the project's production domains.
       - id: deploy
         name: vercel deploy
         run: |
           set -euo pipefail
+          if [ -z "$APP_ORIGIN" ]; then echo "::error::Defina a variável APP_ORIGIN do ambiente"; exit 1; fi
           if [ "${{ github.ref_name }}" = "main" ]; then target=production; flag=--prod; else target=preview; flag=; fi
           npx --yes "$VERCEL_CLI" pull --yes --environment="$target" --token="$VERCEL_TOKEN"
           npx --yes "$VERCEL_CLI" build $flag --token="$VERCEL_TOKEN"
           url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt $flag --token="$VERCEL_TOKEN")
           echo "Publicado em $url"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ "$target" = "preview" ]; then
+            host="${APP_ORIGIN#https://}"
+            npx --yes "$VERCEL_CLI" alias set "$url" "${host%/}" --token="$VERCEL_TOKEN"
+            echo "Endereço fixo $APP_ORIGIN aponta para esta publicação"
+          fi
+          echo "url=${APP_ORIGIN%/}" >> "$GITHUB_OUTPUT"
 
   # 7. Check: health, the demo end to end with the fixed test account and Lighthouse
   #    (homologação), recorded as the commit status entrega-homologacao / entrega-producao.
