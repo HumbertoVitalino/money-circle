@@ -35,7 +35,8 @@ export function groupState(env, names) {
 
 /**
  * The PATCH body. `hasSmtp` says whether the project will have its own SMTP after this call:
- * Supabase only accepts a change to the email rate limit with a custom SMTP.
+ * on the free plan, Supabase only accepts a change to the email rate limit and to the email
+ * templates with a custom SMTP, so both are sent only then.
  */
 export function buildAuthPatch({ env, templates, hasSmtp }) {
   const origin = env.APP_ORIGIN.replace(/\/+$/, "");
@@ -60,10 +61,6 @@ export function buildAuthPatch({ env, templates, hasSmtp }) {
     // General ceilings; the per-person limits are the application's (src/platform/rate-limit/).
     rate_limit_otp: 300,
     rate_limit_token_refresh: 150,
-    mailer_subjects_confirmation: "Confirme seu email no Orçabeto",
-    mailer_templates_confirmation_content: templates.confirmation,
-    mailer_subjects_recovery: "Crie uma nova senha no Orçabeto",
-    mailer_templates_recovery_content: templates.recovery,
   };
   if (groupState(env, SMTP_VARIABLES) === "all") {
     Object.assign(patch, {
@@ -75,8 +72,16 @@ export function buildAuthPatch({ env, templates, hasSmtp }) {
       smtp_sender_name: env.AUTH_SMTP_SENDER_NAME || "Orçabeto",
     });
   }
-  // NFR14.16: 30 emails per hour, confirmation and recovery together.
-  if (hasSmtp) patch.rate_limit_email_sent = 30;
+  if (hasSmtp) {
+    Object.assign(patch, {
+      // NFR14.16: 30 emails per hour, confirmation and recovery together.
+      rate_limit_email_sent: 30,
+      mailer_subjects_confirmation: "Confirme seu email no Orçabeto",
+      mailer_templates_confirmation_content: templates.confirmation,
+      mailer_subjects_recovery: "Crie uma nova senha no Orçabeto",
+      mailer_templates_recovery_content: templates.recovery,
+    });
+  }
   if (groupState(env, GOOGLE_VARIABLES) === "all") {
     Object.assign(patch, {
       external_google_enabled: true,
@@ -90,7 +95,7 @@ export function buildAuthPatch({ env, templates, hasSmtp }) {
 /** What each field still left by the check means, for the person running the script. */
 export const PENDING_HINTS = {
   smtp_host: "SMTP ainda não configurado (defina as variáveis AUTH_SMTP_*)",
-  rate_limit_email_sent: "limite de emails, aplicado junto com o SMTP",
+  rate_limit_email_sent: "limite de emails, aplicado junto com o SMTP (exigência do Supabase)",
   external_google_enabled:
     "Google ainda não ligado (defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET)",
   external_google_client_id: "ID do cliente Google ainda não definido",
@@ -160,6 +165,8 @@ export async function main({
   const patch = buildAuthPatch({ env, templates: templates ?? (await loadTemplates()), hasSmtp });
   await call(fetchImpl, url, token, { method: "PATCH", body: JSON.stringify(patch) });
   log(`Configuração do Auth aplicada (${Object.keys(patch).length} campos).`);
+  if (!hasSmtp)
+    log("Pendente: modelos de email — aplicados junto com o SMTP (exigência do Supabase)");
 
   const divergent = divergentFields(await call(fetchImpl, url, token), env.APP_ORIGIN);
   if (divergent.length === 0) {

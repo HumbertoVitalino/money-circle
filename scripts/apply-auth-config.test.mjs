@@ -57,10 +57,12 @@ describe("apply-auth-config", () => {
     assert.equal(patch.mailer_otp_exp, 3600);
     assert.equal(patch.mailer_autoconfirm, false);
     assert.equal(patch.password_min_length, 8);
-    assert.equal(patch.mailer_templates_recovery_content, TEMPLATES.recovery);
-    assert.equal(patch.mailer_subjects_recovery, "Crie uma nova senha no Orçabeto");
-    // Without SMTP, Supabase refuses a change to the email limit: it is left out.
+    // Without SMTP, the free plan refuses a change to the email limit and to the templates
+    // (HTTP 400): both are left out.
     assert.equal("rate_limit_email_sent" in patch, false);
+    assert.equal("mailer_templates_confirmation_content" in patch, false);
+    assert.equal("mailer_templates_recovery_content" in patch, false);
+    assert.equal("mailer_subjects_recovery" in patch, false);
     assert.equal("smtp_host" in patch, false);
     assert.equal("external_google_enabled" in patch, false);
   });
@@ -75,6 +77,9 @@ describe("apply-auth-config", () => {
     assert.equal(patch.smtp_port, "587");
     assert.equal(patch.smtp_sender_name, "Orçabeto");
     assert.equal(patch.rate_limit_email_sent, 30);
+    assert.equal(patch.mailer_templates_confirmation_content, TEMPLATES.confirmation);
+    assert.equal(patch.mailer_templates_recovery_content, TEMPLATES.recovery);
+    assert.equal(patch.mailer_subjects_recovery, "Crie uma nova senha no Orçabeto");
     assert.equal(patch.external_google_enabled, true);
     assert.equal(
       groupState({ AUTH_SMTP_HOST: "x" }, ["AUTH_SMTP_HOST", "AUTH_SMTP_PORT"]),
@@ -100,6 +105,8 @@ describe("apply-auth-config", () => {
     assert.equal(api.state.site_url, ORIGIN);
     const text = out.lines.join("\n");
     assert.match(text, /Pendente: smtp_host/);
+    assert.match(text, /Pendente: modelos de email/);
+    assert.equal(api.state.mailer_templates_recovery_content, undefined);
     assert.match(text, /Pendente: external_google_enabled/);
     assert.doesNotMatch(text, new RegExp(`${TOKEN}|${SECRET}`));
   });
@@ -115,10 +122,11 @@ describe("apply-auth-config", () => {
     assert.doesNotMatch(out.lines.join("\n"), new RegExp(SECRET));
   });
 
-  it("keeps the email limit when the project already has SMTP from an earlier run", async () => {
+  it("keeps the email limit and the templates when the project already has SMTP", async () => {
     const api = fakeApi({ smtp_host: "smtp.example" });
     await main({ env: BASE_ENV, fetchImpl: api.impl, log: () => {}, templates: TEMPLATES });
     assert.equal(api.state.rate_limit_email_sent, 30);
+    assert.equal(api.state.mailer_templates_confirmation_content, TEMPLATES.confirmation);
   });
 
   it("refuses a missing variable, an origin with a path and a half-set group, calling nothing", async () => {
