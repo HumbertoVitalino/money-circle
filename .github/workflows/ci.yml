@@ -31,6 +31,10 @@ jobs:
           cache: npm
       - run: npm ci
 
+      # CI Pipeline Q2: production dependencies only, high or critical blocks the merge.
+      - name: Dependency audit (production, high)
+        run: npm audit --omit=dev --audit-level=high
+
       # 2. Local Supabase in the runner's Docker: database, auth and the mail catcher,
       #    migrations applied from scratch. Then the local .env.local and the app_server password.
       - name: Supabase local
@@ -61,6 +65,19 @@ jobs:
               exit 1
             fi
           done
+
+      # CI Pipeline Q4: only on failure, 7 days. Test data only (no real person's data).
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-reports-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+            coverage/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Stop Supabase
         if: always()
