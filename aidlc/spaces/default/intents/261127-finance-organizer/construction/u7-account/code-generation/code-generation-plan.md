@@ -150,18 +150,18 @@
 
 ### Step 11 — Ponta a ponta
 
-- [ ] `e2e/u7/signup-acceptance.spec.ts`: criar conta sem e com a caixa marcada, confirmar e chegar ao Início com o aceite gravado.
-- [ ] `e2e/u7/before-you-start.spec.ts`: versão nova leva a "Antes de começar"; "Não quero criar a conta" para quem não ativou.
-- [ ] `e2e/u7/recovery.spec.ts`: pedir link, abrir pelo capturador local, "Continuar", salvar, reusar o link ("já foi usado").
-- [ ] `e2e/u7/session.spec.ts`: Sair e voltar sem ver dados; outro contexto continua conectado.
-- [ ] `e2e/u7/delete-account.spec.ts`: excluir com organizador compartilhado; o outro membro vê o ex-membro e os totais iguais.
-- [ ] `e2e/u7/a11y-keyboard.spec.ts`: axe em T1, "Antes de começar", T2, "Criar nova senha", Perfil e o diálogo de exclusão; criar conta com aceite, trocar o tema e excluir a conta só com o teclado (NFR8.7).
-- [ ] Rodar `npx playwright test e2e/u7`.
+- [x] `e2e/u7/signup-acceptance.spec.ts`: criar conta sem e com a caixa marcada, confirmar e chegar ao Início com o aceite gravado.
+- [x] `e2e/u7/before-you-start.spec.ts`: versão nova leva a "Antes de começar"; "Não quero criar a conta" para quem não ativou.
+- [x] `e2e/u7/recovery.spec.ts`: pedir link, abrir pelo capturador local, "Continuar", salvar, reusar o link ("já foi usado").
+- [x] `e2e/u7/session.spec.ts`: Sair e voltar sem ver dados; outro contexto continua conectado.
+- [x] `e2e/u7/delete-account.spec.ts`: excluir com organizador compartilhado; o outro membro vê o ex-membro e os totais iguais.
+- [x] `e2e/u7/a11y-keyboard.spec.ts`: axe em T1, "Antes de começar", T2, "Criar nova senha", Perfil e o diálogo de exclusão; criar conta com aceite, trocar o tema e excluir a conta só com o teclado (NFR8.7).
+- [x] Rodar `npx playwright test e2e/u7`.
 - Histórias: US1.3, US1.4, US1.6, US6.2, US6.3.
 
 ### Step 12 — Resumo
 
-- [ ] Escrever `code-summary.md` com o que foi construído, os comandos reais e os ajustes 1 a 5 que de fato se aplicaram.
+- [x] Escrever `code-summary.md` com o que foi construído, os comandos reais e os ajustes 1 a 5 que de fato se aplicaram.
 
 ## Rastreabilidade
 

@@ -58,6 +58,10 @@
     "NFR9.5",
     "NFR9.6",
     "NFR12.1",
+    "NFR11.1",
+    "NFR11.2",
+    "NFR11.3",
+    "NFR11.4",
     "BR1.1",
     "BR1.2",
     "BR1.3",
@@ -501,6 +505,26 @@
       "id": "BR5.2",
       "status": "OK",
       "target": "src/platform/log/logger.ts"
+    },
+    {
+      "id": "NFR11.1",
+      "status": "OK",
+      "target": "vitest.config.ts"
+    },
+    {
+      "id": "NFR11.2",
+      "status": "OK",
+      "target": "scripts/verify.mjs"
+    },
+    {
+      "id": "NFR11.3",
+      "status": "OK",
+      "target": "scripts/verify.mjs"
+    },
+    {
+      "id": "NFR11.4",
+      "status": "OK",
+      "target": ".github/workflows/ci.yml"
     }
   ]
 }

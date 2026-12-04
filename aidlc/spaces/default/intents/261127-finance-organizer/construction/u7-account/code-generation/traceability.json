@@ -84,303 +84,378 @@
   "coverage": [
     {
       "id": "AC1.2.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/auth/google/google.ts"
     },
     {
       "id": "AC1.2.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "AC1.2.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/auth/google/google.test.ts"
     },
     {
       "id": "AC1.3.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/recovery.spec.ts"
     },
     {
       "id": "AC1.3.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/recovery.spec.ts"
     },
     {
       "id": "AC1.4.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/session-meta.test.ts"
     },
     {
       "id": "AC1.4.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/proxy.test.ts"
     },
     {
       "id": "AC1.4.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/session.spec.ts"
     },
     {
       "id": "AC1.6.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(auth)/criar-conta/SignUpForm.test.tsx"
     },
     {
       "id": "AC1.6.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/signup-acceptance.spec.ts"
     },
     {
       "id": "AC1.6.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "AC6.2.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/ui-kit/DeleteAccountDialog/DeleteAccountDialog.test.tsx"
     },
     {
       "id": "AC6.2.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/delete-account.spec.ts"
     },
     {
       "id": "AC6.2.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
     },
     {
       "id": "AC6.3.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(app)/perfil/privacidade/PrivacyScreen.test.tsx"
     },
     {
       "id": "NFR1.24",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/proxy.test.ts"
     },
     {
       "id": "NFR1.25",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "NFR1.26",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
     },
     {
       "id": "NFR2.6",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u1/minimal-path.spec.ts"
     },
     {
       "id": "NFR14.15",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/live-session.test.ts"
     },
     {
       "id": "NFR12.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/restore.test.ts"
     },
     {
       "id": "NFR3.30",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/rls.test.ts"
     },
     {
       "id": "NFR3.31",
-      "status": "GAP"
+      "status": "OK",
+      "target": "supabase/migrations/20261204011300_u7_account_security.sql"
     },
     {
       "id": "NFR3.32",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
     },
     {
       "id": "NFR4.7",
-      "status": "GAP"
+      "status": "OK",
+      "target": "docs/operacao/segredos.md"
     },
     {
       "id": "NFR7.16",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/_server/redirect-response.ts"
     },
     {
       "id": "NFR7.17",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/deletion-feasibility.test.ts"
     },
     {
       "id": "NFR12.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "scripts/backup.sh"
     },
     {
       "id": "NFR7.18",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
     },
     {
       "id": "NFR14.13",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "NFR14.8",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
     },
     {
       "id": "NFR14.9",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/session.spec.ts"
     },
     {
       "id": "NFR14.10",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "NFR14.12",
-      "status": "GAP"
+      "status": "OK",
+      "target": "scripts/check-auth-config.mjs"
     },
     {
       "id": "NFR14.11",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(app)/perfil/account-handlers.test.ts"
     },
     {
       "id": "NFR14.14",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "NFR14.16",
-      "status": "GAP"
+      "status": "OK",
+      "target": "scripts/check-auth-config.mjs"
     },
     {
       "id": "NFR7.20",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/legal/privacy-policy/2026-12-v1.md"
     },
     {
       "id": "NFR4.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": ".github/workflows/ci.yml"
     },
     {
       "id": "NFR6.4",
-      "status": "GAP"
+      "status": "OK",
+      "target": "docs/operacao/ambientes.md"
     },
     {
       "id": "NFR7.19",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/legal/catalog.test.ts"
     },
     {
       "id": "NFR14.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/proxy.test.ts"
     },
     {
       "id": "NFR10.16",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/session-meta.ts"
     },
     {
       "id": "NFR10.17",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/jobs.test.ts"
     },
     {
       "id": "NFR10.18",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/platform/db/schema.ts"
     },
     {
       "id": "NFR9.29",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
     },
     {
       "id": "NFR9.30",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/deletion.test.ts"
     },
     {
       "id": "NFR9.31",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/activate-person.test.ts"
     },
     {
       "id": "NFR9.32",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(auth)/recuperar-senha/recovery-handlers.test.ts"
     },
     {
       "id": "NFR9.33",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/repositories.test.ts"
     },
     {
       "id": "BR21.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(auth)/criar-conta/SignUpForm.test.tsx"
     },
     {
       "id": "BR21.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(auth)/auth-handlers.ts"
     },
     {
       "id": "BR21.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/activate-person.ts"
     },
     {
       "id": "BR21.4",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/proxy.test.ts"
     },
     {
       "id": "BR21.24",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/give-up-signup.ts"
     },
     {
       "id": "BR21.5",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/accept-policy.test.ts"
     },
     {
       "id": "BR21.6",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/auth/google/google.ts"
     },
     {
       "id": "BR1.3",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/registration.ts"
     },
     {
       "id": "BR21.7",
-      "status": "GAP"
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
     },
     {
       "id": "BR21.9",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/request-password-recovery.ts"
     },
     {
       "id": "BR21.8",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/auth/google/google.test.ts"
     },
     {
       "id": "BR1.1",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/request-password-recovery.ts"
     },
     {
       "id": "BR21.20",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/platform/log/logger.test.ts"
     },
     {
       "id": "BR21.10",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/auth/recuperar/recovery-link.ts"
     },
     {
       "id": "BR1.2",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/nova-senha/new-password.ts"
     },
     {
       "id": "BR21.11",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/nova-senha/new-password.test.ts"
     },
     {
       "id": "BR21.12",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/session-meta.ts"
     },
     {
       "id": "BR21.13",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(app)/perfil/account-handlers.ts"
     },
     {
       "id": "BR21.14",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(app)/perfil/privacidade/PrivacyScreen.tsx"
     },
     {
       "id": "BR21.15",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/theme.ts"
     },
     {
       "id": "BR21.16",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/account-deletion.ts"
     },
     {
       "id": "BR21.17",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/delete-account.ts"
     },
     {
       "id": "BR21.22",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/app/(app)/app-handlers.ts"
     },
     {
       "id": "BR21.18",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/application/delete-account.test.ts"
     },
     {
       "id": "BR21.19",
-      "status": "GAP"
+      "status": "OK",
+      "target": "e2e/u7/delete-account.spec.ts"
     },
     {
       "id": "BR21.21",
@@ -388,11 +463,13 @@
     },
     {
       "id": "BR21.23",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/legal/catalog.ts"
     },
     {
       "id": "BR21.25",
-      "status": "GAP"
+      "status": "OK",
+      "target": "src/account/domain/policy-acceptance.ts"
     }
   ]
 }
