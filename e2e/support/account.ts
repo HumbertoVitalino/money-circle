@@ -26,6 +26,8 @@ export async function signUpAndConfirm(
   await page.getByTestId("signup-email").fill(account.email);
   await page.getByTestId("signup-password").fill(account.password);
   await page.getByTestId("signup-name").fill(account.displayName);
+  // U7 (BR21.2): no account is created without the acceptance of the current texts.
+  await page.getByTestId("signup-acceptance-box").check();
   await page.getByTestId("signup-submit").click();
   await expect(page.getByTestId("signup-sent")).toContainText(
     "Enviamos um link de confirmação para o seu email",
@@ -35,6 +37,17 @@ export async function signUpAndConfirm(
   await expect(page).toHaveURL(/\/inicio$/);
   await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
   return account;
+}
+
+/**
+ * U7 (F3; BR21.3, BR21.25): signing in never activates, so the first sign-in of an account
+ * without a profile (made by the admin API) stops at "Antes de começar"; this accepts the
+ * current texts there, which activates the person.
+ */
+export async function acceptOnBeforeYouStart(page: Page): Promise<void> {
+  await expect(page.getByTestId("before-you-start")).toBeVisible();
+  await page.getByTestId("before-acceptance-box").check();
+  await page.getByTestId("before-continue").click();
 }
 
 /** Today in Brasília as the list shows it in the "Hoje" group. */

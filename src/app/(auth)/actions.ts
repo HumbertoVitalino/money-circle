@@ -67,7 +67,8 @@ export async function signIn(_previous: AuthFormState, form: FormData): Promise<
     return handleSignIn(input, deps);
   });
   // BR10.6: after signing in, the invitation followed is accepted without asking for the link.
-  if (state.status === "signed_in") redirect(invited ? "/convite" : "/inicio");
+  // U7 (BR21.4): otherwise Início, or "Antes de começar" while the acceptance is pending.
+  if (state.status === "signed_in") redirect(invited ? "/convite" : (state.landing ?? "/inicio"));
   return state;
 }
 

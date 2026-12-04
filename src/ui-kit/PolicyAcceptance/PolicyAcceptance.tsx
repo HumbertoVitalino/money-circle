@@ -68,7 +68,11 @@ export function PolicyAcceptance({
         </p>
       </div>
       {error ? (
-        <p id={errorId} className="text-xs font-medium text-destructive" data-testid={`${testId}-error`}>
+        <p
+          id={errorId}
+          className="text-xs font-medium text-destructive"
+          data-testid={`${testId}-error`}
+        >
           {error}
         </p>
       ) : null}

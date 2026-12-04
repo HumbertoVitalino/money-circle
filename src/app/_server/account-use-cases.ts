@@ -78,7 +78,9 @@ export function beforeYouStartFor(session: PersonSession): Promise<{ hasProfile:
 }
 
 /** The acceptance that counts, for the session_meta cookie of the proxy (security-design §2). */
-export function latestAcceptanceFor(session: PersonSession): Promise<PolicyAcceptanceRecord | null> {
+export function latestAcceptanceFor(
+  session: PersonSession,
+): Promise<PolicyAcceptanceRecord | null> {
   return withPersonTransaction(session, (tx) =>
     createPolicyAcceptanceRepository(tx).findLatest(session.personId),
   );

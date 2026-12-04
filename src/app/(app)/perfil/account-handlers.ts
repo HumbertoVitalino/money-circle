@@ -6,7 +6,13 @@
 // a pending acceptance.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DELETION_REASONS } from "@/account/domain/account-deletion";
-import { parseTheme, type Theme, THEME_COOKIE, THEME_COOKIE_MAX_AGE, isTheme } from "@/account/domain/theme";
+import {
+  parseTheme,
+  type Theme,
+  THEME_COOKIE,
+  THEME_COOKIE_MAX_AGE,
+  isTheme,
+} from "@/account/domain/theme";
 import { ACCOUNT_MESSAGES } from "@/app/account-messages";
 import { deleteAccountFor } from "@/app/_server/account-use-cases";
 import type { RequestMeta } from "@/app/_server/request";
@@ -100,7 +106,8 @@ export async function handleDeleteAccount(
           throw error;
         }
       },
-      (r) => (r.ok ? (r.value.deleted ? "ok" : "ALREADY_DELETED") : (r.reason ?? r.kind).toUpperCase()),
+      (r) =>
+        r.ok ? (r.value.deleted ? "ok" : "ALREADY_DELETED") : (r.reason ?? r.kind).toUpperCase(),
     );
     // The account (and every session of hers) is gone: this browser forgets it too.
     if (result.ok || result === SESSION_ENDED) clearSessionCookies(deps.jar);

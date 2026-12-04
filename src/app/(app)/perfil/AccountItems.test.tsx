@@ -37,14 +37,20 @@ describe("U7 Perfil items (F6–F8)", () => {
   });
 
   it("Tema keeps the choice through the action", async () => {
-    const setThemeAction = vi.fn(async () => ({ ok: true as const, value: { theme: "dark" as const } }));
+    const setThemeAction = vi.fn(async () => ({
+      ok: true as const,
+      value: { theme: "dark" as const },
+    }));
     render(<ThemeItem theme="automatic" setThemeAction={setThemeAction} />);
     await userEvent.click(screen.getByRole("radio", { name: "Escuro" }));
     await waitFor(() => expect(setThemeAction).toHaveBeenCalledWith({ theme: "dark" }));
   });
 
   it("a finished deletion goes to Entrar with 'Sua conta foi excluída.'", async () => {
-    const deleteAccountAction = vi.fn(async () => ({ ok: true as const, value: { deleted: true } }));
+    const deleteAccountAction = vi.fn(async () => ({
+      ok: true as const,
+      value: { deleted: true },
+    }));
     render(<DeleteAccountItem deleteAccountAction={deleteAccountAction} />);
     await typeAndDelete();
     expect(deleteAccountAction).toHaveBeenCalledWith({ confirmation: "EXCLUIR" });
@@ -52,7 +58,10 @@ describe("U7 Perfil items (F6–F8)", () => {
   });
 
   it("an account already deleted goes the same way, without a technical error", async () => {
-    const deleteAccountAction = vi.fn(async () => ({ ok: true as const, value: { deleted: false } }));
+    const deleteAccountAction = vi.fn(async () => ({
+      ok: true as const,
+      value: { deleted: false },
+    }));
     render(<DeleteAccountItem deleteAccountAction={deleteAccountAction} />);
     await typeAndDelete();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/entrar?aviso=conta-excluida"));

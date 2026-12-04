@@ -76,15 +76,18 @@ describe("readPrivacy, 'Privacidade e dados' (BR21.14)", () => {
     });
   });
 
-  it.each([null, "", "   "])("has no contact email when the environment gives %j", async (email) => {
-    const { repos } = await activated();
-    const result = await readPrivacy({
-      personId: PERSON,
-      acceptances: repos.acceptances,
-      contactEmail: email,
-    });
-    expect(result.ok && result.value.contactEmail).toBeNull();
-  });
+  it.each([null, "", "   "])(
+    "has no contact email when the environment gives %j",
+    async (email) => {
+      const { repos } = await activated();
+      const result = await readPrivacy({
+        personId: PERSON,
+        acceptances: repos.acceptances,
+        contactEmail: email,
+      });
+      expect(result.ok && result.value.contactEmail).toBeNull();
+    },
+  );
 
   it("follows the catalog's current version", async () => {
     const { repos } = await activated();

@@ -150,7 +150,11 @@ export async function handleProxy(request: NextRequest, deps: ProxyDeps): Promis
 
   if (needsSession && identity) {
     const secret = deps.secret();
-    let meta: SessionMeta | null = readSessionMeta(sessionMetaValue(jar), identity.sessionId, secret);
+    let meta: SessionMeta | null = readSessionMeta(
+      sessionMetaValue(jar),
+      identity.sessionId,
+      secret,
+    );
     let changed = false;
     if (!meta) {
       // (b) One query per session (or per lost cookie), never per request.
@@ -189,7 +193,10 @@ export async function handleProxy(request: NextRequest, deps: ProxyDeps): Promis
         }
         if (!request.headers.has("next-action")) {
           return finish(
-            new NextResponse("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } }),
+            new NextResponse("Forbidden", {
+              status: 403,
+              headers: { "Cache-Control": "no-store" },
+            }),
           );
         }
         requestHeaders.set(ACCEPTANCE_PENDING_HEADER, "1");

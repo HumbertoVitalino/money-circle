@@ -52,13 +52,16 @@ describe("requestPasswordRecovery (BR21.9, BR21.20)", () => {
     expect(d.reports).toEqual(["TypeError"]);
   });
 
-  it.each(["", "ana@", 42, null])("refuses the invalid email %j without calling anything", async (email) => {
-    const d = deps();
-    expect(await requestPasswordRecovery({ email }, d.deps)).toMatchObject({
-      ok: false,
-      error: { code: "VALIDATION", fields: [{ field: "email", reason: "email.invalid" }] },
-    });
-    expect(d.allowRecovery).not.toHaveBeenCalled();
-    expect(d.sendRecoveryEmail).not.toHaveBeenCalled();
-  });
+  it.each(["", "ana@", 42, null])(
+    "refuses the invalid email %j without calling anything",
+    async (email) => {
+      const d = deps();
+      expect(await requestPasswordRecovery({ email }, d.deps)).toMatchObject({
+        ok: false,
+        error: { code: "VALIDATION", fields: [{ field: "email", reason: "email.invalid" }] },
+      });
+      expect(d.allowRecovery).not.toHaveBeenCalled();
+      expect(d.sendRecoveryEmail).not.toHaveBeenCalled();
+    },
+  );
 });

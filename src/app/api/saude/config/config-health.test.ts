@@ -20,9 +20,13 @@ describe("checkConfigHealth (cicd-pipeline stage 7)", () => {
   });
 
   it("answers indisponível for a secret of the wrong length or a missing email", () => {
-    expect(checkConfigHealth(TOKEN, { ...GOOD, sessionMetaSecret: "s".repeat(32) }).status).toBe(503);
+    expect(checkConfigHealth(TOKEN, { ...GOOD, sessionMetaSecret: "s".repeat(32) }).status).toBe(
+      503,
+    );
     expect(checkConfigHealth(TOKEN, { ...GOOD, privacyContactEmail: undefined }).status).toBe(503);
-    expect(checkConfigHealth(TOKEN, { ...GOOD, privacyContactEmail: "nao-e-email" }).status).toBe(503);
+    expect(checkConfigHealth(TOKEN, { ...GOOD, privacyContactEmail: "nao-e-email" }).status).toBe(
+      503,
+    );
   });
 
   it("never writes a configured value to the log", () => {

@@ -74,7 +74,9 @@ describe("PolicyAcceptance", () => {
   });
 
   it("ties the error to the box with aria-describedby", () => {
-    render(<Harness error="Para continuar, aceite a política de privacidade e os termos de uso." />);
+    render(
+      <Harness error="Para continuar, aceite a política de privacidade e os termos de uso." />,
+    );
     const box = screen.getByRole("checkbox");
     expect(box).toHaveAttribute("aria-invalid", "true");
     expect(box).toHaveAccessibleDescription(

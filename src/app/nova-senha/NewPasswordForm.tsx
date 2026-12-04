@@ -60,7 +60,11 @@ export function NewPasswordForm({ saveAction }: { saveAction: SavePasswordAction
         data-testid="new-password"
       />
       {state.message ? (
-        <p role="alert" className="text-sm font-medium text-destructive" data-testid="new-password-message">
+        <p
+          role="alert"
+          className="text-sm font-medium text-destructive"
+          data-testid="new-password-message"
+        >
           {state.message}
         </p>
       ) : null}

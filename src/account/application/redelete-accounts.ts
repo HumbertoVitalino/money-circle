@@ -36,7 +36,10 @@ export class RedeleteFailedError extends Error {
     readonly done: RedeleteReport,
     options?: { cause?: unknown },
   ) {
-    super(`Re-deletion failed at entry ${personIndex + 1}; ${done.redeleted} already re-deleted`, options);
+    super(
+      `Re-deletion failed at entry ${personIndex + 1}; ${done.redeleted} already re-deleted`,
+      options,
+    );
   }
 }
 

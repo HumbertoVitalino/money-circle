@@ -56,7 +56,12 @@ describe("handleSignOut (F6, BR21.13)", () => {
   it("refuses another origin without effect", async () => {
     const jar = sessionJar();
     const { client: c, signOut } = client();
-    const result = await handleSignOut({ meta: meta("https://evil.example"), jar, identity, client: c });
+    const result = await handleSignOut({
+      meta: meta("https://evil.example"),
+      jar,
+      identity,
+      client: c,
+    });
     expect(result).toMatchObject({ ok: false, kind: "forbidden" });
     expect(signOut).not.toHaveBeenCalled();
     expect(jar.getAll()).toHaveLength(3);

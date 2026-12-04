@@ -9,7 +9,11 @@ import type { CurrentVersions } from "@/account/legal/catalog";
 import { acceptanceOnContinue } from "@/account/domain/policy-acceptance";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { ok } from "@/shared-kernel/result";
-import { type ActivatePersonDeps, type ActivationIdentity, activatePerson } from "./activate-person";
+import {
+  type ActivatePersonDeps,
+  type ActivationIdentity,
+  activatePerson,
+} from "./activate-person";
 
 export interface AcceptPolicyInput {
   policyVersion: unknown;

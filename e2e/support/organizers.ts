@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type Browser, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { invitationLinkFor } from "../../tests/support/mail";
-import type { E2EAccount } from "./account";
+import { acceptOnBeforeYouStart, type E2EAccount } from "./account";
 
 // U3 end-to-end helpers: confirmed accounts made with the local admin API (local stack only),
 // sign-in through the screen, and the switcher, Members tab and invitation steps.
@@ -66,6 +66,9 @@ export async function signIn(page: Page, account: E2EAccount, landing: RegExp = 
   await page.getByTestId("signin-email").fill(account.email);
   await page.getByTestId("signin-password").fill(account.password);
   await page.getByTestId("signin-submit").click();
+  // U7: the first sign-in of an account made by the admin API goes through "Antes de começar".
+  await expect(page).toHaveURL(new RegExp(`(?:${landing.source})|/antes-de-comecar$`));
+  if (new URL(page.url()).pathname === "/antes-de-comecar") await acceptOnBeforeYouStart(page);
   await expect(page).toHaveURL(landing);
 }
 

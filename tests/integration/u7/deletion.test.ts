@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { deleteAccount } from "@/account/application/delete-account";
 import { createAccountDeletionRepository } from "@/account/infrastructure/account-deletion-repository";
@@ -15,8 +16,19 @@ import {
   leftoversOf,
   type SplitCasa,
 } from "../support/income-split";
-import { arrangeCard, arrangePurchase, currentMonth, shiftMonth } from "../support/ledger";
-import { arrangeInvitation, arrangeNamedPerson, arrangeShared } from "../support/organizers";
+import {
+  arrangeCard,
+  arrangePurchase,
+  currentMonth,
+  monthsBetween,
+  shiftMonth,
+} from "../support/ledger";
+import {
+  arrangeInvitation,
+  arrangeMember,
+  arrangeNamedPerson,
+  arrangeShared,
+} from "../support/organizers";
 
 // F8, BR21.16–BR21.19, NFR3.31, NFR9.30: the whole account deletion of U7 against the local
 // Supabase, through the composition the screen uses (the real registry, in the person's
@@ -104,15 +116,16 @@ describe("account deletion (F8; BR21.17–BR21.19)", () => {
       logged: 1,
     });
     // Viagem, where she was alone, is gone; Casa goes to Beto (BR12.2).
-    expect(await admin`select 1 from app.organizer where id = ${a.viagem.organizerId}`).toHaveLength(
-      0,
-    );
+    expect(
+      await admin`select 1 from app.organizer where id = ${a.viagem.organizerId}`,
+    ).toHaveLength(0);
     const [owner] = await admin`select id from app.membership
                                 where organizer_id = ${a.casa.organizerId} and role = 'owner' and status = 'active'`;
     expect(owner?.id).toBe(a.beto.membershipId);
     // Her incomes and preference in Casa are deleted; the purchase stays without the card.
     expect(await leftoversOf(admin, a.ana.membershipId)).toEqual({ incomes: 0, settings: 0 });
-    const [purchase] = await admin`select card_id from app.installment_purchase where id = ${a.purchaseId}`;
+    const [purchase] =
+      await admin`select card_id from app.installment_purchase where id = ${a.purchaseId}`;
     expect(purchase).toEqual({ card_id: null });
     // No invitation to her email is left (NFR7.7), and the shared totals are equal (BR21.19).
     expect(
@@ -177,9 +190,9 @@ describe("account deletion (F8; BR21.17–BR21.19)", () => {
       personal: 1,
       logged: 0,
     });
-    expect(await admin`select 1 from app.organizer where id = ${a.viagem.organizerId}`).toHaveLength(
-      1,
-    );
+    expect(
+      await admin`select 1 from app.organizer where id = ${a.viagem.organizerId}`,
+    ).toHaveLength(1);
     expect(await leftoversOf(admin, a.ana.membershipId)).toEqual({ incomes: 1, settings: 1 });
     expect(await sharedTotals(admin, a.casa.organizerId)).toEqual(totalsBefore);
   });
@@ -208,5 +221,63 @@ describe("account deletion (F8; BR21.17–BR21.19)", () => {
       SessionRevokedError,
     );
     expect(await personRows(a.ana.person.id)).toMatchObject({ users: 0, logged: 1 });
+  });
+});
+
+describe("volume (NFR1.26)", () => {
+  it("deletes an account with 10,000 transactions, 5 shared organizers and 24 closed months in under 3 s", async () => {
+    const ana = await arrangeNamedPerson(appServer, admin, "v", "Ana");
+    const month = await currentMonth(admin);
+    const months = monthsBetween(shiftMonth(month, -24), shiftMonth(month, -1));
+
+    // 10,000 transactions in her Pessoal, spread over the 24 months.
+    await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
+                                             occurred_on, author_membership_id, idempotency_key)
+                select ${ana.space.organizerId}, 'expense', 1 + (random() * 50000)::int,
+                       ${ana.space.expenseCategoryId}, (${`${months[0]}-01`}::date + (g % 720)),
+                       ${ana.space.membershipId}, gen_random_uuid()
+                from generate_series(1, 10000) as g`;
+
+    // 5 shared organizers owned by her, each with one partner, both reporting income in the 24
+    // closed months, and split expenses: her exit freezes the 24 months of each one.
+    const sharedIds: string[] = [];
+    for (let index = 0; index < 5; index++) {
+      const shared = await arrangeShared(appServer, ana, `Casa ${index}`);
+      sharedIds.push(shared.organizerId);
+      const partner = await arrangeNamedPerson(appServer, admin, `p${index}`, `Membro ${index}`);
+      const partnerMembershipId = await arrangeMember(admin, shared.organizerId, partner);
+      const categoryId = randomUUID();
+      await admin`insert into app.category (id, organizer_id, name, kind, is_default, sort_order)
+                  values (${categoryId}, ${shared.organizerId}, 'Moradia', 'expense', true, 0)`;
+      const ids = [shared.ownerMembershipId, partnerMembershipId];
+      await admin`insert into app.income_sharing_settings (membership_id, organizer_id)
+                  select unnest(${ids}::uuid[]), ${shared.organizerId}`;
+      await admin`insert into app.monthly_income (organizer_id, membership_id, month, amount_cents)
+                  select ${shared.organizerId}, m.id, mo.month, 100000 + (random() * 900000)::int
+                  from unnest(${ids}::uuid[]) as m(id), unnest(${months}::text[]) as mo(month)`;
+      await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
+                                               occurred_on, author_membership_id, idempotency_key,
+                                               split_mode)
+                  select ${shared.organizerId}, 'expense', 1 + (random() * 50000)::int, ${categoryId},
+                         (${`${months[0]}-01`}::date + (g % 720)),
+                         (${ids}::uuid[])[1 + g % 2], gen_random_uuid(),
+                         'split'
+                  from generate_series(0, 199) as g`;
+    }
+    await admin.unsafe("vacuum analyze app.transaction");
+    await admin.unsafe("vacuum analyze app.monthly_income");
+
+    const started = performance.now();
+    const result = await deleteAccountFor(ana, { confirmation: "EXCLUIR" });
+    const ms = performance.now() - started;
+
+    expect(result).toEqual({ ok: true, value: { deleted: true } });
+    expect(await personRows(ana.id)).toMatchObject({ users: 0, profiles: 0, logged: 1 });
+    // Her exit froze the 24 closed months of each of the 5 organizers in the same transaction.
+    const [frozen] = await admin<{ snapshots: number }[]>`
+      select count(*)::int as snapshots from app.split_snapshot
+      where organizer_id = any(${sharedIds}::uuid[])`;
+    expect(frozen?.snapshots).toBe(5 * 24);
+    expect(ms, `the deletion took ${Math.round(ms)} ms`).toBeLessThan(3_000);
   });
 });

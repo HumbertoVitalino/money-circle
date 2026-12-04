@@ -136,7 +136,11 @@ describe("handleGiveUpSignup (F3.5, BR21.24)", () => {
     const jar = createMemoryCookieJar([{ name: "sb-x-auth-token", value: "t" }]);
     const giveUpFor = vi.fn(async () => fail("FORBIDDEN", "account.alreadyActivated"));
     const result = await handleGiveUpSignup({ meta: meta(), jar, identity, giveUpFor });
-    expect(result).toMatchObject({ ok: false, kind: "forbidden", reason: "account.alreadyActivated" });
+    expect(result).toMatchObject({
+      ok: false,
+      kind: "forbidden",
+      reason: "account.alreadyActivated",
+    });
     expect(jar.getAll()).toHaveLength(1);
   });
 });

@@ -85,14 +85,20 @@ describe("handleProxy, U7 (security-design §2; BR21.4, BR21.12)", () => {
     };
   }
 
-  function metaCookie(lastUse: number, versions: { pv: string | null; tv: string | null } = {
-    pv: ACCEPTED.policyVersion,
-    tv: ACCEPTED.termsVersion,
-  }) {
+  function metaCookie(
+    lastUse: number,
+    versions: { pv: string | null; tv: string | null } = {
+      pv: ACCEPTED.policyVersion,
+      tv: ACCEPTED.termsVersion,
+    },
+  ) {
     return `${SESSION_META_COOKIE}=${signSessionMeta({ sid: person.sessionId, ...versions, lu: lastUse }, SECRET)}`;
   }
 
-  function request(path: string, init: { method?: string; cookie?: string; action?: boolean } = {}) {
+  function request(
+    path: string,
+    init: { method?: string; cookie?: string; action?: boolean } = {},
+  ) {
     const headers: Record<string, string> = {};
     if (init.cookie) headers.cookie = init.cookie;
     if (init.method && init.method !== "GET") headers.origin = ORIGIN;

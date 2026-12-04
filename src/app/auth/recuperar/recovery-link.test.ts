@@ -31,7 +31,10 @@ function deps(
 }
 
 const accepted = async () => ({ data: { session: {} }, error: null });
-const refused = async () => ({ data: { session: null }, error: { status: 403, code: "otp_expired" } });
+const refused = async () => ({
+  data: { session: null },
+  error: { status: 403, code: "otp_expired" },
+});
 
 describe("handleContinueRecovery (F4.3, BR21.10)", () => {
   it("spends the link, marks it used and opens Criar nova senha", async () => {
@@ -67,7 +70,9 @@ describe("handleContinueRecovery (F4.3, BR21.10)", () => {
 
   it("answers unavailable when the provider fails, without reading the mark", async () => {
     const down = deps(async () => ({ data: { session: null }, error: { status: 503 } }));
-    expect(await handleContinueRecovery({ tokenHash: TOKEN }, down)).toEqual({ kind: "unavailable" });
+    expect(await handleContinueRecovery({ tokenHash: TOKEN }, down)).toEqual({
+      kind: "unavailable",
+    });
     expect(down.links.wasUsed).not.toHaveBeenCalled();
     const thrown = deps(async () => Promise.reject(new Error("network")));
     expect(await handleContinueRecovery({ tokenHash: TOKEN }, thrown)).toEqual({
@@ -80,7 +85,10 @@ describe("handleContinueRecovery (F4.3, BR21.10)", () => {
     expect(await handleContinueRecovery({ tokenHash: "<script>" }, d)).toEqual({ kind: "expired" });
     expect(await handleContinueRecovery({ tokenHash: 42 }, d)).toEqual({ kind: "expired" });
     expect(
-      await handleContinueRecovery({ tokenHash: TOKEN }, { ...d, meta: meta("https://evil.example") }),
+      await handleContinueRecovery(
+        { tokenHash: TOKEN },
+        { ...d, meta: meta("https://evil.example") },
+      ),
     ).toEqual({ kind: "forbidden" });
     expect(d.links.markUsed).not.toHaveBeenCalled();
   });

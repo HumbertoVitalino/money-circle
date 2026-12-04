@@ -32,9 +32,7 @@ export default async function PrivacyPage() {
           Privacidade e dados
         </h1>
       </header>
-      <main className="pt-6 pb-12">
-        {view.ok ? <PrivacyScreen view={view.value} /> : null}
-      </main>
+      <main className="pt-6 pb-12">{view.ok ? <PrivacyScreen view={view.value} /> : null}</main>
     </>
   );
 }

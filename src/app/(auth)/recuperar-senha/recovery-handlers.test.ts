@@ -57,7 +57,10 @@ describe("handleRequestRecovery (F4.2; BR21.9, BR21.20)", () => {
   it("asks for a valid email before anything else", async () => {
     const d = deps();
     const state = await handleRequestRecovery({ email: "ana@" }, d);
-    expect(state).toMatchObject({ status: "invalid", fieldErrors: { email: "Digite um email válido" } });
+    expect(state).toMatchObject({
+      status: "invalid",
+      fieldErrors: { email: "Digite um email válido" },
+    });
     expect(d.resetPasswordForEmail).not.toHaveBeenCalled();
   });
 

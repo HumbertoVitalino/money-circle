@@ -77,11 +77,7 @@ export async function invitationLinkFor(
 }
 
 /** U7: waits for the n-th recovery email to `email` and returns its /auth/recuperar link. */
-export async function recoveryLinkFor(
-  email: string,
-  nth = 1,
-  timeoutMs = 15_000,
-): Promise<string> {
+export async function recoveryLinkFor(email: string, nth = 1, timeoutMs = 15_000): Promise<string> {
   const message = await messageFor(email, nth, timeoutMs);
   const match = /https?:\/\/[^"'\s<>]+\/auth\/recuperar\?token_hash=[A-Za-z0-9_-]+/.exec(
     `${message.text} ${message.html}`.replaceAll("&amp;", "&"),

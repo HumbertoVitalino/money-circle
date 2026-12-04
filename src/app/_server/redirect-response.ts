@@ -18,7 +18,12 @@ export async function redirectAfter(
   const jar = createMemoryCookieJar(request.cookies.getAll());
   let to = fallback;
   try {
-    const result = await observe(route, correlationId, () => work(jar), (r) => r.outcome);
+    const result = await observe(
+      route,
+      correlationId,
+      () => work(jar),
+      (r) => r.outcome,
+    );
     to = result.to;
   } catch {
     to = fallback;

@@ -31,9 +31,7 @@ describe("DeleteAccountDialog", () => {
 
   it("sends the typed confirmation and shows Excluindo… while it runs", async () => {
     let finish: (value: string | null) => void = () => {};
-    const onDelete = vi.fn(
-      () => new Promise<string | null>((resolve) => (finish = resolve)),
-    );
+    const onDelete = vi.fn(() => new Promise<string | null>((resolve) => (finish = resolve)));
     const { confirm } = await open(onDelete);
     await userEvent.type(screen.getByLabelText("Digite EXCLUIR para confirmar"), "EXCLUIR");
     await userEvent.click(confirm);

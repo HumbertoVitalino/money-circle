@@ -35,7 +35,11 @@ export function RecoveryContinue({
         Criar nova senha
       </h1>
       {failure ? (
-        <p role="alert" className="text-[15px] leading-[22px] font-medium" data-testid="recovery-link-message">
+        <p
+          role="alert"
+          className="text-[15px] leading-[22px] font-medium"
+          data-testid="recovery-link-message"
+        >
           {MESSAGES[failure]}
         </p>
       ) : (

@@ -57,6 +57,7 @@ test("convidar, ler o email, criar a conta pelo link e entrar no compartilhado",
   await betoPage.getByTestId("signup-email").fill(beto.email);
   await betoPage.getByTestId("signup-password").fill(beto.password);
   await betoPage.getByTestId("signup-name").fill(beto.displayName);
+  await betoPage.getByTestId("signup-acceptance-box").check();
   await betoPage.getByTestId("signup-submit").click();
   await expect(betoPage.getByTestId("signup-sent")).toBeVisible();
 

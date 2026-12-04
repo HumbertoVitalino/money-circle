@@ -20,7 +20,9 @@ export interface AccountDeletionRepository {
 export function createAccountDeletionRepository(tx: PersonTx): AccountDeletionRepository {
   return {
     async lockMine() {
-      const rows = await tx.execute<{ locked: boolean }>(sql`select app.lock_my_account() as locked`);
+      const rows = await tx.execute<{ locked: boolean }>(
+        sql`select app.lock_my_account() as locked`,
+      );
       return rows[0]?.locked === true;
     },
 

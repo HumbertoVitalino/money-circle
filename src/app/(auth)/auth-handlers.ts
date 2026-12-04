@@ -9,13 +9,16 @@ import {
   validateRegistration,
 } from "@/account/domain/registration";
 import {
+  type AcceptedVersions,
+  needsAcceptance,
   signupAcceptanceFor,
   signupAcceptanceToMetadata,
 } from "@/account/domain/policy-acceptance";
 import { currentVersions } from "@/account/legal/catalog";
+import { latestAcceptanceFor } from "@/app/_server/account-use-cases";
 import type { RequestMeta } from "@/app/_server/request";
 import { type CookieJar, dropSessionMeta } from "@/platform/auth/cookies";
-import { sessionIdOf } from "@/platform/auth/identity";
+import { type PersonSession, sessionIdOf } from "@/platform/auth/identity";
 import { createAuthClient } from "@/platform/auth/supabase-server";
 import { appOrigin, isSameOrigin } from "@/platform/http/origin";
 import { createRateLimiter, type RateLimiter } from "@/platform/rate-limit/limiter";
@@ -41,7 +44,15 @@ export interface AuthFormState {
   fieldErrors?: Partial<Record<"email" | "password" | "displayName" | "accepted", string>>;
   /** What the person typed (never the password), kept after any failure (NFR9.1). */
   values: { email: string; displayName?: string };
+  /**
+   * U7 (BR21.4, BR21.25): where "signed_in" goes. A Server Action redirect renders its target
+   * inside the action's own response, so a redirect the proxy makes there would show "Antes de
+   * começar" under the address of Início; the action therefore goes straight to the right page.
+   */
+  landing?: SignedInLanding;
 }
+
+export type SignedInLanding = "/inicio" | "/antes-de-comecar";
 
 /** The outcome written to the log and the metric. */
 export function outcomeOfAuth(state: AuthFormState): string {
@@ -72,6 +83,8 @@ export interface AuthDeps {
   client?: SupabaseClient;
   /** U7: the clock of the acceptance and of the catalog's current versions. */
   now?: () => Date;
+  /** U7: the person's latest acceptance, read in her new session (security-design §2). */
+  latestAcceptance?: (session: PersonSession) => Promise<AcceptedVersions | null>;
   /**
    * U3, BR10.6: the code of the invitation being followed. It goes in the return address of
    * the confirmation email, so the accept happens even when the email is opened on another
@@ -219,12 +232,36 @@ export async function handleSignIn(
   // U7 (BR21.3, BR21.25): signing in never activates. The form's acceptance only counts through
   // the confirmation of that sign-up; a person still without a profile goes to "Antes de começar",
   // where the proxy sends her (security-design §2) and "Continuar" activates her.
-  if (!data.user?.email || !sessionIdOf(data.session?.access_token)) {
+  const sessionId = sessionIdOf(data.session?.access_token);
+  if (!data.user?.email || !sessionId) {
     return { status: "unavailable", message: AUTH_MESSAGES.unavailable, values };
   }
   // A new session: the proxy writes its own session_meta on the next page (security-design §2).
   dropSessionMeta(deps.jar);
-  return { status: "signed_in", values };
+  return {
+    status: "signed_in",
+    values,
+    landing: await landingAfterSignIn({ personId: data.user.id, sessionId }, deps),
+  };
+}
+
+/**
+ * BR21.4, BR21.25: "Antes de começar" when the latest acceptance is not of the current versions
+ * (or there is none yet), Início otherwise. If the acceptance cannot be read now, Início: the
+ * proxy reads it again on that page and still sends the person to "Antes de começar" (a
+ * recoverable fallback, never a way around the acceptance).
+ */
+async function landingAfterSignIn(
+  session: PersonSession,
+  deps: AuthDeps,
+): Promise<SignedInLanding> {
+  const now = deps.now?.() ?? new Date();
+  try {
+    const latest = await (deps.latestAcceptance ?? latestAcceptanceFor)(session);
+    return needsAcceptance(latest, currentVersions(now)) ? "/antes-de-comecar" : "/inicio";
+  } catch {
+    return "/inicio";
+  }
 }
 
 /** "Reenviar link": at most one per email every 60 s; never reveals whether the email exists. */

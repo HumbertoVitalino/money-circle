@@ -44,7 +44,8 @@ export function divergentFields(config, appOrigin) {
   const checks = {
     jwt_exp: () => read("jwt_exp") === 900,
     refresh_token_rotation_enabled: () => read("refresh_token_rotation_enabled") === true,
-    security_refresh_token_reuse_interval: () => read("security_refresh_token_reuse_interval") === 10,
+    security_refresh_token_reuse_interval: () =>
+      read("security_refresh_token_reuse_interval") === 10,
     mailer_otp_exp: () => read("mailer_otp_exp") === 3600,
     rate_limit_email_sent: () => read("rate_limit_email_sent") === 30,
     external_google_enabled: () => read("external_google_enabled") === true,

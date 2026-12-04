@@ -13,7 +13,10 @@ import {
   validatePassword,
 } from "@/account/domain/registration";
 import { Button } from "@/ui-kit/Button/Button";
-import { type LegalDocumentView, PolicyAcceptance } from "@/ui-kit/PolicyAcceptance/PolicyAcceptance";
+import {
+  type LegalDocumentView,
+  PolicyAcceptance,
+} from "@/ui-kit/PolicyAcceptance/PolicyAcceptance";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { type AuthAction, INITIAL_AUTH_STATE } from "../auth-state";
 import { fieldMessage } from "../messages";

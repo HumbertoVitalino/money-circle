@@ -6,14 +6,23 @@ import { afterAll, describe, expect, it } from "vitest";
 import { currentVersions } from "@/account/legal/catalog";
 import { handleSignIn, handleSignUp } from "@/app/(auth)/auth-handlers";
 import { handleRequestRecovery } from "@/app/(auth)/recuperar-senha/recovery-handlers";
-import { acceptPolicyFor } from "@/app/_server/account-use-cases";
+import {
+  acceptPolicyFor,
+  beforeYouStartFor,
+  readPrivacyFor,
+} from "@/app/_server/account-use-cases";
+import { loadLegalDocuments } from "@/app/_server/legal-documents";
 import { activateSignedInPerson } from "@/app/_server/use-cases";
 import { handleGiveUpSignup } from "@/app/antes-de-comecar/before-you-start-handlers";
 import { GET as confirmRoute } from "@/app/auth/confirmar/route";
 import { finishGoogle } from "@/app/auth/google/google";
 import { handleContinueRecovery } from "@/app/auth/recuperar/recovery-link";
 import { handleSavePassword } from "@/app/nova-senha/new-password";
-import { createMemoryCookieJar, type CookieJar, SESSION_META_COOKIE } from "@/platform/auth/cookies";
+import {
+  createMemoryCookieJar,
+  type CookieJar,
+  SESSION_META_COOKIE,
+} from "@/platform/auth/cookies";
 import { getIdentity, type Identity } from "@/platform/auth/identity";
 import { createAuthClient } from "@/platform/auth/supabase-server";
 import { closeDatabase } from "@/platform/db/client";
@@ -110,7 +119,8 @@ describe("Google return (F2; BR21.6, BR21.7, BR21.25)", () => {
     expect(identity.personId).toBe(person.id);
     const accepted = await acceptPolicyFor(identity, { ...current, accepted: true });
     expect(accepted).toEqual({ ok: true, value: { activated: true } });
-    const [row] = await admin`select channel from app.policy_acceptance where person_id = ${person.id}`;
+    const [row] =
+      await admin`select channel from app.policy_acceptance where person_id = ${person.id}`;
     expect(row?.channel).toBe("before-you-start");
   });
 });
@@ -176,7 +186,10 @@ describe("password recovery (F4; BR21.9–BR21.11)", () => {
 
   it("spends the link on Continuar, then answers 'já foi usado'; an unknown link 'expirou'", async () => {
     const person = await createAuthUser("u7r");
-    await handleRequestRecovery({ email: person.email }, { jar: createMemoryCookieJar(), meta: meta() });
+    await handleRequestRecovery(
+      { email: person.email },
+      { jar: createMemoryCookieJar(), meta: meta() },
+    );
     const link = new URL(await recoveryLinkFor(person.email));
     expect(link.pathname).toBe("/auth/recuperar");
     const tokenHash = link.searchParams.get("token_hash");
@@ -204,7 +217,10 @@ describe("password recovery (F4; BR21.9–BR21.11)", () => {
   it("saves the new password and ends the sessions of the other devices only", async () => {
     const person = await createAuthUser("u7p");
     const laptop = await signedInJar(person.email, person.password);
-    await handleRequestRecovery({ email: person.email }, { jar: createMemoryCookieJar(), meta: meta() });
+    await handleRequestRecovery(
+      { email: person.email },
+      { jar: createMemoryCookieJar(), meta: meta() },
+    );
     const tokenHash = new URL(await recoveryLinkFor(person.email)).searchParams.get("token_hash");
     const phone = createMemoryCookieJar();
     expect((await handleContinueRecovery({ tokenHash }, { jar: phone, meta: meta() })).kind).toBe(
@@ -212,13 +228,16 @@ describe("password recovery (F4; BR21.9–BR21.11)", () => {
     );
 
     const NEW = "novaSenha987";
-    expect(await handleSavePassword({ password: NEW }, { jar: phone, meta: meta() })).toMatchObject({
-      status: "saved",
-      message: "Senha alterada.",
-    });
+    expect(await handleSavePassword({ password: NEW }, { jar: phone, meta: meta() })).toMatchObject(
+      {
+        status: "saved",
+        message: "Senha alterada.",
+      },
+    );
 
     const phoneIdentity = await identityOf(phone);
-    const sessions = await admin`select id::text as id from auth.sessions where user_id = ${person.id}`;
+    const sessions =
+      await admin`select id::text as id from auth.sessions where user_id = ${person.id}`;
     expect(sessions).toEqual([{ id: phoneIdentity.sessionId }]);
     // The laptop's token signature is still valid until it expires, but its device session is
     // gone: no transaction of it reads or writes anything (NFR14.15).
@@ -263,5 +282,102 @@ describe("'Não quero criar a conta' (F3.5, BR21.24)", () => {
       reason: "account.alreadyActivated",
     });
     expect(await admin`select 1 from auth.users where id = ${person.id}`).toHaveLength(1);
+  });
+});
+
+// Found by e2e/u7: a Server Action redirect renders its target inside the action's response, so
+// "Entrar" must itself choose "Antes de começar" while the acceptance is pending (BR21.4, BR21.25).
+describe("landing after 'Entrar' (F3; BR21.4, BR21.25)", () => {
+  const signIn = (person: { email: string; password: string }, extra = {}) =>
+    handleSignIn(
+      { email: person.email, password: person.password },
+      { jar: createMemoryCookieJar(), meta: meta(), ...extra },
+    );
+
+  it("sends a person without profile to Antes de começar", async () => {
+    const person = await createAuthUser("u7l");
+    expect(await signIn(person)).toMatchObject({
+      status: "signed_in",
+      landing: "/antes-de-comecar",
+    });
+  });
+
+  it("sends a person with the current acceptance to Início", async () => {
+    const person = await createAuthUser("u7k");
+    await activateSignedInPerson(
+      await identityOf(await signedInJar(person.email, person.password)),
+      testAcceptance(),
+    );
+    expect(await signIn(person)).toMatchObject({ status: "signed_in", landing: "/inicio" });
+  });
+
+  it("sends a person whose acceptance is of older versions to Antes de começar", async () => {
+    const person = await createAuthUser("u7j");
+    await activateSignedInPerson(
+      await identityOf(await signedInJar(person.email, person.password)),
+      testAcceptance(),
+    );
+    await admin`update app.policy_acceptance set policy_version = 'old-v0', terms_version = 'old-v0'
+                where person_id = ${person.id}`;
+    expect(await signIn(person)).toMatchObject({
+      status: "signed_in",
+      landing: "/antes-de-comecar",
+    });
+  });
+
+  it("falls back to Início when the acceptance cannot be read; the proxy decides there", async () => {
+    const person = await createAuthUser("u7i");
+    const state = await signIn(person, {
+      latestAcceptance: async () => {
+        throw new Error("database unavailable");
+      },
+    });
+    expect(state).toMatchObject({ status: "signed_in", landing: "/inicio" });
+  });
+});
+
+describe("response time of the U7 screens (NFR1.25)", () => {
+  // In integration each screen answers in under 1 s (the homologação p95 is measured apart).
+  const LIMIT_MS = 1_000;
+
+  async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; ms: number }> {
+    const started = performance.now();
+    const value = await fn();
+    return { value, ms: performance.now() - started };
+  }
+
+  it("Antes de começar, T2, Criar nova senha and Privacidade e dados answer in under 1 s", async () => {
+    const person = await createAuthUser("u7t");
+
+    const beforeYouStart = await timed(() =>
+      Promise.all([beforeYouStartFor(person), loadLegalDocuments()]),
+    );
+    expect(beforeYouStart.value[0]).toEqual({ hasProfile: false });
+
+    const privacy = await timed(() => readPrivacyFor(person));
+    expect(privacy.value.ok).toBe(true);
+
+    const sendLink = await timed(() =>
+      handleRequestRecovery(
+        { email: person.email },
+        { jar: createMemoryCookieJar(), meta: meta() },
+      ),
+    );
+    expect(sendLink.value.status).toBe("sent");
+
+    const tokenHash = new URL(await recoveryLinkFor(person.email)).searchParams.get("token_hash");
+    const device = createMemoryCookieJar();
+    expect((await handleContinueRecovery({ tokenHash }, { jar: device, meta: meta() })).kind).toBe(
+      "continue",
+    );
+    const savePassword = await timed(() =>
+      handleSavePassword({ password: "outraSenha456" }, { jar: device, meta: meta() }),
+    );
+    expect(savePassword.value).toMatchObject({ status: "saved" });
+
+    const timings = { beforeYouStart, privacy, sendLink, savePassword };
+    for (const [screen, { ms }] of Object.entries(timings)) {
+      expect(ms, `${screen} took ${Math.round(ms)} ms`).toBeLessThan(LIMIT_MS);
+    }
   });
 });

@@ -57,10 +57,22 @@ export function readDeletionFile(path: string): string {
   if (!process.env.BACKUP_PASSPHRASE) throw new Error("Defina BACKUP_PASSPHRASE para ler o .enc");
   const result = spawnSync(
     "openssl",
-    ["enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-in", path, "-pass", "env:BACKUP_PASSPHRASE"],
+    [
+      "enc",
+      "-d",
+      "-aes-256-cbc",
+      "-pbkdf2",
+      "-iter",
+      "600000",
+      "-in",
+      path,
+      "-pass",
+      "env:BACKUP_PASSPHRASE",
+    ],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
-  if (result.status !== 0) throw new Error("Não foi possível decifrar o arquivo (senha ou arquivo errado)");
+  if (result.status !== 0)
+    throw new Error("Não foi possível decifrar o arquivo (senha ou arquivo errado)");
   return result.stdout;
 }
 
@@ -118,7 +130,9 @@ async function main(argv: string[]): Promise<void> {
   const at = argv[argv.indexOf("--backup-at") + 1];
   const backupTakenAt = at ? new Date(at) : new Date(Number.NaN);
   if (!file || !argv.includes("--backup-at") || Number.isNaN(backupTakenAt.getTime())) {
-    throw new Error("Uso: npm run ops:redelete -- <lista.csv|lista.csv.enc> --backup-at <data ISO>");
+    throw new Error(
+      "Uso: npm run ops:redelete -- <lista.csv|lista.csv.enc> --backup-at <data ISO>",
+    );
   }
   required("DATABASE_URL");
   const entries = parseDeletionList(readDeletionFile(file));

@@ -41,7 +41,9 @@ describe("SignUpForm acceptance (U7, BR21.1, BR21.2)", () => {
     const signUpAction = vi.fn<AuthAction>(async () => ({
       status: "invalid",
       message: undefined,
-      fieldErrors: { accepted: "Para criar a conta, aceite a política de privacidade e os termos de uso." },
+      fieldErrors: {
+        accepted: "Para criar a conta, aceite a política de privacidade e os termos de uso.",
+      },
       values: { email: "ana@exemplo.com", displayName: "Ana" },
     }));
     render(<SignUpForm signUpAction={signUpAction} resendAction={vi.fn()} {...LEGAL} />);

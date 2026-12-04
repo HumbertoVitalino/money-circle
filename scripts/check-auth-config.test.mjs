@@ -54,9 +54,18 @@ describe("divergentFields", () => {
   });
 
   it("requires exactly the environment's return addresses", () => {
-    const extra = { ...goodConfig(), uri_allow_list: `${goodConfig().uri_allow_list},https://evil.example/*` };
-    const missing = { ...goodConfig(), uri_allow_list: expectedRedirects(ORIGIN).slice(1).join(",") };
-    const otherOrigin = { ...goodConfig(), uri_allow_list: expectedRedirects("https://outro.example").join(",") };
+    const extra = {
+      ...goodConfig(),
+      uri_allow_list: `${goodConfig().uri_allow_list},https://evil.example/*`,
+    };
+    const missing = {
+      ...goodConfig(),
+      uri_allow_list: expectedRedirects(ORIGIN).slice(1).join(","),
+    };
+    const otherOrigin = {
+      ...goodConfig(),
+      uri_allow_list: expectedRedirects("https://outro.example").join(","),
+    };
     for (const config of [extra, missing, otherOrigin]) {
       assert.deepEqual(divergentFields(config, ORIGIN), ["uri_allow_list"]);
     }
@@ -90,7 +99,11 @@ describe("divergentFields", () => {
 });
 
 describe("main", () => {
-  const env = { SUPABASE_ACCESS_TOKEN: "token", SUPABASE_PROJECT_REF: "abcdefgh", APP_ORIGIN: ORIGIN };
+  const env = {
+    SUPABASE_ACCESS_TOKEN: "token",
+    SUPABASE_PROJECT_REF: "abcdefgh",
+    APP_ORIGIN: ORIGIN,
+  };
 
   it("prints only ok for a matching configuration", async () => {
     const lines = [];

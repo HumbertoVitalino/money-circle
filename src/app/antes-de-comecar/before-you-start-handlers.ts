@@ -73,7 +73,9 @@ async function frame<T>(
   }
 }
 
-function fromAcceptance(result: Result<{ activated: boolean }>): ActionResult<{ activated: boolean }> {
+function fromAcceptance(
+  result: Result<{ activated: boolean }>,
+): ActionResult<{ activated: boolean }> {
   if (result.ok) return result;
   if (result.error.code === "CONFLICT") {
     return {

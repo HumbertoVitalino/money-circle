@@ -98,7 +98,11 @@ export function BeforeYouStartScreen({
         testId="before-acceptance"
       />
       {message ? (
-        <p role="alert" className="text-sm font-medium text-destructive" data-testid="before-message">
+        <p
+          role="alert"
+          className="text-sm font-medium text-destructive"
+          data-testid="before-message"
+        >
           {message}
         </p>
       ) : null}

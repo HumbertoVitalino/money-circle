@@ -135,7 +135,9 @@ describe("acceptPolicyFor and readPrivacyFor (BR21.5, BR21.14)", () => {
       accepted: true,
     });
     expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
-    expect(await admin`select 1 from app.user_profile where person_id = ${caio.id}`).toHaveLength(0);
+    expect(await admin`select 1 from app.user_profile where person_id = ${caio.id}`).toHaveLength(
+      0,
+    );
   });
 
   it("reads the latest acceptance and the contact email of the environment", async () => {

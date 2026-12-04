@@ -25,9 +25,14 @@ export async function startGoogle(deps: GoogleDeps): Promise<GoogleOutcome> {
       provider: "google",
       options: { redirectTo: `${appOrigin()}${GOOGLE_RETURN_PATH}`, skipBrowserRedirect: true },
     });
-    if (error || !data.url) return { kind: "redirect", to: GOOGLE_FAILED_PATH, outcome: "UNAVAILABLE" };
+    if (error || !data.url)
+      return { kind: "redirect", to: GOOGLE_FAILED_PATH, outcome: "UNAVAILABLE" };
     const target = new URL(data.url);
-    if (target.protocol !== "https:" && target.hostname !== "127.0.0.1" && target.hostname !== "localhost") {
+    if (
+      target.protocol !== "https:" &&
+      target.hostname !== "127.0.0.1" &&
+      target.hostname !== "localhost"
+    ) {
       return { kind: "redirect", to: GOOGLE_FAILED_PATH, outcome: "UNAVAILABLE" };
     }
     return { kind: "redirect", to: target.toString(), outcome: "ok" };

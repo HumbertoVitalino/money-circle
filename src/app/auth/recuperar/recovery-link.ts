@@ -43,7 +43,10 @@ export async function handleContinueRecovery(
 
   let failed: { status?: number } | null = null;
   try {
-    const { data, error } = await client.auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
+    const { data, error } = await client.auth.verifyOtp({
+      type: "recovery",
+      token_hash: tokenHash,
+    });
     if (error || !data.session) failed = (error as { status?: number } | null) ?? { status: 400 };
   } catch {
     return { kind: "unavailable" };

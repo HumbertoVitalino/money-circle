@@ -37,7 +37,10 @@ describe("NewPasswordForm", () => {
   });
 
   it("shows the provider's answer for the same password under the field", async () => {
-    setup({ status: "invalid", fieldErrors: { password: "Escolha uma senha diferente da atual." } });
+    setup({
+      status: "invalid",
+      fieldErrors: { password: "Escolha uma senha diferente da atual." },
+    });
     await userEvent.type(screen.getByLabelText("Nova senha"), "novaSenha1");
     await userEvent.click(screen.getByTestId("new-password-submit"));
     expect(await screen.findByText("Escolha uma senha diferente da atual.")).toBeInTheDocument();

@@ -62,11 +62,16 @@ describe("handleSavePassword (F4.4; BR1.2, BR21.11)", () => {
 
   it("answers unavailable when saving or signing out the others fails", async () => {
     expect(
-      (await handleSavePassword({ password: "novaSenha1" }, deps({ update: { code: "unexpected" } })))
-        .status,
+      (
+        await handleSavePassword(
+          { password: "novaSenha1" },
+          deps({ update: { code: "unexpected" } }),
+        )
+      ).status,
     ).toBe("unavailable");
     expect(
-      (await handleSavePassword({ password: "novaSenha1" }, deps({ others: new Error("x") }))).status,
+      (await handleSavePassword({ password: "novaSenha1" }, deps({ others: new Error("x") })))
+        .status,
     ).toBe("unavailable");
   });
 

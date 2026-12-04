@@ -54,24 +54,24 @@ export default async function HomePage({
         </p>
       ) : null}
       <HomeScreen
-      // A new organizer or another month starts a new list (BR9.3, BR19.6).
-      key={`${organizer.organizerId}:${home.value.month}`}
-      data={home.value}
-      today={civilDateInSaoPaulo(now)}
-      switcher={
-        <SwitchArea
-          organizers={home.value.organizers ?? [organizer]}
-          currentId={organizer.organizerId}
-          switchAction={switchOrganizerAction}
-          createAction={createOrganizerAction}
-          balancesAction={switcherBalancesAction}
-        />
-      }
-      recordAction={recordTransactionAction}
-      loadMoreAction={loadMoreTransactionsAction}
-      undoAction={undoTransactionAction}
-      recordOptionsAction={recordOptionsAction}
-      createCardAction={createCardAction}
+        // A new organizer or another month starts a new list (BR9.3, BR19.6).
+        key={`${organizer.organizerId}:${home.value.month}`}
+        data={home.value}
+        today={civilDateInSaoPaulo(now)}
+        switcher={
+          <SwitchArea
+            organizers={home.value.organizers ?? [organizer]}
+            currentId={organizer.organizerId}
+            switchAction={switchOrganizerAction}
+            createAction={createOrganizerAction}
+            balancesAction={switcherBalancesAction}
+          />
+        }
+        recordAction={recordTransactionAction}
+        loadMoreAction={loadMoreTransactionsAction}
+        undoAction={undoTransactionAction}
+        recordOptionsAction={recordOptionsAction}
+        createCardAction={createCardAction}
       />
     </>
   );

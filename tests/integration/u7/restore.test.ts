@@ -15,7 +15,12 @@ import {
   runRedelete,
 } from "../../../scripts/ops-redelete";
 import { adminSql, appServerSql, type Sql } from "../support/db";
-import { arrangeExpense, arrangeIncomes, arrangeSplitCasa, type SplitCasa } from "../support/income-split";
+import {
+  arrangeExpense,
+  arrangeIncomes,
+  arrangeSplitCasa,
+  type SplitCasa,
+} from "../support/income-split";
 import { currentMonth, shiftMonth } from "../support/ledger";
 
 // NFR12.3, security-design §11: a backup restored after an account deletion must not bring the
@@ -108,8 +113,22 @@ beforeAll(async () => {
   exportedFile = join(work, "exclusoes-nova.csv.enc");
   const encrypted = spawnSync(
     "openssl",
-    ["enc", "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-salt", "-out", exportedFile, "-pass", "env:BACKUP_PASSPHRASE"],
-    { input: formatDeletionList(currentList), env: { ...process.env, BACKUP_PASSPHRASE: PASSPHRASE } },
+    [
+      "enc",
+      "-aes-256-cbc",
+      "-pbkdf2",
+      "-iter",
+      "600000",
+      "-salt",
+      "-out",
+      exportedFile,
+      "-pass",
+      "env:BACKUP_PASSPHRASE",
+    ],
+    {
+      input: formatDeletionList(currentList),
+      env: { ...process.env, BACKUP_PASSPHRASE: PASSPHRASE },
+    },
   );
   expect(encrypted.status).toBe(0);
 }, 180_000);

@@ -3,7 +3,7 @@
 // T2 "Recuperar senha" (F4; BR21.9, BR21.20): the email typed on T1 comes already filled, through
 // this tab's storage. "Enviar link" always shows the same answer, whether the account exists.
 import Link from "next/link";
-import { useActionState, useEffect, useState, useTransition, type FormEvent } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { validateEmail } from "@/account/domain/registration";
 import { Button } from "@/ui-kit/Button/Button";
 import { TextField } from "@/ui-kit/TextField/TextField";
@@ -21,16 +21,21 @@ const INITIAL: RecoveryFormState = { status: "idle", values: { email: "" } };
 export function RecoveryForm({ requestAction }: { requestAction: RecoveryAction }) {
   const [state, dispatch] = useActionState(requestAction, INITIAL);
   const [pending, startTransition] = useTransition();
-  const [email, setEmail] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
   const [emailError, setEmailError] = useState<string | undefined>();
 
+  // The remembered email lives only in this tab's storage, so it is written into the field after
+  // hydration (the server never sees it). The field is uncontrolled: no state update here.
   useEffect(() => {
     const remembered = takeRecoveryEmail();
-    if (remembered) setEmail(remembered);
+    if (remembered && emailRef.current && !emailRef.current.value) {
+      emailRef.current.value = remembered;
+    }
   }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const email = emailRef.current?.value ?? "";
     const problem = validateEmail(email);
     if (problem) {
       setEmailError(fieldMessage(problem.reason));
@@ -61,12 +66,9 @@ export function RecoveryForm({ requestAction }: { requestAction: RecoveryAction 
         type="email"
         autoComplete="email"
         inputMode="email"
-        value={email}
-        onChange={(event) => {
-          setEmail(event.target.value);
-          setEmailError(undefined);
-        }}
-        onBlur={() => setEmailError(fieldMessage(validateEmail(email)?.reason))}
+        ref={emailRef}
+        onChange={() => setEmailError(undefined)}
+        onBlur={(event) => setEmailError(fieldMessage(validateEmail(event.target.value)?.reason))}
         error={emailError ?? state.fieldErrors?.email}
         data-testid="recovery-email"
       />

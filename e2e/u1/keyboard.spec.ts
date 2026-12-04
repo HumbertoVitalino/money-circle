@@ -29,6 +29,10 @@ test("criar conta e registrar um gasto só com o teclado", async ({ page }) => {
   await page.keyboard.type(account.password);
   await page.keyboard.press("Tab");
   await page.keyboard.type(account.displayName);
+  // U7 (BR21.2): the acceptance box, then "Criar conta".
+  await tabUntil(page, "signup-acceptance-box");
+  await page.keyboard.press("Space");
+  await tabUntil(page, "signup-submit");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("signup-sent")).toBeVisible();
 
@@ -66,6 +70,7 @@ test("entrar só com o teclado", async ({ page, context }) => {
   await page.getByTestId("signup-email").fill(account.email);
   await page.getByTestId("signup-password").fill(account.password);
   await page.getByTestId("signup-name").fill(account.displayName);
+  await page.getByTestId("signup-acceptance-box").check();
   await page.getByTestId("signup-submit").click();
   await page.goto(await confirmationLinkFor(account.email));
   await context.clearCookies();
