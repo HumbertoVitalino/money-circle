@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { addCard, ANA, BETO, CAIO, createLedgerWorld, type LedgerWorld } from "@/testing/ledger-harness";
+import {
+  addCard,
+  ANA,
+  BETO,
+  CAIO,
+  createLedgerWorld,
+  type LedgerWorld,
+} from "@/testing/ledger-harness";
 import { changeSplitMode } from "./change-split-mode";
 import { editPurchase, editTransaction } from "./edit-transaction";
 import { recordTransaction, type RecordTransactionInput } from "./record-transaction";
@@ -45,9 +52,9 @@ describe("recording (BR20.7, AC5.3.1)", () => {
     expect(await record(w, { organizerId: w.pessoal, splitMode: "individual" })).toMatchObject({
       error: { reason: "splitMode.notAllowed" },
     });
-    expect(
-      await record(w, { splitMode: "half" as unknown as "split" }),
-    ).toMatchObject({ error: { reason: "splitMode.invalid" } });
+    expect(await record(w, { splitMode: "half" as unknown as "split" })).toMatchObject({
+      error: { reason: "splitMode.invalid" },
+    });
   });
 
   it("a series passes the mark to every occurrence and a purchase to every installment (AC2.9.3)", async () => {
@@ -87,7 +94,11 @@ describe("editing (BR20.7, T6)", () => {
     const byMonth = Object.fromEntries(
       w.store.transactions.map((t) => [t.occurrenceMonth, t.splitMode]),
     );
-    expect(byMonth).toEqual({ "2026-09": "split", "2026-10": "individual", "2026-11": "individual" });
+    expect(byMonth).toEqual({
+      "2026-09": "split",
+      "2026-10": "individual",
+      "2026-11": "individual",
+    });
     expect(w.store.series[0]!.splitMode).toBe("individual");
   });
 
@@ -106,7 +117,10 @@ describe("editing (BR20.7, T6)", () => {
       },
       w.depsFor(ANA).deps,
     );
-    expect(kept).toMatchObject({ ok: true, value: { amountCents: 20_000, splitMode: "individual" } });
+    expect(kept).toMatchObject({
+      ok: true,
+      value: { amountCents: 20_000, splitMode: "individual" },
+    });
 
     const cardId = await addCard(w, ANA);
     await record(w, { amountCents: 30_000, installments: { cardId, count: 3 } });
@@ -125,7 +139,9 @@ describe("editing (BR20.7, T6)", () => {
       w.depsFor(CAIO).deps,
     );
     expect(saved.ok).toBe(true);
-    const marks = w.store.transactions.filter((t) => t.installmentPurchaseId).map((t) => t.splitMode);
+    const marks = w.store.transactions
+      .filter((t) => t.installmentPurchaseId)
+      .map((t) => t.splitMode);
     expect(marks).toEqual(["individual", "individual", "individual"]);
   });
 });

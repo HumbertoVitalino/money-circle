@@ -253,6 +253,50 @@ describe("HomeScreen (T3/T5, F5)", () => {
     expect(rows[1]).toHaveTextContent("3/10");
   });
 
+  it("U6: shows the pending-income band inside a shared organizer, linking to the Divisão (F4, AC5.2.2)", () => {
+    const shared: HomeData = {
+      ...data([{ ...item(1, "2026-11-28"), splitMode: "individual" }]),
+      organizer: { organizerId: ORGANIZER, name: "Casa", kind: "shared", activeMemberCount: 2 },
+      pendingIncome: "Ana ainda não informou a renda de novembro",
+    };
+    render(
+      <HomeScreen
+        data={shared}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("pending-income")).toHaveTextContent(
+      "Ana ainda não informou a renda de novembro",
+    );
+    expect(screen.getByTestId("pending-income-link")).toHaveAttribute("href", "/divisao");
+    expect(screen.getByTestId("tab-split")).toHaveAttribute("href", "/divisao");
+    expect(screen.getAllByTestId("transaction-row")[0]).toHaveTextContent("individual");
+  });
+
+  it("U6: shows no band when everyone reported, nor in Pessoal", () => {
+    const { rerender } = render(
+      <HomeScreen
+        data={{ ...data([]), pendingIncome: null }}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tab-split")).not.toBeInTheDocument();
+    rerender(
+      <HomeScreen
+        data={data([])}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
+  });
+
   it("shows the server message inside the quick record when recording fails", async () => {
     const recordAction = vi.fn(async (): Promise<ActionResult<TransactionItem>> => ({
       ok: false,

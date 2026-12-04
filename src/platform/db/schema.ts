@@ -52,6 +52,77 @@ export const userProfile = appSchema.table(
 );
 
 /**
+ * PolicyAcceptance (U7, entities.md; FR9.3, AC1.6.3, BR21.3): one acceptance of the privacy policy
+ * and the terms of use, with the versions and the moment. Only appended, never changed; the one
+ * that counts is the most recent of the person. Accepting the same versions again creates no
+ * other row. Only the person herself reads and inserts hers (NFR3.30); only app.delete_my_account
+ * deletes them. The Row Level Security is in the hand-written u7_account_security migration.
+ */
+export const policyAcceptance = appSchema.table(
+  "policy_acceptance",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    policyVersion: text("policy_version").notNull(),
+    termsVersion: text("terms_version").notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull(),
+    channel: text("channel", { enum: ["signup-form", "before-you-start"] }).notNull(),
+  },
+  (t) => [
+    check(
+      "policy_acceptance_channel_valid",
+      sql`${t.channel} in ('signup-form', 'before-you-start')`,
+    ),
+    check(
+      "policy_acceptance_versions_format",
+      sql`char_length(${t.policyVersion}) between 1 and 40 and char_length(${t.termsVersion}) between 1 and 40`,
+    ),
+    unique("policy_acceptance_person_versions_key").on(t.personId, t.policyVersion, t.termsVersion),
+    // The most recent acceptance of the person (NFR10.16).
+    index("policy_acceptance_person_accepted_idx").on(t.personId, t.acceptedAt.desc()),
+  ],
+);
+
+/**
+ * AccountDeletionLog (U7, NFR12.3, security-design §6 and §11): who deleted the account and when,
+ * kept 35 days so a restored backup never brings a deleted account back (ops:redelete). Only the
+ * identifier and the date; no policy for `authenticated`: only app.delete_my_account writes it and
+ * the purge_deletion_log job deletes it.
+ */
+export const accountDeletionLog = appSchema.table(
+  "account_deletion_log",
+  {
+    personId: uuid("person_id").primaryKey(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // The 35-day purge (NFR12.3).
+    index("account_deletion_log_deleted_at_idx").on(t.deletedAt),
+  ],
+);
+
+/**
+ * RecoveryLinkUse (U7, BR21.10, security-design §5): the HMAC of a recovery token hash accepted by
+ * the provider, so a reused link shows "Este link já foi usado" instead of "Este link expirou".
+ * Only the hash and the date, without person or email, for 2 days. No policy: written and read only
+ * by app.mark_recovery_link_used and app.recovery_link_was_used (plan adjustment 3).
+ */
+export const recoveryLinkUse = appSchema.table(
+  "recovery_link_use",
+  {
+    tokenHashHmac: text("token_hash_hmac").primaryKey(),
+    usedAt: timestamp("used_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("recovery_link_use_hmac_format", sql`${t.tokenHashHmac} ~ '^[0-9a-f]{64}$'`),
+    // The 2-day purge (NFR9.33).
+    index("recovery_link_use_used_at_idx").on(t.usedAt),
+  ],
+);
+
+/**
  * Card (U4, entities.md): a credit card of the person, used only to decide the month of the
  * installments (ADR-006). Archived, never deleted by the person (BR16.3); deleted only on account
  * deletion, through app.delete_my_cards_on_account_deletion. Only its owner reads it (NFR3.18).
@@ -584,7 +655,10 @@ export const incomeSharingSettings = appSchema.table(
       .defaultNow(),
   },
   (t) => [
-    check("income_sharing_settings_visibility_valid", sql`${t.visibility} in ('proportion', 'amount')`),
+    check(
+      "income_sharing_settings_visibility_valid",
+      sql`${t.visibility} in ('proportion', 'amount')`,
+    ),
     foreignKey({
       name: "income_sharing_settings_membership_same_organizer_fk",
       columns: [t.organizerId, t.membershipId],

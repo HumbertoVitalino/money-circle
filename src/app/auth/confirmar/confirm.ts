@@ -4,7 +4,14 @@
 // a verifier kept by the browser of the sign-up, so it works in any browser or device.
 import type { EmailOtpType, SupabaseClient } from "@supabase/supabase-js";
 import type { ActivationIdentity } from "@/account/application/activate-person";
-import type { CookieJar } from "@/platform/auth/cookies";
+import {
+  acceptanceFromSignup,
+  type NewPolicyAcceptance,
+  signupAcceptanceFromMetadata,
+} from "@/account/domain/policy-acceptance";
+import { currentVersions } from "@/account/legal/catalog";
+import { type CookieJar, dropSessionMeta } from "@/platform/auth/cookies";
+import { type PersonSession, sessionIdOf } from "@/platform/auth/identity";
 import { createAuthClient } from "@/platform/auth/supabase-server";
 
 const ALLOWED_TYPES = new Set<EmailOtpType>(["email", "signup"]);
@@ -16,8 +23,12 @@ export type ConfirmOutcome =
 
 export interface ConfirmDeps {
   jar: CookieJar;
-  activate: (identity: ActivationIdentity) => Promise<unknown>;
+  activate: (
+    identity: ActivationIdentity & PersonSession,
+    acceptance: NewPolicyAcceptance,
+  ) => Promise<unknown>;
   client?: SupabaseClient;
+  now?: () => Date;
 }
 
 export async function confirmEmail(
@@ -47,16 +58,33 @@ export async function confirmEmail(
   }
 
   const metadata = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+  const sessionId = sessionIdOf(data.session?.access_token);
+  dropSessionMeta(deps.jar);
+  // U7 (BR21.3, BR21.4, BR21.25): the form's acceptance becomes the PolicyAcceptance only here,
+  // in the confirmation of that sign-up, and only when its versions are still the current ones.
+  // Otherwise nothing is activated and the proxy leads to "Antes de começar".
+  const acceptance = acceptanceFromSignup(
+    signupAcceptanceFromMetadata(metadata),
+    currentVersions(deps.now?.() ?? new Date()),
+  );
+  if (!acceptance) return { kind: "confirmed", activated: false, redirectTo: "/inicio" };
+
   let activated = false;
   try {
-    await deps.activate({
-      personId: data.user.id,
-      verifiedEmail: data.user.email,
-      displayName: typeof metadata.display_name === "string" ? metadata.display_name : null,
-    });
+    // U7 (NFR14.15): the activation runs in a transaction of this new device session.
+    if (!sessionId) throw new Error("confirmation without session_id");
+    await deps.activate(
+      {
+        personId: data.user.id,
+        sessionId,
+        verifiedEmail: data.user.email,
+        displayName: typeof metadata.display_name === "string" ? metadata.display_name : null,
+      },
+      acceptance,
+    );
     activated = true;
   } catch {
-    // The home offers "Tentar de novo"; the next sign-in repeats the activation (F2.5).
+    // Rolled back: the home shows "Tentar de novo", which leads to "Antes de começar" (F2.5, F3).
     activated = false;
   }
   return { kind: "confirmed", activated, redirectTo: "/inicio" };

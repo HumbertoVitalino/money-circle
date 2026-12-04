@@ -99,6 +99,11 @@ export const APP_MESSAGES = {
   recorded: "Gasto registrado.",
   unexpected: "Algo deu errado. Tente de novo.",
   signedOut: "Sua sessão terminou. Entre de novo.",
+  // U7 (BR21.22): the device session was revoked while the page was open.
+  sessionEnded: "Sua sessão terminou. Entre de novo para continuar.",
+  // U7 (BR21.4, BR21.22): a new version of the texts was published while the page was open.
+  acceptancePending:
+    "Atualizamos a política de privacidade ou os termos de uso. Recarregue a página para ler e aceitar antes de continuar.",
   forbidden: "Não foi possível concluir o pedido. Recarregue a página e tente de novo.",
   notFound: "Não encontrado.",
   loadFailed: "Não foi possível carregar.",

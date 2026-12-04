@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadCategories } from "@/app/_server/category-use-cases";
+import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import {
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function CategoriesPage() {
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
-  const data = await loadCategories(identity.personId);
+  const data = await orSessionEnded(loadCategories(identity));
   // No space yet: the home explains it and offers to try again (F2.5 of U1).
   if (!data.ok) redirect("/inicio");
 

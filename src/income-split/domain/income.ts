@@ -41,10 +41,10 @@ export function validateVisibility(value: unknown): Result<IncomeVisibility> {
  * BR20.4, FR8.2: the value the dialog opens with. The month's own income when it exists;
  * otherwise the income of the month right before, to confirm or change; otherwise empty.
  */
-export function suggestIncome(input: {
-  current: number | null;
-  previous: number | null;
-}): { amountCents: number | null; suggested: boolean } {
+export function suggestIncome(input: { current: number | null; previous: number | null }): {
+  amountCents: number | null;
+  suggested: boolean;
+} {
   if (input.current !== null) return { amountCents: input.current, suggested: false };
   if (input.previous !== null) return { amountCents: input.previous, suggested: true };
   return { amountCents: null, suggested: false };

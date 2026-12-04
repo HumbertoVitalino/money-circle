@@ -14,6 +14,7 @@ import {
 } from "@/app/_server/income-split-use-cases";
 import type { SplitView } from "@/income-split/application/read-split";
 import type { IncomeVisibility } from "@/income-split/domain/income";
+import type { PersonSession } from "@/platform/auth/identity";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { type ActionResult, type AppDeps, fromResult, guarded } from "./app-handlers";
 import { splitMessage } from "./messages";
@@ -48,13 +49,13 @@ function withMessages<T>(result: Result<T>): ActionResult<T> {
 function handle<Input, T>(
   route: string,
   schema: z.ZodType<Input>,
-  run: (personId: string, input: Input, correlationId: string) => Promise<Result<T>>,
+  run: (session: PersonSession, input: Input, correlationId: string) => Promise<Result<T>>,
 ) {
   return (raw: unknown, deps: AppDeps): Promise<ActionResult<T>> =>
     guarded(route, deps, async (identity) => {
       const parsed = schema.safeParse(raw);
       if (!parsed.success) return invalidInput;
-      return withMessages(await run(identity.personId, parsed.data, deps.meta.correlationId));
+      return withMessages(await run(identity, parsed.data, deps.meta.correlationId));
     });
 }
 
@@ -62,28 +63,28 @@ function handle<Input, T>(
 export const handleSplitMonth = handle<z.infer<typeof monthInput>, SplitView>(
   SPLIT_ROUTES.view,
   monthInput,
-  (personId, input, correlationId) => loadSplitMonthFor(personId, input, { correlationId }),
+  (session, input, correlationId) => loadSplitMonthFor(session, input, { correlationId }),
 );
 
 /** F1: "Salvar" of the income dialog (BR20.3, BR20.6, NFR9.27). */
 export const handleSaveIncome = handle<
   z.infer<typeof incomeInput>,
   { month: string; amountCents: number; visibility: IncomeVisibility }
->(SPLIT_ROUTES.save, incomeInput, (personId, input, correlationId) =>
-  saveIncomeFor(personId, input, { correlationId }),
+>(SPLIT_ROUTES.save, incomeInput, (session, input, correlationId) =>
+  saveIncomeFor(session, input, { correlationId }),
 );
 
 /** BR20.5: "Só a proporção" or "O valor". */
 export const handleChooseVisibility = handle<
   z.infer<typeof visibilityInput>,
   { visibility: IncomeVisibility }
->(SPLIT_ROUTES.visibility, visibilityInput, (personId, input, correlationId) =>
-  chooseVisibilityFor(personId, input, { correlationId }),
+>(SPLIT_ROUTES.visibility, visibilityInput, (session, input, correlationId) =>
+  chooseVisibilityFor(session, input, { correlationId }),
 );
 
 /** F6: "Parar de usar minha renda", after the confirmation. */
 export const handleWithdrawConsent = handle<z.infer<typeof organizer>, { frozenMonths: number }>(
   SPLIT_ROUTES.withdraw,
   organizer,
-  (personId, input, correlationId) => withdrawConsentFor(personId, input, { correlationId }),
+  (session, input, correlationId) => withdrawConsentFor(session, input, { correlationId }),
 );

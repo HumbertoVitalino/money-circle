@@ -23,9 +23,12 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // or, for the category, organizer, invitation, membership, transaction, series, installment,
 // card, month, overview, split and income actions, "category.create", "organizer.switch",
 // "invitation.email_failed", "transaction.record", "month.ensure", "overview.export",
-// "split.freeze", "income.save" (NFR13.7, NFR13.9, NFR13.11, NFR13.12, NFR13.13).
+// "split.freeze", "income.save" (NFR13.7, NFR13.9, NFR13.11, NFR13.12, NFR13.13). U7 adds the
+// auth, policy and account prefixes: "auth.google", "auth.recovery_request",
+// "auth.password_reset", "auth.sign_out", "policy.accept", "account.give_up" and
+// "account.delete" (NFR13.15).
 const ROUTE =
-  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income)\.[a-z_]{1,40})$/;
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income|auth|policy|account)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
 const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
 /** Outcomes that carry the type of their error. */

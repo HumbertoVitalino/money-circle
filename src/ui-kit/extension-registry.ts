@@ -1,6 +1,7 @@
 // Registry of the UI extension points (contract 8). Each Unit adds its own entries in its own
 // file and lists it here; U1 registers the "Lançamentos" tab and the profile's name and email.
-// U6 adds the "Divisão" tab, the "split-mode" form section and the "split" mark.
+// U6 adds the "Divisão" tab, the "split-mode" form section and the "split" mark. U7 adds the
+// profile items "Tema", "Privacidade e dados", "Sair" and "Excluir minha conta".
 import type {
   OrganizerTabV1,
   ProfileItemV1,
@@ -21,6 +22,7 @@ import {
   U6_TRANSACTION_FORM_SECTIONS,
   U6_TRANSACTION_MARKS,
 } from "./registrations/u6";
+import { U7_PROFILE_ITEMS } from "./registrations/u7";
 
 export const ORGANIZER_TABS: readonly OrganizerTabV1[] = [
   ...U1_ORGANIZER_TABS,
@@ -33,6 +35,7 @@ export const PROFILE_ITEMS: readonly ProfileItemV1[] = [
   ...U2_PROFILE_ITEMS,
   ...U4_PROFILE_ITEMS,
   ...U5_PROFILE_ITEMS,
+  ...U7_PROFILE_ITEMS,
 ];
 export const TRANSACTION_FORM_SECTIONS: readonly TransactionFormSectionV1[] = [
   ...U4_TRANSACTION_FORM_SECTIONS,

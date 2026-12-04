@@ -9,7 +9,7 @@ import {
   restoreCategoryFor,
 } from "@/app/_server/category-use-cases";
 import type { CategoryItem } from "@/categories/application/manage-categories";
-import type { Identity } from "@/platform/auth/identity";
+import type { Identity, PersonSession } from "@/platform/auth/identity";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import {
   type ActionFailureKind,
@@ -40,7 +40,7 @@ function fromResult<T>(result: Result<T>): ActionResult<T> {
 function handle<Input>(
   route: string,
   schema: z.ZodType<Input>,
-  run: (personId: string, input: Input) => Promise<Result<CategoryItem>>,
+  run: (session: PersonSession, input: Input) => Promise<Result<CategoryItem>>,
 ) {
   return (raw: unknown, deps: AppDeps): Promise<ActionResult<CategoryItem>> =>
     guarded(route, deps, async (identity: Identity) => {
@@ -53,7 +53,7 @@ function handle<Input>(
           message: categoryMessage("input"),
         };
       }
-      return fromResult(await run(identity.personId, parsed.data));
+      return fromResult(await run(identity, parsed.data));
     });
 }
 

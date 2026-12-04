@@ -55,7 +55,7 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     const { casa, past } = await casaWithClosedMonth();
     const beto = casa.members[1]!;
 
-    expect(await leaveOrganizerFor(beto.person.id, { organizerId: casa.organizerId })).toEqual({
+    expect(await leaveOrganizerFor(beto.person, { organizerId: casa.organizerId })).toEqual({
       ok: true,
       value: undefined,
     });
@@ -70,7 +70,7 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     const { casa, past } = await casaWithClosedMonth();
     const [ana, , caio] = casa.members;
 
-    const removed = await removeMemberFor(ana!.person.id, {
+    const removed = await removeMemberFor(ana!.person, {
       organizerId: casa.organizerId,
       membershipId: caio!.membershipId,
     });
@@ -85,7 +85,7 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     const { casa, past } = await casaWithClosedMonth();
     const beto = casa.members[1]!;
     const publishAccountDeleted = () =>
-      withPersonTransaction(beto.person.id, (tx) =>
+      withPersonTransaction(beto.person, (tx) =>
         eventBus.publish(tx, createEvent("AccountDeleted", { personId: beto.person.id })),
       );
 
@@ -104,7 +104,7 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     // Publishing MembershipEnded for an active membership: the freeze refuses and the whole
     // transaction (here, nothing else) is rolled back with it.
     await expect(
-      withPersonTransaction(beto.person.id, (tx) =>
+      withPersonTransaction(beto.person, (tx) =>
         eventBus.publish(
           tx,
           createEvent("MembershipEnded", {
@@ -123,10 +123,10 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
 describe("OrganizerDeleted, IncomeSplit (U6) (BR20.13)", () => {
   it("deleting the organizer deletes its incomes, preferences and frozen months, after the Ledger", async () => {
     const { casa } = await casaWithClosedMonth();
-    await leaveOrganizerFor(casa.members[1]!.person.id, { organizerId: casa.organizerId });
+    await leaveOrganizerFor(casa.members[1]!.person, { organizerId: casa.organizerId });
     expect((await incomeCountOf(casa)).snapshots).toBe(1);
 
-    const deleted = await deleteOrganizerFor(casa.members[0]!.person.id, {
+    const deleted = await deleteOrganizerFor(casa.members[0]!.person, {
       organizerId: casa.organizerId,
     });
 
@@ -135,16 +135,16 @@ describe("OrganizerDeleted, IncomeSplit (U6) (BR20.13)", () => {
     expect(await admin`select 1 from app.organizer where id = ${casa.organizerId}`).toHaveLength(0);
     // Repeating finds no organizer and answers NOT_FOUND, without error.
     expect(
-      await deleteOrganizerFor(casa.members[0]!.person.id, { organizerId: casa.organizerId }),
+      await deleteOrganizerFor(casa.members[0]!.person, { organizerId: casa.organizerId }),
     ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   });
 
   it("the account deletion of the only participant deletes everything of the organizer", async () => {
     const { casa } = await casaWithClosedMonth(["Ana", "Beto"]);
     const [ana, beto] = casa.members;
-    await leaveOrganizerFor(beto!.person.id, { organizerId: casa.organizerId });
+    await leaveOrganizerFor(beto!.person, { organizerId: casa.organizerId });
 
-    await withPersonTransaction(ana!.person.id, (tx) =>
+    await withPersonTransaction(ana!.person, (tx) =>
       eventBus.publish(tx, createEvent("AccountDeleted", { personId: ana!.person.id })),
     );
 

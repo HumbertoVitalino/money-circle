@@ -4,7 +4,7 @@ import { servicesFor } from "@/app/_server/use-cases";
 import type { LedgerPortV1 } from "@/ledger/contracts/ledger-port.v1";
 import { exportTransactions } from "@/monthly-overview/application/export-transactions";
 import { closeDatabase } from "@/platform/db/client";
-import { withPersonTransaction } from "@/platform/db/person-transaction";
+import { type PersonSession, withPersonTransaction } from "@/platform/db/person-transaction";
 import { adminSql, appServerSql, asPerson } from "../support/db";
 import {
   arrangeMember,
@@ -28,9 +28,12 @@ type ExportLedger = Pick<
   "ensureMonth" | "getTransactionMonthRange" | "listTransactionsForExport"
 >;
 
-function exportFor(personId: string, wrap: (ledger: ExportLedger) => ExportLedger = (l) => l) {
-  return withPersonTransaction(personId, (tx) => {
-    const services = servicesFor(tx, personId);
+function exportFor(
+  session: PersonSession,
+  wrap: (ledger: ExportLedger) => ExportLedger = (l) => l,
+) {
+  return withPersonTransaction(session, (tx) => {
+    const services = servicesFor(tx, session.personId);
     return exportTransactions({
       organizers: services.organizers,
       ledger: wrap(services.ledger),
@@ -102,7 +105,7 @@ describe("Pessoal and Casa (AC6.1.1–AC6.1.3)", () => {
   });
 
   it("exports both organizers with names, authors, future rows and formulas as text", async () => {
-    const file = await exportFor(ana.id);
+    const file = await exportFor(ana);
     expect(file.ok).toBe(true);
     if (!file.ok) return;
     expect(file.value.rowCount).toBe(3);
@@ -116,7 +119,7 @@ describe("Pessoal and Casa (AC6.1.1–AC6.1.3)", () => {
   });
 
   it("has no income column or value (NFR7.11, AC6.1.2)", async () => {
-    const file = await exportFor(ana.id);
+    const file = await exportFor(ana);
     const header = file.ok ? linesOf(file.value.content)[0]! : "";
     expect(header).toBe(HEADER);
     expect(header.toLowerCase()).not.toMatch(/renda|propor|cota/);
@@ -128,12 +131,12 @@ describe("Pessoal and Casa (AC6.1.1–AC6.1.3)", () => {
       beto.id,
       (tx) => tx`select app.end_membership(${betoMembership}::uuid, 'left')`,
     );
-    const betoFile = await exportFor(beto.id);
+    const betoFile = await exportFor(beto);
     expect(betoFile.ok && linesOf(betoFile.value.content)).toEqual([
       HEADER,
       expect.stringMatching(/;Pessoal;Saída;Alimentação;-50,00;;Beto$/),
     ]);
-    const anaFile = await exportFor(ana.id);
+    const anaFile = await exportFor(ana);
     expect(anaFile.ok && linesOf(anaFile.value.content).at(-1)).toBe(
       '05/01/2027;Casa;Saída;Moradia;-30,00;"Luz; janeiro";ex-membro',
     );
@@ -157,7 +160,7 @@ describe("Pessoal and Casa (AC6.1.1–AC6.1.3)", () => {
         return ledger.listTransactionsForExport(...args);
       },
     });
-    await expect(exportFor(ana.id, failing)).rejects.toThrow();
+    await expect(exportFor(ana, failing)).rejects.toThrow();
     expect(windows).toBe(2);
   });
 });
@@ -195,7 +198,7 @@ describe("volume: 10.000 transactions in 3 organizers over 10 years (NFR1.20, NF
 
   it("builds the whole file in up to 8 s, in date order", async () => {
     const started = performance.now();
-    const file = await exportFor(carla.id);
+    const file = await exportFor(carla);
     const elapsed = performance.now() - started;
     console.info(`export-ms: ${Math.round(elapsed)}`);
     expect(file.ok).toBe(true);

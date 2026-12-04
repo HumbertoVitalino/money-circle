@@ -28,6 +28,7 @@ const SECRET_NAME = "Cartão da Ana";
 
 const identity = {
   personId: "6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f",
+  sessionId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
   verifiedEmail: "ana@exemplo.com",
   displayName: "Ana",
 };

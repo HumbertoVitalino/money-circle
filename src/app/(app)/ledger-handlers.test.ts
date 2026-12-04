@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  changeSplitModeFor,
   deleteTransactionFor,
   editPurchaseFor,
   editTransactionFor,
@@ -8,9 +9,12 @@ import {
   undoTransactionFor,
 } from "@/app/_server/ledger-use-cases";
 import { recordTransactionFor } from "@/app/_server/use-cases";
+import { createMemoryCookieJar } from "@/platform/auth/cookies";
+import { SessionRevokedError } from "@/platform/db/errors";
 import { fail, ok } from "@/shared-kernel/result";
 import { handleRecordTransaction } from "./app-handlers";
 import {
+  handleChangeSplitMode,
   handleDeletePurchase,
   handleDeleteTransaction,
   handleEditPurchase,
@@ -21,6 +25,7 @@ import {
 } from "./ledger-handlers";
 
 vi.mock("@/app/_server/ledger-use-cases", () => ({
+  changeSplitModeFor: vi.fn(),
   deleteTransactionFor: vi.fn(),
   editPurchaseFor: vi.fn(),
   editTransactionFor: vi.fn(),
@@ -40,6 +45,7 @@ const SECRET = "Presente da Ana";
 
 const identity = {
   personId: "6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f",
+  sessionId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
   verifiedEmail: "ana@exemplo.com",
   displayName: "Ana",
 };
@@ -79,6 +85,13 @@ const HANDLERS = [
   ["transaction.undo", handleUndoTransaction, undoTransactionFor, target],
   ["transaction.edit", handleEditTransaction, editTransactionFor, edit],
   ["series.edit", handleEditTransaction, editTransactionFor, { ...edit, scope: "forward" }],
+  // U6 (BR20.7, NFR13.13): the split mark changed alone.
+  [
+    "transaction.split_mode",
+    handleChangeSplitMode,
+    changeSplitModeFor,
+    { ...target, splitMode: "individual" },
+  ],
   [
     "installment.edit",
     handleEditPurchase,
@@ -127,6 +140,7 @@ afterEach(() => {
     deleteTransactionFor,
     endRecurringFor,
     loadRecordOptionsFor,
+    changeSplitModeFor,
   ]) {
     vi.mocked(fn).mockReset();
   }
@@ -158,10 +172,26 @@ describe.each(HANDLERS)("%s", (route, handler, useCase, input) => {
     expect(useCase).not.toHaveBeenCalled();
   });
 
+  it("answers 'Sua sessão terminou' and clears the session cookies when the session was revoked (BR21.22)", async () => {
+    vi.mocked(useCase).mockRejectedValue(new SessionRevokedError());
+    const jar = createMemoryCookieJar([
+      { name: "sb-ref-auth-token", value: "token" },
+      { name: "theme", value: "dark" },
+    ]);
+    expect(await handler(input as never, { ...deps(), jar })).toEqual({
+      ok: false,
+      kind: "unauthenticated",
+      reason: "session_revoked",
+      message: "Sua sessão terminou. Entre de novo para continuar.",
+    });
+    expect(jar.getAll()).toEqual([{ name: "theme", value: "dark" }]);
+    expect(JSON.parse(lines[0]!)).toMatchObject({ route, outcome: "UNAUTHENTICATED" });
+  });
+
   it(`logs ${route} with its outcome and never the description, amount or ids (NFR7.10, NFR13.11)`, async () => {
     vi.mocked(useCase).mockResolvedValue(ok({}) as never);
     expect(await handler(input as never, deps())).toMatchObject({ ok: true });
-    expect(useCase).toHaveBeenCalledWith(identity.personId, input);
+    expect(useCase).toHaveBeenCalledWith(identity, input);
     const entry = JSON.parse(lines[0]!) as Record<string, unknown>;
     expect(entry).toMatchObject({ route, outcome: "ok", correlationId: CORRELATION });
     const written = lines.join("");

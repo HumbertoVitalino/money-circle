@@ -49,7 +49,10 @@ describe("closed months (BR20.9, Q1, Q2)", () => {
     await arrangeExpense(admin, casa, { month: m2, amountCents: 50_000 });
     // Davi joined and reported only m2: m1 is not closed anymore for today's members (Q2).
     const davi = await arrangeNamedPerson(appServer, admin, "d", "Davi");
-    const daviMember = { person: davi, membershipId: await arrangeMember(admin, casa.organizerId, davi) };
+    const daviMember = {
+      person: davi,
+      membershipId: await arrangeMember(admin, casa.organizerId, davi),
+    };
     await giveConsent(appServer, casa, daviMember);
     await reportIncome(appServer, casa, daviMember, m2, 100_000);
 
@@ -95,8 +98,12 @@ describe("the frozen-month trigger (plan adjustment 3, BR20.11)", () => {
       OBJECT_NOT_IN_PREREQUISITE_STATE,
     );
     await expectDbError(
-      asPerson(appServer, caio!.person.id, (tx) => tx`update app.monthly_income set amount_cents = 1
-                   where membership_id = ${caio!.membershipId} and month = ${past}`),
+      asPerson(
+        appServer,
+        caio!.person.id,
+        (tx) => tx`update app.monthly_income set amount_cents = 1
+                   where membership_id = ${caio!.membershipId} and month = ${past}`,
+      ),
       OBJECT_NOT_IN_PREREQUISITE_STATE,
     );
     // The current month is open and still accepts the income.

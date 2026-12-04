@@ -53,7 +53,7 @@ async function seedTransactions(space: PersonalSpace, count: number, dates: stri
 describe("collisions never abort the transaction", () => {
   it("profile: the second insert returns false and the transaction goes on", async () => {
     const person = await createAuthUser("a");
-    const result = await withPersonTransaction(person.id, async (tx) => {
+    const result = await withPersonTransaction(person, async (tx) => {
       const profiles = createUserProfileRepository(tx);
       const profile = {
         personId: person.id,
@@ -80,7 +80,7 @@ describe("collisions never abort the transaction", () => {
     const person = await createAuthUser("a");
     const space = await arrangePersonalSpace(appServer, person);
     const key = randomUUID();
-    const result = await withPersonTransaction(person.id, async (tx) => {
+    const result = await withPersonTransaction(person, async (tx) => {
       const transactions = createTransactionRepository(tx);
       const input = {
         transactionId: randomUUID(),
@@ -111,7 +111,7 @@ describe("organizers, memberships and categories", () => {
   it("creates the personal space, reads it back and keeps the last used organizer", async () => {
     const person = await createAuthUser("a");
     const organizerId = randomUUID();
-    const result = await withPersonTransaction(person.id, async (tx) => {
+    const result = await withPersonTransaction(person, async (tx) => {
       await createUserProfileRepository(tx).insertActivated({
         personId: person.id,
         displayName: "Ana",
@@ -177,7 +177,7 @@ describe("organizers, memberships and categories", () => {
     const owner = await createAuthUser("a");
     const stranger = await createAuthUser("b");
     const space = await arrangePersonalSpace(appServer, owner);
-    const seen = await withPersonTransaction(stranger.id, (tx) =>
+    const seen = await withPersonTransaction(stranger, (tx) =>
       createCategoryRepository(tx).findById(space.expenseCategoryId),
     );
     expect(seen).toBeNull();
@@ -205,7 +205,7 @@ describe("month list", () => {
   }, 120_000);
 
   async function readPage(position: ListPosition | null): Promise<TransactionRecord[]> {
-    return withPersonTransaction(person.id, (tx) =>
+    return withPersonTransaction(person, (tx) =>
       createTransactionRepository(tx).listBetween({
         organizerId: space.organizerId,
         fromDate: "2026-11-01",
@@ -253,7 +253,7 @@ describe("month list", () => {
   });
 
   it("uses the list index with 10.000 transactions (NFR10.3)", async () => {
-    const plan = await withPersonTransaction(person.id, async (tx) => {
+    const plan = await withPersonTransaction(person, async (tx) => {
       const query = buildListBetweenQuery(tx, {
         organizerId: space.organizerId,
         fromDate: "2025-01-01",
@@ -289,7 +289,7 @@ describe("concurrency", () => {
     const person = await createAuthUser("a");
     const activate = (handle: DatabaseHandle, holdMs: number) =>
       withPersonTransaction(
-        person.id,
+        person,
         async (tx) => {
           const wrote = await createUserProfileRepository(tx).insertActivated({
             personId: person.id,
@@ -331,7 +331,7 @@ describe("concurrency", () => {
     const key = randomUUID();
     const record = (handle: DatabaseHandle, holdMs: number) =>
       withPersonTransaction(
-        person.id,
+        person,
         async (tx) => {
           const transactions = createTransactionRepository(tx);
           const inserted = await transactions.insertIdempotent({

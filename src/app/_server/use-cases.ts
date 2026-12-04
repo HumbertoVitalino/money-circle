@@ -7,7 +7,9 @@
 import { createAccountPort } from "@/account/application/account-port";
 import { activatePerson, type ActivationIdentity } from "@/account/application/activate-person";
 import type { CardV1, CurrentPersonV1 } from "@/account/contracts/account-port.v1";
+import type { NewPolicyAcceptance } from "@/account/domain/policy-acceptance";
 import { createCardRepository } from "@/account/infrastructure/card-repository";
+import { createPolicyAcceptanceRepository } from "@/account/infrastructure/policy-acceptance-repository";
 import { createUserProfileRepository } from "@/account/infrastructure/user-profile-repository";
 import { createCategoriesPort } from "@/categories/application/categories-port";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
@@ -28,7 +30,11 @@ import { createOrganizersPort } from "@/organizers/application/organizers-port";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
-import { type PersonTx, withPersonTransaction } from "@/platform/db/person-transaction";
+import {
+  type PersonSession,
+  type PersonTx,
+  withPersonTransaction,
+} from "@/platform/db/person-transaction";
 import { eventBus } from "@/platform/events/registry";
 import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
@@ -88,11 +94,19 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
 
 export type Services = ReturnType<typeof servicesFor>;
 
-/** F2: first sign-in after the confirmation activates the person once (BR1.8, NFR9.3). */
-export function activateSignedInPerson(identity: ActivationIdentity) {
-  return withPersonTransaction(identity.personId, (tx) =>
-    activatePerson(identity, {
+/**
+ * F2: the person is activated once (BR1.8, NFR9.3). U7 (BR21.3, BR21.25): only with the
+ * acceptance of the current versions, written in the same transaction as the profile: the form's
+ * SignupAcceptance from the confirmation of that sign-up, or the one of "Antes de começar".
+ */
+export function activateSignedInPerson(
+  identity: ActivationIdentity & PersonSession,
+  acceptance: NewPolicyAcceptance,
+) {
+  return withPersonTransaction(identity, (tx) =>
+    activatePerson(identity, acceptance, {
       profiles: createUserProfileRepository(tx),
+      acceptances: createPolicyAcceptanceRepository(tx),
       publish: (event) => eventBus.publish(tx, event),
     }),
   );
@@ -186,19 +200,26 @@ export interface HomeData {
  * The categories are ordered by use after the reads, so a failing count changes only the order.
  */
 export async function loadHome(
-  personId: string,
+  session: PersonSession,
   now: Date = new Date(),
   options: { correlationId?: string; month?: string } = {},
 ): Promise<Result<HomeData>> {
-  const home = await readHome(personId, now, options);
+  const home = await readHome(session, now, options);
   if (!home.ok) return home;
   const organizerId = home.value.organizer.organizerId;
+  const { personId, sessionId } = session;
   const categories = await orderByUse(
-    { personId, organizerId, kind: "expense", categories: home.value.categories },
+    { personId, sessionId, organizerId, kind: "expense", categories: home.value.categories },
     { correlationId: options.correlationId },
   );
   const incomeCategories = await orderByUse(
-    { personId, organizerId, kind: "income", categories: home.value.incomeCategories ?? [] },
+    {
+      personId,
+      sessionId,
+      organizerId,
+      kind: "income",
+      categories: home.value.incomeCategories ?? [],
+    },
     { correlationId: options.correlationId },
   );
   return ok({ ...home.value, categories, incomeCategories });
@@ -211,12 +232,12 @@ export async function loadHome(
  * summed in the same transaction (F1, NFR1.17).
  */
 function readHome(
-  personId: string,
+  session: PersonSession,
   now: Date,
   options: { correlationId?: string; month?: string },
 ): Promise<Result<HomeData>> {
-  return withPersonTransaction(personId, async (tx) => {
-    const services = servicesFor(tx, personId, options.correlationId);
+  return withPersonTransaction(session, async (tx) => {
+    const services = servicesFor(tx, session.personId, options.correlationId);
     const person = await services.account.getCurrentPerson();
     if (!person.ok) return person;
     const lastUsed = await services.organizers.getLastUsedOrganizer();
@@ -263,11 +284,11 @@ function readHome(
 
 /** Next 50 of the month list (BR4.8). */
 export function loadMoreTransactions(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; month: string; cursor: string },
 ): Promise<Result<TransactionPage>> {
-  return withPersonTransaction(personId, async (tx) => {
-    const services = servicesFor(tx, personId);
+  return withPersonTransaction(session, async (tx) => {
+    const services = servicesFor(tx, session.personId);
     const list = await services.ledger.listMonthTransactions(input.organizerId, input.month, {
       cursor: input.cursor,
       limit: MONTH_PAGE_SIZE,
@@ -284,11 +305,11 @@ export function loadMoreTransactions(
  * occurrence or the purchase's first installment).
  */
 export function recordTransactionFor(
-  personId: string,
+  session: PersonSession,
   input: RecordTransactionInput,
 ): Promise<Result<TransactionItem>> {
-  return withPersonTransaction(personId, async (tx) => {
-    const services = servicesFor(tx, personId);
+  return withPersonTransaction(session, async (tx) => {
+    const services = servicesFor(tx, session.personId);
     const recorded = await recordTransaction(input, services.ledgerDeps);
     if (!recorded.ok) return recorded;
     const [item] = await toItems(services, input.organizerId, [recorded.value]);
@@ -300,8 +321,8 @@ export function recordTransactionFor(
 export const recordExpense = recordTransactionFor;
 
 /** Profile (T13): name and email of the person herself. */
-export function loadProfile(personId: string): Promise<Result<CurrentPersonV1>> {
-  return withPersonTransaction(personId, (tx) =>
-    servicesFor(tx, personId).account.getCurrentPerson(),
+export function loadProfile(session: PersonSession): Promise<Result<CurrentPersonV1>> {
+  return withPersonTransaction(session, (tx) =>
+    servicesFor(tx, session.personId).account.getCurrentPerson(),
   );
 }

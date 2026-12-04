@@ -23,7 +23,7 @@ import { activateSignedInPerson, loadHome, recordExpense } from "@/app/_server/u
 import { createMemoryCookieJar } from "@/platform/auth/cookies";
 import type { Identity } from "@/platform/auth/identity";
 import { closeDatabase } from "@/platform/db/client";
-import { adminSql, createAuthUser } from "../support/db";
+import { adminSql, createAuthUser, testAcceptance } from "../support/db";
 import { invitationLinkFor } from "../../support/mail";
 
 // The U3 actions, routes and checks of the server against the local Supabase and its mail
@@ -41,8 +41,13 @@ const meta = (origin: string | null = ORIGIN, address = `test-${randomUUID()}`) 
 
 async function activatedPerson(name: string): Promise<Identity> {
   const person = await createAuthUser(name.toLowerCase(), name);
-  const identity = { personId: person.id, verifiedEmail: person.email, displayName: name };
-  await activateSignedInPerson(identity);
+  const identity = {
+    personId: person.id,
+    sessionId: person.sessionId,
+    verifiedEmail: person.email,
+    displayName: name,
+  };
+  await activateSignedInPerson(identity, testAcceptance());
   return identity;
 }
 
@@ -135,25 +140,25 @@ describe("invite, open, accept and the author in the list (F1, F4, F5, F10)", ()
       options: { maxAge: 0 },
     });
 
-    const home = await loadHome(beto.personId);
+    const home = await loadHome(beto);
     expect(home.ok && home.value.organizer).toMatchObject({ organizerId, kind: "shared" });
     expect(home.ok && home.value.organizers?.map((o) => o.kind)).toEqual(["personal", "shared"]);
     const [category] = await admin`select id from app.category
                                    where organizer_id = ${organizerId} and kind = 'expense' limit 1`;
-    await recordExpense(beto.personId, {
+    await recordExpense(beto, {
       organizerId,
       amountCents: 4_200,
       categoryId: category!.id as string,
       idempotencyKey: randomUUID(),
     });
     await handleSwitchOrganizer({ organizerId }, deps(ana));
-    const anaHome = await loadHome(ana.personId);
+    const anaHome = await loadHome(ana);
     expect(anaHome.ok && anaHome.value.page.items[0]?.author).toBe("Beto");
 
     expect(await handleLeaveOrganizer({ organizerId }, deps(beto))).toMatchObject({ ok: true });
-    const after = await loadHome(ana.personId);
+    const after = await loadHome(ana);
     expect(after.ok && after.value.page.items[0]?.author).toBe("ex-membro");
-    const betoHome = await loadHome(beto.personId);
+    const betoHome = await loadHome(beto);
     expect(betoHome.ok && betoHome.value.organizer.kind).toBe("personal");
 
     // The logs of the whole flow carry no email, organizer name or code (NFR13.8).
@@ -209,7 +214,7 @@ describe("invite, open, accept and the author in the list (F1, F4, F5, F10)", ()
       kind: "rate_limited",
       message: "Espere alguns minutos para reenviar.",
     });
-    const members = await loadCurrentMembers(ana.personId);
+    const members = await loadCurrentMembers(ana);
     expect(members.ok && members.value.invitations.map((i) => i.email)).toEqual([
       beto.verifiedEmail,
     ]);
@@ -396,7 +401,7 @@ describe("links and checks", () => {
       },
     } as never;
     const state = await handleSignUp(
-      { email: "nova@teste.local", password: "Senha1234", displayName: "Nova" },
+      { email: "nova@teste.local", password: "Senha1234", displayName: "Nova", accepted: true },
       {
         jar: createMemoryCookieJar(),
         meta: meta(),

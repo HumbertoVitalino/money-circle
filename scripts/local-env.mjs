@@ -71,6 +71,18 @@ function localMailLines() {
   };
 }
 
+/**
+ * U7 server variables (infrastructure-specification.md): a random 64-character secret of the
+ * session_meta cookie and a local email for the data-subject requests. Added to an existing
+ * `.env.local` when missing.
+ */
+function localAccountLines() {
+  return {
+    SESSION_META_SECRET: randomBytes(32).toString("hex"),
+    PRIVACY_CONTACT_EMAIL: "privacidade@orcabeto.local",
+  };
+}
+
 /** Writes `.env.local` from the running local stack, unless it already exists. */
 export function ensureLocalEnvFile() {
   if (existsSync(ENV_FILE)) {
@@ -78,6 +90,7 @@ export function ensureLocalEnvFile() {
     const missing = Object.entries({
       ...localTestLines(readSupabaseStatus()),
       ...localMailLines(),
+      ...localAccountLines(),
     }).filter(([key]) => !new RegExp(`^${key}=`, "m").test(current));
     if (missing.length > 0) {
       const suffix = current.endsWith("\n") ? "" : "\n";
@@ -101,6 +114,8 @@ export function ensureLocalEnvFile() {
     `APP_ORIGIN=${APP_ORIGIN}`,
     "# Invitation emails: the SMTP port of the local mail catcher, no user or password.",
     ...Object.entries(localMailLines()).map(([key, value]) => `${key}=${value}`),
+    "# U7: session_meta secret and the data-subject email (local values).",
+    ...Object.entries(localAccountLines()).map(([key, value]) => `${key}=${value}`),
     "# Test-only variables (local stack): migration owner, mail catcher and admin key.",
     ...Object.entries(localTestLines(status)).map(([key, value]) => `${key}=${value}`),
     "",

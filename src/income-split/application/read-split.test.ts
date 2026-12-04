@@ -12,15 +12,32 @@ import {
 import { saveIncome } from "./manage-income";
 import { loadPendingIncome, loadSplitMonth } from "./read-split";
 
-async function report(w: SplitWorld, personId: string, month: string, amountCents: number, visibility?: "proportion" | "amount") {
+async function report(
+  w: SplitWorld,
+  personId: string,
+  month: string,
+  amountCents: number,
+  visibility?: "proportion" | "amount",
+) {
   const saved = await saveIncome(
-    { organizerId: w.casa, month, amountCents, acceptConsent: true, ...(visibility ? { visibility } : {}) },
+    {
+      organizerId: w.casa,
+      month,
+      amountCents,
+      acceptConsent: true,
+      ...(visibility ? { visibility } : {}),
+    },
     w.splitDeps(personId),
   );
   if (!saved.ok) throw new Error(`setup failed: ${saved.error.reason}`);
 }
 
-async function expense(w: SplitWorld, amountCents: number, occurredOn: string, splitMode?: "split" | "individual") {
+async function expense(
+  w: SplitWorld,
+  amountCents: number,
+  occurredOn: string,
+  splitMode?: "split" | "individual",
+) {
   const recorded = await recordTransaction(
     {
       organizerId: w.casa,
@@ -38,23 +55,33 @@ async function expense(w: SplitWorld, amountCents: number, occurredOn: string, s
 describe("loadSplitMonth: who sees the Divisão (BR20.1, FR6.8)", () => {
   it("answers NOT_FOUND to a non-member and FORBIDDEN in Pessoal and with 1 member", async () => {
     const w = await createSplitWorld();
-    expect(await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(BETO))).toMatchObject({
+    expect(
+      await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(BETO)),
+    ).toMatchObject({
       error: { code: "NOT_FOUND" },
     });
-    expect(await loadSplitMonth({ organizerId: w.pessoal, month: "2026-11" }, w.splitDeps(ANA))).toMatchObject({
+    expect(
+      await loadSplitMonth({ organizerId: w.pessoal, month: "2026-11" }, w.splitDeps(ANA)),
+    ).toMatchObject({
       error: { code: "FORBIDDEN", reason: "split.unavailable" },
     });
-    expect(await loadSplitMonth({ organizerId: w.solo, month: "2026-11" }, w.splitDeps(BETO))).toMatchObject({
+    expect(
+      await loadSplitMonth({ organizerId: w.solo, month: "2026-11" }, w.splitDeps(BETO)),
+    ).toMatchObject({
       error: { code: "FORBIDDEN", reason: "split.unavailable" },
     });
   });
 
   it("refuses a malformed or future month", async () => {
     const w = await createSplitWorld();
-    expect(await loadSplitMonth({ organizerId: w.casa, month: "2026-13" }, w.splitDeps(ANA))).toMatchObject({
+    expect(
+      await loadSplitMonth({ organizerId: w.casa, month: "2026-13" }, w.splitDeps(ANA)),
+    ).toMatchObject({
       error: { reason: "month.invalid" },
     });
-    expect(await loadSplitMonth({ organizerId: w.casa, month: "2026-12" }, w.splitDeps(ANA))).toMatchObject({
+    expect(
+      await loadSplitMonth({ organizerId: w.casa, month: "2026-12" }, w.splitDeps(ANA)),
+    ).toMatchObject({
       error: { reason: "income.futureMonth" },
     });
   });
@@ -106,7 +133,14 @@ describe("loadSplitMonth: the states of the month (BR20.10)", () => {
     if (!view.ok) return;
     expect(view.value.status).toBe("complete");
     expect(view.value.splitTotalCents).toBe(320_000);
-    expect(view.value.members.map((m) => [m.label, m.amountCents, m.proportionBasisPoints, m.shareCents])).toEqual([
+    expect(
+      view.value.members.map((m) => [
+        m.label,
+        m.amountCents,
+        m.proportionBasisPoints,
+        m.shareCents,
+      ]),
+    ).toEqual([
       ["Ana", null, 6_000, 192_000],
       ["Caio", 400_000, 4_000, 128_000],
     ]);
@@ -126,7 +160,9 @@ describe("loadSplitMonth: the states of the month (BR20.10)", () => {
       me: { changeWarning: "As cotas de outubro vão mudar", suggested: false },
     });
     expect(view.ok && view.value.members.map((m) => m.shareCents)).toEqual([null, null]);
-    expect(view.ok && view.value.members.map((m) => m.proportionBasisPoints)).toEqual([5_000, 5_000]);
+    expect(view.ok && view.value.members.map((m) => m.proportionBasisPoints)).toEqual([
+      5_000, 5_000,
+    ]);
   });
 
   it("frozen: the stored shares, the ex-member without a name and why it no longer changes (BR20.9, BR20.11)", async () => {

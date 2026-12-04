@@ -17,13 +17,22 @@ import {
 // Supabase with two real people, A and B.
 const APP_TABLES = ["user_profile", "organizer", "membership", "category", "transaction"] as const;
 // Tables of later Units, with their own RLS tests (U3: tests/integration/u3/rls.test.ts; U4:
-// tests/integration/u4/rls.test.ts).
+// tests/integration/u4/rls.test.ts; U6: tests/integration/u6/rls.test.ts).
 const LATER_APP_TABLES = [
   "invitation",
   "recurring_series",
   "installment_purchase",
   "card",
+  "monthly_income",
+  "income_sharing_settings",
+  // U7: tests/integration/u7/rls.test.ts.
+  "policy_acceptance",
 ] as const;
+// U7 tables with no access at all for `authenticated` (written only by restricted functions).
+const NO_ACCESS_APP_TABLES = ["account_deletion_log", "recovery_link_use"] as const;
+// U6 tables read by active members and written only by the restricted functions
+// (security-design.md): a read policy and no insert policy.
+const READ_ONLY_APP_TABLES = ["split_snapshot", "split_snapshot_share"] as const;
 // U4 lets active members change and delete transactions (BR14.5, BR14.6, FR6.4).
 const TABLES_WITHOUT_DELETE = APP_TABLES.filter((table) => table !== "transaction");
 
@@ -53,7 +62,12 @@ describe("catalog", () => {
     const [tables] = await admin<{ count: number }[]>`
       select count(*)::int as count from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'app' and c.relkind = 'r'`;
-    expect(tables?.count).toBe(APP_TABLES.length + LATER_APP_TABLES.length);
+    expect(tables?.count).toBe(
+      APP_TABLES.length +
+        LATER_APP_TABLES.length +
+        READ_ONLY_APP_TABLES.length +
+        NO_ACCESS_APP_TABLES.length,
+    );
   });
 
   it("has a read and an insert policy on every app table", async () => {
@@ -62,6 +76,16 @@ describe("catalog", () => {
     for (const table of [...APP_TABLES, ...LATER_APP_TABLES]) {
       const commands = rows.filter((row) => row.table === table).map((row) => row.cmd);
       expect(commands, table).toEqual(expect.arrayContaining(["SELECT", "INSERT"]));
+    }
+    for (const table of READ_ONLY_APP_TABLES) {
+      const commands = rows.filter((row) => row.table === table).map((row) => row.cmd);
+      expect(commands, table).toEqual(["SELECT"]);
+    }
+    for (const table of NO_ACCESS_APP_TABLES) {
+      expect(
+        rows.filter((row) => row.table === table),
+        table,
+      ).toEqual([]);
     }
   });
 });

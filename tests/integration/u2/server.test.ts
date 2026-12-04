@@ -8,9 +8,9 @@ import {
 } from "@/app/(app)/perfil/categorias/category-handlers";
 import { loadCategories } from "@/app/_server/category-use-cases";
 import { activateSignedInPerson, loadHome, recordExpense } from "@/app/_server/use-cases";
-import type { Identity } from "@/platform/auth/identity";
+import type { Identity, PersonSession } from "@/platform/auth/identity";
 import { closeDatabase } from "@/platform/db/client";
-import { adminSql, createAuthUser } from "../support/db";
+import { adminSql, createAuthUser, testAcceptance } from "../support/db";
 
 // The category actions and the quick record order against the local Supabase (NFR13.7,
 // NFR14.3, BR7.1).
@@ -26,14 +26,19 @@ const meta = (origin = ORIGIN) => ({
 
 async function activatedPerson(): Promise<Identity & { organizerId: string }> {
   const person = await createAuthUser("s", "Sara");
-  const identity = { personId: person.id, verifiedEmail: person.email, displayName: "Sara" };
-  await activateSignedInPerson(identity);
+  const identity = {
+    personId: person.id,
+    sessionId: person.sessionId,
+    verifiedEmail: person.email,
+    displayName: "Sara",
+  };
+  await activateSignedInPerson(identity, testAcceptance());
   const [row] = await admin`select id from app.organizer where personal_owner_id = ${person.id}`;
   return { ...identity, organizerId: row?.id };
 }
 
-async function expenseNames(personId: string): Promise<string[]> {
-  const home = await loadHome(personId, NOW);
+async function expenseNames(session: PersonSession): Promise<string[]> {
+  const home = await loadHome(session, NOW);
   return home.ok ? home.value.categories.map((c) => c.name) : [];
 }
 
@@ -63,7 +68,7 @@ describe("category actions (F2–F6)", () => {
     expect(await handleArchiveCategory({ organizerId, categoryId }, deps())).toMatchObject({
       ok: true,
     });
-    expect(await expenseNames(sara.personId)).not.toContain("Bichos");
+    expect(await expenseNames(sara)).not.toContain("Bichos");
     expect(
       await handleCreateCategory({ organizerId, kind: "expense", name: "bichos" }, deps()),
     ).toMatchObject({
@@ -73,10 +78,10 @@ describe("category actions (F2–F6)", () => {
       ok: true,
     });
 
-    const screen = await loadCategories(sara.personId);
+    const screen = await loadCategories(sara);
     expect(screen.ok && screen.value.organizerId).toBe(organizerId);
     expect(screen.ok && screen.value.categories).toHaveLength(16);
-    expect(await expenseNames(sara.personId)).toContain("Bichos");
+    expect(await expenseNames(sara)).toContain("Bichos");
 
     await vi.waitFor(async () => {
       const metrics = await admin<{ route: string }[]>`
@@ -130,19 +135,15 @@ describe("category actions (F2–F6)", () => {
 
   it("puts the most used categories first in the home (AC2.7.2)", async () => {
     const sara = await activatedPerson();
-    expect((await expenseNames(sara.personId)).slice(0, 2)).toEqual(["Alimentação", "Mercado"]);
+    expect((await expenseNames(sara)).slice(0, 2)).toEqual(["Alimentação", "Mercado"]);
     const [lazer] = await admin`select id from app.category
                                 where organizer_id = ${sara.organizerId} and name = 'Lazer'`;
-    await recordExpense(sara.personId, {
+    await recordExpense(sara, {
       organizerId: sara.organizerId,
       amountCents: 1000,
       categoryId: lazer?.id as string,
       idempotencyKey: randomUUID(),
     });
-    expect((await expenseNames(sara.personId)).slice(0, 3)).toEqual([
-      "Lazer",
-      "Alimentação",
-      "Mercado",
-    ]);
+    expect((await expenseNames(sara)).slice(0, 3)).toEqual(["Lazer", "Alimentação", "Mercado"]);
   });
 });

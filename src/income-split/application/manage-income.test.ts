@@ -12,7 +12,10 @@ describe("saveIncome (F1, BR20.3, BR20.6, NFR7.15, NFR9.27)", () => {
     expect(w.store.incomes).toHaveLength(0);
     expect(
       await saveIncome({ ...input, acceptConsent: true, visibility: "amount" }, w.splitDeps(ANA)),
-    ).toEqual({ ok: true, value: { month: "2026-11", amountCents: 600_000, visibility: "amount" } });
+    ).toEqual({
+      ok: true,
+      value: { month: "2026-11", amountCents: 600_000, visibility: "amount" },
+    });
     expect(w.store.incomeSettings).toMatchObject([{ visibility: "amount", organizerId: w.casa }]);
     // The next income asks nothing more and keeps the visibility.
     expect(
@@ -25,7 +28,10 @@ describe("saveIncome (F1, BR20.3, BR20.6, NFR7.15, NFR9.27)", () => {
     const input = { organizerId: w.casa, month: "2026-11", acceptConsent: true };
     await saveIncome({ ...input, amountCents: 600_000 }, w.splitDeps(ANA));
     const first = w.store.incomes[0]!.reportedAt;
-    await saveIncome({ ...input, amountCents: 650_000, visibility: "proportion" }, w.splitDeps(ANA));
+    await saveIncome(
+      { ...input, amountCents: 650_000, visibility: "proportion" },
+      w.splitDeps(ANA),
+    );
     expect(w.store.incomes).toHaveLength(1);
     expect(w.store.incomes[0]).toMatchObject({ amountCents: 650_000, reportedAt: first });
   });
@@ -57,10 +63,7 @@ describe("saveIncome (F1, BR20.3, BR20.6, NFR7.15, NFR9.27)", () => {
     const caio = w.endMembership(w.casa, CAIO);
     await w.splitDeps(ANA).split.freezeOnExit(caio, "left");
     expect(
-      await saveIncome(
-        { organizerId: w.casa, month: "2026-10", amountCents: 1 },
-        w.splitDeps(ANA),
-      ),
+      await saveIncome({ organizerId: w.casa, month: "2026-10", amountCents: 1 }, w.splitDeps(ANA)),
     ).toMatchObject({ error: { code: "VALIDATION", reason: "income.frozen" } });
   });
 

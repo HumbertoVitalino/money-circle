@@ -59,7 +59,9 @@ export function createIncomeRepository(tx: PersonTx): IncomeRepository {
       return tx
         .select(columns)
         .from(monthlyIncome)
-        .where(and(eq(monthlyIncome.membershipId, membershipId), inArray(monthlyIncome.month, months)))
+        .where(
+          and(eq(monthlyIncome.membershipId, membershipId), inArray(monthlyIncome.month, months)),
+        )
         .orderBy(monthlyIncome.month);
     },
 

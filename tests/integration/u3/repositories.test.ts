@@ -73,12 +73,12 @@ function nodesOf(plan: PlanNode): PlanNode[] {
 
 describe("organizer and membership repositories", () => {
   it("creates a shared organizer and lists the active members by joining date", async () => {
-    const organizerId = await withPersonTransaction(ana.id, (tx) =>
+    const organizerId = await withPersonTransaction(ana, (tx) =>
       repos(tx).organizers.createShared("Casa"),
     );
     await arrangeMember(admin, organizerId, caio, new Date("2026-03-01"));
     await arrangeMember(admin, organizerId, beto, new Date("2026-02-01"));
-    const members = await withPersonTransaction(beto.id, async (tx) => ({
+    const members = await withPersonTransaction(beto, async (tx) => ({
       list: await repos(tx).memberships.listActiveMembers(organizerId),
       count: await repos(tx).memberships.countActive(organizerId),
     }));
@@ -93,10 +93,8 @@ describe("organizer and membership repositories", () => {
   it("gives labels of the organizer's memberships only, ended ones included (BR11.6)", async () => {
     const casa = await arrangeShared(appServer, ana, "Casa");
     const caioMembershipId = await arrangeMember(admin, casa.organizerId, caio);
-    await withPersonTransaction(caio.id, (tx) =>
-      repos(tx).memberships.end(caioMembershipId, "left"),
-    );
-    const labels = await withPersonTransaction(ana.id, (tx) =>
+    await withPersonTransaction(caio, (tx) => repos(tx).memberships.end(caioMembershipId, "left"));
+    const labels = await withPersonTransaction(ana, (tx) =>
       repos(tx).memberships.findLabels(casa.organizerId, [
         casa.ownerMembershipId,
         caioMembershipId,
@@ -111,7 +109,7 @@ describe("organizer and membership repositories", () => {
       ].sort((a, b) => a.membershipId.localeCompare(b.membershipId)),
     );
     // A non-member gets nothing at all (BR13.1).
-    const outside = await withPersonTransaction(beto.id, (tx) =>
+    const outside = await withPersonTransaction(beto, (tx) =>
       repos(tx).memberships.findLabels(casa.organizerId, [casa.ownerMembershipId]),
     );
     expect(outside).toEqual([]);
@@ -120,13 +118,13 @@ describe("organizer and membership repositories", () => {
   it("ends, hands over and answers the member email check through the restricted functions", async () => {
     const casa = await arrangeShared(appServer, ana, "Casa");
     const betoMembershipId = await arrangeMember(admin, casa.organizerId, beto);
-    await withPersonTransaction(ana.id, async (tx) => {
+    await withPersonTransaction(ana, async (tx) => {
       const { memberships } = repos(tx);
       expect(await memberships.isMemberEmail(casa.organizerId, beto.email)).toBe(true);
       expect(await memberships.isMemberEmail(casa.organizerId, caio.email)).toBe(false);
       expect(await memberships.transferOwnership(casa.organizerId)).toBe(betoMembershipId);
     });
-    await withPersonTransaction(ana.id, async (tx) => {
+    await withPersonTransaction(ana, async (tx) => {
       expect(await repos(tx).memberships.end(casa.ownerMembershipId, "account-deleted")).toBe(true);
     });
     const [row] =
@@ -137,12 +135,12 @@ describe("organizer and membership repositories", () => {
   it("deletes the sole organizer only after marking the account deletion", async () => {
     const solo = await arrangeShared(appServer, caio, "Só eu");
     await expectDbError(
-      withPersonTransaction(caio.id, (tx) =>
+      withPersonTransaction(caio, (tx) =>
         repos(tx).organizers.deleteSoleOnAccountDeletion(solo.organizerId),
       ),
       SQLSTATE.insufficientPrivilege,
     );
-    await withPersonTransaction(caio.id, async (tx) => {
+    await withPersonTransaction(caio, async (tx) => {
       await repos(tx).organizers.markAccountDeletion();
       await repos(tx).organizers.deleteSoleOnAccountDeletion(solo.organizerId);
     });
@@ -156,7 +154,7 @@ describe("invitation repository", () => {
     const email = `nova-${randomUUID()}@teste.local`;
     const now = new Date();
     const first = { invitationId: randomUUID(), tokenHash: newInviteCode().tokenHash };
-    await withPersonTransaction(ana.id, async (tx) => {
+    await withPersonTransaction(ana, async (tx) => {
       const { invitations } = repos(tx);
       const base = {
         organizerId: casa.organizerId,
@@ -208,7 +206,7 @@ describe("invitation repository", () => {
       invitedByMembershipId: casa.ownerMembershipId,
       email: `novo-${randomUUID()}@teste.local`,
     });
-    const removed = await withPersonTransaction(ana.id, (tx) =>
+    const removed = await withPersonTransaction(ana, (tx) =>
       repos(tx).invitations.deleteExpired(casa.organizerId, new Date()),
     );
     expect(removed).toBe(1);
@@ -226,9 +224,7 @@ describe("invitation repository", () => {
       email: caio.email,
     });
     expect(
-      await withPersonTransaction(caio.id, (tx) =>
-        repos(tx).invitations.accept(invitation.tokenHash),
-      ),
+      await withPersonTransaction(caio, (tx) => repos(tx).invitations.accept(invitation.tokenHash)),
     ).toEqual({ outcome: "accepted", organizerId: casa.organizerId });
     const viagem = await arrangeShared(appServer, ana, "Viagem");
     await arrangeInvitation(admin, {
@@ -236,9 +232,7 @@ describe("invitation repository", () => {
       invitedByMembershipId: viagem.ownerMembershipId,
       email: caio.email,
     });
-    expect(await withPersonTransaction(caio.id, (tx) => repos(tx).invitations.deleteMine())).toBe(
-      1,
-    );
+    expect(await withPersonTransaction(caio, (tx) => repos(tx).invitations.deleteMine())).toBe(1);
   });
 });
 
@@ -265,11 +259,11 @@ describe("the switcher in 300 ms with 20 organizers (NFR1.8, NFR10.7)", () => {
   }, 120_000);
 
   it("lists the 20 organizers in one query within 300 ms", async () => {
-    await withPersonTransaction(dani.id, (tx) => repos(tx).organizers.listForPerson(dani.id));
+    await withPersonTransaction(dani, (tx) => repos(tx).organizers.listForPerson(dani.id));
     const durations: number[] = [];
     for (let i = 0; i < 5; i += 1) {
       const started = performance.now();
-      const port = await withPersonTransaction(dani.id, (tx) =>
+      const port = await withPersonTransaction(dani, (tx) =>
         createOrganizersPort({
           personId: dani.id,
           organizers: createOrganizerRepository(tx),
@@ -284,7 +278,7 @@ describe("the switcher in 300 ms with 20 organizers (NFR1.8, NFR10.7)", () => {
   });
 
   it("is answered by the membership index of the person", async () => {
-    const plan = await withPersonTransaction(dani.id, async (tx) => {
+    const plan = await withPersonTransaction(dani, async (tx) => {
       const query = buildListForPersonQuery(tx, dani.id).toSQL();
       const rows = await tx.execute(sql.raw(`explain (format json) ${inline(query)}`));
       return (rows[0] as { "QUERY PLAN": { Plan: PlanNode }[] })["QUERY PLAN"][0]!.Plan;
@@ -322,7 +316,7 @@ describe("deleting an organizer with 5.000 transactions and 10 members in 5 s (N
                 from generate_series(1, 5000) as g`;
     await admin.unsafe("analyze app.transaction");
 
-    const count = await withPersonTransaction(ana.id, async (tx) => {
+    const count = await withPersonTransaction(ana, async (tx) => {
       const ledger = createLedgerPort({
         organizers: createOrganizersPort({
           personId: ana.id,

@@ -59,13 +59,15 @@ describe("IncomeDialog (T8)", () => {
   it("asks the consent on the first income, with the visibility in labelled radio buttons (BR20.5, BR20.6)", async () => {
     const props = setup({ needsConsent: true, deductionWarning: true });
     expect(screen.getByRole("radio", { name: "Só a proporção" })).toBeChecked();
-    expect(screen.getByRole("group", { name: "Quem vê o valor da sua renda" })).toHaveAccessibleDescription(
-      DEDUCTION_TEXT,
-    );
+    expect(
+      screen.getByRole("group", { name: "Quem vê o valor da sua renda" }),
+    ).toHaveAccessibleDescription(DEDUCTION_TEXT);
     await userEvent.type(screen.getByTestId("amount-input"), "4000");
     await userEvent.click(screen.getByRole("radio", { name: "O valor" }));
     await userEvent.click(screen.getByTestId("income-save"));
-    expect(screen.getByTestId("income-error")).toHaveTextContent("Marque a concordância para salvar");
+    expect(screen.getByTestId("income-error")).toHaveTextContent(
+      "Marque a concordância para salvar",
+    );
     expect(props.save).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     await userEvent.click(screen.getByTestId("income-save"));

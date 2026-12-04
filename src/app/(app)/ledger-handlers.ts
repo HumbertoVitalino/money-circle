@@ -17,7 +17,7 @@ import {
 import type { TransactionItem } from "@/app/_server/use-cases";
 import type { DeletedWhat } from "@/ledger/application/delete-transaction";
 import type { PurchaseSummary } from "@/ledger/application/edit-transaction";
-import type { Identity } from "@/platform/auth/identity";
+import type { Identity, PersonSession } from "@/platform/auth/identity";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { type ActionResult, type AppDeps, fromResult, guarded } from "./app-handlers";
 import { recordMessage } from "./messages";
@@ -68,7 +68,7 @@ function withMessages<T>(result: Result<T>): ActionResult<T> {
 function handle<Input, T>(
   route: string | ((input: Input) => string),
   schema: z.ZodType<Input>,
-  run: (personId: string, input: Input) => Promise<Result<T>>,
+  run: (session: PersonSession, input: Input) => Promise<Result<T>>,
 ) {
   return (raw: unknown, deps: AppDeps): Promise<ActionResult<T>> => {
     const parsed = schema.safeParse(raw);
@@ -76,7 +76,7 @@ function handle<Input, T>(
       typeof route === "string" ? route : parsed.success ? route(parsed.data) : "transaction.edit";
     return guarded(code, deps, async (identity: Identity) => {
       if (!parsed.success) return invalidInput;
-      return withMessages(await run(identity.personId, parsed.data));
+      return withMessages(await run(identity, parsed.data));
     });
   };
 }
@@ -140,7 +140,7 @@ export function handleRecordOptions(
     const parsed = optionsInput.safeParse(raw);
     if (!parsed.success) return invalidInput;
     return withMessages(
-      await loadRecordOptionsFor(identity.personId, parsed.data, {
+      await loadRecordOptionsFor(identity, parsed.data, {
         correlationId: deps.meta.correlationId,
       }),
     );

@@ -10,7 +10,7 @@ import type { Identity } from "@/platform/auth/identity";
 import { closeDatabase } from "@/platform/db/client";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { proxy } from "@/proxy";
-import { adminSql, createAuthUser } from "../support/db";
+import { adminSql, createAuthUser, testAcceptance } from "../support/db";
 
 // NFR7.12, NFR13.12, NFR14.6, NFR9.24, F1–F5: the U5 server side against the local Supabase:
 // the export from another origin and without a session, its headers and file name, the home
@@ -27,8 +27,13 @@ interface Person extends Identity {
 
 async function activatedPerson(name: string): Promise<Person> {
   const person = await createAuthUser(name.toLowerCase(), name);
-  const identity = { personId: person.id, verifiedEmail: person.email, displayName: name };
-  await activateSignedInPerson(identity);
+  const identity = {
+    personId: person.id,
+    sessionId: person.sessionId,
+    verifiedEmail: person.email,
+    displayName: name,
+  };
+  await activateSignedInPerson(identity, testAcceptance());
   const [row] = await admin`
     select o.id as organizer_id, c.id as category_id from app.organizer o
     join app.category c on c.organizer_id = o.id and c.name = 'Alimentação' and c.kind = 'expense'
@@ -165,11 +170,7 @@ describe("the home, the summary and the balances through the server (F1–F4)", 
   it("brings the BalanceCard with the home and the summary of a month in the address", async () => {
     const duda = await activatedPerson("Duda");
     await recordSecret(duda);
-    const home = await loadHomeFor(
-      duda.personId,
-      { month: "2099-01" },
-      { correlationId: randomUUID() },
-    );
+    const home = await loadHomeFor(duda, { month: "2099-01" }, { correlationId: randomUUID() });
     expect(home.ok).toBe(true);
     if (!home.ok) return;
     // A future month in the address falls back to the current one (BR19.6).
@@ -179,7 +180,7 @@ describe("the home, the summary and the balances through the server (F1–F4)", 
       balanceCents: -SECRET_AMOUNT,
     });
 
-    const summary = await loadSummaryPage(duda.personId, {}, { correlationId: randomUUID() });
+    const summary = await loadSummaryPage(duda, {}, { correlationId: randomUUID() });
     expect(summary).toMatchObject({
       ok: true,
       value: {

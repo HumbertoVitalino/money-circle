@@ -17,6 +17,7 @@ import type { IncomeVisibility } from "@/income-split/domain/income";
 import { resolveMonth } from "@/monthly-overview/domain/month-window";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import {
+  type PersonSession,
   type PersonTransactionOptions,
   withPersonTransaction,
 } from "@/platform/db/person-transaction";
@@ -36,14 +37,14 @@ export interface SplitOptions {
 }
 
 function runSplit<T>(
-  personId: string,
+  session: PersonSession,
   options: SplitOptions,
   work: (deps: IncomeSplitDeps, services: Services) => Promise<T>,
 ): Promise<T> {
   return withPersonTransaction(
-    personId,
+    session,
     (tx) => {
-      const services = servicesFor(tx, personId, options.correlationId);
+      const services = servicesFor(tx, session.personId, options.correlationId);
       return work(splitDepsFor(tx, services, options), services);
     },
     { database: options.database },
@@ -59,13 +60,13 @@ export interface SplitPageData {
 
 /** F2: the Divisão of the current organizer in the month of the address, in one transaction. */
 export function loadSplitFor(
-  personId: string,
+  session: PersonSession,
   input: { month?: unknown },
   options: SplitOptions = {},
 ): Promise<Result<SplitPageData>> {
   const now = options.now ?? new Date();
   const month = resolveMonth(input.month, now);
-  return runSplit(personId, { ...options, now }, async (deps, services) => {
+  return runSplit(session, { ...options, now }, async (deps, services) => {
     const current = await services.organizers.getLastUsedOrganizer();
     if (!current.ok) return current;
     const organizers = await services.organizers.listMyOrganizers();
@@ -84,50 +85,50 @@ function outcomeOf<T>(result: Result<T>): string {
 
 /** The /divisao page load, logged and measured as split.view. */
 export function loadSplitPage(
-  personId: string,
+  session: PersonSession,
   input: { month?: unknown },
   options: SplitOptions & { correlationId: string },
 ): Promise<Result<SplitPageData>> {
   return observe(
     SPLIT_ROUTES.view,
     options.correlationId,
-    () => loadSplitFor(personId, input, options),
+    () => loadSplitFor(session, input, options),
     outcomeOf,
   );
 }
 
 /** F2: another month chosen in the navigation, or "Tentar de novo". */
 export function loadSplitMonthFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; month: string },
   options: SplitOptions = {},
 ): Promise<Result<SplitView>> {
-  return runSplit(personId, options, (deps) => loadSplitMonth(input, deps));
+  return runSplit(session, options, (deps) => loadSplitMonth(input, deps));
 }
 
 /** F1: "Salvar" of the income dialog. */
 export function saveIncomeFor(
-  personId: string,
+  session: PersonSession,
   input: SaveIncomeInput,
   options: SplitOptions = {},
 ): Promise<Result<{ month: string; amountCents: number; visibility: IncomeVisibility }>> {
-  return runSplit(personId, options, (deps) => saveIncome(input, deps));
+  return runSplit(session, options, (deps) => saveIncome(input, deps));
 }
 
 /** BR20.5: "Só a proporção" or "O valor". */
 export function chooseVisibilityFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; visibility: IncomeVisibility },
   options: SplitOptions = {},
 ): Promise<Result<{ visibility: IncomeVisibility }>> {
-  return runSplit(personId, options, (deps) => chooseVisibility(input, deps));
+  return runSplit(session, options, (deps) => chooseVisibility(input, deps));
 }
 
 /** F6: "Parar de usar minha renda", after the confirmation. */
 export function withdrawConsentFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string },
   options: SplitOptions = {},
 ): Promise<Result<{ frozenMonths: number }>> {
-  return runSplit(personId, options, (deps) => withdrawConsent(input, deps));
+  return runSplit(session, options, (deps) => withdrawConsent(input, deps));
 }

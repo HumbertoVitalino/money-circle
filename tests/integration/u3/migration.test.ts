@@ -104,7 +104,7 @@ describe("membership migration, step 3 (the name-copy trigger)", () => {
     const person = await createAuthUser("u", "Ursula");
     const organizerId = randomUUID();
     const membershipId = randomUUID();
-    await withPersonTransaction(person.id, async (tx) => {
+    await withPersonTransaction(person, async (tx) => {
       // The profile as the activation writes it (U1).
       await tx.execute(
         sql`insert into app.user_profile (person_id, display_name, email, activated_at)

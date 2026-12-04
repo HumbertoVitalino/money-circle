@@ -9,7 +9,7 @@ import {
   updateCardFor,
 } from "@/app/_server/ledger-use-cases";
 import type { CardItem } from "@/account/application/manage-cards";
-import type { Identity } from "@/platform/auth/identity";
+import type { Identity, PersonSession } from "@/platform/auth/identity";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { type ActionResult, type AppDeps, fromResult, guarded } from "../../app-handlers";
 import { cardMessage } from "../../messages";
@@ -24,7 +24,7 @@ const updateInput = target.extend({ name, closingDay });
 function handle<Input>(
   route: string,
   schema: z.ZodType<Input>,
-  run: (personId: string, input: Input) => Promise<Result<CardItem>>,
+  run: (session: PersonSession, input: Input) => Promise<Result<CardItem>>,
 ) {
   return (raw: unknown, deps: AppDeps): Promise<ActionResult<CardItem>> =>
     guarded(route, deps, async (identity: Identity) => {
@@ -32,7 +32,7 @@ function handle<Input>(
       if (!parsed.success) {
         return { ok: false, kind: "validation", reason: "input", message: cardMessage("input") };
       }
-      const answer = fromResult(await run(identity.personId, parsed.data));
+      const answer = fromResult(await run(identity, parsed.data));
       return answer.ok || !answer.reason
         ? answer
         : { ...answer, message: cardMessage(answer.reason) };

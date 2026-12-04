@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadSplitPage } from "@/app/_server/income-split-use-cases";
 import { requestMeta } from "@/app/_server/request";
+import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { createOrganizerAction, switchOrganizerAction } from "../organizer-actions";
@@ -32,7 +33,7 @@ export default async function SplitPage({
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
   const [{ correlationId }, { mes }] = await Promise.all([requestMeta(), searchParams]);
-  const split = await loadSplitPage(identity.personId, { month: mes }, { correlationId });
+  const split = await orSessionEnded(loadSplitPage(identity, { month: mes }, { correlationId }));
   if (!split.ok) redirect("/inicio");
   const data = split.value;
 

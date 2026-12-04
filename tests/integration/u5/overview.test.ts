@@ -84,11 +84,11 @@ beforeAll(async () => {
 
 describe("isolation with two people (NFR3.23, BR19.12)", () => {
   it("answers NOT_FOUND to the summary and no balance for another person's organizer", async () => {
-    const summary = await withPersonTransaction(beto.id, (tx) =>
+    const summary = await withPersonTransaction(beto, (tx) =>
       overviewOf(tx, beto.id, ana.space.organizerId, month),
     );
     expect(summary).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
-    const balances = await withPersonTransaction(beto.id, (tx) =>
+    const balances = await withPersonTransaction(beto, (tx) =>
       balancesOf(tx, beto.id, [ana.space.organizerId, beto.space.organizerId], month),
     );
     // Only Beto's own Pessoal, with its one transaction of today (R$ 50,00).
@@ -99,7 +99,7 @@ describe("isolation with two people (NFR3.23, BR19.12)", () => {
   });
 
   it("gives Ana her own summary with the transaction of today", async () => {
-    const summary = await withPersonTransaction(ana.id, (tx) =>
+    const summary = await withPersonTransaction(ana, (tx) =>
       overviewOf(tx, ana.id, ana.space.organizerId, month),
     );
     expect(summary).toMatchObject({
@@ -156,7 +156,7 @@ describe("summary with 10.000 transactions and 30 series (NFR1.18, NFR10.11)", (
 
   it("brings the totals, the exact bars and the 6 months in up to 600 ms", async () => {
     const read = () =>
-      withPersonTransaction(owner.id, (tx) =>
+      withPersonTransaction(owner, (tx) =>
         overviewOf(tx, owner.id, owner.space.organizerId, month),
       );
     const elapsed = await median(read);
@@ -180,7 +180,7 @@ describe("summary with 10.000 transactions and 30 series (NFR1.18, NFR10.11)", (
     const counted = async (person: NamedPerson) => {
       const { database, statements } = countingDatabase();
       await withPersonTransaction(
-        person.id,
+        person,
         (tx) => overviewOf(tx, person.id, person.space.organizerId, month),
         { database },
       );
@@ -218,7 +218,7 @@ describe("balances of 20 organizers (NFR1.19, NFR10.13)", () => {
 
   it("answers the 20 balances in up to 300 ms", async () => {
     const read = () =>
-      withPersonTransaction(dora.id, (tx) => balancesOf(tx, dora.id, organizerIds, month));
+      withPersonTransaction(dora, (tx) => balancesOf(tx, dora.id, organizerIds, month));
     const elapsed = await median(read);
     logTiming("balances-ms", elapsed);
     const balances = await read();
@@ -232,7 +232,7 @@ describe("balances of 20 organizers (NFR1.19, NFR10.13)", () => {
 
   it("sums all of them in a single grouped query, plus cheap checks per organizer", async () => {
     const { database, statements } = countingDatabase();
-    await withPersonTransaction(dora.id, (tx) => balancesOf(tx, dora.id, organizerIds, month), {
+    await withPersonTransaction(dora, (tx) => balancesOf(tx, dora.id, organizerIds, month), {
       database,
     });
     expect(statements.filter((s) => /\bsum\(/i.test(s))).toHaveLength(1);

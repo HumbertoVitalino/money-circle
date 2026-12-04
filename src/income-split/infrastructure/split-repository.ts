@@ -116,7 +116,10 @@ export interface SplitRepository {
   /** Whether the month is frozen, read under RLS (BR20.11). */
   findFrozen(organizerId: string, month: string): Promise<FrozenMark | null>;
   /** app.freeze_split_on_exit; answers how many months were frozen. */
-  freezeOnExit(membershipId: string, reason: "left" | "removed" | "account-deleted"): Promise<number>;
+  freezeOnExit(
+    membershipId: string,
+    reason: "left" | "removed" | "account-deleted",
+  ): Promise<number>;
   /** app.withdraw_income_consent; answers how many months were frozen. */
   withdrawConsent(organizerId: string): Promise<number>;
   /** app.delete_organizer_income_split. */
@@ -134,7 +137,10 @@ export function createSplitRepository(tx: PersonTx): SplitRepository {
 
     async findFrozen(organizerId, month) {
       const rows = await tx
-        .select({ reason: splitSnapshot.reason, reasonMembershipId: splitSnapshot.reasonMembershipId })
+        .select({
+          reason: splitSnapshot.reason,
+          reasonMembershipId: splitSnapshot.reasonMembershipId,
+        })
         .from(splitSnapshot)
         .where(and(eq(splitSnapshot.organizerId, organizerId), eq(splitSnapshot.month, month)))
         .limit(1);

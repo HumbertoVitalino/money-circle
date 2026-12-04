@@ -34,7 +34,9 @@ describe("texts of the month (BR20.9, BR20.10, AC5.2.2, AC5.5.1)", () => {
     expect(joinNames(["Ana", "Beto", "Caio"])).toBe("Ana, Beto e Caio");
     expect(missingText("2026-12", ["Ana"])).toBe("Falta a renda de dezembro de Ana");
     expect(missingText("2026-12", ["Ana", "Beto"])).toBe("Falta a renda de dezembro de Ana e Beto");
-    expect(pendingBannerText("2026-12", ["Ana"])).toBe("Ana ainda não informou a renda de dezembro");
+    expect(pendingBannerText("2026-12", ["Ana"])).toBe(
+      "Ana ainda não informou a renda de dezembro",
+    );
     expect(pendingBannerText("2026-12", ["Ana", "Beto"])).toBe(
       "Ana e Beto ainda não informaram a renda de dezembro",
     );
@@ -42,7 +44,9 @@ describe("texts of the month (BR20.9, BR20.10, AC5.2.2, AC5.5.1)", () => {
 
   it("says why the month was frozen, never naming an ex-member", () => {
     expect(frozenText("left", "ex-membro")).toBe("Divisão guardada quando um membro saiu");
-    expect(frozenText("removed", "ex-membro")).toBe("Divisão guardada quando um membro foi removido");
+    expect(frozenText("removed", "ex-membro")).toBe(
+      "Divisão guardada quando um membro foi removido",
+    );
     expect(frozenText("account-deleted", "ex-membro")).toBe(
       "Divisão guardada quando um membro excluiu a conta",
     );

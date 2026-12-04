@@ -36,6 +36,13 @@
       "when": 1796328523998,
       "tag": "20261203200843_u6_income_split",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796346756665,
+      "tag": "20261204011236_u7_account",
+      "breakpoints": true
     }
   ]
 }

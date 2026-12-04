@@ -50,7 +50,9 @@ describe("SplitPanel (T8)", () => {
   it("complete: one row per member with income, proportion and share; the hidden one as 'informada' (AC5.4.1, AC5.1.2)", () => {
     setup({});
     const rows = screen.getAllByTestId("split-member");
-    expect(within(rows[0]!).getByTestId("split-member-income")).toHaveTextContent("Renda: informada");
+    expect(within(rows[0]!).getByTestId("split-member-income")).toHaveTextContent(
+      "Renda: informada",
+    );
     expect(within(rows[0]!).getByTestId("split-member-proportion")).toHaveTextContent("60,0%");
     expect(within(rows[0]!).getByTestId("split-member-share")).toHaveTextContent("R$ 1.920,00");
     expect(within(rows[1]!).getByTestId("split-member-name")).toHaveTextContent("Rafa Lima (você)");

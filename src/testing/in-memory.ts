@@ -2,7 +2,12 @@
 // "portas falsas em memória"). They mimic what the person can see under RLS: rows of the
 // organizers where she has an active membership. Used only by tests.
 import { randomUUID } from "node:crypto";
+import type { AccountDeletionRepository } from "@/account/infrastructure/account-deletion-repository";
 import type { CardRecord, CardRepository } from "@/account/infrastructure/card-repository";
+import type {
+  PolicyAcceptanceRecord,
+  PolicyAcceptanceRepository,
+} from "@/account/infrastructure/policy-acceptance-repository";
 import type {
   UserProfileRecord,
   UserProfileRepository,
@@ -101,6 +106,10 @@ export interface InMemoryStore {
   incomes: IncomeRecord[];
   incomeSettings: SharingSettingsRecord[];
   snapshots: StoredSnapshot[];
+  /** U7: acceptances, people removed from auth.users and app.account_deletion_log. */
+  acceptances: PolicyAcceptanceRecord[];
+  removedPeople: string[];
+  deletionLog: { personId: string; deletedAt: Date }[];
   clock: number;
   /** U4: the instant the stand-ins of the database functions use for "now" (BR15.6). */
   now: () => Date;
@@ -131,6 +140,9 @@ export function createInMemoryStore(): InMemoryStore {
     incomes: [],
     incomeSettings: [],
     snapshots: [],
+    acceptances: [],
+    removedPeople: [],
+    deletionLog: [],
     clock: 0,
     now: () => new Date(),
   };
@@ -148,6 +160,9 @@ export interface InMemoryRepositories {
   purchases: InstallmentPurchaseRepository;
   cleanup: LedgerCleanup;
   cards: CardRepository;
+  /** U7. */
+  acceptances: PolicyAcceptanceRepository;
+  deletion: AccountDeletionRepository;
 }
 
 /** The values actually given: an optional field left undefined changes nothing (U6). */
@@ -1152,6 +1167,50 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     },
   };
 
+  // U7: only the person herself, as RLS on app.policy_acceptance; the same versions twice write
+  // nothing (unique person + versions); the acceptance references the profile.
+  const acceptances: PolicyAcceptanceRepository = {
+    async insert(id, acceptance) {
+      if (id !== personId || !profileOf(id)) throw refused();
+      const duplicate = store.acceptances.some(
+        (a) =>
+          a.personId === id &&
+          a.policyVersion === acceptance.policyVersion &&
+          a.termsVersion === acceptance.termsVersion,
+      );
+      if (duplicate) return false;
+      store.acceptances.push({ acceptanceId: randomUUID(), personId: id, ...acceptance });
+      return true;
+    },
+    async findLatest(id) {
+      if (id !== personId) return null;
+      const mine = store.acceptances.filter((a) => a.personId === id);
+      return mine.sort((a, b) => b.acceptedAt.getTime() - a.acceptedAt.getTime())[0] ?? null;
+    },
+  };
+
+  // U7: stand-ins of app.lock_my_account, app.delete_my_account and
+  // app.delete_my_unactivated_account, always on the caller.
+  const deletion: AccountDeletionRepository = {
+    async lockMine() {
+      return !store.removedPeople.includes(personId);
+    },
+    async deleteMine() {
+      if (!accountDeleting) throw refused();
+      store.acceptances = store.acceptances.filter((a) => a.personId !== personId);
+      store.profiles = store.profiles.filter((p) => p.personId !== personId);
+      store.deletionLog = store.deletionLog.filter((l) => l.personId !== personId);
+      store.deletionLog.push({ personId, deletedAt: store.now() });
+      store.removedPeople.push(personId);
+    },
+    async deleteMineUnactivated() {
+      if (profileOf(personId)) throw refused();
+      if (store.removedPeople.includes(personId)) return false;
+      store.removedPeople.push(personId);
+      return true;
+    },
+  };
+
   return {
     profiles,
     organizers,
@@ -1163,6 +1222,8 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     purchases,
     cleanup,
     cards,
+    acceptances,
+    deletion,
   };
 }
 
@@ -1179,8 +1240,7 @@ export interface InMemoryIncomeSplit {
   split: SplitRepository;
 }
 
-const FROZEN_MONTH = () =>
-  Object.assign(new Error("the month is frozen"), { code: "55000" });
+const FROZEN_MONTH = () => Object.assign(new Error("the month is frozen"), { code: "55000" });
 
 /**
  * U6 stand-ins of the policies of monthly_income and income_sharing_settings (only the own
@@ -1223,12 +1283,15 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
   const stamp = () => new Date(store.now().getTime() + (store.clock += 1)).toISOString();
 
   /** The freeze of BR20.9 for `participants`, then the cleanup of `target`. */
-  function freeze(organizerId: string, target: string, participants: string[], reason: FreezeReason) {
+  function freeze(
+    organizerId: string,
+    target: string,
+    participants: string[],
+    reason: FreezeReason,
+  ) {
     const current = monthOf(store.now());
     const months = [
-      ...new Set(
-        store.incomes.filter((i) => i.organizerId === organizerId).map((i) => i.month),
-      ),
+      ...new Set(store.incomes.filter((i) => i.organizerId === organizerId).map((i) => i.month)),
     ]
       .filter((month) => month <= current && !isFrozen(organizerId, month))
       .filter((month) => participants.every((id) => incomeOf(id, month)))

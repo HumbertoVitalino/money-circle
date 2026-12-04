@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { activateInMemory } from "@/testing/activation-harness";
+import { activateInMemory, TEST_ACCEPTANCE } from "@/testing/activation-harness";
 import { createInMemoryStore, inMemoryRepositories } from "@/testing/in-memory";
 import { createAccountPort } from "./account-port";
 import { activatePerson } from "./activate-person";
@@ -14,8 +14,9 @@ describe("activatePerson (BR1.8)", () => {
     const publish = vi.fn(async () => {});
     const at = new Date("2026-11-28T15:00:00.000Z");
 
-    const result = await activatePerson(identity, {
+    const result = await activatePerson(identity, TEST_ACCEPTANCE, {
       profiles: repos.profiles,
+      acceptances: repos.acceptances,
       publish,
       now: () => at,
     });
@@ -42,15 +43,54 @@ describe("activatePerson (BR1.8)", () => {
     const store = createInMemoryStore();
     const repos = inMemoryRepositories(store, PERSON);
     const publish = vi.fn(async () => {});
-    await activatePerson(identity, { profiles: repos.profiles, publish });
+    const deps = { profiles: repos.profiles, acceptances: repos.acceptances, publish };
+    await activatePerson(identity, TEST_ACCEPTANCE, deps);
     const second = await activatePerson(
       { ...identity, displayName: "Outro" },
-      { profiles: repos.profiles, publish },
+      { ...TEST_ACCEPTANCE, channel: "before-you-start" },
+      deps,
     );
 
     expect(publish).toHaveBeenCalledTimes(1);
     expect(second.ok && second.value.activated).toBe(false);
     expect(second.ok && second.value.person.displayName).toBe("Ana");
+    // U7: the acceptance is written only with the profile, once.
+    expect(store.acceptances).toHaveLength(1);
+    expect(store.acceptances[0]?.channel).toBe("signup-form");
+  });
+
+  it("writes the acceptance with the profile, with the form's moment and channel (BR21.3)", async () => {
+    const store = createInMemoryStore();
+    await activateInMemory(store, identity);
+    expect(store.acceptances).toEqual([
+      {
+        acceptanceId: expect.any(String),
+        personId: PERSON,
+        policyVersion: "2026-12-v1",
+        termsVersion: "2026-12-v1",
+        acceptedAt: TEST_ACCEPTANCE.acceptedAt,
+        channel: "signup-form",
+      },
+    ]);
+  });
+
+  it("writes nothing when writing the acceptance fails (all or nothing, BR21.3)", async () => {
+    const store = createInMemoryStore();
+    const repos = inMemoryRepositories(store, PERSON);
+    const publish = vi.fn(async () => {});
+    await expect(
+      activatePerson(identity, TEST_ACCEPTANCE, {
+        profiles: repos.profiles,
+        acceptances: {
+          ...repos.acceptances,
+          insert: async () => {
+            throw new Error("acceptance failed");
+          },
+        },
+        publish,
+      }),
+    ).rejects.toThrow("acceptance failed");
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("propagates a subscriber failure so the transaction rolls back (NFR9.3)", async () => {

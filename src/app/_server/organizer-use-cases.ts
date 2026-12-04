@@ -38,7 +38,11 @@ import {
 import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
-import { type PersonTx, withPersonTransaction } from "@/platform/db/person-transaction";
+import {
+  type PersonSession,
+  type PersonTx,
+  withPersonTransaction,
+} from "@/platform/db/person-transaction";
 import { withServerCall } from "@/platform/db/server-call";
 import { eventBus } from "@/platform/events/registry";
 import { appOrigin } from "@/platform/http/origin";
@@ -61,69 +65,71 @@ function scopeFor(tx: PersonTx, personId: string): OrganizersScope {
   };
 }
 
-function runFor(personId: string): RunInScope {
-  return (work) => withPersonTransaction(personId, (tx) => work(scopeFor(tx, personId)));
+function runFor(session: PersonSession): RunInScope {
+  return (work) => withPersonTransaction(session, (tx) => work(scopeFor(tx, session.personId)));
 }
 
 /** F1: "Criar organizador". */
 export function createOrganizerFor(
-  personId: string,
+  session: PersonSession,
   input: { name: string },
 ): Promise<Result<OrganizerCreated>> {
-  return createOrganizer(input, { run: runFor(personId) });
+  return createOrganizer(input, { run: runFor(session) });
 }
 
 /** F2: a choice in the switcher. */
 export function switchOrganizerFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string },
 ): Promise<Result<void>> {
-  return switchOrganizer(input, { run: runFor(personId) });
+  return switchOrganizer(input, { run: runFor(session) });
 }
 
 /** F8: "Apagar organizador". */
 export function deleteOrganizerFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string },
 ): Promise<Result<{ organizerId: string }>> {
-  return deleteOrganizer(input, { run: runFor(personId) });
+  return deleteOrganizer(input, { run: runFor(session) });
 }
 
 /** F3 (T12): the Members tab of the current organizer (BR2.4). */
-export async function loadCurrentMembers(personId: string): Promise<Result<MembersView>> {
-  const current = await withPersonTransaction(personId, (tx) =>
-    scopeFor(tx, personId).port.getLastUsedOrganizer(),
+export async function loadCurrentMembers(session: PersonSession): Promise<Result<MembersView>> {
+  const current = await withPersonTransaction(session, (tx) =>
+    scopeFor(tx, session.personId).port.getLastUsedOrganizer(),
   );
   if (!current.ok) return current;
-  return loadMembers({ organizerId: current.value }, { run: runFor(personId) });
+  return loadMembers({ organizerId: current.value }, { run: runFor(session) });
 }
 
 /** The switcher's organizers, Pessoal first (BR9.2). */
-export function loadSwitcher(personId: string): Promise<Result<OrganizerSummaryV1[]>> {
-  return withPersonTransaction(personId, (tx) => scopeFor(tx, personId).port.listMyOrganizers());
+export function loadSwitcher(session: PersonSession): Promise<Result<OrganizerSummaryV1[]>> {
+  return withPersonTransaction(session, (tx) =>
+    scopeFor(tx, session.personId).port.listMyOrganizers(),
+  );
 }
 
 /** F6: "Sair deste organizador". */
 export function leaveOrganizerFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string },
 ): Promise<Result<void>> {
-  return leaveOrganizer(input, { run: runFor(personId) });
+  return leaveOrganizer(input, { run: runFor(session) });
 }
 
 /** F7: "Remover". */
 export function removeMemberFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; membershipId: string },
 ): Promise<Result<{ membershipId: string }>> {
-  return removeMember(input, { run: runFor(personId) });
+  return removeMember(input, { run: runFor(session) });
 }
 
-function inviteDeps(personId: string) {
+function inviteDeps(session: PersonSession) {
   const limiter = createRateLimiter();
   return {
-    run: runFor(personId),
-    personId,
+    run: runFor(session),
+    personId: session.personId,
     takeQuota: (input: { personId: string; organizerId: string; email: string }) =>
       limiter.takeInviteQuota(input),
   };
@@ -131,26 +137,26 @@ function inviteDeps(personId: string) {
 
 /** F4, steps 1–3: checks, counters and the written invitation (no email yet). */
 export function prepareInvitationFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; email: string },
 ): Promise<Result<PreparedInvitation>> {
-  return prepareInvitation(input, inviteDeps(personId));
+  return prepareInvitation(input, inviteDeps(session));
 }
 
 /** F4, steps 1–3 of a resend. */
 export function prepareResendFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; invitationId: string },
 ): Promise<Result<PreparedInvitation>> {
-  return prepareResend(input, inviteDeps(personId));
+  return prepareResend(input, inviteDeps(session));
 }
 
 /** F4: "Cancelar". */
 export function cancelInvitationFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; invitationId: string },
 ): Promise<Result<{ invitationId: string }>> {
-  return cancelInvitation(input, { run: runFor(personId) });
+  return cancelInvitation(input, { run: runFor(session) });
 }
 
 /** invitation.email_failed: the log line with the SMTP error kind and the metric (NFR13.10). */
@@ -200,11 +206,11 @@ export function openInvitationFor(code: string | null, address: string): Promise
 
 /** F5 with a session: the accept (BR10.5). */
 export function acceptInvitationFor(
-  personId: string,
+  session: PersonSession,
   code: string | null,
   address: string,
 ): Promise<AcceptResult> {
-  return acceptInvitation(code, { run: runFor(personId), limiter: createRateLimiter(), address });
+  return acceptInvitation(code, { run: runFor(session), limiter: createRateLimiter(), address });
 }
 
 /** The SMTP check of /api/saude/email: connects and authenticates, sends nothing. */

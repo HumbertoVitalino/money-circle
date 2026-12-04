@@ -32,7 +32,7 @@ export function handleMonthOverview(
     const parsed = monthInput.safeParse(raw);
     if (!parsed.success) return invalidInput;
     return fromResult(
-      await loadSummaryFor(identity.personId, parsed.data, {
+      await loadSummaryFor(identity, parsed.data, {
         correlationId: deps.meta.correlationId,
       }),
     );
@@ -48,7 +48,7 @@ export function handleSwitcherBalances(
     const parsed = balancesInput.safeParse(raw);
     if (!parsed.success) return invalidInput;
     return fromResult(
-      await loadSwitcherBalancesFor(identity.personId, parsed.data, {
+      await loadSwitcherBalancesFor(identity, parsed.data, {
         correlationId: deps.meta.correlationId,
       }),
     );

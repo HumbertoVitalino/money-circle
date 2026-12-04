@@ -1,9 +1,13 @@
 /*
  * Orçabeto tokens (design-system/Orçabeto/tokens.css), light and dark themes.
- * The theme follows the device: there is a single dark-theme selector,
- * `@media (prefers-color-scheme: dark)`. This resolves the design system's two ways of
- * declaring it (`[data-theme="dark"]` and `.dark`), as design-system-mapping.md asks.
- * `--gold` is defined in both themes (it was missing from tokens.css).
+ * By default the theme follows the device (`@media (prefers-color-scheme: dark)`). This resolves
+ * the design system's two ways of declaring it (`[data-theme="dark"]` and `.dark`), as
+ * design-system-mapping.md asks. `--gold` is defined in both themes (it was missing from
+ * tokens.css).
+ * U7 (BR21.15): the choice "Claro" or "Escuro" of this device puts `.light` or `.dark` on <html>
+ * (server side, before the first paint); "Automático" puts nothing and follows the device. The
+ * dark values are therefore declared twice: for the device preference without `.light`, and for
+ * `.dark`.
  */
 :root {
   --emerald-900: #0b3d31;
@@ -61,7 +65,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --background: #0a1512;
     --foreground: #efebe2;
     --card: #10201b;
@@ -89,4 +93,34 @@
 
     color-scheme: dark;
   }
+}
+
+/* U7: "Escuro" chosen on this device, whatever the device preference (same values as above). */
+:root.dark {
+  --background: #0a1512;
+  --foreground: #efebe2;
+  --card: #10201b;
+  --popover: #10201b;
+  --primary: #4cc29a;
+  --primary-foreground: #06110e;
+  --secondary: #16271f;
+  --muted: #16271f;
+  --muted-foreground: #9aa8a1;
+  --accent: #173328;
+  --accent-foreground: #bfe8d6;
+  --destructive: #f2867d;
+  --border: #25392f;
+  --input: #5e7469;
+  --gold: #d4af62;
+  --gold-ink: #d4af62;
+  --income: #5bd19a;
+  --expense: #efebe2;
+  --chart-1: #4cc29a;
+  --chart-2: #e2c98a;
+  --chart-3: #8db6de;
+  --chart-4: #e39a7d;
+  --chart-5: #b5c2bc;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { activatePerson } from "@/account/application/activate-person";
+import { createPolicyAcceptanceRepository } from "@/account/infrastructure/policy-acceptance-repository";
 import { createUserProfileRepository } from "@/account/infrastructure/user-profile-repository";
 import {
   handleLoadMore,
@@ -26,7 +27,7 @@ import { type PersonTx, withPersonTransaction } from "@/platform/db/person-trans
 import { withServerCall } from "@/platform/db/server-call";
 import { createEventBus, subscribe } from "@/platform/events/bus";
 import { confirmationLinkFor, countMessagesTo } from "../../support/mail";
-import { adminSql, createAuthUser, uniqueEmail } from "../support/db";
+import { adminSql, createAuthUser, testAcceptance, uniqueEmail } from "../support/db";
 
 // Server actions, routes and platform against the local Supabase (Step 12).
 const admin = adminSql();
@@ -41,7 +42,6 @@ function deps(address?: string, origin?: string | null) {
   return {
     jar: createMemoryCookieJar(),
     meta: meta(address, origin),
-    activate: activateSignedInPerson,
   };
 }
 
@@ -49,8 +49,13 @@ async function activatedPerson(
   prefix: string,
 ): Promise<Identity & { organizerId: string; categoryId: string }> {
   const person = await createAuthUser(prefix, prefix.toUpperCase());
-  const identity = { personId: person.id, verifiedEmail: person.email, displayName: prefix };
-  await activateSignedInPerson(identity);
+  const identity = {
+    personId: person.id,
+    sessionId: person.sessionId,
+    verifiedEmail: person.email,
+    displayName: prefix,
+  };
+  await activateSignedInPerson(identity, testAcceptance());
   const [row] = await admin`
     select o.id as organizer_id, c.id as category_id from app.organizer o
     join app.category c on c.organizer_id = o.id and c.name = 'Alimentação' and c.kind = 'expense'
@@ -66,9 +71,12 @@ describe("sign-up and sign-in never reveal an account (AC1.1.3, BR1.4, BR1.7)", 
   const email = uniqueEmail("a");
 
   it("answers the same to a new and to an existing email", async () => {
-    const first = await handleSignUp({ email, password: PASSWORD, displayName: "Ana" }, deps());
+    const first = await handleSignUp(
+      { email, password: PASSWORD, displayName: "Ana", accepted: true },
+      deps(),
+    );
     const second = await handleSignUp(
-      { email, password: "outra123senha", displayName: "Outra" },
+      { email, password: "outra123senha", displayName: "Outra", accepted: true },
       deps(),
     );
     expect(first).toMatchObject({ status: "sent", message: AUTH_MESSAGES.sent });
@@ -107,6 +115,8 @@ describe("sign-up and sign-in never reveal an account (AC1.1.3, BR1.4, BR1.7)", 
       email: "Digite um email válido",
       password: "A senha precisa ter pelo menos 8 caracteres, com letras e números",
       displayName: "Diga como você quer ser chamado",
+      // U7 (BR21.2): the box was not ticked.
+      accepted: "Para criar a conta, aceite a política de privacidade e os termos de uso.",
     });
     expect(state.values).toEqual({ email: "ana@", displayName: " " });
     expect(JSON.stringify(state)).not.toContain("curta");
@@ -118,7 +128,7 @@ describe("confirmation link (R-08, AC1.1.1, AC1.5.1)", () => {
   let link = "";
 
   beforeAll(async () => {
-    await handleSignUp({ email, password: PASSWORD, displayName: "Cris" }, deps());
+    await handleSignUp({ email, password: PASSWORD, displayName: "Cris", accepted: true }, deps());
     link = await confirmationLinkFor(email);
   });
 
@@ -166,7 +176,7 @@ describe("confirmation link (R-08, AC1.1.1, AC1.5.1)", () => {
 
   it("signs in after the confirmation without creating a second space (AC1.5.2)", async () => {
     const state = await handleSignIn({ email, password: PASSWORD }, deps());
-    expect(state).toMatchObject({ status: "signed_in", activated: true });
+    expect(state).toMatchObject({ status: "signed_in" });
     const organizers = await admin`
       select 1 from app.organizer o join app.user_profile p on p.person_id = o.personal_owner_id where p.email = ${email}`;
     expect(organizers).toHaveLength(1);
@@ -200,7 +210,7 @@ describe("rate limits (NFR3.7)", () => {
 
   it("allows one resend of the link per email every 60 s", async () => {
     const email = uniqueEmail("s");
-    await handleSignUp({ email, password: PASSWORD, displayName: "Sara" }, deps());
+    await handleSignUp({ email, password: PASSWORD, displayName: "Sara", accepted: true }, deps());
     await confirmationLinkFor(email, 1);
     // The local provider keeps 1 s between two emails to the same address (max_frequency).
     await new Promise((resolve) => setTimeout(resolve, 1_200));
@@ -223,7 +233,7 @@ describe("forged requests (NFR14.2)", () => {
   it("refuses a sign-up from another origin with no effect", async () => {
     const email = uniqueEmail("f");
     const state = await handleSignUp(
-      { email, password: PASSWORD, displayName: "F" },
+      { email, password: PASSWORD, displayName: "F", accepted: true },
       deps(undefined, "https://evil.example"),
     );
     expect(state.status).toBe("forbidden");
@@ -346,9 +356,14 @@ describe("recordTransaction (F4, AC4.8.1, AC4.8.3)", () => {
 });
 
 describe("activation is all or nothing (NFR9.3)", () => {
-  it("leaves no profile nor space when Categories fails, and the next sign-in creates everything", async () => {
+  it("leaves no profile nor space when Categories fails, and the next activation creates everything", async () => {
     const person = await createAuthUser("t");
-    const identity = { personId: person.id, verifiedEmail: person.email, displayName: "Teo" };
+    const identity = {
+      personId: person.id,
+      sessionId: person.sessionId,
+      verifiedEmail: person.email,
+      displayName: "Teo",
+    };
     const failingBus = createEventBus<PersonTx>([
       subscribe<PersonTx, "AccountActivated">(
         "AccountActivated",
@@ -370,9 +385,10 @@ describe("activation is all or nothing (NFR9.3)", () => {
       ),
     ]);
     await expect(
-      withPersonTransaction(person.id, (tx) =>
-        activatePerson(identity, {
+      withPersonTransaction(person, (tx) =>
+        activatePerson(identity, testAcceptance(), {
           profiles: createUserProfileRepository(tx),
+          acceptances: createPolicyAcceptanceRepository(tx),
           publish: (event) => failingBus.publish(tx, event),
         }),
       ),
@@ -384,7 +400,7 @@ describe("activation is all or nothing (NFR9.3)", () => {
       await admin`select 1 from app.organizer where personal_owner_id = ${person.id}`,
     ).toHaveLength(0);
 
-    await activateSignedInPerson(identity);
+    await activateSignedInPerson(identity, testAcceptance());
     const [counts] = await admin`
       select (select count(*)::int from app.organizer where personal_owner_id = ${person.id}) as organizers,
              (select count(*)::int from app.category c join app.organizer o on o.id = c.organizer_id
@@ -396,7 +412,7 @@ describe("activation is all or nothing (NFR9.3)", () => {
 describe("home and profile loading (F5, T13)", () => {
   it("loads the empty Pessoal with the expense categories in the default order (AC1.5.1)", async () => {
     const ana = await activatedPerson("h");
-    const home = await loadHome(ana.personId, new Date("2026-11-28T15:00:00.000Z"));
+    const home = await loadHome(ana, new Date("2026-11-28T15:00:00.000Z"));
     expect(home.ok).toBe(true);
     if (!home.ok) return;
     expect(home.value.organizer).toMatchObject({
@@ -423,7 +439,7 @@ describe("home and profile loading (F5, T13)", () => {
       select o.id, 'expense', 100 + g, ${ana.categoryId}, '2026-11-10', m.id, gen_random_uuid()
       from app.organizer o join app.membership m on m.organizer_id = o.id, generate_series(1, 51) g
       where o.id = ${ana.organizerId}`;
-    const home = await loadHome(ana.personId, new Date("2026-11-28T15:00:00.000Z"));
+    const home = await loadHome(ana, new Date("2026-11-28T15:00:00.000Z"));
     expect(home.ok && home.value.page.items).toHaveLength(50);
     expect(home.ok && home.value.page.items[0]?.categoryName).toBe("Alimentação");
     const cursor = home.ok ? home.value.page.nextCursor : null;
@@ -451,20 +467,28 @@ describe("home and profile loading (F5, T13)", () => {
     ).toMatchObject({ ok: false, kind: "validation" });
   });
 
-  it("answers NOT_FOUND while the space is not ready, and the retry prepares it (F2.5)", async () => {
+  it("answers NOT_FOUND while the space is not ready; the retry activates nothing without an acceptance (F2.5, U7 BR21.3)", async () => {
     const person = await createAuthUser("w");
-    const identity = { personId: person.id, verifiedEmail: person.email, displayName: "Wal" };
-    expect(await loadHome(person.id)).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    const identity = {
+      personId: person.id,
+      sessionId: person.sessionId,
+      verifiedEmail: person.email,
+      displayName: "Wal",
+    };
+    expect(await loadHome(person)).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(await handleRetryActivation({ meta: meta(), identity })).toEqual({
       ok: true,
-      value: { activated: true },
+      value: { activated: false },
     });
-    expect((await loadHome(person.id)).ok).toBe(true);
+    expect(await loadHome(person)).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    // "Antes de começar" gives the acceptance, and the activation prepares the space.
+    await activateSignedInPerson(identity, testAcceptance("before-you-start"));
+    expect((await loadHome(person)).ok).toBe(true);
   });
 
   it("loads the profile name and email of the person herself (T13)", async () => {
     const ana = await activatedPerson("p");
-    expect(await loadProfile(ana.personId)).toEqual({
+    expect(await loadProfile(ana)).toEqual({
       ok: true,
       value: { personId: ana.personId, displayName: "p", verifiedEmail: ana.verifiedEmail },
     });

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDatabase } from "@/platform/db/client";
-import { withPersonTransaction } from "@/platform/db/person-transaction";
+import { type PersonSession, withPersonTransaction } from "@/platform/db/person-transaction";
 import { createEvent } from "@/platform/events/events.v1";
 import { eventBus } from "@/platform/events/registry";
 import { adminSql, appServerSql } from "../support/db";
@@ -62,15 +62,15 @@ async function arrangeAccount() {
   };
 }
 
-const publishAccountDeleted = (personId: string) =>
-  withPersonTransaction(personId, (tx) =>
-    eventBus.publish(tx, createEvent("AccountDeleted", { personId })),
+const publishAccountDeleted = (session: PersonSession) =>
+  withPersonTransaction(session, (tx) =>
+    eventBus.publish(tx, createEvent("AccountDeleted", { personId: session.personId })),
   );
 
 describe("AccountDeleted, Organizers (U3)", () => {
   it("deletes Pessoal and the organizers where she was alone, hands over and anonymizes the rest", async () => {
     const a = await arrangeAccount();
-    await publishAccountDeleted(a.ana.id);
+    await publishAccountDeleted(a.ana);
 
     for (const organizerId of [a.ana.space.organizerId, a.viagem.organizerId]) {
       expect(await admin`select 1 from app.organizer where id = ${organizerId}`).toHaveLength(0);
@@ -107,7 +107,7 @@ describe("AccountDeleted, Organizers (U3)", () => {
   it("is undone whole when something fails later in the same transaction (NFR9.12)", async () => {
     const a = await arrangeAccount();
     await expect(
-      withPersonTransaction(a.ana.id, async (tx) => {
+      withPersonTransaction(a.ana, async (tx) => {
         await eventBus.publish(tx, createEvent("AccountDeleted", { personId: a.ana.id }));
         throw new Error("the account deletion failed afterwards");
       }),
@@ -122,15 +122,15 @@ describe("AccountDeleted, Organizers (U3)", () => {
 
   it("finds nothing to do when published again, and ends without error (NFR9.12)", async () => {
     const a = await arrangeAccount();
-    await publishAccountDeleted(a.ana.id);
-    await publishAccountDeleted(a.ana.id);
+    await publishAccountDeleted(a.ana);
+    await publishAccountDeleted(a.ana);
     expect(await admin`select 1 from app.membership where person_id = ${a.ana.id}`).toHaveLength(0);
   });
 
   it("refuses an AccountDeleted published in another person's transaction", async () => {
     const a = await arrangeAccount();
     await expect(
-      withPersonTransaction(a.beto.id, (tx) =>
+      withPersonTransaction(a.beto, (tx) =>
         eventBus.publish(tx, createEvent("AccountDeleted", { personId: a.ana.id })),
       ),
     ).rejects.toThrow();

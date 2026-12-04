@@ -4,6 +4,7 @@ import { fail, ok } from "@/shared-kernel/result";
 import { type CountUsage, orderByUse, USAGE_TIMEOUT_MS } from "./quick-record-categories";
 
 const PERSON = "6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f";
+const SESSION_ID = "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d";
 const ORGANIZER = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
 const CORRELATION = "9f1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
 
@@ -18,7 +19,13 @@ function run(count: CountUsage) {
   const lines: Record<string, unknown>[] = [];
   const metrics: string[] = [];
   const result = orderByUse(
-    { personId: PERSON, organizerId: ORGANIZER, kind: "expense", categories: CATEGORIES },
+    {
+      personId: PERSON,
+      sessionId: SESSION_ID,
+      organizerId: ORGANIZER,
+      kind: "expense",
+      categories: CATEGORIES,
+    },
     {
       correlationId: CORRELATION,
       count,
@@ -45,7 +52,12 @@ describe("quick record order composition (F6, BR7.4, NFR9.8)", () => {
     const { names, lines, metrics } = run(count);
     expect(await names()).toEqual(["Pet", "Alimentação", "Mercado"]);
     expect(count).toHaveBeenCalledWith(
-      expect.objectContaining({ personId: PERSON, organizerId: ORGANIZER, kind: "expense" }),
+      expect.objectContaining({
+        personId: PERSON,
+        sessionId: SESSION_ID,
+        organizerId: ORGANIZER,
+        kind: "expense",
+      }),
     );
     expect(lines).toEqual([
       expect.objectContaining({

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadCardsFor } from "@/app/_server/ledger-use-cases";
+import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import {
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function CardsPage() {
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
-  const cards = await loadCardsFor(identity.personId);
+  const cards = await orSessionEnded(loadCardsFor(identity));
 
   return (
     <CardsScreen

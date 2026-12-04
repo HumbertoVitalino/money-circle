@@ -18,7 +18,7 @@ import {
 
 async function deps() {
   const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
-  return { meta, identity: await getIdentity(jar) };
+  return { meta, jar, identity: await getIdentity(jar) };
 }
 
 /** The quick record of the home must not show the categories from before the change. */

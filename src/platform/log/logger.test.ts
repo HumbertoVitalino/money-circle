@@ -303,6 +303,51 @@ describe("structured log (NFR13.1, BR5.2)", () => {
     expect(sanitizeLogEntry({ route: "split.freeze", count: 24 }).count).toBe(24);
   });
 
+  it("keeps the U7 auth, policy and account codes, never an email, a name, an id, a code or a link (NFR13.15, BR21.20)", () => {
+    for (const route of [
+      "auth.google",
+      "auth.recovery_request",
+      "auth.password_reset",
+      "auth.sign_out",
+      "policy.accept",
+      "account.give_up",
+      "account.delete",
+    ]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["auth.ana@exemplo.com", "account.Ana", "policy.2026-12-v1", "account."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-12-03T15:00:00.000Z",
+        level: "info",
+        correlationId: CORRELATION,
+        route: "account.delete",
+        outcome: "ok",
+        durationMs: 1_234,
+        email: "ana@exemplo.com",
+        displayName: "Ana Souza",
+        personId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+        tokenHash: "pkce_abcdef0123456789",
+        link: "https://orcabeto.app/auth/recuperar?token_hash=abc",
+      },
+      sink,
+    );
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-12-03T15:00:00.000Z",
+      level: "info",
+      correlationId: CORRELATION,
+      route: "account.delete",
+      outcome: "ok",
+      durationMs: 1_234,
+    });
+    for (const secret of ["ana@exemplo.com", "Ana Souza", "0b1c2d3e", "pkce_", "token_hash"]) {
+      expect(lines[0]).not.toContain(secret);
+    }
+  });
+
   it("never throws when the sink fails", () => {
     expect(() =>
       writeLog({ route: "api:saude" }, () => {

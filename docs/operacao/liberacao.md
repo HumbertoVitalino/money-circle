@@ -1,0 +1,46 @@
+# Liberação para produção
+
+Lista de verificação do pull request de `develop` em `main`. O merge é a sua aprovação deliberada para produção (`docs/operacao/ambientes.md`); marque cada item no pull request antes dele. Com a U7 em produção, o cadastro abre para pessoas de fora.
+
+## Antes do merge
+
+### Homologação conferida
+
+- [ ] A verificação `entrega-homologacao` do último commit de `develop` está verde (saúde, `/api/saude/email`, `/api/saude/config`, páginas legais, retorno do Google sem código, Google do ambiente, ponta a ponta e Lighthouse).
+- [ ] A execução mais recente do `auth-config.yml` em `develop` está verde.
+
+### Login real pelo Google em homologação
+
+- [ ] Uma conta Google nova entra, passa por "Antes de começar", aceita e chega ao Início com o espaço Pessoal.
+- [ ] Uma conta que já existia com o mesmo email (criada por email e senha) entra pelo Google e cai na mesma conta, com os mesmos dados.
+- [ ] Cancelar na tela do Google volta para "Entrar" sem mensagem de erro.
+
+### Google de produção
+
+- [ ] No Google Cloud, a tela de consentimento do cliente de produção está em **"Em produção"** (não em "Teste"), com o nome, o logo, o domínio e os links da política e dos termos de produção.
+- [ ] O cliente OAuth de produção tem como endereço de volta autorizado `https://<ref-de-produção>.supabase.co/auth/v1/callback`.
+
+### Textos legais v1
+
+- [ ] O dono do produto revisou `src/account/legal/privacy-policy/2026-12-v1.md` e `src/account/legal/terms/2026-12-v1.md`.
+- [ ] A política lista cada serviço que recebe dado pessoal (Supabase, Vercel, o provedor de email) com a região e o prazo de retenção de cada um (NFR7.20), e o prazo dos backups, 35 dias (NFR12.2).
+- [ ] O comentário de revisão do topo dos arquivos foi tirado e a data de vigência no catálogo (`src/account/legal/catalog.ts`) é a do dia da liberação ou anterior.
+
+### Configuração de produção
+
+- [ ] Supabase Auth de produção configurado como em `ambientes.md`, seção 7: Google ligado com o cliente de produção, modelo de recuperação, token de 900 s, rotação com reuso de 10 s, link de 3600 s, 30 emails por hora, SMTP próprio, _Site URL_ e os quatro endereços de volta.
+- [ ] Conferência local passou: `SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=<produção> APP_ORIGIN=<domínio de produção> node scripts/check-auth-config.mjs` respondeu `ok`.
+- [ ] Na Vercel (Production): `SESSION_META_SECRET` com 64 caracteres, diferente do de homologação, e `PRIVACY_CONTACT_EMAIL` com o email dos pedidos.
+- [ ] No GitHub, o ambiente `producao` tem a variável `APP_ORIGIN`.
+
+### Backup e restauração
+
+- [ ] Backup do dia feito com `scripts/backup.sh` (gera também `exclusoes-<data>.csv.enc`).
+- [ ] Restauração testada no Supabase local com esse backup, seguida de `npm run ops:redelete` (`backup.md`), com as contagens conferidas.
+
+## Logo depois do merge
+
+- [ ] A verificação `entrega-producao` ficou verde.
+- [ ] Um login em produção com uma conta Google que **não** está na lista de teste do Google Cloud funcionou (prova que a tela de consentimento está mesmo em "Em produção").
+- [ ] Criar conta com email em produção pede a caixa de aceite e o email de confirmação chega.
+- [ ] Se algo falhar: `volta-atras.md`.

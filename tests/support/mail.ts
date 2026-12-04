@@ -76,6 +76,20 @@ export async function invitationLinkFor(
   return match[0];
 }
 
+/** U7: waits for the n-th recovery email to `email` and returns its /auth/recuperar link. */
+export async function recoveryLinkFor(
+  email: string,
+  nth = 1,
+  timeoutMs = 15_000,
+): Promise<string> {
+  const message = await messageFor(email, nth, timeoutMs);
+  const match = /https?:\/\/[^"'\s<>]+\/auth\/recuperar\?token_hash=[A-Za-z0-9_-]+/.exec(
+    `${message.text} ${message.html}`.replaceAll("&amp;", "&"),
+  );
+  if (!match) throw new Error("recovery link not found in the email");
+  return match[0];
+}
+
 /** Waits for the n-th (1-based) message to `email` and returns the confirmation link in it. */
 export async function confirmationLinkFor(
   email: string,

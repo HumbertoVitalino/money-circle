@@ -12,7 +12,7 @@ import { handleMonthOverview, handleSwitcherBalances } from "./overview-handlers
 
 async function deps() {
   const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
-  return { meta, identity: await getIdentity(jar) };
+  return { meta, jar, identity: await getIdentity(jar) };
 }
 
 /** F3: "<" and ">" of the summary, and its "Tentar de novo". */

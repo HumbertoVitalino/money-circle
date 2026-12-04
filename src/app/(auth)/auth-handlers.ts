@@ -8,9 +8,14 @@ import {
   validateEmail,
   validateRegistration,
 } from "@/account/domain/registration";
-import type { ActivationIdentity } from "@/account/application/activate-person";
+import {
+  signupAcceptanceFor,
+  signupAcceptanceToMetadata,
+} from "@/account/domain/policy-acceptance";
+import { currentVersions } from "@/account/legal/catalog";
 import type { RequestMeta } from "@/app/_server/request";
-import type { CookieJar } from "@/platform/auth/cookies";
+import { type CookieJar, dropSessionMeta } from "@/platform/auth/cookies";
+import { sessionIdOf } from "@/platform/auth/identity";
 import { createAuthClient } from "@/platform/auth/supabase-server";
 import { appOrigin, isSameOrigin } from "@/platform/http/origin";
 import { createRateLimiter, type RateLimiter } from "@/platform/rate-limit/limiter";
@@ -33,11 +38,9 @@ export interface AuthFormState {
   status: AuthStatus;
   message?: string;
   /** Field → pt-BR text, for VALIDATION (shown under each field). */
-  fieldErrors?: Partial<Record<"email" | "password" | "displayName", string>>;
+  fieldErrors?: Partial<Record<"email" | "password" | "displayName" | "accepted", string>>;
   /** What the person typed (never the password), kept after any failure (NFR9.1). */
   values: { email: string; displayName?: string };
-  /** Whether the activation ran and succeeded (sign-in only). */
-  activated?: boolean;
 }
 
 /** The outcome written to the log and the metric. */
@@ -67,8 +70,8 @@ export interface AuthDeps {
   meta: RequestMeta;
   limiter?: RateLimiter;
   client?: SupabaseClient;
-  /** Activation of the person after a successful sign-in (BR1.8). */
-  activate?: (identity: ActivationIdentity) => Promise<unknown>;
+  /** U7: the clock of the acceptance and of the catalog's current versions. */
+  now?: () => Date;
   /**
    * U3, BR10.6: the code of the invitation being followed. It goes in the return address of
    * the confirmation email, so the accept happens even when the email is opened on another
@@ -87,17 +90,26 @@ function clientOf(deps: AuthDeps): SupabaseClient {
   return deps.client ?? createAuthClient(deps.jar);
 }
 
-/** F1. The answer is the same whether the email already had an account or not (BR1.4). */
+/**
+ * F1. The answer is the same whether the email already had an account or not (BR1.4).
+ * U7 (BR21.1, BR21.2): nothing is created without the ticked box, checked again here; the
+ * acceptance (current versions and its moment) goes with the credential in user_metadata.
+ */
 export async function handleSignUp(
-  input: { email: string; password: string; displayName: string },
+  input: { email: string; password: string; displayName: string; accepted?: unknown },
   deps: AuthDeps,
 ): Promise<AuthFormState> {
   const values = { email: input.email, displayName: input.displayName };
   if (!isSameOrigin(deps.meta.origin)) {
     return { status: "forbidden", message: AUTH_MESSAGES.forbidden, values };
   }
-  const problems = validateRegistration(input);
-  if (problems.length > 0) {
+  const now = deps.now?.() ?? new Date();
+  const acceptance = signupAcceptanceFor(input.accepted, currentVersions(now), now);
+  const problems = [
+    ...validateRegistration(input),
+    ...(acceptance.ok ? [] : (acceptance.error.fields ?? [])),
+  ];
+  if (problems.length > 0 || !acceptance.ok) {
     return {
       status: "invalid",
       fieldErrors: Object.fromEntries(problems.map((p) => [p.field, fieldMessage(p.reason)])),
@@ -115,7 +127,10 @@ export async function handleSignUp(
       email: normalizeEmail(input.email),
       password: input.password,
       options: {
-        data: { display_name: normalizeDisplayName(input.displayName) },
+        data: {
+          display_name: normalizeDisplayName(input.displayName),
+          ...signupAcceptanceToMetadata(acceptance.value),
+        },
         emailRedirectTo: confirmationUrl(deps.inviteCode),
       },
     }));
@@ -201,24 +216,15 @@ export async function handleSignIn(
     return { status: "unavailable", message: AUTH_MESSAGES.unavailable, values };
   }
 
-  const user = data.user;
-  let activated = false;
-  if (user?.email && deps.activate) {
-    const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
-    try {
-      await deps.activate({
-        personId: user.id,
-        verifiedEmail: user.email,
-        displayName: typeof metadata.display_name === "string" ? metadata.display_name : null,
-      });
-      activated = true;
-    } catch {
-      // The session is open; the home shows "Não foi possível preparar seu espaço. Tentar de
-      // novo." and the next try repeats the activation (F2.5).
-      activated = false;
-    }
+  // U7 (BR21.3, BR21.25): signing in never activates. The form's acceptance only counts through
+  // the confirmation of that sign-up; a person still without a profile goes to "Antes de começar",
+  // where the proxy sends her (security-design §2) and "Continuar" activates her.
+  if (!data.user?.email || !sessionIdOf(data.session?.access_token)) {
+    return { status: "unavailable", message: AUTH_MESSAGES.unavailable, values };
   }
-  return { status: "signed_in", values, activated };
+  // A new session: the proxy writes its own session_meta on the next page (security-design §2).
+  dropSessionMeta(deps.jar);
+  return { status: "signed_in", values };
 }
 
 /** "Reenviar link": at most one per email every 60 s; never reveals whether the email exists. */

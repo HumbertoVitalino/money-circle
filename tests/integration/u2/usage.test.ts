@@ -90,7 +90,7 @@ afterAll(async () => {
 });
 
 const usageOf = (membershipId: string, kind: "expense" | "income" = "expense") =>
-  withPersonTransaction(ana.id, (tx) =>
+  withPersonTransaction(ana, (tx) =>
     createTransactionRepository(tx).countByCategory({
       organizerId: space.organizerId,
       authorMembershipId: membershipId,
@@ -127,7 +127,7 @@ describe("countByCategory (BR7.2)", () => {
   });
 
   it("is answered by the usage index with 10.000 transactions (NFR10.5)", async () => {
-    const plan = await withPersonTransaction(ana.id, async (tx) => {
+    const plan = await withPersonTransaction(ana, async (tx) => {
       const query = buildUsageQuery(tx, {
         organizerId: space.organizerId,
         authorMembershipId: space.membershipId,
@@ -146,7 +146,7 @@ describe("countByCategory (BR7.2)", () => {
 
   it("counts and orders within 300 ms on the server (NFR1.5)", async () => {
     const order = async () => {
-      const categories = await withPersonTransaction(ana.id, (tx) =>
+      const categories = await withPersonTransaction(ana, (tx) =>
         createCategoryRepository(tx).listActive(space.organizerId, "expense"),
       );
       return quickRecordOrder(categories, await usageOf(space.membershipId));

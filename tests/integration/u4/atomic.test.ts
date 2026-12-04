@@ -82,7 +82,7 @@ describe("everything or nothing (NFR9.18)", () => {
     const cardId = await arrangeCard(appServer, ana, { closingDay: 5 });
     const key = randomUUID();
     await expectForcedFailure(
-      withPersonTransaction(ana.id, (tx) =>
+      withPersonTransaction(ana, (tx) =>
         recordTransaction(
           {
             organizerId: ana.space.organizerId,
@@ -123,7 +123,7 @@ describe("everything or nothing (NFR9.18)", () => {
     });
     const before = await installmentsOf(admin, purchaseId);
     await expectForcedFailure(
-      withPersonTransaction(ana.id, (tx) =>
+      withPersonTransaction(ana, (tx) =>
         editPurchase(
           {
             organizerId: ana.space.organizerId,
@@ -164,7 +164,7 @@ describe("everything or nothing (NFR9.18)", () => {
                                  where recurring_series_id = ${seriesId}
                                    and occurrence_month = ${shiftMonth(month, -1)}`;
     await expectForcedFailure(
-      withPersonTransaction(ana.id, (tx) =>
+      withPersonTransaction(ana, (tx) =>
         editTransaction(
           {
             organizerId: ana.space.organizerId,

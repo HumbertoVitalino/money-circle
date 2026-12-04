@@ -3,8 +3,9 @@
 // "invitation.accept", never with the code or an email (NFR13.8, NFR14.4).
 import { acceptInvitationFor } from "@/app/_server/organizer-use-cases";
 import type { RequestMeta } from "@/app/_server/request";
-import type { CookieJar } from "@/platform/auth/cookies";
+import { clearSessionCookies, type CookieJar } from "@/platform/auth/cookies";
 import type { Identity } from "@/platform/auth/identity";
+import { isSessionRevoked } from "@/platform/db/errors";
 import { isSameOrigin } from "@/platform/http/origin";
 import { observe } from "@/platform/log/observe";
 import { clearInviteCookie, inviteCodeFrom } from "./invite-cookie";
@@ -30,7 +31,7 @@ export async function handleAcceptInvitation(deps: AcceptDeps): Promise<AcceptAn
     const result = await observe(
       "invitation.accept",
       deps.meta.correlationId,
-      () => acceptInvitationFor(identity.personId, code, deps.meta.address),
+      () => acceptInvitationFor(identity, code, deps.meta.address),
       (r) =>
         r.outcome === "accepted" || r.outcome === "already_member" ? "ok" : r.outcome.toUpperCase(),
     );
@@ -48,7 +49,12 @@ export async function handleAcceptInvitation(deps: AcceptDeps): Promise<AcceptAn
         clearInviteCookie(deps.jar);
         return { outcome: result.outcome };
     }
-  } catch {
+  } catch (error) {
+    // U7 (BR21.22): the device session was revoked; the invitation cookie stays for the next entry.
+    if (isSessionRevoked(error)) {
+      clearSessionCookies(deps.jar);
+      return { outcome: "unauthenticated" };
+    }
     return { outcome: "unexpected", correlationId: deps.meta.correlationId };
   }
 }

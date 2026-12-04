@@ -2,7 +2,8 @@
 
 // T1, "Criar conta" (F1, US1.1): email, password and "Como você quer ser chamado?", validated
 // when leaving each field (BR1.1–BR1.3). The answer never reveals whether the email already
-// had an account (BR1.4). What was typed stays after any failure (NFR9.1).
+// had an account (BR1.4). What was typed stays after any failure (NFR9.1). U7 (BR21.1, BR21.2):
+// the acceptance box, whose links open the texts over the form.
 import Link from "next/link";
 import { useActionState, useState, useTransition, type FormEvent } from "react";
 import {
@@ -12,6 +13,7 @@ import {
   validatePassword,
 } from "@/account/domain/registration";
 import { Button } from "@/ui-kit/Button/Button";
+import { type LegalDocumentView, PolicyAcceptance } from "@/ui-kit/PolicyAcceptance/PolicyAcceptance";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { type AuthAction, INITIAL_AUTH_STATE } from "../auth-state";
 import { fieldMessage } from "../messages";
@@ -26,13 +28,20 @@ const VALIDATORS: Record<RegistrationField, (value: string) => { reason: string 
 export function SignUpForm({
   signUpAction,
   resendAction,
+  policy,
+  terms,
 }: {
   signUpAction: AuthAction;
   resendAction: AuthAction;
+  /** U7 (BR21.1): the current texts, opened over the form from the acceptance box. */
+  policy: LegalDocumentView;
+  terms: LegalDocumentView;
 }) {
   const [state, dispatch] = useActionState(signUpAction, INITIAL_AUTH_STATE);
   const [pending, startTransition] = useTransition();
   const [values, setValues] = useState({ email: "", password: "", displayName: "" });
+  const [accepted, setAccepted] = useState(false);
+  const [acceptanceTouched, setAcceptanceTouched] = useState(false);
   const [blurErrors, setBlurErrors] = useState<Partial<Record<RegistrationField, string>>>({});
 
   function change(field: RegistrationField, value: string) {
@@ -51,6 +60,9 @@ export function SignUpForm({
     form.set("email", values.email);
     form.set("password", values.password);
     form.set("displayName", values.displayName);
+    // U7 (BR21.2): the server checks the box again; nothing is created without it.
+    if (accepted) form.set("accepted", "on");
+    setAcceptanceTouched(false);
     startTransition(() => dispatch(form));
   }
 
@@ -132,6 +144,17 @@ export function SignUpForm({
         onBlur={() => blur("displayName")}
         error={errors.displayName}
         data-testid="signup-name"
+      />
+      <PolicyAcceptance
+        checked={accepted}
+        onChange={(checked) => {
+          setAccepted(checked);
+          setAcceptanceTouched(true);
+        }}
+        policy={policy}
+        terms={terms}
+        error={accepted || acceptanceTouched ? undefined : errors.accepted}
+        testId="signup-acceptance"
       />
       {state.message ? (
         <p

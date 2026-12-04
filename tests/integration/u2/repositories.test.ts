@@ -39,7 +39,7 @@ function repositoryFor<T>(
   work: (categories: ReturnType<typeof createCategoryRepository>) => Promise<T>,
   options?: { database: DatabaseHandle },
 ): Promise<T> {
-  return withPersonTransaction(person.id, (tx) => work(createCategoryRepository(tx)), options);
+  return withPersonTransaction(person, (tx) => work(createCategoryRepository(tx)), options);
 }
 
 describe("insert", () => {
@@ -84,7 +84,7 @@ describe("insert", () => {
     const { person, space } = await arrange();
     const create = (name: string, holdMs: number) =>
       withPersonTransaction(
-        person.id,
+        person,
         async (tx) => {
           const created = await createCategoryRepository(tx).insert({
             organizerId: space.organizerId,

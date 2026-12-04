@@ -10,6 +10,33 @@ export class MissingIdentityError extends Error {
   }
 }
 
+/** SQLSTATE raised by private.assert_live_session (U7 security migration). */
+export const SESSION_REVOKED_SQLSTATE = "P0401";
+
+/**
+ * U7 (NFR14.15, BR21.22): the device session of the access token no longer exists (signed out,
+ * password changed, account deleted or 30 idle days). Nothing was read or written.
+ */
+export class SessionRevokedError extends Error {
+  override readonly name = "SessionRevokedError";
+  constructor() {
+    super("SESSION_REVOKED");
+  }
+}
+
+/**
+ * Whether `error`, or an error it wraps (observe rethrows as UnexpectedError with the original as
+ * `cause`), is a SessionRevokedError.
+ */
+export function isSessionRevoked(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    if (current instanceof SessionRevokedError) return true;
+    current = current.cause;
+  }
+  return false;
+}
+
 /** The database could not be reached, e.g. a paused free-plan project (NFR9.5). */
 export class DatabaseUnavailableError extends Error {
   override readonly name = "DatabaseUnavailableError";

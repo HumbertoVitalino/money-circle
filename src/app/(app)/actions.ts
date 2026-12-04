@@ -16,7 +16,7 @@ import {
 
 async function deps() {
   const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
-  return { meta, identity: await getIdentity(jar) };
+  return { meta, jar, identity: await getIdentity(jar) };
 }
 
 export async function recordTransactionAction(input: {

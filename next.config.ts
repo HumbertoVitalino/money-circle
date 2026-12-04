@@ -30,6 +30,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // U7: the versioned legal texts are read from disk on the server (src/account/legal).
+  outputFileTracingIncludes: { "/**": ["./src/account/legal/**/*.md"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

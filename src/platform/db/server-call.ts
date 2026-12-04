@@ -38,6 +38,9 @@ export interface ServerFunctions {
     args: { personKey: string; invitationKey: string };
     result: boolean;
   };
+  /** U7 (BR21.10, security-design §5): HMAC of a recovery token hash accepted by verifyOtp. */
+  "app.mark_recovery_link_used": { args: { tokenHashHmac: string }; result: void };
+  "app.recovery_link_was_used": { args: { tokenHashHmac: string }; result: boolean };
 }
 
 export type ServerFunctionName = keyof ServerFunctions;
@@ -61,6 +64,10 @@ const STATEMENTS: { [F in ServerFunctionName]: Statement<F> } = {
     client`select private.invitation_preview(${a.tokenHash}) as result`,
   "private.take_invite_quota": (client, a) =>
     client`select private.take_invite_quota(${a.personKey}, ${a.invitationKey}) as result`,
+  "app.mark_recovery_link_used": (client, a) =>
+    client`select app.mark_recovery_link_used(${a.tokenHashHmac}) as result`,
+  "app.recovery_link_was_used": (client, a) =>
+    client`select app.recovery_link_was_used(${a.tokenHashHmac}) as result`,
 };
 
 /** The only functions this path may call. */

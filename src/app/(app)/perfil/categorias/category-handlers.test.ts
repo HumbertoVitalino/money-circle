@@ -29,6 +29,7 @@ const SECRET_NAME = "Terapia da Ana";
 
 const identity = {
   personId: "6f1f5a0e-1c2b-4c3d-9e8f-0a1b2c3d4e5f",
+  sessionId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
   verifiedEmail: "ana@exemplo.com",
   displayName: "Ana",
 };
@@ -112,7 +113,7 @@ describe.each(HANDLERS)("%s", (route, handler, useCase, input) => {
       }),
     );
     expect(await handler(input, deps())).toMatchObject({ ok: true });
-    expect(useCase).toHaveBeenCalledWith(identity.personId, input);
+    expect(useCase).toHaveBeenCalledWith(identity, input);
     const entry = JSON.parse(lines[0]!) as Record<string, unknown>;
     expect(entry).toMatchObject({ route, outcome: "ok", correlationId: CORRELATION });
     expect(typeof entry.durationMs).toBe("number");

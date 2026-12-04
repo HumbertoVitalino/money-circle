@@ -216,7 +216,11 @@ function IncomeForm(props: IncomeDialogProps) {
           </label>
         ))}
         {props.deductionWarning ? (
-          <p id={warningId} data-testid="income-deduction" className="text-[13px] text-muted-foreground">
+          <p
+            id={warningId}
+            data-testid="income-deduction"
+            className="text-[13px] text-muted-foreground"
+          >
             {DEDUCTION_TEXT}
           </p>
         ) : null}

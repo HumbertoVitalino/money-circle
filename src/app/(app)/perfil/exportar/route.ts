@@ -26,5 +26,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   } catch {
     identity = null;
   }
-  return handleExport({ origin: request.headers.get("origin"), identity, correlationId });
+  return handleExport({
+    origin: request.headers.get("origin"),
+    identity,
+    correlationId,
+    cookies: jar.getAll(),
+  });
 }

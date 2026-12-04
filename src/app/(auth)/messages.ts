@@ -7,6 +7,9 @@ export const FIELD_MESSAGES: Record<string, string> = {
   "password.required": "Digite sua senha",
   "displayName.required": "Diga como você quer ser chamado",
   "displayName.tooLong": "Use até 60 caracteres",
+  // U7 (BR21.2).
+  "policy.acceptanceRequired":
+    "Para criar a conta, aceite a política de privacidade e os termos de uso.",
 };
 
 export const AUTH_MESSAGES = {

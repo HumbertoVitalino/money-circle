@@ -7,6 +7,8 @@
 // | Sign-in / sign-up | address            | 20    | 15 min | every attempt    |
 // | Resend link       | email              | 1     | 60 s   | every request    |
 // | Invitation link   | address            | 20    | 15 min | unknown codes    | (U3, NFR3.15)
+// | Recovery link     | email              | 1     | 60 s   | every request    | (U7, BR21.9)
+// | Recovery link     | email              | 5     | 60 min | every request    | (U7, BR21.9)
 // The provider ceiling (300 per 5 min) is configured in supabase/config.jsonc.
 //
 // U3 also takes the invitation sending counters here (BR10.9, NFR3.16): 10 emails per person
@@ -32,6 +34,9 @@ export const LIMITS = {
   resendByEmail: { action: "resend_email", max: 1, windowSeconds: 60 },
   // The same limit as the sign-in by address (security-design.md of U3).
   unknownInviteCodesByAddress: { action: "invite_open", max: 20, windowSeconds: 15 * 60 },
+  // U7 (security-design §5): only the HMAC of the email is kept (BR21.20).
+  recoveryByEmailMinute: { action: "recovery_email", max: 1, windowSeconds: 60 },
+  recoveryByEmailHour: { action: "recovery_email_hour", max: 5, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, Limit>;
 
 type Call = <F extends keyof ServerFunctions>(
@@ -58,6 +63,8 @@ export interface RateLimiter {
     organizerId: string;
     email: string;
   }): Promise<boolean>;
+  /** U7. At most one recovery link per email every 60 s and five per hour (BR21.9). */
+  allowRecovery(email: string): Promise<boolean>;
 }
 
 export function createRateLimiter(options: { call?: Call; secret?: string } = {}): RateLimiter {
@@ -124,6 +131,12 @@ export function createRateLimiter(options: { call?: Call; secret?: string } = {}
         personKey: personKey(personId, secret),
         invitationKey: invitationKey(organizerId, email, secret),
       });
+    },
+
+    async allowRecovery(email) {
+      const key = emailKey(email, secret);
+      if (!(await check(LIMITS.recoveryByEmailMinute, key))) return false;
+      return check(LIMITS.recoveryByEmailHour, key);
     },
   };
 }

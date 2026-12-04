@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createCardRepository } from "@/account/infrastructure/card-repository";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
 import { closeDatabase } from "@/platform/db/client";
-import { withPersonTransaction } from "@/platform/db/person-transaction";
+import { type PersonSession, withPersonTransaction } from "@/platform/db/person-transaction";
 import { adminSql, appServerSql } from "../support/db";
 import { arrangePurchase } from "../support/ledger";
 import {
@@ -30,11 +30,11 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const cardsOf = (personId: string) =>
-  withPersonTransaction(personId, async (tx) => createCardRepository(tx).listMine(personId));
+const cardsOf = (session: PersonSession) =>
+  withPersonTransaction(session, async (tx) => createCardRepository(tx).listMine(session.personId));
 
 async function createAnaCard(name: string, closingDay = 5) {
-  return withPersonTransaction(ana.id, (tx) =>
+  return withPersonTransaction(ana, (tx) =>
     createCardRepository(tx).insert({ cardId: randomUUID(), personId: ana.id, name, closingDay }),
   );
 }
@@ -59,8 +59,8 @@ describe("cards are only of their owner (BR16.2, NFR3.18)", () => {
       purchasedOn: "2026-11-10",
     });
 
-    expect((await cardsOf(ana.id)).map((c) => c.name)).toContain(name);
-    const seenByCaio = await withPersonTransaction(caio.id, async (tx) => ({
+    expect((await cardsOf(ana)).map((c) => c.name)).toContain(name);
+    const seenByCaio = await withPersonTransaction(caio, async (tx) => ({
       card: await createCardRepository(tx).findById(card.cardId),
       list: await createCardRepository(tx).listMine(ana.id),
       renamed: await createCardRepository(tx).rename(card.cardId, "Invasor"),
@@ -88,17 +88,17 @@ describe("archive, restore, rename and closing day (BR16.1, BR16.3)", () => {
       installmentCount: 3,
       purchasedOn: "2026-11-21",
     });
-    const archived = await withPersonTransaction(ana.id, (tx) =>
+    const archived = await withPersonTransaction(ana, (tx) =>
       createCardRepository(tx).archive(card.cardId, new Date()),
     );
     expect(archived?.archivedAt).toBeInstanceOf(Date);
-    const listed = (await cardsOf(ana.id)).find((c) => c.cardId === card.cardId);
+    const listed = (await cardsOf(ana)).find((c) => c.cardId === card.cardId);
     expect(listed?.archivedAt).not.toBeNull();
     const [purchase] = await admin`select card_id from app.installment_purchase
                                    where id = ${purchaseId}`;
     expect(purchase?.card_id).toBe(card.cardId);
 
-    const restored = await withPersonTransaction(ana.id, (tx) =>
+    const restored = await withPersonTransaction(ana, (tx) =>
       createCardRepository(tx).restore(card.cardId),
     );
     expect(restored?.archivedAt).toBeNull();
@@ -106,7 +106,7 @@ describe("archive, restore, rename and closing day (BR16.1, BR16.3)", () => {
 
   it("renames and changes the closing day of her own card", async () => {
     const card = await createAnaCard("Velho", 5);
-    const changed = await withPersonTransaction(ana.id, async (tx) => {
+    const changed = await withPersonTransaction(ana, async (tx) => {
       const cards = createCardRepository(tx);
       await cards.rename(card.cardId, "Novo");
       return cards.changeClosingDay(card.cardId, 31);

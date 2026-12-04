@@ -70,7 +70,10 @@ describe("splitProportionally (BR20.8)", () => {
 
   it("stays exact with the largest values, beyond the integer range of a float product", () => {
     const total = 10_000 * MAX_TRANSACTION_CENTS; // 10.000 transactions of the maximum
-    const shares = splitProportionally(total, incomes(MAX_TRANSACTION_CENTS, MAX_TRANSACTION_CENTS - 1, 1));
+    const shares = splitProportionally(
+      total,
+      incomes(MAX_TRANSACTION_CENTS, MAX_TRANSACTION_CENTS - 1, 1),
+    );
     expect(shares.reduce((sum, s) => sum + s.shareCents, 0)).toBe(total);
     expect(shares[2]!.shareCents).toBe(5_000);
     expect(shares[0]!.shareCents).toBeGreaterThan(shares[1]!.shareCents);

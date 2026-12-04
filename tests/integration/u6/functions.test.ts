@@ -123,7 +123,11 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
     const outsider = await arrangeNamedPerson(appServer, admin, "x", "Xavier");
     const month = await currentMonth(admin);
     await refused(
-      asPerson(appServer, outsider.id, (tx) => tx`select app.month_split(${casa.organizerId}::uuid, ${month})`),
+      asPerson(
+        appServer,
+        outsider.id,
+        (tx) => tx`select app.month_split(${casa.organizerId}::uuid, ${month})`,
+      ),
     );
     await refused(
       asAnonymousAuthenticated(
@@ -131,7 +135,10 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
         (tx) => tx`select app.month_split(${casa.organizerId}::uuid, ${month})`,
       ),
     );
-    await expectDbError(monthSplitAs(appServer, casa.members[0]!, casa.organizerId, "2026-13"), "22023");
+    await expectDbError(
+      monthSplitAs(appServer, casa.members[0]!, casa.organizerId, "2026-13"),
+      "22023",
+    );
   });
 });
 
@@ -143,7 +150,8 @@ describe("private.split_expense_total (plan adjustment 1)", () => {
       asPerson(
         appServer,
         casa.members[0]!.person.id,
-        (tx) => tx`select * from private.split_expense_total(${casa.organizerId}::uuid, array[${month}])`,
+        (tx) =>
+          tx`select * from private.split_expense_total(${casa.organizerId}::uuid, array[${month}])`,
       ),
     );
     await refused(
@@ -174,11 +182,20 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
 
     // Improper: an active membership, of someone else, outside an exit.
     await refused(
-      asPerson(appServer, ana.person.id, (tx) => tx`select app.freeze_split_on_exit(${caio.membershipId}::uuid, 'removed')`),
+      asPerson(
+        appServer,
+        ana.person.id,
+        (tx) => tx`select app.freeze_split_on_exit(${caio.membershipId}::uuid, 'removed')`,
+      ),
     );
     // Improper: consent-withdrawn for another person's membership.
     await refused(
-      asPerson(appServer, ana.person.id, (tx) => tx`select app.freeze_split_on_exit(${beto.membershipId}::uuid, 'consent-withdrawn')`),
+      asPerson(
+        appServer,
+        ana.person.id,
+        (tx) =>
+          tx`select app.freeze_split_on_exit(${beto.membershipId}::uuid, 'consent-withdrawn')`,
+      ),
     );
 
     // Valid: the owner removes Caio and the freeze runs in the same transaction.
@@ -197,7 +214,8 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
 
     // Repetition, in another transaction: nothing changes and no error.
     const again = await asPerson(appServer, ana.person.id, async (tx) => {
-      const [row] = await tx`select app.freeze_split_on_exit(${caio.membershipId}::uuid, 'removed') as frozen`;
+      const [row] =
+        await tx`select app.freeze_split_on_exit(${caio.membershipId}::uuid, 'removed') as frozen`;
       return row!.frozen;
     });
     expect(again).toBe(0);
@@ -210,9 +228,17 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
     const month = await currentMonth(admin);
     await arrangeIncomes(appServer, casa, [{ month, amounts: [100_000, 100_000] }]);
     // Ended without its reaction (as if the incomes were left behind).
-    await asPerson(appServer, beto!.person.id, (tx) => tx`select app.end_membership(${beto!.membershipId}::uuid, 'left')`);
+    await asPerson(
+      appServer,
+      beto!.person.id,
+      (tx) => tx`select app.end_membership(${beto!.membershipId}::uuid, 'left')`,
+    );
     await refused(
-      asPerson(appServer, beto!.person.id, (tx) => tx`select app.freeze_split_on_exit(${beto!.membershipId}::uuid, 'left')`),
+      asPerson(
+        appServer,
+        beto!.person.id,
+        (tx) => tx`select app.freeze_split_on_exit(${beto!.membershipId}::uuid, 'left')`,
+      ),
     );
     expect(await frozenMonthsOf(admin, casa.organizerId)).toEqual([]);
   });
@@ -231,7 +257,8 @@ describe("app.withdraw_income_consent (BR20.6, NFR7.15)", () => {
     await arrangeExpense(admin, casa, { month: past, amountCents: 10_001 });
 
     const frozen = await asPerson(appServer, beto!.person.id, async (tx) => {
-      const [row] = await tx`select app.withdraw_income_consent(${casa.organizerId}::uuid) as frozen`;
+      const [row] =
+        await tx`select app.withdraw_income_consent(${casa.organizerId}::uuid) as frozen`;
       return row!.frozen;
     });
 
@@ -251,7 +278,11 @@ describe("app.withdraw_income_consent (BR20.6, NFR7.15)", () => {
     // An outsider cannot withdraw anything.
     const outsider = await arrangeNamedPerson(appServer, admin, "x", "Xavier");
     await refused(
-      asPerson(appServer, outsider.id, (tx) => tx`select app.withdraw_income_consent(${casa.organizerId}::uuid)`),
+      asPerson(
+        appServer,
+        outsider.id,
+        (tx) => tx`select app.withdraw_income_consent(${casa.organizerId}::uuid)`,
+      ),
     );
   });
 });
@@ -264,7 +295,11 @@ describe("app.delete_organizer_income_split (BR20.13, NFR9.26)", () => {
     await arrangeIncomes(appServer, casa, [{ month, amounts: [1_000, 2_000, 3_000] }]);
     await endAndFreeze(appServer, caio!, caio!);
     const call = (personId: string) =>
-      asPerson(appServer, personId, (tx) => tx`select app.delete_organizer_income_split(${casa.organizerId}::uuid)`);
+      asPerson(
+        appServer,
+        personId,
+        (tx) => tx`select app.delete_organizer_income_split(${casa.organizerId}::uuid)`,
+      );
 
     await refused(call(beto!.person.id));
     await call(ana!.person.id);

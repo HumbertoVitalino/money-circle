@@ -39,7 +39,13 @@ function incomeText(member: SplitPanelMember): string {
   return member.amountCents !== null ? formatBRL(member.amountCents) : "informada";
 }
 
-function MemberRow({ member, status }: { member: SplitPanelMember; status: SplitPanelProps["status"] }) {
+function MemberRow({
+  member,
+  status,
+}: {
+  member: SplitPanelMember;
+  status: SplitPanelProps["status"];
+}) {
   const showIncome = status !== "frozen";
   const showProportion = status !== "missing" && member.proportionBasisPoints !== null;
   const showShare = (status === "complete" || status === "frozen") && member.shareCents !== null;
@@ -68,7 +74,10 @@ function MemberRow({ member, status }: { member: SplitPanelMember; status: Split
       </div>
       <div className="text-right">
         {showProportion ? (
-          <p className="text-[13px] tabular-nums text-muted-foreground" data-testid="split-member-proportion">
+          <p
+            className="text-[13px] tabular-nums text-muted-foreground"
+            data-testid="split-member-proportion"
+          >
             {formatProportion(member.proportionBasisPoints!)}
           </p>
         ) : null}
@@ -85,7 +94,13 @@ function MemberRow({ member, status }: { member: SplitPanelMember; status: Split
   );
 }
 
-export function SplitPanel({ status, splitTotalCents, members, missingText, frozenText }: SplitPanelProps) {
+export function SplitPanel({
+  status,
+  splitTotalCents,
+  members,
+  missingText,
+  frozenText,
+}: SplitPanelProps) {
   return (
     <section
       aria-labelledby="split-panel-title"

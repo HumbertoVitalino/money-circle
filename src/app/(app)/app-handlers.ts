@@ -4,13 +4,14 @@
 import { z } from "zod";
 import type { RequestMeta } from "@/app/_server/request";
 import {
-  activateSignedInPerson,
   loadMoreTransactions,
   recordTransactionFor,
   type TransactionItem,
   type TransactionPage,
 } from "@/app/_server/use-cases";
+import { clearSessionCookies, type CookieJar } from "@/platform/auth/cookies";
 import type { Identity } from "@/platform/auth/identity";
+import { isSessionRevoked } from "@/platform/db/errors";
 import { isSameOrigin } from "@/platform/http/origin";
 import { observe, UnexpectedError } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
@@ -38,7 +39,25 @@ export type ActionResult<T> =
 export interface AppDeps {
   meta: RequestMeta;
   identity: Identity | null;
+  /** U7: the session cookies, cleared when the device session was revoked (BR21.22). */
+  jar?: CookieJar;
 }
+
+/** U7 (BR21.22): the answer when the device session no longer exists; nothing was done. */
+export const SESSION_ENDED = {
+  ok: false,
+  kind: "unauthenticated",
+  reason: "session_revoked",
+  message: APP_MESSAGES.sessionEnded,
+} as const;
+
+/** U7 (BR21.4, BR21.22): the accepted versions are not the current ones; nothing was done. */
+export const ACCEPTANCE_PENDING = {
+  ok: false,
+  kind: "forbidden",
+  reason: "acceptance_pending",
+  message: APP_MESSAGES.acceptancePending,
+} as const;
 
 // U4 (F1): kind, date, description, "Repetir todo mês" and "Parcelar no cartão" are optional, so
 // the minimal path of U1 sends the same four fields as before. Amounts are integer cents.
@@ -91,7 +110,8 @@ export function fromResult<T>(result: Result<T>): ActionResult<T> {
 
 /**
  * Common frame of every data-changing action: origin first (no effect when it fails),
- * then the identity, then the logged and measured work.
+ * then the identity, then the logged and measured work. U7: a revoked device session clears
+ * the session cookies and answers SESSION_ENDED, logged with the outcome UNAUTHENTICATED.
  */
 export async function guarded<T>(
   route: string,
@@ -103,8 +123,21 @@ export async function guarded<T>(
   }
   const identity = deps.identity;
   if (!identity) return { ok: false, kind: "unauthenticated", message: APP_MESSAGES.signedOut };
+  // U7 (BR21.4, BR21.22): without the acceptance of the current versions, nothing is written;
+  // the screen keeps what was typed and shows the way to "Antes de começar".
+  if (deps.meta.acceptancePending) return ACCEPTANCE_PENDING;
+  const workUnlessRevoked = async (): Promise<ActionResult<T>> => {
+    try {
+      return await work(identity);
+    } catch (error) {
+      if (!isSessionRevoked(error)) throw error;
+      return SESSION_ENDED;
+    }
+  };
   try {
-    return await observe(route, deps.meta.correlationId, () => work(identity), outcomeOf);
+    const result = await observe(route, deps.meta.correlationId, workUnlessRevoked, outcomeOf);
+    if (result === SESSION_ENDED && deps.jar) clearSessionCookies(deps.jar);
+    return result;
   } catch (error) {
     const correlationId =
       error instanceof UnexpectedError ? error.correlationId : deps.meta.correlationId;
@@ -125,7 +158,7 @@ export function handleRecordTransaction(
     if (!parsed.success) {
       return { ok: false, kind: "validation", reason: "input", message: recordMessage("input") };
     }
-    return fromResult(await recordTransactionFor(identity.personId, parsed.data));
+    return fromResult(await recordTransactionFor(identity, parsed.data));
   });
 }
 
@@ -139,7 +172,7 @@ export function handleLoadMore(
     if (!parsed.success) {
       return { ok: false, kind: "validation", reason: "input", message: recordMessage("input") };
     }
-    return fromResult(await loadMoreTransactions(identity.personId, parsed.data));
+    return fromResult(await loadMoreTransactions(identity, parsed.data));
   });
 }
 
@@ -147,8 +180,11 @@ export function handleLoadMore(
 export function handleRetryActivation(
   deps: AppDeps,
 ): Promise<ActionResult<{ activated: boolean }>> {
-  return guarded("action:retryActivation", deps, async (identity) => {
-    const result = await activateSignedInPerson(identity);
-    return result.ok ? { ok: true, value: { activated: true } } : fromResult(result);
-  });
+  // U7 (BR21.3, BR21.25): the activation needs an acceptance, which only the confirmation or
+  // "Antes de começar" gives. The retry activates nothing: the refresh that follows takes the
+  // person, still without a profile, to "Antes de começar", whose "Continuar" activates her.
+  return guarded("action:retryActivation", deps, async () => ({
+    ok: true,
+    value: { activated: false },
+  }));
 }

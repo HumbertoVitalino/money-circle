@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryCookieJar, SESSION_COOKIE_FLAGS, sessionCookieOptions } from "./cookies";
+import {
+  clearSessionCookies,
+  createMemoryCookieJar,
+  SESSION_COOKIE_FLAGS,
+  SESSION_META_COOKIE,
+  sessionCookieOptions,
+} from "./cookies";
 
 describe("session cookies (NFR14.1)", () => {
   it("always carry HttpOnly, Secure, SameSite=Lax and Path=/", () => {
@@ -42,5 +48,26 @@ describe("session cookies (NFR14.1)", () => {
     jar.set("sb-token", "", { maxAge: 0 });
     expect(jar.getAll()).toEqual([{ name: "a", value: "1" }]);
     expect(jar.written).toHaveLength(2);
+  });
+
+  it("clears the auth and session_meta cookies only, with the security flags (BR21.22)", () => {
+    const jar = createMemoryCookieJar([
+      { name: "sb-ref-auth-token.0", value: "x" },
+      { name: "sb-ref-auth-token.1", value: "y" },
+      { name: SESSION_META_COOKIE, value: "z" },
+      { name: "theme", value: "dark" },
+    ]);
+    clearSessionCookies(jar);
+    expect(jar.getAll()).toEqual([{ name: "theme", value: "dark" }]);
+    expect(jar.written).toHaveLength(3);
+    for (const cookie of jar.written) {
+      expect(cookie.options).toMatchObject({ ...SESSION_COOKIE_FLAGS, maxAge: 0 });
+    }
+  });
+
+  it("does nothing without session cookies", () => {
+    const jar = createMemoryCookieJar([{ name: "theme", value: "light" }]);
+    clearSessionCookies(jar);
+    expect(jar.written).toEqual([]);
   });
 });

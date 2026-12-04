@@ -7,6 +7,18 @@ name: deliver
 on:
   push:
     branches: [develop, main]
+  # U7 emergency exit (cicd-pipeline.md): publish the environment of the branch it is run on,
+  # skipping the Auth configuration check, with a mandatory reason kept in the run summary.
+  workflow_dispatch:
+    inputs:
+      skip_auth_config_check:
+        description: "Pular a conferência da configuração do Auth (saída de emergência)"
+        type: boolean
+        default: false
+      reason:
+        description: "Motivo (obrigatório ao pular a conferência)"
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -49,6 +61,41 @@ jobs:
             echo "::error::Projeto pausado: reative no painel e rode o fluxo de novo"
             exit 1
           fi
+
+      # U7: the Auth configuration of the environment, before the migrations. Only "ok" or the
+      # names of the divergent fields are printed; a difference blocks the publication.
+      - name: Only from develop or main
+        if: github.event_name == 'workflow_dispatch' && github.ref_name != 'develop' && github.ref_name != 'main'
+        run: |
+          echo "::error::Dispare o fluxo na branch develop ou main"
+          exit 1
+
+      - name: Auth configuration check
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_auth_config_check) }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: node scripts/check-auth-config.mjs
+
+      - name: Auth configuration check skipped (emergency exit)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_auth_config_check }}
+        env:
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(printf '%s' "$REASON" | tr -d '[:space:]')" ]; then
+            echo "::error::Informe o motivo para pular a conferência do Auth"
+            exit 1
+          fi
+          {
+            echo "### Conferência do Auth pulada (saída de emergência)"
+            echo ""
+            echo "Motivo: $REASON"
+            echo ""
+            echo "Corrija a configuração hoje e confira com o fluxo auth-config.yml."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Conferência do Auth pulada pela saída de emergência"
 
       - name: Apply pending migrations (pooler, session mode)
         env:
@@ -135,6 +182,51 @@ jobs:
           done
           echo "::error::/api/saude/email não respondeu 200 (SMTP indisponível)"
           exit 1
+
+      # U7 (cicd-pipeline.md, stage 7): four checks of the published URL.
+      - name: Legal texts answer 200 without session
+        run: |
+          set -euo pipefail
+          for path in /politica-de-privacidade /termos-de-uso; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$APP_URL$path")
+            if [ "$code" != "200" ]; then
+              echo "::error::$path respondeu $code"
+              exit 1
+            fi
+          done
+
+      - name: Google return without code goes to Entrar
+        run: |
+          set -euo pipefail
+          result=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$APP_URL/auth/google/retorno")
+          code=${result%% *}
+          location=${result#* }
+          case "$code" in 302|303|307) ;; *) echo "::error::/auth/google/retorno respondeu $code"; exit 1 ;; esac
+          case "$location" in "$APP_URL/entrar"*) ;; *) echo "::error::/auth/google/retorno não levou a /entrar"; exit 1 ;; esac
+
+      - name: /api/saude/config answers ok
+        env:
+          HEALTH_CHECK_TOKEN: ${{ secrets.HEALTH_CHECK_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if curl -fsS -H "x-health-check-token: $HEALTH_CHECK_TOKEN" "$APP_URL/api/saude/config" | grep -q '"ok"'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::/api/saude/config não respondeu ok (SESSION_META_SECRET ou PRIVACY_CONTACT_EMAIL)"
+          exit 1
+
+      - name: Google of the environment answers
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          location=$(curl -sS -o /dev/null -w '%{redirect_url}' \
+            "https://$SUPABASE_PROJECT_REF.supabase.co/auth/v1/authorize?provider=google")
+          case "$location" in
+            https://accounts.google.com/*client_id=?*) echo "Google responde" ;;
+            *) echo "::error::O Google do ambiente não respondeu (provedor desligado ou sem client_id)"; exit 1 ;;
+          esac
 
       - name: Demo end to end with the test account (homologação)
         if: github.ref_name == 'develop'

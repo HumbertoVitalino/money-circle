@@ -103,6 +103,30 @@ describe("rate limiter (NFR3.7)", () => {
     expect(await limiter.allowResend("bia@exemplo.com")).toBe(true);
   });
 
+  it("allows one recovery link per email per minute and five per hour, by HMAC (U7, BR21.9)", async () => {
+    expect(LIMITS.recoveryByEmailMinute).toMatchObject({ max: 1, windowSeconds: 60 });
+    expect(LIMITS.recoveryByEmailHour).toMatchObject({ max: 5, windowSeconds: 3600 });
+    const fake = fakeCalls();
+    const limiter = createRateLimiter({ call: fake.call, secret: SECRET });
+    expect(await limiter.allowRecovery("ana@exemplo.com")).toBe(true);
+    expect(fake.calls.map((c) => c.args.action)).toEqual(["recovery_email", "recovery_email_hour"]);
+    expect(fake.calls.every((c) => c.args.keyHash === emailKey("ana@exemplo.com", SECRET))).toBe(
+      true,
+    );
+    expect(await limiter.allowRecovery("ana@exemplo.com")).toBe(false);
+    expect(fake.calls).toHaveLength(3);
+    expect(await limiter.allowRecovery("bia@exemplo.com")).toBe(true);
+  });
+
+  it("refuses a recovery when the hourly counter is full (U7, BR21.9)", async () => {
+    const limiter = createRateLimiter({
+      secret: SECRET,
+      call: (async (_fn: string, args: { action: string }) =>
+        args.action === "recovery_email") as never,
+    });
+    expect(await limiter.allowRecovery("ana@exemplo.com")).toBe(false);
+  });
+
   it("blocks an address after 20 unknown invitation codes in 15 minutes (U3, NFR3.15)", async () => {
     expect(LIMITS.unknownInviteCodesByAddress).toMatchObject({
       action: "invite_open",

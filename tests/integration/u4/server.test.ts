@@ -19,7 +19,7 @@ import { loadEditFor } from "@/app/_server/ledger-use-cases";
 import { activateSignedInPerson, loadHome } from "@/app/_server/use-cases";
 import type { Identity } from "@/platform/auth/identity";
 import { closeDatabase } from "@/platform/db/client";
-import { adminSql, createAuthUser } from "../support/db";
+import { adminSql, createAuthUser, testAcceptance } from "../support/db";
 import { shiftMonth } from "../support/ledger";
 
 // NFR7.10, NFR13.11, NFR14.5: the U4 actions against the local Supabase: another origin, the
@@ -48,8 +48,13 @@ interface Person extends Identity {
 
 async function activatedPerson(name: string): Promise<Person> {
   const person = await createAuthUser(name.toLowerCase(), name);
-  const identity = { personId: person.id, verifiedEmail: person.email, displayName: name };
-  await activateSignedInPerson(identity);
+  const identity = {
+    personId: person.id,
+    sessionId: person.sessionId,
+    verifiedEmail: person.email,
+    displayName: name,
+  };
+  await activateSignedInPerson(identity, testAcceptance());
   const [row] = await admin`
     select o.id as organizer_id, c.id as category_id from app.organizer o
     join app.category c on c.organizer_id = o.id and c.name = 'Alimentação' and c.kind = 'expense'
@@ -243,7 +248,7 @@ describe("the flows of T4, T6 and T9 through the actions", () => {
     );
     expect(recorded).toMatchObject({ ok: true, value: { recurring: true } });
 
-    const home = await loadHome(ana.personId);
+    const home = await loadHome(ana);
     expect(home.ok && home.value.page.items.filter((i) => i.recurring)).toHaveLength(1);
     expect(
       lines.some((line) => line.includes('"route":"month.ensure"') && line.includes('"count":2')),
@@ -252,7 +257,7 @@ describe("the flows of T4, T6 and T9 through the actions", () => {
     const [series] =
       await admin`select id from app.recurring_series where organizer_id = ${ana.organizerId}`;
     const occurrence = home.ok ? home.value.page.items.find((i) => i.recurring) : undefined;
-    const edit = await loadEditFor(ana.personId, { transactionId: occurrence!.transactionId });
+    const edit = await loadEditFor(ana, { transactionId: occurrence!.transactionId });
     expect(edit).toMatchObject({ ok: true, value: { editable: { type: "occurrence" } } });
 
     expect(

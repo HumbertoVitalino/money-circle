@@ -31,6 +31,7 @@ const HIDDEN_TEXTS = ["612345", "6.123,45", "6123,45"];
 
 const identityOf = (member: SplitMember): Identity => ({
   personId: member.person.id,
+  sessionId: member.person.sessionId,
   verifiedEmail: member.person.email,
   displayName: member.person.name,
 });
@@ -74,7 +75,7 @@ async function casaWithHiddenIncome(names: string[]) {
       deps(identityOf(member)),
     );
     if (!saved.ok) throw new Error(`setup failed: ${saved.message}`);
-    await switchOrganizerFor(member.person.id, { organizerId: casa.organizerId });
+    await switchOrganizerFor(member.person, { organizerId: casa.organizerId });
   }
   return { casa, month };
 }
@@ -95,7 +96,10 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
           { organizerId: casa.organizerId, month, amountCents: 100, acceptConsent: true },
           deps(ana, origin),
         ),
-        handleChooseVisibility({ organizerId: casa.organizerId, visibility: "amount" }, deps(ana, origin)),
+        handleChooseVisibility(
+          { organizerId: casa.organizerId, visibility: "amount" },
+          deps(ana, origin),
+        ),
         handleWithdrawConsent({ organizerId: casa.organizerId }, deps(ana, origin)),
         handleSplitMonth({ organizerId: casa.organizerId, month }, deps(ana, origin)),
         handleChangeSplitMode(
@@ -107,7 +111,9 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
         expect(answer).toMatchObject({ ok: false, kind: "forbidden" });
       }
     }
-    expect(await admin`select 1 from app.monthly_income where organizer_id = ${casa.organizerId}`).toHaveLength(0);
+    expect(
+      await admin`select 1 from app.monthly_income where organizer_id = ${casa.organizerId}`,
+    ).toHaveLength(0);
     const response = await proxy(
       new NextRequest(`${ORIGIN}/divisao`, {
         method: "POST",
@@ -122,7 +128,10 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
     const ana = identityOf(casa.members[0]!);
     const month = await currentMonth(admin);
     expect(
-      await handleSaveIncome({ organizerId: casa.organizerId, month, amountCents: 100 }, deps(null)),
+      await handleSaveIncome(
+        { organizerId: casa.organizerId, month, amountCents: 100 },
+        deps(null),
+      ),
     ).toMatchObject({ ok: false, kind: "unauthenticated" });
     for (const input of [
       { organizerId: casa.organizerId, month, amountCents: 1.5 },
@@ -137,14 +146,26 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
       });
     }
     expect(
-      await handleSaveIncome({ organizerId: casa.organizerId, month, amountCents: 0, acceptConsent: true }, deps(ana)),
+      await handleSaveIncome(
+        { organizerId: casa.organizerId, month, amountCents: 0, acceptConsent: true },
+        deps(ana),
+      ),
     ).toMatchObject({ ok: false, kind: "validation", message: "Informe uma renda maior que zero" });
     expect(
       await handleSaveIncome({ organizerId: casa.organizerId, month, amountCents: 100 }, deps(ana)),
-    ).toMatchObject({ ok: false, kind: "validation", message: "Marque a concordância para salvar" });
+    ).toMatchObject({
+      ok: false,
+      kind: "validation",
+      message: "Marque a concordância para salvar",
+    });
     expect(
       await handleSaveIncome(
-        { organizerId: casa.organizerId, month: shiftMonth(month, 1), amountCents: 100, acceptConsent: true },
+        {
+          organizerId: casa.organizerId,
+          month: shiftMonth(month, 1),
+          amountCents: 100,
+          acceptConsent: true,
+        },
         deps(ana),
       ),
     ).toMatchObject({ ok: false, kind: "validation", reason: "income.futureMonth" });
@@ -152,59 +173,65 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
 });
 
 describe("the hidden income never leaves the server (NFR7.13, BR20.12)", () => {
-  it.each([
-    [["Ana", "Rafa"]],
-    [["Ana", "Rafa", "Sol"]],
-  ])("with %j, no answer of the Divisão or of the list carries it", async (names) => {
-    const { casa, month } = await casaWithHiddenIncome(names);
-    const expense = await handleRecordTransaction(
-      {
-        organizerId: casa.organizerId,
-        amountCents: 100_001,
-        categoryId: casa.categoryId,
-        idempotencyKey: randomUUID(),
-      },
-      deps(identityOf(casa.members[1]!)),
-    );
-    expect(expense).toMatchObject({ ok: true, value: { splitMode: "split" } });
+  it.each([[["Ana", "Rafa"]], [["Ana", "Rafa", "Sol"]]])(
+    "with %j, no answer of the Divisão or of the list carries it",
+    async (names) => {
+      const { casa, month } = await casaWithHiddenIncome(names);
+      const expense = await handleRecordTransaction(
+        {
+          organizerId: casa.organizerId,
+          amountCents: 100_001,
+          categoryId: casa.categoryId,
+          idempotencyKey: randomUUID(),
+        },
+        deps(identityOf(casa.members[1]!)),
+      );
+      expect(expense).toMatchObject({ ok: true, value: { splitMode: "split" } });
 
-    for (const other of casa.members.slice(1)) {
-      const identity = identityOf(other);
-      const page = await loadSplitPage(identity.personId, {}, { correlationId: randomUUID() });
-      expect(page.ok && page.value.view.status).toBe("complete");
-      expectNoHiddenIncome("page", page);
-      for (const target of [month, shiftMonth(month, -1)]) {
+      for (const other of casa.members.slice(1)) {
+        const identity = identityOf(other);
+        const page = await loadSplitPage(identity, {}, { correlationId: randomUUID() });
+        expect(page.ok && page.value.view.status).toBe("complete");
+        expectNoHiddenIncome("page", page);
+        for (const target of [month, shiftMonth(month, -1)]) {
+          expectNoHiddenIncome(
+            `month ${target}`,
+            await handleSplitMonth(
+              { organizerId: casa.organizerId, month: target },
+              deps(identity),
+            ),
+          );
+        }
         expectNoHiddenIncome(
-          `month ${target}`,
-          await handleSplitMonth({ organizerId: casa.organizerId, month: target }, deps(identity)),
+          "home",
+          await loadHomeFor(identity, {}, { correlationId: randomUUID() }),
+        );
+        expectNoHiddenIncome(
+          "split mark",
+          expense.ok
+            ? await handleChangeSplitMode(
+                {
+                  organizerId: casa.organizerId,
+                  transactionId: expense.value.transactionId,
+                  splitMode: "split",
+                },
+                deps(identity),
+              )
+            : null,
+        );
+        expectNoHiddenIncome(
+          "visibility",
+          await handleChooseVisibility(
+            { organizerId: casa.organizerId, visibility: "amount" },
+            deps(identity),
+          ),
         );
       }
-      expectNoHiddenIncome(
-        "home",
-        await loadHomeFor(identity.personId, {}, { correlationId: randomUUID() }),
-      );
-      expectNoHiddenIncome(
-        "split mark",
-        expense.ok
-          ? await handleChangeSplitMode(
-              {
-                organizerId: casa.organizerId,
-                transactionId: expense.value.transactionId,
-                splitMode: "split",
-              },
-              deps(identity),
-            )
-          : null,
-      );
-      expectNoHiddenIncome(
-        "visibility",
-        await handleChooseVisibility({ organizerId: casa.organizerId, visibility: "amount" }, deps(identity)),
-      );
-    }
-    // The owner herself sees her own income in her Divisão.
-    const own = await loadSplitPage(casa.members[0]!.person.id, {}, { correlationId: randomUUID() });
-    expect(own.ok && own.value.view.me.incomeCents).toBe(HIDDEN);
-  });
+      // The owner herself sees her own income in her Divisão.
+      const own = await loadSplitPage(casa.members[0]!.person, {}, { correlationId: randomUUID() });
+      expect(own.ok && own.value.view.me.incomeCents).toBe(HIDDEN);
+    },
+  );
 });
 
 describe("logs and metrics without data (NFR7.14, NFR13.13)", () => {
@@ -212,12 +239,21 @@ describe("logs and metrics without data (NFR7.14, NFR13.13)", () => {
     const { casa, month } = await casaWithHiddenIncome(["Ana", "Rafa"]);
     const rafa = identityOf(casa.members[1]!);
     await handleSplitMonth({ organizerId: casa.organizerId, month }, deps(rafa));
-    await handleChooseVisibility({ organizerId: casa.organizerId, visibility: "proportion" }, deps(rafa));
+    await handleChooseVisibility(
+      { organizerId: casa.organizerId, visibility: "proportion" },
+      deps(rafa),
+    );
     await handleWithdrawConsent({ organizerId: casa.organizerId }, deps(rafa));
 
     const logged = lines.filter((line) => line.startsWith("{"));
     const routes = logged.map((line) => (JSON.parse(line) as { route: string }).route);
-    for (const code of ["income.save", "split.view", "income.visibility", "income.consent_withdraw", "split.freeze"]) {
+    for (const code of [
+      "income.save",
+      "split.view",
+      "income.visibility",
+      "income.consent_withdraw",
+      "split.freeze",
+    ]) {
       expect(routes, code).toContain(code);
     }
     expect(routes).not.toContain("unknown");

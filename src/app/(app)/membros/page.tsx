@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadCurrentMembers, loadSwitcher } from "@/app/_server/organizer-use-cases";
+import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import {
@@ -25,8 +26,8 @@ export default async function MembersPage() {
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
   const [members, switcher] = [
-    await loadCurrentMembers(identity.personId),
-    await loadSwitcher(identity.personId),
+    await orSessionEnded(loadCurrentMembers(identity)),
+    await orSessionEnded(loadSwitcher(identity)),
   ];
   // Pessoal has no Members tab; a membership that ended meanwhile goes back home too.
   if (!members.ok) redirect("/inicio");

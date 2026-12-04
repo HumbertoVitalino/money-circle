@@ -194,12 +194,17 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
+    // U7 adds the Google return and the password recovery link (infrastructure-specification.md).
     "additional_redirect_urls": [
       "http://localhost:3000/auth/confirmar",
       "http://localhost:3000/auth/confirmar/convite/*",
+      "http://localhost:3000/auth/google/retorno",
+      "http://localhost:3000/auth/recuperar",
     ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
-    "jwt_expiry": 3600,
+    // U7 (NFR14.15): 900 s in every environment; a revoked session's access token is refused by
+    // every database transaction anyway (private.assert_live_session).
+    "jwt_expiry": 900,
     // JWT issuer URL. If not set, defaults to auth.external_url.
     // "jwt_issuer": "",
     // Path to JWT signing key. DO NOT commit your signing keys file to git.
@@ -238,7 +243,8 @@
     // applied by the application (src/platform/rate-limit/).
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 100,
+      // U7 (NFR14.16): 30 per hour, confirmation and recovery together, as in the environments.
+      "email_sent": 30,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -300,6 +306,12 @@
         "confirmation": {
           "subject": "Confirme seu email no Orçabeto",
           "content_path": "./supabase/templates/confirmation.html",
+        },
+        // U7 (security-design §5): the recovery link opens /auth/recuperar with the token hash,
+        // without PKCE, so it works in another browser or device.
+        "recovery": {
+          "subject": "Crie uma nova senha no Orçabeto",
+          "content_path": "./supabase/templates/recovery.html",
         },
       },
 

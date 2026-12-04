@@ -126,7 +126,7 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
         }),
       );
     await expect(
-      withPersonTransaction(person.id, async (tx) => {
+      withPersonTransaction(person, async (tx) => {
         await publish(tx);
         throw new Error("failed after the cleanup");
       }),
@@ -134,7 +134,7 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
     expect(await categoryCount(space.organizerId)).toBe(2);
 
     // Published twice through the real registry: everything goes, with no error.
-    await withPersonTransaction(person.id, async (tx) => {
+    await withPersonTransaction(person, async (tx) => {
       await publish(tx);
       await publish(tx);
     });

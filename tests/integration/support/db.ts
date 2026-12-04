@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, expect } from "vitest";
+import type { NewPolicyAcceptance } from "@/account/domain/policy-acceptance";
+import { currentVersions } from "@/account/legal/catalog";
 
 // Connections used by the integration tests against the local Supabase.
 // - admin: the migration owner (`postgres`), only for arranging data and reading the catalog.
@@ -44,6 +46,62 @@ export function asPerson<T>(sql: Sql, personId: string, fn: (tx: TxSql) => Promi
   }) as Promise<T>;
 }
 
+/** U7: the person and the session of an access token, as withPersonTransaction receives them. */
+export interface LiveSession {
+  personId: string;
+  sessionId: string;
+}
+
+/**
+ * U7 (NFR14.15): writes a row in auth.sessions for the test person, as the database owner, and
+ * returns `{ personId, sessionId }`. Deleting the row simulates "Sair", a password change or the
+ * account deletion.
+ */
+export async function liveSession(person: { id: string } | string): Promise<LiveSession> {
+  const personId = typeof person === "string" ? person : person.id;
+  const sessionId = randomUUID();
+  const admin = sessionAdmin();
+  await admin`insert into auth.sessions (id, user_id, created_at, updated_at, aal)
+              values (${sessionId}, ${personId}, now(), now(), 'aal1')`;
+  return { personId, sessionId };
+}
+
+/** U7: removes a session row, like "Sair" on that device. */
+export async function endSession(session: LiveSession): Promise<void> {
+  await sessionAdmin()`delete from auth.sessions where id = ${session.sessionId}`;
+}
+
+let sessionAdminSql: Sql | undefined;
+function sessionAdmin(): Sql {
+  sessionAdminSql ??= open(required("LOCAL_DB_ADMIN_URL"));
+  return sessionAdminSql;
+}
+afterAll(() => {
+  sessionAdminSql = undefined;
+});
+
+/**
+ * U7: runs `fn` in one transaction as app_server, opened exactly as withPersonTransaction does,
+ * with the live-session check in the same command (security-design §1).
+ */
+export function asLivePerson<T>(
+  sql: Sql,
+  session: LiveSession,
+  fn: (tx: TxSql) => Promise<T>,
+): Promise<T> {
+  return sql.begin(async (tx) => {
+    const claims = JSON.stringify({
+      sub: session.personId,
+      role: "authenticated",
+      session_id: session.sessionId,
+    });
+    await tx`select set_config('role', 'authenticated', true),
+                    set_config('request.jwt.claims', ${claims}, true),
+                    private.assert_live_session(${session.sessionId}::uuid, ${session.personId}::uuid)`;
+    return fn(tx);
+  }) as Promise<T>;
+}
+
 /** Runs `fn` as `authenticated` but without any identity (no claims). */
 export function asAnonymousAuthenticated<T>(sql: Sql, fn: (tx: TxSql) => Promise<T>): Promise<T> {
   return sql.begin(async (tx) => {
@@ -52,10 +110,22 @@ export function asAnonymousAuthenticated<T>(sql: Sql, fn: (tx: TxSql) => Promise
   }) as Promise<T>;
 }
 
-export interface TestPerson {
+/**
+ * A confirmed test user. U7 (NFR14.15): it also carries one live device session, so it can be
+ * passed as the `PersonSession` of withPersonTransaction and of the use cases.
+ */
+export interface TestPerson extends LiveSession {
   id: string;
   email: string;
   password: string;
+}
+
+/** U7 (BR21.3): the acceptance of the current versions that an activation requires. */
+export function testAcceptance(
+  channel: NewPolicyAcceptance["channel"] = "signup-form",
+  acceptedAt = new Date(),
+): NewPolicyAcceptance {
+  return { ...currentVersions(acceptedAt), acceptedAt, channel };
 }
 
 export function uniqueEmail(prefix = "a"): string {
@@ -87,7 +157,8 @@ export async function createAuthUser(
     throw new Error(`admin createUser failed: HTTP ${response.status} ${await response.text()}`);
   }
   const body = (await response.json()) as { id: string };
-  return { id: body.id, email, password };
+  const session = await liveSession(body.id);
+  return { id: body.id, email, password, ...session };
 }
 
 /** Expects a database error with the given SQLSTATE code. */

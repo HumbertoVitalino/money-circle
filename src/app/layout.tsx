@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter } from "next/font/google";
+import { cookies } from "next/headers";
+import { parseTheme, THEME_COOKIE, themeClassName } from "@/account/domain/theme";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
@@ -32,9 +34,14 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+/**
+ * U7 (BR21.15): the theme of this device is read on the server from the `theme` cookie and put
+ * on <html> before the first paint; "Automático" (or no cookie) follows the device.
+ */
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <html lang="pt-BR" className={cn(fraunces.variable, inter.variable)}>
+    <html lang="pt-BR" className={cn(fraunces.variable, inter.variable, themeClassName(theme))}>
       <body className="bg-background text-foreground font-sans antialiased">{children}</body>
     </html>
   );

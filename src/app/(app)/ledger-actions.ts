@@ -26,7 +26,7 @@ import {
 
 async function deps() {
   const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
-  return { meta, identity: await getIdentity(jar) };
+  return { meta, jar, identity: await getIdentity(jar) };
 }
 
 /** The list, the totals of later Units and the recurring screen must not show the old rows. */

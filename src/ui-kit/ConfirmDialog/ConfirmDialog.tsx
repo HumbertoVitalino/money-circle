@@ -24,6 +24,8 @@ export interface ConfirmDialogProps {
   /** Gives the focus back to the element that opened the dialog. */
   returnFocus?: () => void;
   testId?: string;
+  /** U7 (BR21.16): the action stays disabled until the confirmation is typed. */
+  confirmDisabled?: boolean;
 }
 
 export function ConfirmDialog({
@@ -38,24 +40,32 @@ export function ConfirmDialog({
   onClose,
   returnFocus,
   testId = "confirm-dialog",
+  confirmDisabled = false,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
 
   async function confirm() {
-    if (busy) return;
+    if (busy || confirmDisabled) return;
     setBusy(true);
     setError(null);
+    let failed = false;
     try {
       const problem = await onConfirm();
-      if (problem) setError(problem);
-      else onClose();
+      if (problem) {
+        setError(problem);
+        failed = true;
+      } else onClose();
     } catch {
       setError("Algo deu errado. Tente de novo.");
+      failed = true;
     } finally {
       setBusy(false);
     }
+    // U7 (F8.5): after a failure the focus goes to the action, to try again.
+    if (failed) requestAnimationFrame(() => confirmRef.current?.focus());
   }
 
   return (
@@ -117,9 +127,10 @@ export function ConfirmDialog({
               </Button>
             </AlertDialog.Cancel>
             <Button
+              ref={confirmRef}
               variant="destructive"
               block
-              disabled={busy}
+              disabled={busy || confirmDisabled}
               onClick={() => void confirm()}
               data-testid={`${testId}-confirm`}
             >

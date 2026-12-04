@@ -35,7 +35,7 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const asAna = <T>(work: (tx: PersonTx) => Promise<T>) => withPersonTransaction(ana.id, work);
+const asAna = <T>(work: (tx: PersonTx) => Promise<T>) => withPersonTransaction(ana, work);
 
 function newPurchase(cardId: string, key: string, total = 240_000): NewPurchase {
   return {

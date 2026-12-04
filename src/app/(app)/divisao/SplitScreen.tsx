@@ -73,13 +73,21 @@ export function SplitScreen(props: SplitScreenProps) {
   const request = useRef(0);
   const openRef = useRef<HTMLButtonElement>(null);
   const withdrawRef = useRef<HTMLButtonElement>(null);
+  const withdrawn = useRef(false);
   const currentMonth = initial.view.currentMonth;
 
+  /**
+   * Reads a month. `refresh` reads the shown month again in place (after saving the income or
+   * withdrawing the consent): the card stays mounted, so the focus given back by the dialog to
+   * "Editar" or "Informar" is not lost (NFR8.6).
+   */
   const load = useCallback(
-    async (target: string) => {
+    async (target: string, refresh = false) => {
       const ticket = ++request.current;
-      setMonth(target);
-      setStatus("loading");
+      if (!refresh) {
+        setMonth(target);
+        setStatus("loading");
+      }
       try {
         const result = await loadMonth({ organizerId: organizer.organizerId, month: target });
         if (ticket !== request.current) return;
@@ -159,7 +167,10 @@ export function SplitScreen(props: SplitScreenProps) {
                 {me.incomeCents !== null ? formatBRL(me.incomeCents) : "não informada"}
               </p>
               <div className="mt-2 flex items-center justify-between gap-3">
-                <p className="text-[13px] text-muted-foreground" data-testid="income-card-visibility">
+                <p
+                  className="text-[13px] text-muted-foreground"
+                  data-testid="income-card-visibility"
+                >
                   {VISIBILITY_TEXT[me.visibility]}
                 </p>
                 <Button
@@ -213,7 +224,11 @@ export function SplitScreen(props: SplitScreenProps) {
         frozenReason={me.frozenReason}
         save={async (input) =>
           dialogResult(
-            await props.saveIncome({ organizerId: organizer.organizerId, month: view.month, ...input }),
+            await props.saveIncome({
+              organizerId: organizer.organizerId,
+              month: view.month,
+              ...input,
+            }),
           )
         }
         chooseVisibility={async (visibility) =>
@@ -223,7 +238,7 @@ export function SplitScreen(props: SplitScreenProps) {
         }
         onSaved={() => {
           setToast(SPLIT_TOASTS.incomeSaved);
-          void load(view.month);
+          void load(view.month, true);
         }}
       />
 
@@ -237,15 +252,21 @@ export function SplitScreen(props: SplitScreenProps) {
           try {
             const result = await props.withdrawConsent({ organizerId: organizer.organizerId });
             if (!result.ok) return result.message;
+            withdrawn.current = true;
             setToast(SPLIT_TOASTS.consentWithdrawn);
-            void load(view.month);
+            void load(view.month, true);
             return null;
           } catch {
             return APP_MESSAGES.unexpected;
           }
         }}
         onClose={() => setWithdrawing(false)}
-        returnFocus={() => (withdrawRef.current ?? openRef.current)?.focus()}
+        // After a withdrawal the button goes away with the consent: the focus goes to "Informar".
+        returnFocus={() => {
+          const target = withdrawn.current ? openRef.current : withdrawRef.current;
+          withdrawn.current = false;
+          (target ?? openRef.current)?.focus();
+        }}
         testId="withdraw-dialog"
       />
       <Toast message={toast} onDismiss={() => setToast(null)} />

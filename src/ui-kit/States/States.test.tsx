@@ -97,6 +97,22 @@ describe("extension points (contract 8)", () => {
         order: 50,
         href: "/perfil/recorrentes",
       },
+      // U7 (F7): Tema, Privacidade e dados, Sair and the destructive Excluir minha conta
+      { id: "theme", label: "Tema", order: 60, href: "/perfil#tema" },
+      {
+        id: "privacy",
+        label: "Privacidade e dados",
+        order: 70,
+        href: "/perfil/privacidade",
+      },
+      { id: "sign-out", label: "Sair", order: 80, href: "/perfil#sair" },
+      {
+        id: "delete-account",
+        label: "Excluir minha conta",
+        order: 90,
+        href: "/perfil#excluir",
+        destructive: true,
+      },
     ]);
   });
 

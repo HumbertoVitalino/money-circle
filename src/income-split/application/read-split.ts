@@ -145,7 +145,10 @@ export async function loadSplitMonth(
     members: memberViews(answer, labels, { membershipId: myId, incomeCents }),
     missingText:
       answer.status === "missing"
-        ? missingText(month, missing.filter((n): n is string => n !== undefined))
+        ? missingText(
+            month,
+            missing.filter((n): n is string => n !== undefined),
+          )
         : null,
     frozenText: reason ? frozenText(reason, who) : null,
     me: {

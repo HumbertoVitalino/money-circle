@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { deleteOrganizerFor } from "@/app/_server/organizer-use-cases";
 import { closeDatabase } from "@/platform/db/client";
-import { withPersonTransaction } from "@/platform/db/person-transaction";
+import { type PersonSession, withPersonTransaction } from "@/platform/db/person-transaction";
 import { createEvent } from "@/platform/events/events.v1";
 import { eventBus } from "@/platform/events/registry";
 import { adminSql, appServerSql, asPerson } from "../support/db";
@@ -91,7 +91,7 @@ describe("OrganizerDeleted, Ledger (U4) (BR18.1)", () => {
     const { cardId } = await fill(ana, casa, month);
     expect((await countsOf(casa.organizerId))?.tx).toBeGreaterThan(0);
 
-    const result = await deleteOrganizerFor(ana.id, { organizerId: casa.organizerId });
+    const result = await deleteOrganizerFor(ana, { organizerId: casa.organizerId });
 
     expect(result).toEqual({ ok: true, value: { organizerId: casa.organizerId } });
     expect(await countsOf(casa.organizerId)).toEqual({
@@ -104,7 +104,7 @@ describe("OrganizerDeleted, Ledger (U4) (BR18.1)", () => {
     // The card is the person's, not the organizer's.
     expect(await admin`select 1 from app.card where id = ${cardId}`).toHaveLength(1);
     // Repeating finds no membership and answers NOT_FOUND, without error.
-    expect(await deleteOrganizerFor(ana.id, { organizerId: casa.organizerId })).toMatchObject({
+    expect(await deleteOrganizerFor(ana, { organizerId: casa.organizerId })).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     });
@@ -149,7 +149,7 @@ describe("OrganizerDeleted, Ledger (U4) (BR18.1)", () => {
     await admin.unsafe("vacuum analyze app.transaction");
 
     const started = performance.now();
-    const result = await deleteOrganizerFor(ana.id, { organizerId: casa.organizerId });
+    const result = await deleteOrganizerFor(ana, { organizerId: casa.organizerId });
     const ms = performance.now() - started;
 
     expect(result.ok).toBe(true);
@@ -159,9 +159,9 @@ describe("OrganizerDeleted, Ledger (U4) (BR18.1)", () => {
 });
 
 describe("AccountDeleted, Ledger (U4) (BR18.2)", () => {
-  const publishAccountDeleted = (personId: string) =>
-    withPersonTransaction(personId, (tx) =>
-      eventBus.publish(tx, createEvent("AccountDeleted", { personId })),
+  const publishAccountDeleted = (session: PersonSession) =>
+    withPersonTransaction(session, (tx) =>
+      eventBus.publish(tx, createEvent("AccountDeleted", { personId: session.personId })),
     );
 
   it("deletes her cards and Pessoal; the shared purchases stay without a card and the totals do not change", async () => {
@@ -182,7 +182,7 @@ describe("AccountDeleted, Ledger (U4) (BR18.2)", () => {
     const totalsBefore = await admin`select sum(amount_cents)::int as total, count(*)::int as rows
                                      from app.transaction where organizer_id = ${casa.organizerId}`;
 
-    await publishAccountDeleted(ana.id);
+    await publishAccountDeleted(ana);
 
     expect(await countsOf(pessoal.organizerId)).toEqual({
       tx: 0,
@@ -205,7 +205,7 @@ describe("AccountDeleted, Ledger (U4) (BR18.2)", () => {
     expect(author?.status).toBe("ended");
 
     // Publishing again finds nothing to do, without error.
-    await publishAccountDeleted(ana.id);
+    await publishAccountDeleted(ana);
     expect(
       await admin`select 1 from app.installment_purchase where id = ${purchaseId}`,
     ).toHaveLength(1);

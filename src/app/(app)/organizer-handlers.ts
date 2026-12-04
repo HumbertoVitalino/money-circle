@@ -20,7 +20,7 @@ import {
 import { LIMIT_REASONS, type PreparedInvitation } from "@/organizers/application/invitations";
 import type { OrganizerCreated } from "@/organizers/application/manage-organizers";
 import { normalizeInvitedEmail } from "@/organizers/domain/invitation";
-import type { Identity } from "@/platform/auth/identity";
+import type { Identity, PersonSession } from "@/platform/auth/identity";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { type ActionFailureKind, type ActionResult, type AppDeps, guarded } from "./app-handlers";
 import { alreadyMemberMessage, organizerMessage } from "./messages";
@@ -56,13 +56,13 @@ const invalidInput = {
 function handle<Input, T>(
   route: string,
   schema: z.ZodType<Input>,
-  run: (personId: string, input: Input) => Promise<Result<T>>,
+  run: (session: PersonSession, input: Input) => Promise<Result<T>>,
 ) {
   return (raw: unknown, deps: AppDeps): Promise<ActionResult<T>> =>
     guarded(route, deps, async (identity: Identity) => {
       const parsed = schema.safeParse(raw);
       if (!parsed.success) return invalidInput;
-      return fromResult(await run(identity.personId, parsed.data));
+      return fromResult(await run(identity, parsed.data));
     });
 }
 
@@ -114,7 +114,7 @@ export async function handleInvite(
   const prepared = await guarded("invitation.create", deps, async (identity) => {
     const parsed = inviteInput.safeParse(raw);
     if (!parsed.success) return invalidInput;
-    const result = fromResult(await prepareInvitationFor(identity.personId, parsed.data));
+    const result = fromResult(await prepareInvitationFor(identity, parsed.data));
     if (!result.ok && result.reason === "invitation.alreadyMember") {
       return { ...result, message: alreadyMemberMessage(normalizeInvitedEmail(parsed.data.email)) };
     }
@@ -131,7 +131,7 @@ export async function handleResend(
   const prepared = await guarded("invitation.resend", deps, async (identity) => {
     const parsed = invitationInput.safeParse(raw);
     if (!parsed.success) return invalidInput;
-    return fromResult(await prepareResendFor(identity.personId, parsed.data));
+    return fromResult(await prepareResendFor(identity, parsed.data));
   });
   return deliver(prepared, deps);
 }

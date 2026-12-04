@@ -19,6 +19,7 @@ import { createMonthlyOverviewPort } from "@/monthly-overview/application/monthl
 import { resolveMonth } from "@/monthly-overview/domain/month-window";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import {
+  type PersonSession,
   type PersonTransactionOptions,
   withPersonTransaction,
 } from "@/platform/db/person-transaction";
@@ -49,7 +50,7 @@ function outcomeOf<T>(result: Result<T>): string {
 
 /** F1: the home of the month in the address (BR19.6), logged as overview.month. */
 export function loadHomeFor(
-  personId: string,
+  session: PersonSession,
   input: { month?: unknown },
   options: { now?: Date; correlationId: string },
 ): Promise<Result<HomeData>> {
@@ -58,7 +59,7 @@ export function loadHomeFor(
     OVERVIEW_ROUTES.month,
     options.correlationId,
     () =>
-      loadHome(personId, now, {
+      loadHome(session, now, {
         correlationId: options.correlationId,
         month: resolveMonth(input.month, now),
       }),
@@ -77,16 +78,16 @@ export interface SummaryData {
 
 /** F2, F3: the summary of the current organizer in one transaction (BR19.14, NFR1.18). */
 export function loadSummaryFor(
-  personId: string,
+  session: PersonSession,
   input: { month?: unknown },
   options: OverviewOptions = {},
 ): Promise<Result<SummaryData>> {
   const now = options.now ?? new Date();
   const month = resolveMonth(input.month, now);
   return withPersonTransaction(
-    personId,
+    session,
     async (tx) => {
-      const services = servicesFor(tx, personId, options.correlationId);
+      const services = servicesFor(tx, session.personId, options.correlationId);
       const current = await services.organizers.getLastUsedOrganizer();
       if (!current.ok) return current;
       const organizers = await services.organizers.listMyOrganizers();
@@ -113,29 +114,29 @@ export function loadSummaryFor(
 
 /** The /resumo page load, logged and measured as overview.month. */
 export function loadSummaryPage(
-  personId: string,
+  session: PersonSession,
   input: { month?: unknown },
   options: OverviewOptions & { correlationId: string },
 ): Promise<Result<SummaryData>> {
   return observe(
     OVERVIEW_ROUTES.month,
     options.correlationId,
-    () => loadSummaryFor(personId, input, options),
+    () => loadSummaryFor(session, input, options),
     outcomeOf,
   );
 }
 
 /** F4: the balance of the current month of each organizer of the switcher (BR19.7). */
 export function loadSwitcherBalancesFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerIds: string[] },
   options: OverviewOptions = {},
 ): Promise<Result<{ organizerId: string; balanceCents: number }[]>> {
   const month = monthOf(options.now ?? new Date());
   return withPersonTransaction(
-    personId,
+    session,
     (tx) => {
-      const services = servicesFor(tx, personId, options.correlationId);
+      const services = servicesFor(tx, session.personId, options.correlationId);
       return createMonthlyOverviewPort({
         organizers: services.organizers,
         ledger: services.ledger,
@@ -147,14 +148,14 @@ export function loadSwitcherBalancesFor(
 
 /** F5: the whole CSV of the person's organizers, built before anything is sent (NFR9.24). */
 export function exportTransactionsFor(
-  personId: string,
+  session: PersonSession,
   options: OverviewOptions = {},
 ): Promise<Result<ExportFile>> {
   const now = options.now ?? new Date();
   return withPersonTransaction(
-    personId,
+    session,
     (tx) => {
-      const services = servicesFor(tx, personId, options.correlationId);
+      const services = servicesFor(tx, session.personId, options.correlationId);
       return exportTransactions({
         organizers: services.organizers,
         ledger: services.ledger,

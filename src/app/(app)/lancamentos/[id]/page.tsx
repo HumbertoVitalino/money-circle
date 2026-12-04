@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { loadEditFor } from "@/app/_server/ledger-use-cases";
+import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
@@ -24,7 +25,7 @@ export default async function EditTransactionPage({ params }: { params: Promise<
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
   const { id } = await params;
-  const data = await loadEditFor(identity.personId, { transactionId: id });
+  const data = await orSessionEnded(loadEditFor(identity, { transactionId: id }));
   if (!data.ok) notFound();
 
   return (

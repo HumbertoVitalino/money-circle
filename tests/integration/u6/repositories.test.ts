@@ -42,7 +42,7 @@ afterAll(async () => {
 });
 
 const as = <T>(member: SplitMember, work: (tx: PersonTx) => Promise<T>) =>
-  withPersonTransaction(member.person.id, work);
+  withPersonTransaction(member.person, work);
 
 /** The 95th percentile of the samples, in milliseconds. */
 function p95(samples: number[]): number {
@@ -174,7 +174,11 @@ describe("the Ledger's split mark (BR20.7)", () => {
     const other = await arrangeSplitCasa(appServer, admin, ["Olga", "Paulo"]);
     const past = shiftMonth(month, -1);
     await arrangeExpense(admin, other, { month: past, amountCents: 1_000 });
-    await arrangeExpense(admin, other, { month: past, amountCents: 2_000, splitMode: "individual" });
+    await arrangeExpense(admin, other, {
+      month: past,
+      amountCents: 2_000,
+      splitMode: "individual",
+    });
     await arrangeExpense(admin, other, { month: past, amountCents: 4_000, kind: "income" });
     await arrangeExpense(admin, other, { month, amountCents: 8_000 });
     const total = await as(other.members[1]!, (tx) =>
@@ -275,7 +279,10 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
         if (await series.hasSeriesBehind(big.organizerId, month)) {
           await series.ensureMonth(big.organizerId, month);
         }
-        await createIncomeRepository(tx).findOwn(reader.membershipId, [shiftMonth(month, -1), month]);
+        await createIncomeRepository(tx).findOwn(reader.membershipId, [
+          shiftMonth(month, -1),
+          month,
+        ]);
         await createSharingSettingsRepository(tx).findOwn(reader.membershipId);
         return createSplitRepository(tx).monthSplit(big.organizerId, month);
       });
@@ -321,7 +328,7 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
     );
     expect(total).toContain("transaction_organizer_list_idx");
     // The ORM query of getSplitExpensesTotal is the same shape.
-    const orm = await withPersonTransaction(big.members[0]!.person.id, (tx) =>
+    const orm = await withPersonTransaction(big.members[0]!.person, (tx) =>
       tx.execute(
         sql`explain (format json) select coalesce(sum(amount_cents), 0) from app.transaction
             where organizer_id = ${big.organizerId}::uuid

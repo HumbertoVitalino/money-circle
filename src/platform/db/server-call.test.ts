@@ -18,8 +18,10 @@ function fakeClient(rows: unknown[] = [{ result: true }], error?: unknown) {
 }
 
 describe("withServerCall", () => {
-  it("accepts exactly the seven private functions (U1, and U3's preview and counters)", () => {
+  it("accepts exactly the U1 and U3 private functions and the U7 recovery-link marker", () => {
     expect([...SERVER_FUNCTIONS].sort()).toEqual([
+      "app.mark_recovery_link_used",
+      "app.recovery_link_was_used",
       "private.check_attempt",
       "private.health",
       "private.invitation_preview",

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { ACCOUNT_MESSAGES } from "@/app/account-messages";
 import { loadHomeFor } from "@/app/_server/overview-use-cases";
 import { requestMeta } from "@/app/_server/request";
+import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
@@ -28,19 +30,30 @@ export const dynamic = "force-dynamic";
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string | string[] }>;
+  searchParams: Promise<{ mes?: string | string[]; aviso?: string | string[] }>;
 }) {
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
 
   const now = new Date();
-  const [{ correlationId }, { mes }] = await Promise.all([requestMeta(), searchParams]);
-  const home = await loadHomeFor(identity.personId, { month: mes }, { now, correlationId });
+  const [{ correlationId }, { mes, aviso }] = await Promise.all([requestMeta(), searchParams]);
+  const home = await orSessionEnded(loadHomeFor(identity, { month: mes }, { now, correlationId }));
   if (!home.ok) return <SpaceNotReady retryAction={retryActivationAction} />;
   const { organizer } = home.value;
 
   return (
-    <HomeScreen
+    <>
+      {/* U7 (F4.4, BR21.11): after "Criar nova senha". A fixed value, never free text. */}
+      {aviso === "senha-alterada" ? (
+        <p
+          role="status"
+          className="mt-4 rounded-md bg-accent px-4 py-3 text-sm text-accent-foreground"
+          data-testid="password-changed"
+        >
+          {ACCOUNT_MESSAGES.passwordChanged}
+        </p>
+      ) : null}
+      <HomeScreen
       // A new organizer or another month starts a new list (BR9.3, BR19.6).
       key={`${organizer.organizerId}:${home.value.month}`}
       data={home.value}
@@ -59,6 +72,7 @@ export default async function HomePage({
       undoAction={undoTransactionAction}
       recordOptionsAction={recordOptionsAction}
       createCardAction={createCardAction}
-    />
+      />
+    </>
   );
 }

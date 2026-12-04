@@ -23,6 +23,8 @@ export const USAGE_TIMEOUT_MS = 1_000;
 
 export interface UsageRequest {
   personId: string;
+  /** U7 (NFR14.15): the device session, checked when the transaction opens. */
+  sessionId: string;
   organizerId: string;
   kind: TransactionKind;
 }
@@ -30,8 +32,8 @@ export interface UsageRequest {
 export type CountUsage = (request: UsageRequest) => Promise<Result<CategoryUsageV1[]>>;
 
 /** LedgerPortV1.getCategoryUsage in a transaction of its own, with a statement timeout. */
-const countUsage: CountUsage = ({ personId, organizerId, kind }) =>
-  withPersonTransaction(personId, async (tx) => {
+const countUsage: CountUsage = ({ personId, sessionId, organizerId, kind }) =>
+  withPersonTransaction({ personId, sessionId }, async (tx) => {
     await tx.execute(
       sql`select set_config('statement_timeout', ${String(USAGE_TIMEOUT_MS)}, true)`,
     );

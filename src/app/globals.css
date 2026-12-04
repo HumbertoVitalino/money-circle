@@ -3,8 +3,18 @@
 @import "shadcn/tailwind.css";
 @import "../ui-kit/tokens.css";
 
-/* One dark-theme mechanism: the device preference (see src/ui-kit/tokens.css). */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark theme: the device preference, unless this device chose "Claro" (.light) or "Escuro"
+   (.dark) on <html> (U7, BR21.15; see src/ui-kit/tokens.css). */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
   --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -12,10 +12,7 @@ import {
 } from "@/account/application/manage-cards";
 import type { CardV1 } from "@/account/contracts/account-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
-import {
-  changeSplitMode,
-  type ChangeSplitModeInput,
-} from "@/ledger/application/change-split-mode";
+import { changeSplitMode, type ChangeSplitModeInput } from "@/ledger/application/change-split-mode";
 import {
   deleteTransaction,
   type DeleteTransactionInput,
@@ -37,14 +34,18 @@ import {
 } from "@/ledger/application/manage-recurring";
 import { undoTransaction, type UndoInput } from "@/ledger/application/undo-transaction";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
-import { type PersonTx, withPersonTransaction } from "@/platform/db/person-transaction";
+import {
+  type PersonSession,
+  type PersonTx,
+  withPersonTransaction,
+} from "@/platform/db/person-transaction";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { isUuid, notFound, ok } from "@/shared-kernel/result";
 import { orderByUse } from "./quick-record-categories";
 import { servicesFor, type Services, type TransactionItem, toItems } from "./use-cases";
 
-function run<T>(personId: string, work: (services: Services) => Promise<T>): Promise<T> {
-  return withPersonTransaction(personId, (tx: PersonTx) => work(servicesFor(tx, personId)));
+function run<T>(session: PersonSession, work: (services: Services) => Promise<T>): Promise<T> {
+  return withPersonTransaction(session, (tx: PersonTx) => work(servicesFor(tx, session.personId)));
 }
 
 /** The organizer as the screens show it, when the person is an active member. */
@@ -66,11 +67,11 @@ export interface RecordOptions {
 
 /** F1: the categories of another organizer chosen in "Hoje · Casa", the most used first. */
 export async function loadRecordOptionsFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string },
   options: { correlationId?: string } = {},
 ): Promise<Result<RecordOptions>> {
-  const read = await run(personId, async (services) => {
+  const read = await run(session, async (services) => {
     const expense = await services.categories.orderForQuickRecord(input.organizerId, "expense", []);
     if (!expense.ok) return expense;
     const income = await services.categories.orderForQuickRecord(input.organizerId, "income", []);
@@ -80,7 +81,7 @@ export async function loadRecordOptionsFor(
   if (!read.ok) return read;
   const order = (kind: "expense" | "income", categories: CategoryNameV1[]) =>
     orderByUse(
-      { personId, organizerId: input.organizerId, kind, categories },
+      { ...session, organizerId: input.organizerId, kind, categories },
       { correlationId: options.correlationId },
     );
   return ok({
@@ -92,10 +93,10 @@ export async function loadRecordOptionsFor(
 
 /** F2, BR14.4: "Desfazer" in the toast. */
 export function undoTransactionFor(
-  personId: string,
+  session: PersonSession,
   input: UndoInput,
 ): Promise<Result<{ undone: boolean }>> {
-  return run(personId, (services) => undoTransaction(input, services.ledgerDeps));
+  return run(session, (services) => undoTransaction(input, services.ledgerDeps));
 }
 
 // --- Edit screen (T6) ---------------------------------------------------------------------
@@ -116,10 +117,10 @@ export interface EditScreenData {
 
 /** F3.1: the transaction of the address, in whichever organizer of the person it is. */
 export function loadEditFor(
-  personId: string,
+  session: PersonSession,
   input: { transactionId: string },
 ): Promise<Result<EditScreenData>> {
-  return run(personId, async (services) => {
+  return run(session, async (services) => {
     const found = isUuid(input.transactionId)
       ? await services.transactions.findById(input.transactionId)
       : null;
@@ -162,10 +163,10 @@ export function loadEditFor(
 
 /** F3, BR14.5, BR15.3, BR15.4: saves a single transaction or an occurrence. */
 export function editTransactionFor(
-  personId: string,
+  session: PersonSession,
   input: EditTransactionInput,
 ): Promise<Result<TransactionItem>> {
-  return run(personId, async (services) => {
+  return run(session, async (services) => {
     const saved = await editTransaction(input, services.ledgerDeps);
     if (!saved.ok) return saved;
     const [item] = await toItems(services, input.organizerId, [saved.value]);
@@ -175,10 +176,10 @@ export function editTransactionFor(
 
 /** U6 (BR20.7): "Dividida / Individual" changed alone, logged as transaction.split_mode. */
 export function changeSplitModeFor(
-  personId: string,
+  session: PersonSession,
   input: ChangeSplitModeInput,
 ): Promise<Result<TransactionItem>> {
-  return run(personId, async (services) => {
+  return run(session, async (services) => {
     const saved = await changeSplitMode(input, services.ledgerDeps);
     if (!saved.ok) return saved;
     const [item] = await toItems(services, input.organizerId, [saved.value]);
@@ -188,18 +189,18 @@ export function changeSplitModeFor(
 
 /** F3, BR17.6: saves the whole purchase. */
 export function editPurchaseFor(
-  personId: string,
+  session: PersonSession,
   input: EditPurchaseInput,
 ): Promise<Result<PurchaseSummary>> {
-  return run(personId, (services) => editPurchase(input, services.ledgerDeps));
+  return run(session, (services) => editPurchase(input, services.ledgerDeps));
 }
 
 /** F3, BR14.6, BR15.7, BR17.7: deletes after the confirmation. */
 export function deleteTransactionFor(
-  personId: string,
+  session: PersonSession,
   input: DeleteTransactionInput,
 ): Promise<Result<{ deleted: DeletedWhat; count: number }>> {
-  return run(personId, (services) => deleteTransaction(input, services.ledgerDeps));
+  return run(session, (services) => deleteTransaction(input, services.ledgerDeps));
 }
 
 // --- Recurring (T11) ----------------------------------------------------------------------
@@ -211,8 +212,8 @@ export interface RecurringData {
 }
 
 /** F5: the active series of the current organizer (BR2.4). */
-export function loadRecurringFor(personId: string): Promise<Result<RecurringData>> {
-  return run(personId, async (services) => {
+export function loadRecurringFor(session: PersonSession): Promise<Result<RecurringData>> {
+  return run(session, async (services) => {
     const current = await services.organizers.getLastUsedOrganizer();
     if (!current.ok) return current;
     const organizer = await organizerOf(services, current.value);
@@ -232,10 +233,10 @@ export function loadRecurringFor(personId: string): Promise<Result<RecurringData
 
 /** F5.2, BR15.5: "Encerrar a partir de…". */
 export function endRecurringFor(
-  personId: string,
+  session: PersonSession,
   input: { organizerId: string; seriesId: string; fromMonth: string },
 ): Promise<Result<{ seriesId: string; deleted: boolean }>> {
-  return run(personId, (services) =>
+  return run(session, (services) =>
     endRecurring(input, {
       organizers: services.organizers,
       categories: services.categories,
@@ -251,34 +252,34 @@ function cardDeps(personId: string, services: Services): CardDeps {
 }
 
 /** F6.1: the person's cards, active first. */
-export function loadCardsFor(personId: string): Promise<Result<CardItem[]>> {
-  return run(personId, (services) => listCards(cardDeps(personId, services)));
+export function loadCardsFor(session: PersonSession): Promise<Result<CardItem[]>> {
+  return run(session, (services) => listCards(cardDeps(session.personId, services)));
 }
 
 export function createCardFor(
-  personId: string,
+  session: PersonSession,
   input: { name: string; closingDay: number },
 ): Promise<Result<CardItem>> {
-  return run(personId, (services) => createCard(input, cardDeps(personId, services)));
+  return run(session, (services) => createCard(input, cardDeps(session.personId, services)));
 }
 
 export function updateCardFor(
-  personId: string,
+  session: PersonSession,
   input: { cardId: string; name: string; closingDay: number },
 ): Promise<Result<CardItem>> {
-  return run(personId, (services) => updateCard(input, cardDeps(personId, services)));
+  return run(session, (services) => updateCard(input, cardDeps(session.personId, services)));
 }
 
 export function archiveCardFor(
-  personId: string,
+  session: PersonSession,
   input: { cardId: string },
 ): Promise<Result<CardItem>> {
-  return run(personId, (services) => archiveCard(input, cardDeps(personId, services)));
+  return run(session, (services) => archiveCard(input, cardDeps(session.personId, services)));
 }
 
 export function restoreCardFor(
-  personId: string,
+  session: PersonSession,
   input: { cardId: string },
 ): Promise<Result<CardItem>> {
-  return run(personId, (services) => restoreCard(input, cardDeps(personId, services)));
+  return run(session, (services) => restoreCard(input, cardDeps(session.personId, services)));
 }

@@ -84,7 +84,7 @@ afterAll(async () => {
 });
 
 const as = <T>(person: NamedPerson, work: (tx: PersonTx) => Promise<T>) =>
-  withPersonTransaction(person.id, work);
+  withPersonTransaction(person, work);
 
 describe("findMonthRange (BR19.8, NFR10.12)", () => {
   it("answers the first and the last date of the organizers, future dates included", async () => {

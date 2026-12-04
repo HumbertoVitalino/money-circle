@@ -22,7 +22,7 @@ afterAll(async () => {
 
 describe("withPersonTransaction against the local Supabase", () => {
   it("applies role and identity inside the transaction", async () => {
-    const rows = await withPersonTransaction(person.id, (tx) =>
+    const rows = await withPersonTransaction(person, (tx) =>
       tx.execute<{ uid: string; role: string }>(
         sql`select auth.uid()::text as uid, current_user::text as role`,
       ),
@@ -31,7 +31,7 @@ describe("withPersonTransaction against the local Supabase", () => {
   });
 
   it("returns the connection to the pool without role or identity", async () => {
-    await withPersonTransaction(person.id, (tx) => tx.execute(sql`select 1`));
+    await withPersonTransaction(person, (tx) => tx.execute(sql`select 1`));
     const [after] = await getDatabase().client<{ role: string; claims: string | null }[]>`
       select current_user::text as role, nullif(current_setting('request.jwt.claims', true), '') as claims`;
     expect(after).toEqual({ role: "app_server", claims: null });
@@ -39,7 +39,7 @@ describe("withPersonTransaction against the local Supabase", () => {
 
   it("rolls everything back when the work fails", async () => {
     await expect(
-      withPersonTransaction(person.id, async (tx) => {
+      withPersonTransaction(person, async (tx) => {
         await tx.insert(userProfile).values({
           personId: person.id,
           displayName: "Ana",
@@ -54,7 +54,7 @@ describe("withPersonTransaction against the local Supabase", () => {
   });
 
   it("commits the work when it succeeds", async () => {
-    await withPersonTransaction(person.id, (tx) =>
+    await withPersonTransaction(person, (tx) =>
       tx.insert(userProfile).values({
         personId: person.id,
         displayName: "Ana",
@@ -68,15 +68,15 @@ describe("withPersonTransaction against the local Supabase", () => {
   });
 
   it("opens nothing without a person", async () => {
-    await expect(withPersonTransaction("", async () => 1)).rejects.toBeInstanceOf(
-      MissingIdentityError,
-    );
+    await expect(
+      withPersonTransaction({ personId: "", sessionId: person.sessionId }, async () => 1),
+    ).rejects.toBeInstanceOf(MissingIdentityError);
   });
 
   it("surfaces a refused write as the driver error with its SQLSTATE", async () => {
     const other = await createAuthUser("b");
     await expect(
-      withPersonTransaction(person.id, (tx) =>
+      withPersonTransaction(person, (tx) =>
         tx.insert(userProfile).values({ personId: other.id, displayName: "X", email: other.email }),
       ),
     ).rejects.toMatchObject({ code: "42501" });

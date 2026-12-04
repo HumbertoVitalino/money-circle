@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditScreenData } from "@/app/_server/ledger-use-cases";
@@ -229,5 +229,75 @@ describe("EditScreen of an installment (BR17.6, BR17.7)", () => {
     expect(centsToInput(31_240)).toBe("312,40");
     expect(centsToInput(1)).toBe("0,01");
     expect(centsToInput(999_999_999)).toBe("9.999.999,99");
+  });
+});
+
+// U6 (BR20.7, AC5.3.2, NFR8.6): "Dividida / Individual" on the edit screen (T6).
+function withSplit(
+  type: "single" | "occurrence" | "installment",
+  splitMode: "split" | "individual" | null,
+  organizer: Partial<EditScreenData["organizer"]> = {},
+): EditScreenData {
+  const base = data(type);
+  return {
+    ...base,
+    organizer: { ...base.organizer, ...organizer },
+    editable: {
+      ...base.editable,
+      transaction: { ...base.editable.transaction, splitMode },
+    } as EditScreenData["editable"],
+  };
+}
+
+describe("EditScreen: split mark (U6, T6)", () => {
+  it("shows the mark of the expense and saves a change of only the mark through splitModeAction", async () => {
+    const splitModeAction = vi.fn(async () => ({ ok: true as const, value: {} as never }));
+    const props = setup("single", { data: withSplit("single", "split"), splitModeAction });
+    expect(screen.getByRole("group", { name: "Divisão da despesa" })).toBeInTheDocument();
+    expect(screen.getByTestId("edit-split-mode-split")).toBeChecked();
+    expect(screen.getByTestId("edit-save")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("edit-split-mode-individual"));
+    expect(screen.getByTestId("edit-save")).toBeEnabled();
+    await userEvent.click(screen.getByTestId("edit-save"));
+    await waitFor(() =>
+      expect(splitModeAction).toHaveBeenCalledWith({
+        organizerId: ORGANIZER,
+        transactionId: TX,
+        splitMode: "individual",
+      }),
+    );
+    expect(props.editAction).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/inicio");
+  });
+
+  it("sends the mark with the other changes, and for a recurring with the chosen scope", async () => {
+    const splitModeAction = vi.fn();
+    const props = setup("occurrence", {
+      data: withSplit("occurrence", "individual"),
+      splitModeAction,
+    });
+    await userEvent.click(screen.getByTestId("edit-split-mode-split"));
+    await userEvent.click(screen.getByTestId("edit-save"));
+    expect(await screen.findByTestId("scope-dialog")).toHaveTextContent("O que deve mudar?");
+    await userEvent.click(screen.getByTestId("scope-continue"));
+    await waitFor(() =>
+      expect(props.editAction).toHaveBeenCalledWith(
+        expect.objectContaining({ scope: "only", splitMode: "split" }),
+      ),
+    );
+    expect(splitModeAction).not.toHaveBeenCalled();
+  });
+
+  it("shows no mark in Pessoal, with a single active member or for a transaction without a mark", () => {
+    setup("single", { data: withSplit("single", null) });
+    expect(screen.queryByTestId("edit-split-mode")).not.toBeInTheDocument();
+    cleanup();
+    setup("single", { data: withSplit("single", "split", { activeMemberCount: 1 }) });
+    expect(screen.queryByTestId("edit-split-mode")).not.toBeInTheDocument();
+    cleanup();
+    setup("single", {
+      data: withSplit("single", "split", { kind: "personal", activeMemberCount: 1 }),
+    });
+    expect(screen.queryByTestId("edit-split-mode")).not.toBeInTheDocument();
   });
 });

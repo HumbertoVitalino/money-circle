@@ -28,7 +28,7 @@ Para cada ambiente, no painel do Supabase:
 1. Crie o projeto na região **South America (São Paulo) — `sa-east-1`**. Anote a referência do projeto e a senha do banco (dono das migrações) no seu gerenciador de senhas.
 2. **Authentication → URL Configuration:**
    - _Site URL_: o domínio da aplicação do ambiente (o mesmo valor de `APP_ORIGIN`);
-   - _Redirect URLs_: `<APP_ORIGIN>/auth/confirmar` e `<APP_ORIGIN>/auth/confirmar/convite/*` (U3: o cadastro feito a partir de um convite volta para ele).
+   - _Redirect URLs_: exatamente `<APP_ORIGIN>/auth/confirmar`, `<APP_ORIGIN>/auth/confirmar/convite/*` (U3: o cadastro feito a partir de um convite volta para ele), `<APP_ORIGIN>/auth/google/retorno` e `<APP_ORIGIN>/auth/recuperar` (U7). Nenhum outro endereço: a conferência do Auth (seção 7) recusa a lista com sobra ou falta.
 3. **Authentication → Providers → Email:** confirmação de email ligada; senha mínima de 8 caracteres com letras e números.
 4. **Authentication → Email Templates → Confirm signup:** copie o conteúdo de `supabase/templates/confirmation.html`. O link usa `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`: o endereço de volta é `/auth/confirmar`, ou `/auth/confirmar/convite/<código>` quando a pessoa segue um convite (BR10.6).
 5. **Authentication → Rate Limits:** entradas e cadastros em 300 a cada 5 minutos (teto geral; os limites por pessoa são da aplicação).
@@ -60,13 +60,15 @@ Para cada ambiente, no painel do Supabase:
 | `SMTP_USER`, `SMTP_PASSWORD` | a credencial SMTP do provedor, de preferência separada da usada pelo Supabase Auth                         |
 | `INVITE_FROM`                | o endereço remetente dos convites, no domínio com SPF e DKIM                                               |
 | `HEALTH_CHECK_TOKEN`         | 64 caracteres aleatórios, diferente por ambiente; o mesmo valor vai no segredo do ambiente no GitHub       |
+| `SESSION_META_SECRET`        | U7: exatamente 64 caracteres aleatórios, diferente por ambiente (assina o cookie `session_meta`)           |
+| `PRIVACY_CONTACT_EMAIL`      | U7: o email dos pedidos sobre dados pessoais, mostrado em "Privacidade e dados" (não é segredo)            |
 
 ## 4. GitHub
 
 1. **Branches protegidas** (`develop` e `main`): exigir pull request, proibir push direto, exigir a verificação `ci`. Em `main`, exigir também `entrega-homologacao`.
 2. **Ambientes** `homologacao` (liberado só para `develop`) e `producao` (liberado só para `main`, alterável só por você), cada um com:
    - segredos: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `HEALTH_CHECK_TOKEN` (U3) e, só em homologação, `E2E_TEST_PASSWORD`;
-   - variáveis: `SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST` e, só em homologação, `E2E_TEST_EMAIL`.
+   - variáveis: `SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST`, `APP_ORIGIN` (U7: o mesmo domínio da Vercel, usado pela conferência do Auth) e, só em homologação, `E2E_TEST_EMAIL`.
 
 ## 5. Conta de teste de homologação
 
@@ -87,3 +89,25 @@ O teste ponta a ponta de homologação não cria conta nem lê email. Crie uma v
 - **Sem as variáveis SMTP:** convidar responde "O convite foi criado, mas o email não foi enviado. Tente reenviar." e o resto do produto continua funcionando.
 - Liste o provedor como operador na política de privacidade e registre a região dele.
 - Localmente não há envio real: o capturador do Supabase local recebe os emails. `supabase/config.jsonc` expõe a porta SMTP dele (`54325`) e `scripts/local-env.mjs` grava `SMTP_HOST=127.0.0.1`, `SMTP_PORT=54325`, `INVITE_FROM`, usuário e senha vazios e um `HEALTH_CHECK_TOKEN` local no `.env.local`.
+
+## 7. Autenticação completa (U7)
+
+Antes do merge da U7 em cada ambiente, no painel do Supabase daquele projeto:
+
+1. **Authentication → Providers → Google:** ligue o provedor com o ID e o segredo do cliente OAuth do Google Cloud daquele ambiente (um cliente para homologação, outro para produção). No Google Cloud, o endereço de volta autorizado é `https://<ref>.supabase.co/auth/v1/callback`. O segredo fica só no painel do Supabase.
+2. **Authentication → Email Templates → Reset password:** copie `supabase/templates/recovery.html`, com o assunto "Crie uma nova senha no Orçabeto". O link leva a `{{ .SiteURL }}/auth/recuperar?token_hash={{ .TokenHash }}`, sem PKCE, e só o botão "Continuar" da página gasta o link (um leitor automático de emails não o gasta).
+3. **Authentication → Sessions e Configuration:** token de acesso de 900 s (_JWT expiry_), rotação dos tokens de renovação ligada com intervalo de reuso de 10 s, expiração do link de email (_Email OTP expiration_) de 3600 s.
+4. **Authentication → Rate Limits:** 30 emails por hora (confirmação e recuperação juntas).
+5. **Authentication → SMTP Settings:** o SMTP próprio continua ligado (seção 6).
+6. **URL Configuration:** os quatro endereços de volta da seção 2.
+7. Na Vercel, cadastre `SESSION_META_SECRET` e `PRIVACY_CONTACT_EMAIL` (seção 3); no GitHub, a variável `APP_ORIGIN` de cada ambiente (seção 4).
+
+A conferência do Auth (`scripts/check-auth-config.mjs`) lê a configuração pela API de gerenciamento antes das migrações e a cada segunda-feira (`auth-config.yml`), e compara só estes campos: `jwt_exp` (900), `refresh_token_rotation_enabled` (ligado), `security_refresh_token_reuse_interval` (10), `mailer_otp_exp` (3600), `rate_limit_email_sent` (30), `external_google_enabled` (ligado), `external_google_client_id` e `smtp_host` (preenchidos), `site_url` (o `APP_ORIGIN`) e `uri_allow_list` (exatamente os quatro endereços). A saída é "ok" ou os nomes dos campos que divergem, nunca os valores. Uma diferença bloqueia a publicação, salvo a saída de emergência (`volta-atras.md`).
+
+Para rodar a conferência na sua máquina:
+
+```bash
+SUPABASE_ACCESS_TOKEN='<token>' SUPABASE_PROJECT_REF='<ref>' APP_ORIGIN='https://<domínio>' node scripts/check-auth-config.mjs
+```
+
+Localmente, `supabase/config.jsonc` já traz a mesma configuração (token de 900 s, `otp_expiry` 3600, o modelo de recuperação e os endereços de volta). Depois de mudar o `config.jsonc`, reinicie o Supabase local (`npx supabase stop` e `npm run db:start`) para o Auth carregar a mudança. O Google não roda localmente: o botão "Entrar com Google" só funciona nos ambientes.

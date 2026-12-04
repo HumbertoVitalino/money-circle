@@ -10,6 +10,7 @@ import { Button } from "@/ui-kit/Button/Button";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { type AuthAction, INITIAL_AUTH_STATE } from "../auth-state";
 import { AUTH_MESSAGES, fieldMessage } from "../messages";
+import { RECOVERY_PATH, rememberRecoveryEmail } from "../recovery-email";
 import { ResendLink } from "../ResendLink";
 
 export type LinkNotice = "invalido" | "indisponivel" | null;
@@ -18,10 +19,13 @@ export function SignInForm({
   signInAction,
   resendAction,
   linkNotice = null,
+  notice = null,
 }: {
   signInAction: AuthAction;
   resendAction: AuthAction;
   linkNotice?: LinkNotice;
+  /** U7: "Sua conta foi excluída.", "Nada foi guardado.", session ended or Google failed. */
+  notice?: string | null;
 }) {
   const [state, dispatch] = useActionState(signInAction, INITIAL_AUTH_STATE);
   const [pending, startTransition] = useTransition();
@@ -59,6 +63,15 @@ export function SignInForm({
           {linkNotice === "invalido"
             ? AUTH_MESSAGES.linkInvalid
             : "Não foi possível confirmar agora. Tente de novo em alguns minutos."}
+        </p>
+      ) : null}
+      {notice ? (
+        <p
+          role="status"
+          className="rounded-md bg-accent px-4 py-3 text-sm text-accent-foreground"
+          data-testid="signin-notice"
+        >
+          {notice}
         </p>
       ) : null}
       <TextField
@@ -99,6 +112,15 @@ export function SignInForm({
       <Button type="submit" block disabled={pending} data-testid="signin-submit">
         {pending ? "Entrando…" : "Entrar"}
       </Button>
+      {/* U7 (F4.1, BR21.20): the typed email goes to T2 through this tab's storage, never the URL. */}
+      <Link
+        href={RECOVERY_PATH}
+        onClick={() => rememberRecoveryEmail(email)}
+        className="self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
+        data-testid="forgot-password"
+      >
+        Esqueci minha senha
+      </Link>
       <p className="text-sm text-muted-foreground">
         Ainda não tem conta?{" "}
         <Link
@@ -109,6 +131,17 @@ export function SignInForm({
           Criar conta
         </Link>
       </p>
+    </form>
+  );
+}
+
+/** U7 (F2, BR21.6): a POST, so the proxy checks the origin before the PKCE flow starts. */
+export function GoogleSignIn() {
+  return (
+    <form method="post" action="/auth/google" className="mt-4" data-testid="google-form">
+      <Button type="submit" variant="outline" block data-testid="google-sign-in">
+        Entrar com Google
+      </Button>
     </form>
   );
 }

@@ -21,7 +21,8 @@
     "db:start": "supabase start && node scripts/local-env.mjs",
     "db:reset": "supabase db reset --no-seed && node scripts/local-env.mjs",
     "db:generate": "drizzle-kit generate",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "ops:redelete": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/ts-paths-register.mjs scripts/ops-redelete.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

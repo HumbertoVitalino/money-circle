@@ -17,7 +17,10 @@ Nenhuma senha, chave ou credencial fica no código ou no repositório (NFR4.1). 
 | Credenciais SMTP da confirmação de conta                                             | Configuração do Supabase Auth (painel)                                                                                | Supabase                                      |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `INVITE_FROM` (convites, U3) | Vercel, por ambiente; `.env.local` aponta para o capturador local                                                     | Só o servidor (envio dos convites)            |
 | `HEALTH_CHECK_TOKEN` (conferência de SMTP, U3)                                       | Vercel e segredo dos ambientes `homologacao` e `producao` no GitHub, 64 caracteres aleatórios, diferente por ambiente | `/api/saude/email` e `deliver.yml` (conferir) |
-| `BACKUP_PASSPHRASE`                                                                  | Só no gerenciador de senhas                                                                                           | Você                                          |
+| `BACKUP_PASSPHRASE`                                                                  | Só no gerenciador de senhas                                                                                           | Você (backup, lista de exclusões, `ops:redelete`) |
+| `SESSION_META_SECRET` (U7, 64 caracteres)                                            | Vercel, por ambiente (Production e Preview separados); `.env.local` gerado no local                                   | Só o servidor (proxy e "Antes de começar")    |
+| `PRIVACY_CONTACT_EMAIL` (U7, não é segredo)                                          | Vercel, por ambiente; `.env.local`                                                                                    | "Privacidade e dados"                         |
+| ID e segredo do cliente Google (U7)                                                  | Painel do Supabase Auth de cada ambiente (Providers → Google); nunca na Vercel nem no GitHub                          | Supabase                                      |
 
 ## Regras
 
@@ -39,4 +42,6 @@ Troque imediatamente se o repositório, a sua conta do GitHub, da Vercel ou do S
 6. **Chave publicável do Supabase:** gere outra em Settings → API Keys, atualize `SUPABASE_PUBLISHABLE_KEY` e revogue a antiga.
 7. **Credenciais SMTP dos convites:** troque a senha no provedor de email, atualize `SMTP_PASSWORD` (e `SMTP_USER`, se mudou) na Vercel e publique de novo. Se o provedor usar a mesma credencial para a confirmação de conta, atualize também o painel do Supabase (Authentication → SMTP Settings).
 8. **`HEALTH_CHECK_TOKEN`:** gere outro (64 caracteres aleatórios) e atualize ao mesmo tempo na Vercel e no segredo do ambiente no GitHub; publique de novo.
-9. Depois de qualquer troca, confira `/api/saude`, `/api/saude/email` (com o cabeçalho `x-health-check-token`) e uma entrada em homologação.
+9. **`SESSION_META_SECRET` (U7):** gere outro com exatamente 64 caracteres aleatórios, atualize na Vercel e publique de novo. Os cookies `session_meta` antigos deixam de valer e são regravados na próxima página, sem tirar ninguém da sessão; a contagem dos 30 dias parados recomeça daquele momento.
+10. **Segredo do cliente Google (U7):** gere outro no Google Cloud (Credentials → o cliente OAuth → Reset secret), cole no painel do Supabase Auth (Providers → Google) e apague o antigo no Google Cloud.
+11. Depois de qualquer troca, confira `/api/saude`, `/api/saude/email` e `/api/saude/config` (as duas com o cabeçalho `x-health-check-token`) e uma entrada em homologação.

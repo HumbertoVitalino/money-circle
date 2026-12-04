@@ -4,7 +4,6 @@
 // and again in the handler), runs the handler with the server-written cookies, logs the request
 // without personal data and records the metric after the response.
 import { redirect } from "next/navigation";
-import { activateSignedInPerson } from "@/app/_server/use-cases";
 import { inviteCodeFrom } from "@/app/convite/invite-cookie";
 import { requestMeta } from "@/app/_server/request";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
@@ -51,6 +50,8 @@ export async function signUp(_previous: AuthFormState, form: FormData): Promise<
     email: text(form, "email"),
     password: text(form, "password"),
     displayName: text(form, "displayName"),
+    // U7 (BR21.2): the checkbox posts "on" only when ticked; the server checks it again.
+    accepted: form.get("accepted") === "on",
   };
   // BR10.6: with an invitation in progress, the confirmation email brings the person back to it.
   return run("action:signUp", { email: input.email, displayName: input.displayName }, (deps) =>
@@ -63,7 +64,7 @@ export async function signIn(_previous: AuthFormState, form: FormData): Promise<
   let invited = false;
   const state = await run("action:signIn", { email: input.email }, (deps) => {
     invited = inviteCodeFrom(deps.jar) !== null;
-    return handleSignIn(input, { ...deps, activate: activateSignedInPerson });
+    return handleSignIn(input, deps);
   });
   // BR10.6: after signing in, the invitation followed is accepted without asking for the link.
   if (state.status === "signed_in") redirect(invited ? "/convite" : "/inicio");

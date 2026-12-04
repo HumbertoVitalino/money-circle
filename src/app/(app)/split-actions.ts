@@ -19,7 +19,7 @@ import {
 
 async function deps() {
   const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
-  return { meta, identity: await getIdentity(jar) };
+  return { meta, jar, identity: await getIdentity(jar) };
 }
 
 /** The home's pending-income band and the Divisão must not show the old state. */
