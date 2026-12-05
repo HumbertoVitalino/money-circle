@@ -110,6 +110,11 @@ test("convite vencido", async ({ page, browser }) => {
   await openMembers(page);
   const invited = `e2e-${randomUUID()}@teste.local`;
   await invite(page, invited);
+  // Loading the members screen deletes the expired invitations (BR10.8): wait for the refresh
+  // after sending, then leave the screen, so a late reload cannot delete this one once it is
+  // moved back in time and the link answers "expired", not "not found".
+  await expect(page.getByTestId(`invitation-row-${invited}`)).toBeVisible();
+  await page.goto("/inicio");
   // Eight days later (the migration owner moves the dates back).
   await withAdmin(
     (sql) => sql`update app.invitation set sent_at = now() - interval '8 days',
