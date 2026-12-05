@@ -31,7 +31,9 @@ Para cada ambiente, no painel do Supabase:
 > SUPABASE_ACCESS_TOKEN='<token>' SUPABASE_PROJECT_REF='<ref>' APP_ORIGIN='https://<endereço>' node scripts/apply-auth-config.mjs
 > ```
 
-1. Crie o projeto na região **South America (São Paulo) — `sa-east-1`**. Anote a referência do projeto e a senha do banco (dono das migrações) no seu gerenciador de senhas.
+> **Plano gratuito:** o Supabase só aceita mudar os modelos de email e o limite de emails por hora quando o projeto tem SMTP próprio (sem ele, responde HTTP 400). O script já envia esses campos só junto com o SMTP; rode-o de novo depois de definir as variáveis `AUTH_SMTP_*`.
+
+1. Crie o projeto na região **South America (São Paulo) — `sa-east-1`**. Anote a referência do projeto e a senha do banco (dono das migrações) no seu gerenciador de senhas. **Confira a região pelo host do pooler** (passo 9): ele precisa conter `sa-east-1`. Se aparecer outra região, apague o projeto e crie de novo antes de aplicar qualquer migração.
 2. **Authentication → URL Configuration:**
    - _Site URL_: o domínio da aplicação do ambiente (o mesmo valor de `APP_ORIGIN`);
    - _Redirect URLs_: exatamente `<APP_ORIGIN>/auth/confirmar`, `<APP_ORIGIN>/auth/confirmar/convite/*` (U3: o cadastro feito a partir de um convite volta para ele), `<APP_ORIGIN>/auth/google/retorno` e `<APP_ORIGIN>/auth/recuperar` (U7). Nenhum outro endereço: a conferência do Auth (seção 7) recusa a lista com sobra ou falta.
@@ -50,11 +52,11 @@ Para cada ambiente, no painel do Supabase:
 
 ## 3. Projeto Vercel
 
-1. Importe o repositório como um projeto Next.js. A publicação automática por push fica desligada por `vercel.json` (`git.deploymentEnabled: false`): quem publica é o `deliver.yml`.
+1. Crie o projeto com `npx vercel link` na raiz do repositório, sem conectar o repositório Git: quem publica é o `deliver.yml`, e a publicação por push também fica desligada por `vercel.json` (`git.deploymentEnabled: false`). O `vercel link` grava `.vercel/project.json`, de onde saem os segredos `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` do GitHub (seção 4); a pasta `.vercel` fica fora do git.
 2. Confira que as funções ficam em `gru1` (Settings → Functions). Se o plano gratuito recusar, pare e decida antes de seguir (NFR6.2).
 3. Desligue a proteção de prévias (Settings → Deployment Protection) para a URL de homologação ser alcançável pelo `deliver.yml`. Ela só recebe dados de teste.
    - **Endereço fixo de homologação:** cada publicação de prévia tem uma URL própria, mas o app só aceita ações vindas do `APP_ORIGIN` e os emails apontam para ele. Por isso o `deliver.yml` aponta o endereço do `APP_ORIGIN` de homologação (por exemplo `orcabeto-homologacao.vercel.app`) para cada publicação nova (`vercel alias set`) e faz as conferências por ele. Em produção, o `--prod` já entrega o domínio de produção do projeto.
-4. Cadastre as variáveis por ambiente (Production e Preview), **sem** o prefixo `NEXT_PUBLIC_`:
+4. Cadastre as variáveis por ambiente (Production e Preview), **sem** o prefixo `NEXT_PUBLIC_` e com a opção **Sensitive desligada**: o `deliver.yml` monta a aplicação no GitHub Actions (`vercel pull` e `vercel build`) e precisa ler os valores. Para conferir os nomes: `npx vercel env ls preview` (ou `production`).
 
 | Variável                     | Valor                                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -95,6 +97,7 @@ O teste ponta a ponta de homologação não cria conta nem lê email. Crie uma v
 - **Cota:** a aplicação envia no máximo 100 emails de convite por dia (BR10.9), para deixar a maior parte da cota diária para os emails de conta.
 - **Sem as variáveis SMTP:** convidar responde "O convite foi criado, mas o email não foi enviado. Tente reenviar." e o resto do produto continua funcionando.
 - Liste o provedor como operador na política de privacidade e registre a região dele.
+- **Escolha atual:** Brevo, provisório, por SMTP (`smtp-relay.brevo.com`, porta 587), com remetente `contato@orcabeto.com.br`. Cada ambiente usa duas chaves SMTP do Brevo: uma para o Supabase Auth, outra para os convites da Vercel. O Brevo processa os dados na União Europeia, não no Brasil: liste-o na política de privacidade com essa região.
 - Localmente não há envio real: o capturador do Supabase local recebe os emails. `supabase/config.jsonc` expõe a porta SMTP dele (`54325`) e `scripts/local-env.mjs` grava `SMTP_HOST=127.0.0.1`, `SMTP_PORT=54325`, `INVITE_FROM`, usuário e senha vazios e um `HEALTH_CHECK_TOKEN` local no `.env.local`.
 
 ## 7. Autenticação completa (U7)
@@ -118,3 +121,26 @@ SUPABASE_ACCESS_TOKEN='<token>' SUPABASE_PROJECT_REF='<ref>' APP_ORIGIN='https:/
 ```
 
 Localmente, `supabase/config.jsonc` já traz a mesma configuração (token de 900 s, `otp_expiry` 3600, o modelo de recuperação e os endereços de volta). Depois de mudar o `config.jsonc`, reinicie o Supabase local (`npx supabase stop` e `npm run db:start`) para o Auth carregar a mudança. O Google não roda localmente: o botão "Entrar com Google" só funciona nos ambientes.
+
+## 8. Estado dos ambientes
+
+Atualizado em 2026-12-05. Referências, senhas e chaves ficam no gerenciador de senhas e nos segredos do GitHub e da Vercel, nunca aqui.
+
+| Item                           | Homologação                                                                                                   | Produção                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Projeto Supabase (`sa-east-1`) | Criado; 12 migrações aplicadas; senha do `app_server` definida; RLS em todas as tabelas                       | Pendente                                                          |
+| Auth (script da seção 2)       | Conferência "ok", com SMTP do Brevo e Google                                                                  | Pendente                                                          |
+| Cliente Google OAuth           | Projeto Google Cloud `Orcabeto`, tela de consentimento em modo de teste                                       | Pendente                                                          |
+| Conta de teste (seção 5)       | Criada                                                                                                        | Não se aplica                                                     |
+| Ambiente do GitHub             | `homologacao`: 4 variáveis e 7 segredos                                                                       | `producao` criado, sem segredos                                   |
+| Vercel (projeto `orcabeto`)    | 13 variáveis em Preview; endereço `orcabeto-homologacao.vercel.app`                                           | Variáveis pendentes; endereço `orcabeto.vercel.app` até o domínio |
+| Primeira publicação            | Pendente: o merge do PR #1 rodou o `deliver.yml` antes dos segredos existirem e parou na primeira conferência | Pendente                                                          |
+
+**Domínio:** `orcabeto.com.br`, registrado no registro.br, com os servidores de nome passando para a Cloudflare. Depois da troca:
+
+- Email Routing da Cloudflare para `contato@orcabeto.com.br`;
+- verificar o remetente no Brevo;
+- autenticar o domínio no Brevo (SPF e DKIM), juntando o SPF com o da Cloudflare;
+- em produção, apontar o domínio para a Vercel e trocar o `APP_ORIGIN`, rodando de novo o script da seção 2.
+
+**Antes de produção:** publicar a tela de consentimento do Google, revisar os textos legais (incluindo o Brevo como operador) e conferir o backup.
