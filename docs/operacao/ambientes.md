@@ -126,21 +126,24 @@ Localmente, `supabase/config.jsonc` já traz a mesma configuração (token de 90
 
 Atualizado em 2026-12-05. Referências, senhas e chaves ficam no gerenciador de senhas e nos segredos do GitHub e da Vercel, nunca aqui.
 
-| Item                           | Homologação                                                                                                   | Produção                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Projeto Supabase (`sa-east-1`) | Criado; 12 migrações aplicadas; senha do `app_server` definida; RLS em todas as tabelas                       | Pendente                                                          |
-| Auth (script da seção 2)       | Conferência "ok", com SMTP do Brevo e Google                                                                  | Pendente                                                          |
-| Cliente Google OAuth           | Projeto Google Cloud `Orcabeto`, tela de consentimento em modo de teste                                       | Pendente                                                          |
-| Conta de teste (seção 5)       | Criada                                                                                                        | Não se aplica                                                     |
-| Ambiente do GitHub             | `homologacao`: 4 variáveis e 7 segredos                                                                       | `producao` criado, sem segredos                                   |
-| Vercel (projeto `orcabeto`)    | 13 variáveis em Preview; endereço `orcabeto-homologacao.vercel.app`                                           | Variáveis pendentes; endereço `orcabeto.vercel.app` até o domínio |
-| Primeira publicação            | Pendente: o merge do PR #1 rodou o `deliver.yml` antes dos segredos existirem e parou na primeira conferência | Pendente                                                          |
+| Item                           | Homologação                                                                                                                      | Produção                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Projeto Supabase (`sa-east-1`) | Criado; 12 migrações aplicadas; senha do `app_server` definida; RLS em todas as tabelas                                          | Pendente                                                          |
+| Auth (script da seção 2)       | Conferência "ok", com SMTP do Brevo e Google                                                                                     | Pendente                                                          |
+| Cliente Google OAuth           | Projeto Google Cloud `Orcabeto`, tela de consentimento em modo de teste                                                          | Pendente                                                          |
+| Conta de teste (seção 5)       | Criada                                                                                                                           | Não se aplica                                                     |
+| Ambiente do GitHub             | `homologacao`: 4 variáveis e 7 segredos                                                                                          | `producao` criado, sem segredos                                   |
+| Vercel (projeto `orcabeto`)    | 13 variáveis em Preview; endereço `orcabeto-homologacao.vercel.app`                                                              | Variáveis pendentes; endereço `orcabeto.vercel.app` até o domínio |
+| Primeira publicação            | Pendente, no merge do PR #2: o merge do PR #1 rodou o `deliver.yml` antes dos segredos existirem e parou na primeira conferência | Pendente                                                          |
 
-**Domínio:** `orcabeto.com.br`, registrado no registro.br, com os servidores de nome passando para a Cloudflare. Depois da troca:
+**Domínio e email:** `orcabeto.com.br`, registrado no registro.br, com o DNS na Cloudflare.
 
-- Email Routing da Cloudflare para `contato@orcabeto.com.br`;
-- verificar o remetente no Brevo;
-- autenticar o domínio no Brevo (SPF e DKIM), juntando o SPF com o da Cloudflare;
-- em produção, apontar o domínio para a Vercel e trocar o `APP_ORIGIN`, rodando de novo o script da seção 2.
+- **Feito:**
+  - os registros que bloqueavam email vindos do registro.br foram removidos: o MX nulo (`0 .`) e o SPF `v=spf1 -all`;
+  - o Email Routing da Cloudflare encaminha `contato@orcabeto.com.br` para a caixa pessoal;
+  - o remetente foi verificado no Brevo e o domínio foi autenticado lá (TXT `brevo-code` e DKIM `brevo1` e `brevo2._domainkey`).
+- **SPF:** um registro só, o da Cloudflare (`include:_spf.mx.cloudflare.net`). O Brevo não precisa de SPF no domínio, porque usa o endereço de retorno dele.
+- **DMARC:** está provisório em `p=none`, com relatórios para o Brevo (`rua`). Depois que um email real da homologação mostrar DKIM e DMARC aprovados (no Gmail: "Mostrar original"), passe para `p=quarantine`. Nunca crie um segundo registro `_dmarc`.
+- **Falta:** em produção, apontar o domínio para a Vercel e trocar o `APP_ORIGIN`, rodando de novo o script da seção 2.
 
 **Antes de produção:** publicar a tela de consentimento do Google, revisar os textos legais (incluindo o Brevo como operador) e conferir o backup.
