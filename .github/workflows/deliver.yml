@@ -132,16 +132,18 @@ jobs:
       # The app only accepts data-changing requests from APP_ORIGIN and its emails link there, so
       # the checks run on APP_ORIGIN, never on the deployment's own one-off URL. In homologação a
       # preview deployment has no fixed address: APP_ORIGIN's host is pointed at it as an alias.
-      # In produção, --prod assigns the project's production domains.
+      # In produção, --environment=production assigns the project's production domains.
       - id: deploy
         name: vercel deploy
         run: |
           set -euo pipefail
           if [ -z "$APP_ORIGIN" ]; then echo "::error::Defina a variável APP_ORIGIN do ambiente"; exit 1; fi
-          if [ "${{ github.ref_name }}" = "main" ]; then target=production; flag=--prod; else target=preview; flag=; fi
+          if [ "${{ github.ref_name }}" = "main" ]; then target=production; else target=preview; fi
+          # The target is explicit in every command: without it, Vercel made the project's first
+          # deployment from develop a production one, with produção's (then empty) variables.
           npx --yes "$VERCEL_CLI" pull --yes --environment="$target" --token="$VERCEL_TOKEN"
-          npx --yes "$VERCEL_CLI" build $flag --token="$VERCEL_TOKEN"
-          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt $flag --token="$VERCEL_TOKEN")
+          npx --yes "$VERCEL_CLI" build --environment="$target" --token="$VERCEL_TOKEN"
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --environment="$target" --token="$VERCEL_TOKEN")
           echo "Publicado em $url"
           if [ "$target" = "preview" ]; then
             host="${APP_ORIGIN#https://}"
