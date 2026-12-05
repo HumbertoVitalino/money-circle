@@ -1,31 +1,12 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/platform/http/security-headers";
 
-const isDevelopment = process.env.NODE_ENV === "development";
-
-// Security headers on every response (security-design §5, NFR7.3): only the application's own
-// origin, no third-party domain. Next.js hydration uses inline scripts, hence 'unsafe-inline';
-// 'unsafe-eval' only in development (React refresh).
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-const securityHeaders = [
-  { key: "Content-Security-Policy", value: contentSecurityPolicy },
-  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-];
+// The headers are built at build time from the environment's SUPABASE_URL (the Google sign-in
+// redirects through it): see src/platform/http/security-headers.ts.
+const headers = securityHeaders({
+  isDevelopment: process.env.NODE_ENV === "development",
+  supabaseUrl: process.env.SUPABASE_URL,
+});
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -33,7 +14,7 @@ const nextConfig: NextConfig = {
   // U7: the versioned legal texts are read from disk on the server (src/account/legal).
   outputFileTracingIncludes: { "/**": ["./src/account/legal/**/*.md"] },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [{ source: "/:path*", headers }];
   },
 };
 
