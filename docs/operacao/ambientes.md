@@ -48,6 +48,8 @@ Para cada ambiente, no painel do Supabase:
    alter role app_server with password '<senha-gerada>';
    ```
 
+   A mesma senha vai na `DATABASE_URL` da Vercel (seção 3). Se as duas divergirem, `/api/saude` responde 503 e o banco recusa com `28P01 password authentication failed for user "app_server"`. O conserto mais curto é rodar o `alter role` com a senha que já está na Vercel: vale na hora, sem publicar de novo.
+
 9. **Pooler:** em **Connect → Connection pooling**, anote o host do pooler (`aws-0-sa-east-1.pooler.supabase.com` ou o que o painel mostrar). A aplicação usa a porta do **modo de transação**; as migrações e o backup usam o **modo de sessão**.
 
 ## 3. Projeto Vercel
@@ -86,8 +88,10 @@ O teste ponta a ponta de homologação não cria conta nem lê email. Crie uma v
 
 1. No projeto de homologação, **Authentication → Users → Add user → Create new user**, com um email seu de teste e a opção _Auto Confirm User_ marcada.
 2. Guarde a senha como segredo `E2E_TEST_PASSWORD` e o email como variável `E2E_TEST_EMAIL` do ambiente `homologacao`.
-3. Entre uma vez pela aplicação de homologação para ativar a conta (cria o "Pessoal").
-4. **Limpeza:** para zerar os lançamentos acumulados, apague o usuário e repita estes passos.
+3. Entre uma vez pela aplicação de homologação com esse email e essa senha, sem o Google, para ativar a conta: aceite os termos e a política em "Antes de começar" e chegue ao início, que cria o "Pessoal". Sem esse aceite, a conferência do `deliver.yml` para em `/antes-de-comecar`.
+4. **Nova versão dos termos ou da política** (`src/account/legal/`): quando a versão nova entra em vigor, toda conta volta para "Antes de começar", inclusive a de teste. Entre com ela e aceite de novo; senão a conferência de homologação falha.
+5. **Troca de senha** (por exemplo pelo "Esqueci minha senha"): atualize o segredo na mesma hora, com `gh secret set E2E_TEST_PASSWORD --env homologacao`. Com o segredo antigo, a conferência fica parada em `/entrar`.
+6. **Limpeza:** para zerar os lançamentos acumulados, apague o usuário e repita estes passos.
 
 ## 6. Provedor de email
 
@@ -106,6 +110,8 @@ O teste ponta a ponta de homologação não cria conta nem lê email. Crie uma v
 Antes do merge da U7 em cada ambiente, no painel do Supabase daquele projeto:
 
 1. **Authentication → Providers → Google:** ligue o provedor com o ID e o segredo do cliente OAuth do Google Cloud daquele ambiente (um cliente para homologação, outro para produção). No Google Cloud, o endereço de volta autorizado é `https://<ref>.supabase.co/auth/v1/callback`. O segredo fica só no painel do Supabase.
+   - **Modo de teste:** enquanto a tela de consentimento não for publicada, só entram as contas Google cadastradas em **Google Auth Platform → Audience → Test users** (até 100). As outras são barradas pelo próprio Google. Antes de produção, publique a tela de consentimento.
+   - **Política de segurança:** o botão é um formulário que redireciona para o Supabase e de lá para o Google, e o navegador confere o `form-action` em cada redirecionamento. Por isso `src/platform/http/security-headers.ts` libera ali a origem do `SUPABASE_URL` e `https://accounts.google.com`. Os testes locais não cobrem o Google: confira o login com Google em homologação a cada mudança nesse arquivo.
 2. **Authentication → Email Templates → Reset password:** copie `supabase/templates/recovery.html`, com o assunto "Crie uma nova senha no Orçabeto". O link leva a `{{ .SiteURL }}/auth/recuperar?token_hash={{ .TokenHash }}`, sem PKCE, e só o botão "Continuar" da página gasta o link (um leitor automático de emails não o gasta).
 3. **Authentication → Sessions e Configuration:** token de acesso de 900 s (_JWT expiry_), rotação dos tokens de renovação ligada com intervalo de reuso de 10 s, expiração do link de email (_Email OTP expiration_) de 3600 s.
 4. **Authentication → Rate Limits:** 30 emails por hora (confirmação e recuperação juntas).
@@ -125,17 +131,17 @@ Localmente, `supabase/config.jsonc` já traz a mesma configuração (token de 90
 
 ## 8. Estado dos ambientes
 
-Atualizado em 2026-12-05. Referências, senhas e chaves ficam no gerenciador de senhas e nos segredos do GitHub e da Vercel, nunca aqui.
+Atualizado em 2026-12-05, depois da primeira entrega completa de homologação. Referências, senhas e chaves ficam no gerenciador de senhas e nos segredos do GitHub e da Vercel, nunca aqui.
 
-| Item                           | Homologação                                                                                                                                                                         | Produção                                                          |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Projeto Supabase (`sa-east-1`) | Criado; 12 migrações aplicadas; senha do `app_server` definida; RLS em todas as tabelas                                                                                             | Pendente                                                          |
-| Auth (script da seção 2)       | Conferência "ok", com SMTP do Brevo e Google                                                                                                                                        | Pendente                                                          |
-| Cliente Google OAuth           | Projeto Google Cloud `Orcabeto`, tela de consentimento em modo de teste                                                                                                             | Pendente                                                          |
-| Conta de teste (seção 5)       | Criada                                                                                                                                                                              | Não se aplica                                                     |
-| Ambiente do GitHub             | `homologacao`: 4 variáveis e 7 segredos                                                                                                                                             | `producao` criado, sem segredos                                   |
-| Vercel (projeto `orcabeto`)    | 13 variáveis em Preview; endereço `orcabeto-homologacao.vercel.app`                                                                                                                 | Variáveis pendentes; endereço `orcabeto.vercel.app` até o domínio |
-| Primeira publicação            | Pendente. O merge do PR #1 parou antes, porque os segredos ainda não existiam. O do PR #2 migrou o banco, mas a Vercel publicou como produção (ver seção 3) e a conferência falhou. | Pendente                                                          |
+| Item                           | Homologação                                                                                                                                                       | Produção                                                                                                                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Projeto Supabase (`sa-east-1`) | Criado; 12 migrações aplicadas; senha do `app_server` definida; RLS em todas as tabelas                                                                           | Pendente                                                                                                                                                                                           |
+| Auth (script da seção 2)       | Conferência "ok", com SMTP do Brevo e Google                                                                                                                      | Pendente                                                                                                                                                                                           |
+| Cliente Google OAuth           | Projeto Google Cloud `Orcabeto`, tela de consentimento em modo de teste                                                                                           | Pendente                                                                                                                                                                                           |
+| Conta de teste (seção 5)       | Criada                                                                                                                                                            | Não se aplica                                                                                                                                                                                      |
+| Ambiente do GitHub             | `homologacao`: 4 variáveis e 7 segredos                                                                                                                           | `producao` criado, sem segredos                                                                                                                                                                    |
+| Vercel (projeto `orcabeto`)    | 13 variáveis em Preview; endereço `orcabeto-homologacao.vercel.app`                                                                                               | Variáveis pendentes; endereço `orcabeto.vercel.app` até o domínio                                                                                                                                  |
+| Publicação                     | No ar como prévia, funções em `gru1`. A primeira entrega completa passou em 2026-12-05: migrar, publicar e conferir, com o teste ponta a ponta da conta de teste. | Ainda não houve. `orcabeto.vercel.app` aponta para uma publicação quebrada, a primeira da `develop`, feita por engano como produção (seção 3). Ela é substituída na primeira publicação da `main`. |
 
 **Domínio e email:** `orcabeto.com.br`, registrado no registro.br, com o DNS na Cloudflare.
 
