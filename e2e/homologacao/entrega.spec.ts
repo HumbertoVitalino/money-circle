@@ -33,6 +33,13 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   // account's sources are not touched (Q1 of the infrastructure design).
   await page.goto("/perfil/rendimentos");
   await expect(page.getByTestId("income-sources-title")).toHaveText("Como você recebe");
+  // Intent 261206 (U2): the section "Entradas do mês" in the current month (no later month to go
+  // to). Read only: R4 is not opened and nothing is written.
+  const entries = page.getByTestId("month-income-section");
+  await expect(entries).toBeVisible();
+  await expect(entries.getByRole("heading", { name: "Entradas do mês" })).toBeVisible();
+  await expect(entries.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
+  await expect(entries.getByTestId("month-income-open")).toBeEnabled();
 
   // The session cookie lets Lighthouse measure the home of the same account (NFR1.1).
   const cookie = (await context.cookies())

@@ -132,7 +132,25 @@ export interface SplitRepository {
   withdrawConsent(organizerId: string): Promise<number>;
   /** app.delete_organizer_income_split. */
   deleteOrganizerIncomeSplit(organizerId: string): Promise<void>;
+  /**
+   * U2 (BR3.5): app.my_month_split_targets, the splits of `month` that the caller's income changes
+   * and whether each is frozen there; one call (NFR1.17). Never an income nor another member.
+   */
+  monthTargets(month: string): Promise<SplitTarget[]>;
 }
+
+/** One split an adjustment of the month changes, or not when frozen (BR3.5, BR5.3). */
+export interface SplitTarget {
+  organizerId: string;
+  organizerName: string;
+  frozen: boolean;
+}
+
+const splitTarget = z.object({
+  organizer_id: z.uuid(),
+  organizer_name: z.string(),
+  frozen: z.boolean(),
+});
 
 export function createSplitRepository(tx: PersonTx): SplitRepository {
   return {
@@ -171,6 +189,22 @@ export function createSplitRepository(tx: PersonTx): SplitRepository {
 
     async deleteOrganizerIncomeSplit(organizerId) {
       await tx.execute(sql`select app.delete_organizer_income_split(${organizerId}::uuid)`);
+    },
+
+    async monthTargets(month) {
+      const rows = await tx.execute<Record<string, unknown>>(
+        sql`select organizer_id, organizer_name, frozen
+            from app.my_month_split_targets(${`${month}-01`}::date)`,
+      );
+      return rows.map((row) => {
+        const parsed = splitTarget.safeParse(row);
+        if (!parsed.success) throw new UnexpectedSplitAnswerError();
+        return {
+          organizerId: parsed.data.organizer_id,
+          organizerName: parsed.data.organizer_name,
+          frozen: parsed.data.frozen,
+        };
+      });
     },
   };
 }

@@ -118,8 +118,20 @@ describe("income of the month (BR1.9)", () => {
     ];
     expect(monthIncome(sources, amounts, "2026-12")).toEqual({
       lines: [
-        { sourceId: "s1", name: "Salário", defaultCents: 500_000 },
-        { sourceId: "s2", name: "Aluguel", defaultCents: 120_000 },
+        {
+          sourceId: "s1",
+          name: "Salário",
+          defaultCents: 500_000,
+          adjustedCents: null,
+          effectiveCents: 500_000,
+        },
+        {
+          sourceId: "s2",
+          name: "Aluguel",
+          defaultCents: 120_000,
+          adjustedCents: null,
+          effectiveCents: 120_000,
+        },
       ],
       totalCents: 620_000,
     });

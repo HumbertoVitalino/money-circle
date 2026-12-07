@@ -16,7 +16,7 @@ import type {
   CategoryRecord,
   CategoryRepository,
 } from "@/categories/infrastructure/category-repository";
-import { missingReasonOf, type FreezeReason } from "@/income-split/domain/month-split";
+import { monthReadiness, type FreezeReason } from "@/income-split/domain/month-split";
 import type {
   SharingSettingsRecord,
   SharingSettingsRepository,
@@ -41,9 +41,12 @@ import type {
 } from "@/ledger/infrastructure/transaction-repository";
 import {
   type IncomeSource,
+  type IncomeSourceAdjustment,
   type IncomeSourceAmount,
+  isInForce,
   monthIncome,
 } from "@/personal-income/domain/income-source";
+import type { OneOffIncome } from "@/personal-income/domain/one-off";
 import {
   type IncomeSourceRepository,
   MissingProfileError,
@@ -110,6 +113,10 @@ export interface InMemoryStore {
   /** Intent 261206, U1: the income sources of each person (app.income_source and amounts). */
   incomeSources: StoredIncomeSource[];
   incomeAmounts: IncomeSourceAmount[];
+  /** Intent 261206, U2: app.income_source_adjustment (one per source and month). */
+  incomeAdjustments: IncomeSourceAdjustment[];
+  /** Intent 261206, U2: app.income_one_off (unique person and key). */
+  incomeOneOffs: StoredOneOff[];
   /** Contract 16: the person of each membership ended (app.end_membership's mark). */
   endMarks: Record<string, string>;
   /** U6. */
@@ -127,6 +134,13 @@ export interface InMemoryStore {
 /** Intent 261206, U1: an income source with the person it belongs to. */
 export interface StoredIncomeSource extends IncomeSource {
   personId: string;
+  createdAt: number;
+}
+
+/** Intent 261206, U2: a one-off income with the person it belongs to and its key. */
+export interface StoredOneOff extends OneOffIncome {
+  personId: string;
+  idempotencyKey: string;
   createdAt: number;
 }
 
@@ -154,6 +168,8 @@ export function createInMemoryStore(): InMemoryStore {
     cards: [],
     incomeSources: [],
     incomeAmounts: [],
+    incomeAdjustments: [],
+    incomeOneOffs: [],
     endMarks: {},
     incomeSettings: [],
     snapshots: [],
@@ -1214,6 +1230,10 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       if (store.incomeSources.some((s) => s.personId === personId)) {
         throw Object.assign(new Error("income sources left"), { code: "23503" });
       }
+      // U2: the same for app.income_one_off (BR4.3).
+      if (store.incomeOneOffs.some((o) => o.personId === personId)) {
+        throw Object.assign(new Error("one-off incomes left"), { code: "23503" });
+      }
       store.acceptances = store.acceptances.filter((a) => a.personId !== personId);
       store.profiles = store.profiles.filter((p) => p.personId !== personId);
       store.deletionLog = store.deletionLog.filter((l) => l.personId !== personId);
@@ -1253,7 +1273,10 @@ export function todayIn(store: InMemoryStore): string {
 
 // --- PersonalIncome (intent 261206, U1) ------------------------------------------------------
 
-/** The income of `person` in `month` from her sources (app.person_month_incomes; BR1.9). */
+/**
+ * The income of `person` in `month` from her sources (app.person_month_incomes; BR1.9 of U1), with
+ * the adjustment of the month of each source in force (U2, BR1.5). One-off incomes never count.
+ */
 export function personMonthIncome(store: InMemoryStore, person: string, month: string): number {
   const sources = store.incomeSources.filter((s) => s.personId === person);
   const ids = new Set(sources.map((s) => s.sourceId));
@@ -1261,7 +1284,13 @@ export function personMonthIncome(store: InMemoryStore, person: string, month: s
     sources,
     store.incomeAmounts.filter((a) => ids.has(a.sourceId)),
     month,
+    store.incomeAdjustments.filter((a) => ids.has(a.sourceId) && a.month === month),
   ).totalCents;
+}
+
+/** U2 (BR3.6): whether `person` has a source in force in `month` (a row of person_month_incomes). */
+export function hasSourceInForce(store: InMemoryStore, person: string, month: string): boolean {
+  return store.incomeSources.some((s) => s.personId === person && isInForce(s, month));
 }
 
 /**
@@ -1351,6 +1380,10 @@ export function inMemoryIncomeSources(
       const found = find(sourceId);
       if (!found) return false;
       found.endMonth = endMonth;
+      // U2 (BR1.10): the adjustments after the new end are deleted.
+      store.incomeAdjustments = store.incomeAdjustments.filter(
+        (a) => a.sourceId !== sourceId || a.month <= endMonth,
+      );
       return true;
     },
     async delete(sourceId) {
@@ -1358,6 +1391,8 @@ export function inMemoryIncomeSources(
       if (!find(sourceId)) return false;
       store.incomeSources = store.incomeSources.filter((s) => s.sourceId !== sourceId);
       store.incomeAmounts = store.incomeAmounts.filter((a) => a.sourceId !== sourceId);
+      // U2: the cascade of the source to its adjustments.
+      store.incomeAdjustments = store.incomeAdjustments.filter((a) => a.sourceId !== sourceId);
       return true;
     },
     async deleteAllMine() {
@@ -1365,6 +1400,9 @@ export function inMemoryIncomeSources(
       // Contract 15: app.delete_my_income_on_account_deletion refuses outside an account deletion.
       if (!(options.accountDeleting?.() ?? false)) throw refused();
       const ids = new Set(mine().map((s) => s.sourceId));
+      // U2 (BR4.3): the one-off incomes and the adjustments first.
+      store.incomeOneOffs = store.incomeOneOffs.filter((o) => o.personId !== personId);
+      store.incomeAdjustments = store.incomeAdjustments.filter((a) => !ids.has(a.sourceId));
       store.incomeSources = store.incomeSources.filter((s) => !ids.has(s.sourceId));
       store.incomeAmounts = store.incomeAmounts.filter((a) => !ids.has(a.sourceId));
     },
@@ -1378,6 +1416,109 @@ export function inMemoryIncomeSources(
       }
       return totals;
     },
+
+    // --- U2 -----------------------------------------------------------------------------
+    async sourcesWithDefault(month, sourceIds) {
+      const amounts = store.incomeAmounts;
+      return sourceIds.flatMap((id) => {
+        const found = find(id);
+        if (!found) return [];
+        let defaultCents: number | null = null;
+        let from = "";
+        for (const row of amounts) {
+          if (row.sourceId === id && row.fromMonth <= month && row.fromMonth > from) {
+            from = row.fromMonth;
+            defaultCents = row.amountCents;
+          }
+        }
+        return [{ source: view(found), defaultCents }];
+      });
+    },
+    async adjustmentsOf(month) {
+      const ids = new Set(mine().map((s) => s.sourceId));
+      return store.incomeAdjustments
+        .filter((a) => ids.has(a.sourceId) && a.month === month)
+        .map((a) => ({ ...a }));
+    },
+    async upsertAdjustments(month, lines) {
+      for (const line of lines) {
+        // The `with check` of the insert policy: only on her own source.
+        if (!find(line.sourceId)) throw refused();
+        if (line.amountCents < 0 || line.amountCents > 999_999_999) {
+          throw Object.assign(new Error("check violation"), { code: "23514" });
+        }
+        const row = store.incomeAdjustments.find(
+          (a) => a.sourceId === line.sourceId && a.month === month,
+        );
+        if (row) row.amountCents = line.amountCents;
+        else
+          store.incomeAdjustments.push({
+            sourceId: line.sourceId,
+            month,
+            amountCents: line.amountCents,
+          });
+      }
+    },
+    async deleteAdjustments(month, sourceIds) {
+      const ids = new Set(sourceIds.filter((id) => find(id)));
+      store.incomeAdjustments = store.incomeAdjustments.filter(
+        (a) => !(ids.has(a.sourceId) && a.month === month),
+      );
+    },
+    async oneOffsOf(month) {
+      return store.incomeOneOffs
+        .filter((o) => o.personId === personId && o.receivedOn.slice(0, 7) === month)
+        .sort((a, b) => a.receivedOn.localeCompare(b.receivedOn) || a.createdAt - b.createdAt)
+        .map(oneOffView);
+    },
+    async insertOneOff(input) {
+      // The foreign key to the profile (no cascade): an account already deleted cannot write.
+      if (!store.profiles.some((p) => p.personId === personId)) {
+        throw Object.assign(new Error("no profile"), { code: "23503" });
+      }
+      const existing = store.incomeOneOffs.find(
+        (o) => o.personId === personId && o.idempotencyKey === input.idempotencyKey,
+      );
+      if (existing) return oneOffView(existing);
+      const row: StoredOneOff = {
+        oneOffId: randomUUID(),
+        personId,
+        receivedOn: input.receivedOn,
+        amountCents: input.amountCents,
+        description: input.description,
+        idempotencyKey: input.idempotencyKey,
+        createdAt: (store.clock += 1),
+      };
+      store.incomeOneOffs.push(row);
+      return oneOffView(row);
+    },
+    async deleteOneOff(oneOffId) {
+      const before = store.incomeOneOffs.length;
+      store.incomeOneOffs = store.incomeOneOffs.filter(
+        (o) => !(o.oneOffId === oneOffId && o.personId === personId),
+      );
+      return store.incomeOneOffs.length < before;
+    },
+    async oneOffTotals(from, to) {
+      const byMonth = new Map<string, number>();
+      for (const o of store.incomeOneOffs) {
+        const month = o.receivedOn.slice(0, 7);
+        if (o.personId !== personId || month < from || month > to) continue;
+        byMonth.set(month, (byMonth.get(month) ?? 0) + o.amountCents);
+      }
+      return [...byMonth.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([month, totalCents]) => ({ month, totalCents }));
+    },
+  };
+}
+
+function oneOffView(o: StoredOneOff): OneOffIncome {
+  return {
+    oneOffId: o.oneOffId,
+    receivedOn: o.receivedOn,
+    amountCents: o.amountCents,
+    description: o.description,
   };
 }
 
@@ -1438,12 +1579,21 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
     const person = personOf(membershipId);
     return person ? personMonthIncome(store, person, month) : 0;
   };
-  /** BR2.2: income above zero in the month and the consent in the organizer. */
-  const readiness = (membershipId: string, month: string) =>
-    missingReasonOf({
-      incomeCents: incomeOf(membershipId, month),
-      hasConsent: settingsOf(membershipId) !== undefined,
-    });
+  /**
+   * BR3.6 (U2, D-01): a source in force in the month and the consent in the organizer; with
+   * everyone ready and the incomes adding up to zero, everyone is missing the income.
+   */
+  const readinessOf = (membershipIds: readonly string[], month: string) =>
+    monthReadiness(
+      membershipIds.map((id) => {
+        const person = personOf(id);
+        return {
+          hasSource: person !== null && hasSourceInForce(store, person, month),
+          hasConsent: settingsOf(id) !== undefined,
+          incomeCents: incomeOf(id, month),
+        };
+      }),
+    );
   const proportionalInput = (id: string, month: string) => ({
     id,
     incomeCents: incomeOf(id, month),
@@ -1471,7 +1621,9 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
       ),
     ]
       .filter((month) => month <= current && !isFrozen(organizerId, month))
-      .filter((month) => participants.every((id) => readiness(id, month) === null))
+      // BR3.6: everyone ready and a sum above zero (a month whose sum is zero is never frozen).
+      .filter((month) => readinessOf(participants, month).ready)
+      .filter((month) => splitTotal(organizerId, month) > 0)
       .sort();
     if (participants.length < 2) months.length = 0;
     for (const month of months) {
@@ -1502,7 +1654,9 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
   function liveAnswer(organizerId: string, month: string): MonthSplitAnswer {
     const ids = activeIds(organizerId);
     const total = splitTotal(organizerId, month);
-    const missing = ids.some((id) => readiness(id, month) !== null);
+    const { reasons, ready } = readinessOf(ids, month);
+    const incomeSum = ids.reduce((sum, id) => sum + incomeOf(id, month), 0);
+    const missing = !ready;
     const status = missing ? "missing" : total === 0 ? "no-split" : "complete";
     const shares = missing
       ? []
@@ -1515,13 +1669,14 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
       month,
       splitTotalCents: total,
       frozen: null,
-      members: ids.map((id) => {
-        const reason = readiness(id, month);
+      members: ids.map((id, index) => {
+        const reason = reasons[index] ?? null;
         const shown = settingsOf(id)?.visibility === "amount";
         const share = shares.find((s) => s.id === id);
         return {
           membershipId: id,
-          reported: reason === null,
+          // BR3.6: ready and the incomes adding up to more than zero.
+          reported: reason === null && incomeSum > 0,
           missingReason: reason,
           incomeCents: shown ? incomeOf(id, month) : null,
           proportionBasisPoints: share ? share.proportionBasisPoints : null,
@@ -1626,6 +1781,32 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
       if (!owner) throw refused();
       store.snapshots = store.snapshots.filter((s) => s.organizerId !== organizerId);
       store.incomeSettings = store.incomeSettings.filter((s) => s.organizerId !== organizerId);
+    },
+    // U2 (BR3.5): app.my_month_split_targets — the shared organizers where the caller has an
+    // active membership with the consent, and whether the month is frozen there. (The database
+    // also leaves out organizers created after the month; the in-memory organizers have no
+    // creation time, as in the freeze above.)
+    async monthTargets(month) {
+      return store.memberships
+        .filter((m) => m.personId === personId && m.status === "active")
+        .filter((m) => settingsOf(m.id) !== undefined)
+        .flatMap((m) => {
+          const organizer = store.organizers.find((o) => o.id === m.organizerId);
+          return organizer?.kind === "shared"
+            ? [
+                {
+                  organizerId: organizer.id,
+                  organizerName: organizer.name,
+                  frozen: isFrozen(organizer.id, month),
+                },
+              ]
+            : [];
+        })
+        .sort(
+          (a, b) =>
+            a.organizerName.localeCompare(b.organizerName) ||
+            a.organizerId.localeCompare(b.organizerId),
+        );
     },
   };
 

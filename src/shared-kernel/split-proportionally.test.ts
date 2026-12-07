@@ -94,11 +94,55 @@ describe("splitProportionally (BR20.8)", () => {
     expect(shares[0]!.shareCents).toBeGreaterThan(shares[1]!.shareCents);
   });
 
-  it("refuses a negative or fractional total and an income below one centavo", () => {
+  it("refuses a negative or fractional total, a negative income and incomes adding up to zero", () => {
     expect(() => splitProportionally(-1, incomes(1))).toThrow(InvalidMoneyError);
     expect(() => splitProportionally(1.5, incomes(1))).toThrow(InvalidMoneyError);
-    expect(() => splitProportionally(100, incomes(0, 1))).toThrow(InvalidMoneyError);
+    expect(() => splitProportionally(100, incomes(-1, 2))).toThrow(InvalidMoneyError);
+    expect(() => splitProportionally(100, incomes(1.5, 2))).toThrow(InvalidMoneyError);
+    // Intent 261206, U2 (BR3.6): an income of zero is accepted; every income at zero is not.
+    expect(() => splitProportionally(100, incomes(0, 0))).toThrow(InvalidMoneyError);
     expect(splitProportionally(100, [])).toEqual([]);
+  });
+
+  it("an income of zero gets 0% and share zero, never a leftover centavo (U2, BR3.6)", () => {
+    // 1 centavo over 3: the leftover goes to the larger incomes, never to the zero.
+    const shares = splitProportionally(1, incomes(0, 1, 1));
+    expect(shares.map((s) => s.shareCents)).toEqual([0, 1, 0]);
+    expect(shares[0]!.proportionBasisPoints).toBe(0);
+    expect(shares.reduce((sum, s) => sum + s.proportionBasisPoints, 0)).toBe(10_000);
+    // A zero with the earliest consent still gets nothing.
+    const earliest = [
+      { id: "a", incomeCents: 0, consentAcceptedAt: at(0) },
+      { id: "b", incomeCents: 3, consentAcceptedAt: at(5) },
+      { id: "c", incomeCents: 3, consentAcceptedAt: at(6) },
+      { id: "d", incomeCents: 3, consentAcceptedAt: at(7) },
+    ];
+    const result = splitProportionally(2, earliest);
+    expect(result.map((s) => s.shareCents)).toEqual([0, 1, 1, 0]);
+    expect(result.map((s) => s.proportionBasisPoints)).toEqual([0, 3_334, 3_333, 3_333]);
+  });
+
+  it("property: an income of zero never gets a share nor a proportion (U2, D-01)", () => {
+    const next = generator(20261207);
+    for (let run = 0; run < 2_000; run += 1) {
+      const count = 2 + next(8);
+      const list = Array.from({ length: count }, (_, index) => ({
+        id: `m${index}`,
+        // About a third of the incomes are zero; at least one is not.
+        incomeCents:
+          index === 0 ? 1 + next(1_000) : next(2) === 0 ? 0 : 1 + next(MAX_TRANSACTION_CENTS - 1),
+        consentAcceptedAt: at(next(59)),
+      }));
+      const total = next(50_000_000_000);
+      const shares = splitProportionally(total, list);
+      expect(shares.reduce((sum, s) => sum + s.shareCents, 0)).toBe(total);
+      expect(shares.reduce((sum, s) => sum + s.proportionBasisPoints, 0)).toBe(10_000);
+      for (const [index, income] of list.entries()) {
+        if (income.incomeCents === 0) {
+          expect(shares[index]).toMatchObject({ shareCents: 0, proportionBasisPoints: 0 });
+        }
+      }
+    }
   });
 
   it("property: shares add up to the total and the leftover follows the rule (NFR9.25)", () => {

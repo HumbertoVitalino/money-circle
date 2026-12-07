@@ -224,6 +224,75 @@ export const incomeSourceAmount = appSchema.table(
   ],
 );
 
+// Intent 261206, U2: the month adjustments and the one-off incomes. Their Row Level Security
+// (only the person herself, BR4.1, NFR2.8), the column privileges and the new bodies of the
+// functions that read them are in the hand-written part of the u2_income_adjustments migration.
+
+/**
+ * IncomeSourceAdjustment (U2 entities.md; BR1.1, BR1.3, BR1.5): the amount of a source in one
+ * single month, instead of its default; zero is valid. One row per source and month (adjusting
+ * again replaces it); the primary key is also the lookup of NFR1.15. Deleting the source deletes
+ * its adjustments.
+ */
+export const incomeSourceAdjustment = appSchema.table(
+  "income_source_adjustment",
+  {
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => incomeSource.id, { onDelete: "cascade" }),
+    month: date("month", { mode: "string" }).notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "income_source_adjustment_pkey", columns: [t.sourceId, t.month] }),
+    check(
+      "income_source_adjustment_cents_range",
+      sql`${t.amountCents} between 0 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check("income_source_adjustment_month_valid", sql`extract(day from ${t.month}) = 1`),
+  ],
+);
+
+/**
+ * OneOffIncome (U2 entities.md; BR2.1–BR2.4, BR2.6): money that comes in once, counted only in
+ * the entries of the month of its date, never in the Divisão. Never changed (BR2.5). The person
+ * reference does not cascade: the AccountDeleted reaction deletes the one-offs before the profile
+ * (BR4.3). The same submission repeated writes one row (unique person and key, NFR3.10).
+ */
+export const incomeOneOff = appSchema.table(
+  "income_one_off",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    description: text("description").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // BR2.1: from 2000-01-01 (the upper bound, today, is checked by the domain).
+    check("income_one_off_received_on_valid", sql`${t.receivedOn} >= date '2000-01-01'`),
+    // BR2.2: R$ 0,01 to R$ 9.999.999,99.
+    check(
+      "income_one_off_cents_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    // BR2.3: 1 to 140 characters, trimmed by the application.
+    check(
+      "income_one_off_description_length",
+      sql`char_length(${t.description}) between 1 and 140 and ${t.description} = btrim(${t.description})`,
+    ),
+    // NFR1.15, NFR1.12: the one-offs of a person in a range of dates.
+    index("income_one_off_person_received_idx").on(t.personId, t.receivedOn),
+    // BR2.4, NFR3.10.
+    unique("income_one_off_person_key").on(t.personId, t.idempotencyKey),
+  ],
+);
+
 // --- Organizers --------------------------------------------------------------------------
 
 /**

@@ -344,6 +344,49 @@ describe("structured log (NFR13.1, BR5.2)", () => {
     }
   });
 
+  it("keeps the four codes of intent 261206 U2 as they are, never a value, a month or a description (NFR7.9, NFR7.10)", () => {
+    for (const route of [
+      "income_source.adjust",
+      "income_source.clear_adjustment",
+      "income_one_off.add",
+      "income_one_off.remove",
+    ]) {
+      const { lines, sink } = capture();
+      writeLog(
+        {
+          ts: "2026-12-07T15:00:00.000Z",
+          level: "info",
+          correlationId: CORRELATION,
+          route,
+          outcome: "ok",
+          durationMs: 6,
+          amountCents: 420_000,
+          month: "2026-12",
+          receivedOn: "2026-12-05",
+          description: "Bônus de Natal",
+          oneOffId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+          message: "Bônus de Natal 420000",
+        },
+        sink,
+      );
+      expect(JSON.parse(lines[0]!)).toEqual({
+        ts: "2026-12-07T15:00:00.000Z",
+        level: "info",
+        correlationId: CORRELATION,
+        route,
+        outcome: "ok",
+        durationMs: 6,
+      });
+      for (const secret of ["420000", "2026-12-05", "Bônus", "0b1c2d3e", '"month"']) {
+        expect(lines[0]).not.toContain(secret);
+      }
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    for (const route of ["income_one_off.Bônus", "income_one_off.420000", "income_one_off."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+  });
+
   it("keeps the U7 auth, policy and account codes, never an email, a name, an id, a code or a link (NFR13.15, BR21.20)", () => {
     for (const route of [
       "auth.google",

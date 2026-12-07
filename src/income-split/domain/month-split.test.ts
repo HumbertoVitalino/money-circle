@@ -9,19 +9,74 @@ import {
   missingReasonOf,
   missingText,
   monthName,
+  monthReadiness,
   monthSplitStatus,
   noProfileIncomeText,
 } from "./month-split";
 
-describe("what a member is missing (BR2.2, intent 261206 U1)", () => {
-  it("is ready with income above zero and the consent", () => {
-    expect(missingReasonOf({ incomeCents: 1, hasConsent: true })).toBeNull();
+describe("what a member is missing (BR2.2 of U1, BR3.6 of U2)", () => {
+  it("is ready with a source in force and the consent, even at income zero", () => {
+    expect(missingReasonOf({ hasSource: true, hasConsent: true })).toBeNull();
   });
 
-  it("misses the income first, then the consent", () => {
-    expect(missingReasonOf({ incomeCents: 0, hasConsent: true })).toBe("no-income");
-    expect(missingReasonOf({ incomeCents: 0, hasConsent: false })).toBe("no-income");
-    expect(missingReasonOf({ incomeCents: 500_000, hasConsent: false })).toBe("no-consent");
+  it("misses the income (no source in force) first, then the consent", () => {
+    expect(missingReasonOf({ hasSource: false, hasConsent: true })).toBe("no-income");
+    expect(missingReasonOf({ hasSource: false, hasConsent: false })).toBe("no-income");
+    expect(missingReasonOf({ hasSource: true, hasConsent: false })).toBe("no-consent");
+  });
+});
+
+describe("readiness of the month (BR3.6, D-01)", () => {
+  const member = (incomeCents: number, hasSource = true, hasConsent = true) => ({
+    incomeCents,
+    hasSource,
+    hasConsent,
+  });
+
+  it("a member at zero is ready while the sum is above zero", () => {
+    expect(monthReadiness([member(0), member(100)])).toEqual({
+      reasons: [null, null],
+      ready: true,
+    });
+  });
+
+  it("everyone ready at zero waits, with 'no-income' for everyone", () => {
+    expect(monthReadiness([member(0), member(0), member(0)])).toEqual({
+      reasons: ["no-income", "no-income", "no-income"],
+      ready: false,
+    });
+  });
+
+  it("zero without consent is 'no-consent'; no source in force is 'no-income'", () => {
+    expect(monthReadiness([member(0, true, false), member(100), member(0, false)])).toEqual({
+      reasons: ["no-consent", null, "no-income"],
+      ready: false,
+    });
+  });
+
+  it("no member: not ready", () => {
+    expect(monthReadiness([])).toEqual({ reasons: [], ready: false });
+  });
+
+  it("property: ready exactly when everyone has a source and consent and the sum is above zero", () => {
+    let state = 20261207;
+    const next = (max: number) => {
+      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return state % (max + 1);
+    };
+    for (let run = 0; run < 1_000; run += 1) {
+      const members = Array.from({ length: 1 + next(5) }, () =>
+        member(next(2) === 0 ? 0 : next(1_000), next(5) !== 0, next(5) !== 0),
+      );
+      const { reasons, ready } = monthReadiness(members);
+      const sum = members.reduce((acc, m) => acc + m.incomeCents, 0);
+      const allReady = members.every((m) => m.hasSource && m.hasConsent);
+      expect(ready).toBe(allReady && sum > 0);
+      if (allReady && sum === 0) expect(new Set(reasons)).toEqual(new Set(["no-income"]));
+      for (const [index, m] of members.entries()) {
+        if (!m.hasSource) expect(reasons[index]).toBe("no-income");
+      }
+    }
   });
 });
 

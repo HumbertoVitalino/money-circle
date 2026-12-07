@@ -41,6 +41,16 @@ export interface IncomeSourceAmount {
   amountCents: number;
 }
 
+/**
+ * IncomeSourceAdjustment (U2 entities.md): the amount of a source in one single month instead of
+ * its default; zero is valid (BR1.1). One per source and month (BR1.3).
+ */
+export interface IncomeSourceAdjustment {
+  sourceId: string;
+  month: MonthRef;
+  amountCents: number;
+}
+
 /** BR1.1: 1 to 60 characters once trimmed; not unique. */
 export function validateSourceName(raw: unknown): Result<string> {
   if (typeof raw !== "string") return validation("name", INCOME_SOURCE_REASONS.name);
@@ -113,26 +123,200 @@ export interface MonthIncomeLine {
   sourceId: string;
   name: string;
   defaultCents: number;
+  /** U2: the adjustment of the month; null without one; 0 is a valid adjustment. */
+  adjustedCents: number | null;
+  /** U2 (BR1.5): adjustedCents ?? defaultCents. */
+  effectiveCents: number;
+}
+
+/** BR1.5 (U2): the value of a source in a month is its adjustment when there is one. */
+export function effectiveCents(defaultCents: number, adjustedCents: number | null): number {
+  return adjustedCents ?? defaultCents;
 }
 
 /**
- * BR1.9: the income of the person in a month is the sum of the amounts in force of her sources;
- * without a source in force it is zero and the list is empty. Integer sums only (NFR3.1).
+ * BR1.9 of U1 with BR1.5 of U2: the income of the person in a month is the sum of the value of
+ * each source in force (the adjustment of the month, else the default in force); without a source
+ * in force it is zero and the list is empty. An adjustment of a source not in force does not
+ * count (BR1.5). Integer sums only (NFR3.1). `totalCents` is the splitIncomeCents of contract 1:
+ * the one-off incomes never enter it (BR2.6).
  */
 export function monthIncome(
   sources: readonly IncomeSource[],
   amounts: readonly IncomeSourceAmount[],
   month: MonthRef,
+  adjustments: readonly IncomeSourceAdjustment[] = [],
 ): { lines: MonthIncomeLine[]; totalCents: number } {
   const lines: MonthIncomeLine[] = [];
   let totalCents = 0;
   for (const source of sources) {
-    const cents = amountInForce(source, amounts, month);
-    if (cents === null) continue;
-    lines.push({ sourceId: source.sourceId, name: source.name, defaultCents: cents });
+    const defaultCents = amountInForce(source, amounts, month);
+    if (defaultCents === null) continue;
+    const adjustment = adjustments.find((a) => a.sourceId === source.sourceId && a.month === month);
+    const adjustedCents = adjustment?.amountCents ?? null;
+    const cents = effectiveCents(defaultCents, adjustedCents);
+    lines.push({
+      sourceId: source.sourceId,
+      name: source.name,
+      defaultCents,
+      adjustedCents,
+      effectiveCents: cents,
+    });
     totalCents += cents;
   }
   return { lines, totalCents };
+}
+
+/**
+ * BR2.6 (U2): the totals of the month. `splitIncomeCents` is what counts in the Divisão (the
+ * sources with their adjustments); `totalIncomeCents` adds the one-off incomes and counts in the
+ * balance.
+ */
+export function monthTotals(
+  lines: readonly { effectiveCents: number }[],
+  oneOffs: readonly { amountCents: number }[],
+): { splitIncomeCents: number; totalIncomeCents: number } {
+  let splitIncomeCents = 0;
+  for (const line of lines) splitIncomeCents += line.effectiveCents;
+  let totalIncomeCents = splitIncomeCents;
+  for (const oneOff of oneOffs) totalIncomeCents += oneOff.amountCents;
+  return { splitIncomeCents, totalIncomeCents };
+}
+
+// --- U2: the month adjustments (BR1.1–BR1.9) ----------------------------------------------------
+
+/** BR1.1: R$ 0,00 to R$ 9.999.999,99; zero is valid. */
+export const MIN_ADJUSTMENT_CENTS = 0;
+export const MAX_ADJUSTMENT_CENTS = 999_999_999;
+/** The lines of one save of R4: at most the open sources of the month plus the ended ones in it. */
+export const MAX_MONTH_CHANGES = 100;
+
+/** Stable reasons of the VALIDATION errors of an adjustment; the screens map them to pt-BR. */
+export const ADJUSTMENT_REASONS = {
+  amount: "adjustment.amount",
+  month: "adjustment.month",
+  source: "adjustment.source",
+  lines: "adjustment.lines",
+} as const;
+
+/** One line of the save of R4: an amount adjusts the month; null goes back to the default. */
+export interface MonthIncomeChange {
+  sourceId: string;
+  amountCents: number | null;
+}
+
+/** BR1.1: an integer number of cents from 0 to 999.999.999. */
+export function validateAdjustmentAmount(raw: unknown): Result<number> {
+  if (
+    typeof raw !== "number" ||
+    !Number.isSafeInteger(raw) ||
+    raw < MIN_ADJUSTMENT_CENTS ||
+    raw > MAX_ADJUSTMENT_CENTS
+  ) {
+    return validation("amountCents", ADJUSTMENT_REASONS.amount);
+  }
+  return ok(raw);
+}
+
+/**
+ * BR1.1 and BR1.2: the amount, then the month — one in which the source counts (from its start to
+ * its end) and not after the current month of São Paulo.
+ */
+export function validateAdjustment(
+  source: IncomeSource,
+  month: unknown,
+  amountCents: unknown,
+  currentMonth: MonthRef,
+): Result<{ month: MonthRef; amountCents: number }> {
+  const amount = validateAdjustmentAmount(amountCents);
+  if (!amount.ok) return validation("amountCents", ADJUSTMENT_REASONS.amount);
+  if (!isMonthRef(month) || month > currentMonth || !isInForce(source, month)) {
+    return validation("month", ADJUSTMENT_REASONS.month);
+  }
+  return ok({ month, amountCents: amount.value });
+}
+
+/** The field of a line of the save, so the screen shows the failure next to it (BR1.8). */
+function lineField(index: number): string {
+  return `lines.${index}`;
+}
+
+function lineFailure<T>(code: "VALIDATION" | "NOT_FOUND", reason: string, index: number) {
+  return fail<T>(code, reason, [{ field: lineField(index), reason }]);
+}
+
+/** The index of the line a failure of the save names (BR1.8); null when it names none. */
+export function failedLine(error: { fields?: { field: string }[] }): number | null {
+  const field = error.fields?.[0]?.field ?? "";
+  const match = /^lines\.(\d+)$/.exec(field);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * BR1.8, first part, before any read or lock: the month is well formed (BR1.4) and every line has
+ * a source id and an amount of BR1.1 or null; a source repeated in the save is refused. The first
+ * invalid line answers, with its index.
+ */
+export function validateMonthChanges(
+  month: unknown,
+  lines: readonly { sourceId: unknown; amountCents: unknown }[],
+): Result<{ month: MonthRef; lines: MonthIncomeChange[] }> {
+  if (!isMonthRef(month) || month < FIRST_START_MONTH) {
+    return validation("month", ADJUSTMENT_REASONS.month);
+  }
+  if (lines.length > MAX_MONTH_CHANGES) return validation("lines", ADJUSTMENT_REASONS.lines);
+  const seen = new Set<string>();
+  const valid: MonthIncomeChange[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (typeof line.sourceId !== "string" || seen.has(line.sourceId)) {
+      return lineFailure("VALIDATION", ADJUSTMENT_REASONS.source, index);
+    }
+    seen.add(line.sourceId);
+    if (line.amountCents === null) {
+      valid.push({ sourceId: line.sourceId, amountCents: null });
+      continue;
+    }
+    const amount = validateAdjustmentAmount(line.amountCents);
+    if (!amount.ok) return lineFailure("VALIDATION", ADJUSTMENT_REASONS.amount, index);
+    valid.push({ sourceId: line.sourceId, amountCents: amount.value });
+  }
+  return ok({ month, lines: valid });
+}
+
+/** What the save writes: the adjustments (BR1.3) and the sources going back to the default (BR1.4). */
+export interface MonthSavePlan {
+  upserts: { sourceId: string; amountCents: number }[];
+  clears: string[];
+}
+
+/**
+ * BR1.8, second part, with the person's sources read under her lock: a source that is not hers is
+ * NOT_FOUND; an amount needs a month in which the source counts, up to the current month (BR1.2);
+ * an amount equal to the default in force goes back to the default (BR1.9); null goes back to the
+ * default in any well-formed month (BR1.4). The first failure answers, with its line.
+ */
+export function planMonthSave(
+  month: MonthRef,
+  lines: readonly MonthIncomeChange[],
+  found: ReadonlyMap<string, { source: IncomeSource; defaultCents: number | null }>,
+  currentMonth: MonthRef,
+): Result<MonthSavePlan> {
+  const plan: MonthSavePlan = { upserts: [], clears: [] };
+  for (const [index, line] of lines.entries()) {
+    const mine = found.get(line.sourceId);
+    if (!mine) return lineFailure("NOT_FOUND", INCOME_SOURCE_REASONS.notFound, index);
+    if (line.amountCents === null) {
+      plan.clears.push(line.sourceId);
+      continue;
+    }
+    const valid = validateAdjustment(mine.source, month, line.amountCents, currentMonth);
+    if (!valid.ok || mine.defaultCents === null) {
+      return lineFailure("VALIDATION", ADJUSTMENT_REASONS.month, index);
+    }
+    if (line.amountCents === mine.defaultCents) plan.clears.push(line.sourceId);
+    else plan.upserts.push({ sourceId: line.sourceId, amountCents: line.amountCents });
+  }
+  return ok(plan);
 }
 
 /**

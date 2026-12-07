@@ -10,7 +10,7 @@ import {
   type SplitWorld,
 } from "@/testing/income-split-harness";
 import { chooseVisibility, giveConsent } from "./manage-income";
-import { loadSplitMonth } from "./read-split";
+import { affectedSplits, loadSplitMonth } from "./read-split";
 
 // Intent 261206, U1 (F7; BR2.1–BR2.5, AC1.2.1–AC1.2.4): the Divisão of a month with the
 // members' profile incomes, over the in-memory stand-in of app.month_split.
@@ -188,5 +188,87 @@ describe("loadSplitMonth: the states of the month (BR2.3)", () => {
     // The open month uses today's members only.
     const open = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(DAVI));
     expect(open.ok && open.value.members.map((m) => m.label)).toEqual(["Ana", "Davi"]);
+  });
+});
+
+// Intent 261206, U2 (BR3.1, BR3.5, BR3.6; AC1.3.6): the adjustments in the Divisão of an open
+// month, the readiness at income zero and the splits R4 names before saving.
+describe("loadSplitMonth with the adjustments of U2 (BR3.1, BR3.6)", () => {
+  it("an adjustment recalculates the open month; a member at zero gets 0% and no hint", async () => {
+    const w = await createSplitWorld();
+    await ready(w, ANA, "2026-10", 600_000);
+    await ready(w, CAIO, "2026-10", 400_000);
+    await expense(w, 320_000, "2026-11-05");
+    const caioSource = w.store.incomeSources.find((s) => s.personId === CAIO)!.sourceId;
+    w.store.incomeAdjustments.push({ sourceId: caioSource, month: "2026-11", amountCents: 0 });
+
+    const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(CAIO));
+    expect(view.ok && view.value).toMatchObject({
+      status: "complete",
+      me: { incomeCents: 0, noIncomeText: null },
+    });
+    expect(
+      view.ok &&
+        view.value.members.map((m) => [m.label, m.ready, m.proportionBasisPoints, m.shareCents]),
+    ).toEqual([
+      ["Ana", true, 10_000, 320_000],
+      ["Caio", true, 0, 0],
+    ]);
+  });
+
+  it("everyone at zero: waiting for the income of everyone", async () => {
+    const w = await createSplitWorld();
+    await ready(w, ANA, "2026-10", 600_000);
+    await ready(w, CAIO, "2026-10", 400_000);
+    await expense(w, 1_000, "2026-11-05");
+    for (const source of w.store.incomeSources) {
+      w.store.incomeAdjustments.push({
+        sourceId: source.sourceId,
+        month: "2026-11",
+        amountCents: 0,
+      });
+    }
+    const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(ANA));
+    expect(view.ok && view.value).toMatchObject({
+      status: "missing",
+      missingText: "Falta a renda de Ana em novembro e a renda de Caio em novembro.",
+    });
+    expect(view.ok && view.value.members.every((m) => m.shareCents === null)).toBe(true);
+  });
+});
+
+describe("affectedSplits (BR3.5)", () => {
+  it("names the shared organizers with her consent and whether the month is frozen there", async () => {
+    const w = await createSplitWorld("2026-11-20T15:00:00.000Z", { withDavi: true });
+    for (const person of [ANA, CAIO, DAVI]) await ready(w, person, "2026-10", 300_000);
+    await expense(w, 30_000, "2026-10-05");
+    const caio = w.endMembership(w.casa, CAIO);
+    await w.splitDeps(ANA).split.freezeOnExit(caio, "left");
+
+    expect(await affectedSplits("2026-10", w.splitDeps(ANA))).toEqual({
+      ok: true,
+      value: [{ organizerId: w.casa, organizerName: "Casa", frozen: true }],
+    });
+    expect(await affectedSplits("2026-11", w.splitDeps(ANA))).toEqual({
+      ok: true,
+      value: [{ organizerId: w.casa, organizerName: "Casa", frozen: false }],
+    });
+    // Caio left: his income changes nothing there; Beto never consented anywhere.
+    expect(await affectedSplits("2026-11", w.splitDeps(CAIO))).toEqual({ ok: true, value: [] });
+    expect(await affectedSplits("2026-11", w.splitDeps(BETO))).toEqual({ ok: true, value: [] });
+  });
+
+  it("refuses a malformed month, one before 2000-01 and a future one", async () => {
+    const w = await createSplitWorld();
+    for (const month of ["2026-13", "1999-12", null]) {
+      expect(await affectedSplits(month, w.splitDeps(ANA))).toMatchObject({
+        ok: false,
+        error: { reason: "month.invalid" },
+      });
+    }
+    expect(await affectedSplits("2026-12", w.splitDeps(ANA))).toMatchObject({
+      ok: false,
+      error: { reason: "income.futureMonth" },
+    });
   });
 });

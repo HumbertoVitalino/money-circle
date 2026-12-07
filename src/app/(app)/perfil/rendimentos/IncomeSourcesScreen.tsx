@@ -4,13 +4,22 @@
 // of the person's own sources and the dialogs to add, change from this month, end from a month
 // and delete one (with the warning of Q2). After each action the server data is read again, so
 // the total of the month and the sections always come from the server. The focus goes back to
-// the button that opened a dialog; a toast says what was done.
+// the button that opened a dialog; a toast says what was done. U2 (BR5.1–BR5.3, F1–F5): the
+// section "Entradas do mês" with the month of `?mes` (MonthNav, never a future month nor one
+// before 2000-01) and [Abrir], which opens R4; R4 opens R5 for a one-off income.
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
-import type { IncomeSourcesData } from "@/app/_server/personal-income-use-cases";
-import type { IncomeSourceV1 } from "@/personal-income/contracts/personal-income-port.v1";
+import { useCallback, useRef, useState, useTransition } from "react";
+import type { IncomeSourcesData, MonthEntriesData } from "@/app/_server/personal-income-use-cases";
+import type {
+  IncomeSourceV1,
+  MonthIncomeChangeV1,
+  NewOneOffIncomeV1,
+  OneOffIncomeV1,
+} from "@/personal-income/contracts/personal-income-port.v1";
+import { formatBRL } from "@/shared-kernel/format-brl";
+import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import {
   IncomeSourceForm,
@@ -22,9 +31,22 @@ import {
   type IncomeSourceAction,
   IncomeSourceList,
 } from "@/ui-kit/IncomeSourceList/IncomeSourceList";
+import {
+  type MonthIncomeLineChange,
+  type MonthIncomeSaveResult,
+  MonthIncomeDialog,
+  monthWord,
+} from "@/ui-kit/MonthIncomeDialog/MonthIncomeDialog";
+import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
+import {
+  type OneOffDraft,
+  type OneOffField,
+  type OneOffFormResult,
+  OneOffIncomeForm,
+} from "@/ui-kit/OneOffIncomeForm/OneOffIncomeForm";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
-import { APP_MESSAGES, INCOME_SOURCE_TOASTS } from "../../messages";
+import { APP_MESSAGES, INCOME_SOURCE_TOASTS, MONTH_INCOME_TOASTS } from "../../messages";
 
 type Answer<T> = Promise<ActionResult<T>>;
 
@@ -38,6 +60,14 @@ export interface IncomeSourcesScreenProps {
   changeAction: (input: { sourceId: string; defaultCents: number }) => Answer<IncomeSourceV1>;
   endAction: (input: { sourceId: string; fromMonth: string }) => Answer<void>;
   deleteAction: (input: { sourceId: string }) => Answer<void>;
+  /** U2: the section "Entradas do mês" (BR5.1), R4 and R5. */
+  entries: MonthEntriesData;
+  saveMonthAction: (input: {
+    month: string;
+    lines: MonthIncomeChangeV1[];
+  }) => Promise<ActionResult<void> & { line?: number }>;
+  addOneOffAction: (input: NewOneOffIncomeV1) => Answer<OneOffIncomeV1>;
+  removeOneOffAction: (input: { oneOffId: string }) => Answer<void>;
 }
 
 /** Q2 of the functional design: the warning before deleting a source. */
@@ -161,6 +191,13 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
           }}
           onAction={onAction}
         />
+        <MonthEntriesSection
+          entries={props.entries}
+          saveMonthAction={props.saveMonthAction}
+          addOneOffAction={props.addOneOffAction}
+          removeOneOffAction={props.removeOneOffAction}
+          onDone={done}
+        />
       </main>
 
       {editing && editing.mode !== "delete" ? (
@@ -206,5 +243,175 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
       />
       <Toast message={toast} onDismiss={dismissToast} />
     </>
+  );
+}
+
+/** The first month the section reaches (BR5.1 of U2). */
+const FIRST_ENTRIES_MONTH = "2000-01";
+
+const ONE_OFF_FIELDS: Record<string, OneOffField> = {
+  "oneOff.date": "date",
+  "oneOff.amount": "amount",
+  "oneOff.description": "description",
+};
+
+interface MonthEntriesSectionProps {
+  entries: MonthEntriesData;
+  saveMonthAction: IncomeSourcesScreenProps["saveMonthAction"];
+  addOneOffAction: IncomeSourcesScreenProps["addOneOffAction"];
+  removeOneOffAction: IncomeSourcesScreenProps["removeOneOffAction"];
+  /** Shows the toast and reads the server data again. */
+  onDone: (message: string) => void;
+}
+
+/**
+ * U2 (BR5.1, F1): "Entradas do mês". The month comes from the address (`?mes`); the arrows change
+ * it, never past the current month nor before 2000-01. [Abrir] opens R4 for that month with the
+ * data the page read; R4 opens R5. After a save R4 closes and the focus goes back to [Abrir].
+ */
+function MonthEntriesSection({
+  entries,
+  saveMonthAction,
+  addOneOffAction,
+  removeOneOffAction,
+  onDone,
+}: MonthEntriesSectionProps) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [addingOneOff, setAddingOneOff] = useState(false);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLElement | null>(null);
+  const { month, currentMonth, income } = entries;
+  const word = monthWord(month, currentMonth);
+
+  function goTo(next: string) {
+    if (next < FIRST_ENTRIES_MONTH || next > currentMonth) return;
+    startTransition(() => router.push(`/perfil/rendimentos?mes=${next}`, { scroll: false }));
+  }
+
+  async function save(lines: MonthIncomeLineChange[]): Promise<MonthIncomeSaveResult> {
+    const result = await saveMonthAction({ month, lines });
+    if (result.ok) return { ok: true };
+    // NOT_FOUND: a source left meanwhile; nothing was written and R4 reads the month again.
+    if (result.kind === "not_found") router.refresh();
+    return {
+      ok: false,
+      message: result.message,
+      line: result.kind === "validation" ? result.line : undefined,
+      correlationId: result.correlationId,
+    };
+  }
+
+  async function addOneOff(draft: OneOffDraft): Promise<OneOffFormResult> {
+    const result = await addOneOffAction(draft);
+    if (result.ok) return { ok: true, receivedOn: result.value.receivedOn };
+    const field = result.reason ? ONE_OFF_FIELDS[result.reason] : undefined;
+    return { ok: false, message: result.message, field, correlationId: result.correlationId };
+  }
+
+  async function removeOneOff(oneOffId: string): Promise<string | null> {
+    try {
+      const result = await removeOneOffAction({ oneOffId });
+      if (result.ok) {
+        onDone(MONTH_INCOME_TOASTS.oneOffRemoved);
+        return null;
+      }
+      if (result.kind === "not_found") router.refresh();
+      return result.correlationId
+        ? `${result.message} Código: ${result.correlationId}`
+        : result.message;
+    } catch {
+      return APP_MESSAGES.unexpected;
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="month-income-heading"
+      className="flex flex-col gap-3 pt-10"
+      data-testid="month-income-section"
+    >
+      <h2 id="month-income-heading" className="text-lg leading-[26px] font-semibold">
+        Entradas do mês
+      </h2>
+      <MonthNav month={month} currentMonth={currentMonth} onChange={goTo} />
+      <dl className="grid grid-cols-2 gap-1 text-sm" aria-busy={pending || undefined}>
+        <dt className="text-muted-foreground">Renda do mês</dt>
+        <dd
+          className="text-right font-semibold tabular-nums"
+          data-testid="month-income-section-split"
+        >
+          {formatBRL(income.splitIncomeCents)}
+        </dd>
+        <dt className="text-muted-foreground">Total de entradas</dt>
+        <dd
+          className="text-right font-semibold tabular-nums"
+          data-testid="month-income-section-total"
+        >
+          {formatBRL(income.totalIncomeCents)}
+        </dd>
+      </dl>
+      <Button
+        ref={openRef}
+        type="button"
+        variant="outline"
+        disabled={pending}
+        aria-label={`Abrir entradas de ${word}`}
+        data-testid="month-income-open"
+        onClick={() => setOpen(true)}
+      >
+        Abrir
+      </Button>
+
+      {open ? (
+        <MonthIncomeDialog
+          key={month}
+          month={month}
+          currentMonth={currentMonth}
+          sources={income.sources.map((line) => ({
+            sourceId: line.sourceId,
+            name: line.name,
+            defaultCents: line.defaultCents,
+            adjustedCents: line.adjustedCents,
+          }))}
+          oneOffs={income.oneOffs}
+          affectedSplits={entries.splits.map((split) => ({
+            organizer: split.organizerName,
+            frozen: split.frozen,
+          }))}
+          loading={pending}
+          sourcesHref="/perfil/rendimentos"
+          onSave={save}
+          onSaved={() => onDone(MONTH_INCOME_TOASTS.saved(word))}
+          onAddOneOff={() => {
+            addRef.current = document.activeElement as HTMLElement | null;
+            setAddingOneOff(true);
+          }}
+          onRemoveOneOff={removeOneOff}
+          onClose={() => setOpen(false)}
+          returnFocus={() => openRef.current?.focus()}
+        />
+      ) : null}
+
+      {addingOneOff ? (
+        <OneOffIncomeForm
+          month={month}
+          today={entries.today}
+          save={addOneOff}
+          onSaved={(receivedOn) =>
+            onDone(
+              receivedOn.slice(0, 7) === month
+                ? MONTH_INCOME_TOASTS.oneOffAdded
+                : MONTH_INCOME_TOASTS.oneOffAddedIn(
+                    monthWord(receivedOn.slice(0, 7), currentMonth),
+                  ),
+            )
+          }
+          onClose={() => setAddingOneOff(false)}
+          returnFocus={() => addRef.current?.focus()}
+        />
+      ) : null}
+    </section>
   );
 }
