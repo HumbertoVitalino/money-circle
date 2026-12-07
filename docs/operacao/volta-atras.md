@@ -50,6 +50,15 @@ select cron.unschedule('purge_recovery_link_use');
 
 Desligue só a tarefa com problema. Sem `purge_deletion_log` e `purge_recovery_link_use`, as linhas passam dos prazos de 35 e 2 dias; sem `revoke_idle_sessions`, os 30 dias parados continuam valendo neste aparelho pelo `session_meta`, mas as sessões ficam no banco; sem `cleanup_unactivated_users`, as pessoas sem perfil ficam além dos 7 dias. Religue com uma migração que agende de novo, com os mesmos nomes e horários da migração da U7.
 
+## Migração da renda (U1)
+
+A migração da renda do perfil (intenção 261206, U1: `20261206151733_u1_income_profile.sql`) é a exceção declarada à regra das duas entregas (`team.md`, Deployment): numa entrega só, ela apaga as entradas, as séries e as categorias de entrada, os consentimentos e as rendas por participação, e troca a estrutura (só gastos nos organizadores; fontes de renda no perfil). Por isso a volta atrás dela é diferente das outras:
+
+- **Voltar o código não basta.** O código anterior grava entradas e rendas por participação, que o banco agora recusa. Depois dessa migração, a volta instantânea da Vercel para uma publicação anterior a ela deixa o registro de entradas e a Divisão quebrados. Corrija para a frente, por pull request.
+- **Os dados apagados não voltam por migração.** Em homologação, eles estão na cópia feita antes do merge (`backup.md`, "Backup da homologação"): consulte-a num Supabase local, como lá está descrito, para ver o que havia. Em produção não há o que recuperar: ela nunca foi publicada com dados antes desta intenção.
+- **Uma migração com defeito** segue a regra geral: uma migração nova corrige, pelo fluxo normal, e a conferência da homologação (Perfil > Rendimentos com o título "Como você recebe") precisa passar antes da promoção para `main`.
+- **A API de dados expondo o esquema `app`** para a publicação na conferência do Auth (`ambientes.md`, seção 7): corrija a lista de esquemas expostos no painel e rode o fluxo de novo. Não use a saída de emergência para isso: o esquema exposto deixaria as fontes de renda ao alcance da API pública.
+
 ## Exclusão de conta
 
 A exclusão de conta não tem volta por desenho. Uma restauração de backup é sempre seguida de `ops:redelete` (`backup.md`), para não trazer de volta quem se excluiu.
