@@ -27,6 +27,9 @@ const LATER_APP_TABLES = [
   // Intent 261206, U1: tests/integration/u1-income/rls.test.ts.
   "income_source",
   "income_source_amount",
+  // Intent 261206, U2: tests/integration/u2-income/rls.test.ts.
+  "income_source_adjustment",
+  "income_one_off",
   // U7: tests/integration/u7/rls.test.ts.
   "policy_acceptance",
 ] as const;

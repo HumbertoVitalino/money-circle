@@ -2,11 +2,17 @@
 // occurrences in `app.transaction`, inside the person's transaction (RLS: active members read,
 // change and delete; a series is inserted only with the caller's own membership as author). The
 // missing occurrences are written only by app.ensure_series_month, which copies the series'
-// author (BR15.6, BR15.9) and, since U6, its split mark (BR20.7, AC2.9.3).
-import { and, asc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
-import type { SplitMode } from "@/ledger/domain/transaction-rules";
+// author (BR15.6, BR15.9) and, since intent 261206 U3, its "de quem é" with the confirmation
+// (BR5.1). The writes the database may refuse run in a savepoint and are translated (NFR7.14).
+import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import type {
+  ConfirmationStatus,
+  Ownership,
+  OwnershipChoice,
+} from "@/ledger/domain/ownership-kinds";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { recurringSeries, transaction } from "@/platform/db/schema";
+import { refusalsTranslated } from "./ledger-errors";
 import type { TransactionKind } from "./transaction-repository";
 
 export interface RecurringSeriesRecord {
@@ -23,8 +29,12 @@ export interface RecurringSeriesRecord {
   authorMembershipId: string;
   idempotencyKey: string | null;
   createdAt: string;
-  /** U6 (BR20.7): copied to every occurrence. */
-  splitMode: SplitMode | null;
+  /** U3: copied, with the confirmation, to every occurrence (BR5.1). */
+  ownership: Ownership | null;
+  ownerMembershipId: string | null;
+  confirmationStatus: ConfirmationStatus | null;
+  confirmationAnsweredAt: string | null;
+  confirmationRevision: number;
 }
 
 export interface NewSeries {
@@ -39,8 +49,8 @@ export interface NewSeries {
   startMonth: string;
   authorMembershipId: string;
   idempotencyKey: string;
-  /** U6 (BR20.7). */
-  splitMode?: SplitMode | null;
+  /** U3 (BR1.1): null in Pessoal. */
+  ownership?: OwnershipChoice | null;
 }
 
 /** What "este e os próximos" changes in the series and its occurrences (BR15.4). */
@@ -49,8 +59,8 @@ export interface SeriesValues {
   categoryId: string;
   description: string | null;
   dayOfMonth: number;
-  /** U6 (BR20.7): changed only when given. */
-  splitMode?: SplitMode | null;
+  /** U3 (BR5.3): changed only when given. */
+  ownership?: OwnershipChoice;
 }
 
 export interface RecurringSeriesRepository {
@@ -65,6 +75,14 @@ export interface RecurringSeriesRepository {
   listActive(organizerId: string, currentMonth: string): Promise<RecurringSeriesRecord[]>;
   /** BR15.4: the series' values from now on; false when no row was visible. */
   update(seriesId: string, values: SeriesValues): Promise<boolean>;
+  /** U3 (BR5.3, BR5.4): only "de quem é" of the series; false when no row was visible. */
+  setOwnership(seriesId: string, choice: OwnershipChoice): Promise<boolean>;
+  /** U3 (BR5.3, BR5.4): "de quem é" of the occurrences of `month` and after; answers how many. */
+  setOccurrencesOwnershipFrom(
+    seriesId: string,
+    month: string,
+    choice: OwnershipChoice,
+  ): Promise<number>;
   /** BR15.5: `month` becomes the first month in which the series no longer appears. */
   end(seriesId: string, month: string): Promise<boolean>;
   /** BR15.5: deletes the occurrences of `month` and after; answers how many. */
@@ -78,6 +96,11 @@ export interface RecurringSeriesRepository {
   deleteWithOccurrences(seriesId: string): Promise<boolean>;
   /** NFR1.13: the cheap check before app.ensure_series_month. */
   hasSeriesBehind(organizerId: string, month: string): Promise<boolean>;
+  /**
+   * Intent 261206, U3 (NFR1.23): the same check for many organizers in one query; answers the
+   * organizers with a series behind the month.
+   */
+  organizersWithSeriesBehind(organizerIds: string[], month: string): Promise<string[]>;
   /** BR15.6: app.ensure_series_month; answers how many occurrences were written. */
   ensureMonth(organizerId: string, month: string): Promise<number>;
 }
@@ -96,36 +119,50 @@ const columns = {
   authorMembershipId: recurringSeries.authorMembershipId,
   idempotencyKey: recurringSeries.idempotencyKey,
   createdAt: recurringSeries.createdAt,
-  splitMode: recurringSeries.splitMode,
+  ownership: recurringSeries.ownership,
+  ownerMembershipId: recurringSeries.ownerMembershipId,
+  confirmationStatus: recurringSeries.confirmationStatus,
+  confirmationAnsweredAt: recurringSeries.confirmationAnsweredAt,
+  confirmationRevision: recurringSeries.confirmationRevision,
 };
 
-/** The split mark, set only when the caller gives it (U6). */
-const splitModeOf = (values: { splitMode?: SplitMode | null }) =>
-  values.splitMode !== undefined ? { splitMode: values.splitMode } : {};
+/** U3: the columns of a write; the confirmation is never sent (BR2.6). */
+function ownershipValues(choice: OwnershipChoice | null) {
+  return {
+    ownership: choice?.ownership ?? null,
+    ownerMembershipId: choice?.ownership === "member" ? choice.ownerMembershipId : null,
+  };
+}
+
+/** "De quem é", set only when the caller gives it. */
+const ownershipOf = (values: { ownership?: OwnershipChoice }) =>
+  values.ownership !== undefined ? ownershipValues(values.ownership) : {};
 
 export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRepository {
   return {
     async insertIdempotent(input) {
-      const rows = await tx
-        .insert(recurringSeries)
-        .values({
-          id: input.seriesId,
-          organizerId: input.organizerId,
-          kind: input.kind,
-          amountCents: input.amountCents,
-          categoryId: input.categoryId,
-          description: input.description,
-          dayOfMonth: input.dayOfMonth,
-          startMonth: input.startMonth,
-          lastMaterializedMonth: input.startMonth,
-          authorMembershipId: input.authorMembershipId,
-          idempotencyKey: input.idempotencyKey,
-          splitMode: input.splitMode ?? null,
-        })
-        .onConflictDoNothing({
-          target: [recurringSeries.authorMembershipId, recurringSeries.idempotencyKey],
-        })
-        .returning(columns);
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .insert(recurringSeries)
+          .values({
+            id: input.seriesId,
+            organizerId: input.organizerId,
+            kind: input.kind,
+            amountCents: input.amountCents,
+            categoryId: input.categoryId,
+            description: input.description,
+            dayOfMonth: input.dayOfMonth,
+            startMonth: input.startMonth,
+            lastMaterializedMonth: input.startMonth,
+            authorMembershipId: input.authorMembershipId,
+            idempotencyKey: input.idempotencyKey,
+            ...ownershipValues(input.ownership ?? null),
+          })
+          .onConflictDoNothing({
+            target: [recurringSeries.authorMembershipId, recurringSeries.idempotencyKey],
+          })
+          .returning(columns),
+      );
       return rows[0] ?? null;
     },
 
@@ -169,18 +206,47 @@ export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRe
     },
 
     async update(seriesId, values) {
-      const rows = await tx
-        .update(recurringSeries)
-        .set({
-          amountCents: values.amountCents,
-          categoryId: values.categoryId,
-          description: values.description,
-          dayOfMonth: values.dayOfMonth,
-          ...splitModeOf(values),
-        })
-        .where(eq(recurringSeries.id, seriesId))
-        .returning({ seriesId: recurringSeries.id });
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .update(recurringSeries)
+          .set({
+            amountCents: values.amountCents,
+            categoryId: values.categoryId,
+            description: values.description,
+            dayOfMonth: values.dayOfMonth,
+            ...ownershipOf(values),
+          })
+          .where(eq(recurringSeries.id, seriesId))
+          .returning({ seriesId: recurringSeries.id }),
+      );
       return rows.length > 0;
+    },
+
+    async setOwnership(seriesId, choice) {
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .update(recurringSeries)
+          .set(ownershipValues(choice))
+          .where(eq(recurringSeries.id, seriesId))
+          .returning({ seriesId: recurringSeries.id }),
+      );
+      return rows.length > 0;
+    },
+
+    async setOccurrencesOwnershipFrom(seriesId, month, choice) {
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .update(transaction)
+          .set(ownershipValues(choice))
+          .where(
+            and(
+              eq(transaction.recurringSeriesId, seriesId),
+              gte(transaction.occurrenceMonth, month),
+            ),
+          )
+          .returning({ transactionId: transaction.id }),
+      );
+      return rows.length;
     },
 
     async end(seriesId, month) {
@@ -210,19 +276,24 @@ export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRe
         least(${values.dayOfMonth}::integer, extract(day from (
           to_date(${transaction.occurrenceMonth} || '-01', 'YYYY-MM-DD')
           + interval '1 month' - interval '1 day'))::integer))`;
-      const rows = await tx
-        .update(transaction)
-        .set({
-          amountCents: values.amountCents,
-          categoryId: values.categoryId,
-          description: values.description,
-          occurredOn,
-          ...splitModeOf(values),
-        })
-        .where(
-          and(eq(transaction.recurringSeriesId, seriesId), gte(transaction.occurrenceMonth, month)),
-        )
-        .returning({ transactionId: transaction.id });
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .update(transaction)
+          .set({
+            amountCents: values.amountCents,
+            categoryId: values.categoryId,
+            description: values.description,
+            occurredOn,
+            ...ownershipOf(values),
+          })
+          .where(
+            and(
+              eq(transaction.recurringSeriesId, seriesId),
+              gte(transaction.occurrenceMonth, month),
+            ),
+          )
+          .returning({ transactionId: transaction.id }),
+      );
       return rows.length;
     },
 
@@ -238,6 +309,20 @@ export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRe
     async hasSeriesBehind(organizerId, month) {
       const rows = await buildSeriesBehindQuery(tx, organizerId, month);
       return rows.length > 0;
+    },
+
+    async organizersWithSeriesBehind(organizerIds, month) {
+      if (organizerIds.length === 0) return [];
+      const rows = await tx
+        .selectDistinct({ organizerId: recurringSeries.organizerId })
+        .from(recurringSeries)
+        .where(
+          and(
+            inArray(recurringSeries.organizerId, organizerIds),
+            lt(recurringSeries.lastMaterializedMonth, month),
+          ),
+        );
+      return rows.map((row) => row.organizerId);
     },
 
     async ensureMonth(organizerId, month) {

@@ -156,30 +156,56 @@ export async function setProfileIncome(
   await addSource(email, { startMonth, amountCents, endMonth: options.endMonth });
 }
 
-/** An expense of the organizer, written by `email`, marked split or individual (BR20.7). */
+/**
+ * Intent 261206, U3: "Só de [nome]" of the person `owner` (her email), in the given situation
+ * (pending when not given).
+ */
+export interface NamedOwnership {
+  owner: string;
+  status?: "pending" | "confirmed" | "refused";
+}
+
+/**
+ * An expense of the organizer, written by `email`: "Dividida" (split), "Só minha" (author) or
+ * "Só de [nome]" (intent 261206, U3; BR1.1). The situation of "Só de [nome]" is written through
+ * the restricted path of the trigger (the mark app.ledger_confirmation_write, as the restricted
+ * functions), so the expense comes as arranged. Returns the expense's id.
+ */
 export async function addExpense(
   organizer: SharedOrganizer,
   email: string,
   input: {
     amountCents: number;
     occurredOn: string;
-    splitMode: "split" | "individual";
+    ownership: "split" | "author" | NamedOwnership;
     description?: string;
   },
-): Promise<void> {
+): Promise<string> {
   const membershipId = organizer.memberships[email];
   if (!membershipId) throw new Error("not a member of the organizer");
-  await withAdmin(async (sql) => {
-    const [category] = await sql<{ id: string }[]>`
-      select id from app.category
-      where organizer_id = ${organizer.organizerId} and name = 'Moradia' and kind = 'expense'`;
-    await sql`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
-                                           occurred_on, description, author_membership_id,
-                                           idempotency_key, split_mode)
-              values (${organizer.organizerId}, 'expense', ${input.amountCents}, ${category!.id},
-                      ${input.occurredOn}, ${input.description ?? null}, ${membershipId},
-                      ${randomUUID()}, ${input.splitMode})`;
-  });
+  const named = typeof input.ownership === "object" ? input.ownership : null;
+  const ownerMembershipId = named ? (organizer.memberships[named.owner] ?? null) : null;
+  if (named && !ownerMembershipId) throw new Error("the named person is not a member");
+  const status = named ? (named.status ?? "pending") : null;
+  const id = randomUUID();
+  await withAdmin((sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.ledger_confirmation_write', 'on', true)`;
+      const [category] = await tx<{ id: string }[]>`
+        select id from app.category
+        where organizer_id = ${organizer.organizerId} and name = 'Moradia' and kind = 'expense'`;
+      await tx`insert into app.transaction (id, organizer_id, kind, amount_cents, category_id,
+                                            occurred_on, description, author_membership_id,
+                                            idempotency_key, ownership, owner_membership_id,
+                                            confirmation_status, confirmation_answered_at)
+               values (${id}, ${organizer.organizerId}, 'expense', ${input.amountCents},
+                       ${category!.id}, ${input.occurredOn}, ${input.description ?? null},
+                       ${membershipId}, ${randomUUID()},
+                       ${named ? "member" : (input.ownership as string)}, ${ownerMembershipId},
+                       ${status}, ${status && status !== "pending" ? new Date() : null})`;
+    }),
+  );
+  return id;
 }
 
 /** Opens the Divisão of `month` (the current one without `?mes`) and waits for the panel. */

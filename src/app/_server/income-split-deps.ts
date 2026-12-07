@@ -18,7 +18,8 @@ export const SPLIT_ROUTES = {
   consent: "split.consent",
   visibility: "income.visibility",
   withdraw: "income.consent_withdraw",
-  splitMode: "transaction.split_mode",
+  /** Intent 261206, U3: "de quem é" replaces the split mark (transaction.split_mode before). */
+  ownership: "transaction.ownership",
 } as const;
 
 /** The IncomeSplit dependencies over the person's transaction, sharing the ports of servicesFor. */

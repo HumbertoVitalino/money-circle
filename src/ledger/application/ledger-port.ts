@@ -9,6 +9,10 @@
 //   expenses (BR14.9, BR15.6, BR15.8, BR20.8). Every read of a period ensures its month first.
 // The first and last month of the export and the totals of many organizers in one grouped query,
 //   each checking the caller's active membership of every id (BR19.7, BR19.8).
+// Intent 261206, U3: the views carry "de quem é" (contract 2); the totals leave out pending and
+//   refused expenses (BR7.2) and the split sum counts only "split" (BR7.1). New: the caller's
+//   share inputs of every organizer where she is active (BR7.4) and the two lists of pending and
+//   refused expenses (BR7.5, NFR1.22), which read only her own active memberships.
 import type { LedgerPortV2, MonthTotalsV2 } from "@/ledger/contracts/ledger-port.v2";
 import { decodeCursor, encodeCursor, MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import type { RecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
@@ -203,6 +207,34 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV2 {
       return ok(
         range ? { first: monthOfDate(range.firstDate), last: monthOfDate(range.lastDate) } : null,
       );
+    },
+
+    async getMyShareInputs(from, to) {
+      const range = checkedRange(from, to);
+      if (!range.ok) return range;
+      const mine = await deps.organizers.listMyOrganizers();
+      if (!mine.ok) return mine;
+      // Contract 2: the occurrences of every series up to `to` exist before the read. One query
+      // finds the organizers with a series behind, instead of one per organizer (NFR1.23).
+      const series = deps.series;
+      if (series) {
+        const ids = mine.value.map((o) => o.organizerId);
+        for (const organizerId of await series.organizersWithSeriesBehind(ids, to)) {
+          const started = performance.now();
+          const written = await series.ensureMonth(organizerId, to);
+          deps.onEnsured?.(written, performance.now() - started);
+        }
+      }
+      const rows = await deps.transactions.shareInputs(range.value.fromDate, range.value.toDate);
+      return ok(rows);
+    },
+
+    async listMyPendingConfirmations() {
+      return ok((await deps.transactions.listMyPending()).map(toExpenseView));
+    },
+
+    async listMyRefusedExpenses() {
+      return ok((await deps.transactions.listMyRefused()).map(toExpenseView));
     },
 
     async getMonthTotalsByOrganizer(organizerIds, month) {

@@ -167,7 +167,7 @@ describe("candidate months (NFR1.8)", () => {
   });
 
   it("a month with nothing split or with someone not ready is not frozen", async () => {
-    await arrangeExpense(admin, casa, { month, amountCents: 500, splitMode: "individual", day: 1 });
+    await arrangeExpense(admin, casa, { month, amountCents: 500, ownership: "author", day: 1 });
     await admin`delete from app.income_source where person_id = ${beto.person.id}`;
     expect(await endAndFreeze(appServer, caio, caio)).toBe(0);
   });

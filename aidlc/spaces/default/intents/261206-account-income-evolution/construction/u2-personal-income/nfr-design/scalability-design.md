@@ -1,0 +1,12 @@
+# Desenho de escala — U2 (ajuste do mês e entrada avulsa)
+
+**Entradas:** `scalability-requirements.md` (NFR1.15 a NFR1.18) e `tech-stack-decisions.md` de U2, `functional-spec.md` de U2, o contrato 11 de `contract-summary` e o teste de plano de U1 (`tests/integration/u1-income/plans.test.ts`).
+
+## Decisões
+
+| ID | Solução | Por quê |
+|---|---|---|
+| NFR1.15 | Os índices são três. **(1)** `app.income_source_adjustment` tem chave primária `(source_id, month)`. **(2)** `app.income_one_off` tem o índice `income_one_off_person_received_idx (person_id, received_on)`. **(3)** Ela também tem a restrição única `(person_id, idempotency_key)`. O teste `tests/integration/u2-income/plans.test.ts` repete a montagem de U1: 1.000 outras pessoas como volume de fundo, `VACUUM ANALYZE` e `EXPLAIN (format json)`. Ele percorre o plano das consultas de `getMonthIncome`, `getMonthlyIncomeTotals` e `app.person_month_incomes` e falha se achar `Seq Scan` nas duas tabelas novas. Para NFR1.12, ele confere que a leitura das avulsas é `Index Scan` ou `Index Only Scan` com condição no intervalo de datas. | A lição de U1: sem volume de fundo, o planejador escolhe leitura sequencial por ser barata, e o teste não prova nada. |
+| NFR1.16 | O congelamento não ganha instrução: o ajuste entra dentro de `app.person_month_incomes`. O teste de NFR1.7 de U1 passa a montar ajustes em todos os meses e continua contando no máximo 10 instruções. | O número de instruções é fixo por desenho. |
+| NFR1.17 | `app.my_month_split_targets` é uma função `plpgsql` (para recusar com 42501 sem chamador, NFR2.9) cuja consulta é uma instrução só, devolvida por `return query`: vínculos ativos do chamador, com `join` nos organizadores compartilhados criados até o mês, `join` no consentimento e um `exists` em `app.split_snapshot` para o mês. Os índices que já existem em vínculos por pessoa e em meses congelados por (organizador, mês) atendem. O teste conta as instruções por `pg_stat_statements` (`track = all`): a conferência do chamador e uma consulta. Ele também confere o plano, como NFR1.7. | Uma instrução, sem laço por organizador. |
+| NFR1.18 | `saveMonthIncome` chama `lockMine()` uma vez, antes de qualquer escrita. Os métodos de U1 que também chamam `lockMine()` (`setAmount`, `setEnd`) não são usados pelo salvar. O teste conta as chamadas de trava pelo `pg_stat_statements`, filtrando a consulta da trava, com 1 e com 20 linhas. | A trava é por pessoa e o salvar é uma operação só. |

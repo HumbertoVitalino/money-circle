@@ -51,6 +51,7 @@ channels:
     x-publisher: Organizers (U3), ao sair, ser removido ou na reação a AccountDeleted
     x-subscribers:
       - 'IncomeSplit (U6): congela os meses fechados prontos com a renda do perfil e então apaga o consentimento e a preferência de visibilidade da participação'
+      - 'Ledger (U3): depois do IncomeSplit, recusa os gastos, séries e compras que esperam a confirmação da participação que saiu (intenção 261206, BR6.1)'
   OrganizerDeleted:
     address: organizers.organizer-deleted.v1
     messages:

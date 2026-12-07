@@ -82,7 +82,15 @@ describe("split_mode (BR20.7)", () => {
                   ${ana.membershipId}, ${randomUUID()}, ${splitMode})`;
 
   it("only split or individual, on an expense; an income is refused (intent 261206 BR4.1)", async () => {
-    await expectDbError(tx("expense", "half", casa.categoryId), SQLSTATE.checkViolation);
+    // Intent 261206, U3 (BR8.4): the bridge recomputes split_mode from ownership, so a value
+    // outside the domain no longer reaches the check: it becomes "Só minha" (individual).
+    const [bridged] = await admin<{ ownership: string; split_mode: string }[]>`
+      insert into app.transaction (organizer_id, kind, amount_cents, category_id, occurred_on,
+                                   author_membership_id, idempotency_key, split_mode)
+      values (${casa.organizerId}, 'expense', 100, ${casa.categoryId}, current_date,
+              ${ana.membershipId}, ${randomUUID()}, 'half')
+      returning ownership, split_mode`;
+    expect(bridged).toEqual({ ownership: "author", split_mode: "individual" });
     await expectDbError(tx("income", "split", casa.categoryId), SQLSTATE.checkViolation);
     await expectDbError(tx("income", null, casa.categoryId), SQLSTATE.checkViolation);
     await tx("expense", "individual", casa.categoryId);
@@ -105,8 +113,12 @@ describe("split_mode (BR20.7)", () => {
                                                   author_membership_id, closing_day_used,
                                                   idempotency_key, split_mode)
             values (${casa.organizerId}, 200, 2, ${card!.id}, current_date, ${month},
-                    ${casa.categoryId}, ${ana.membershipId}, 5, ${randomUUID()}, ${splitMode})`;
-    await expectDbError(purchase("half"), SQLSTATE.checkViolation);
-    await purchase("split");
+                    ${casa.categoryId}, ${ana.membershipId}, 5, ${randomUUID()}, ${splitMode})
+            returning ownership, split_mode`;
+    // The same bridge in the purchase (U3, BR8.4).
+    expect([...(await purchase("half")), ...(await purchase("split"))]).toEqual([
+      { ownership: "author", split_mode: "individual" },
+      { ownership: "split", split_mode: "split" },
+    ]);
   });
 });

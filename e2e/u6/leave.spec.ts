@@ -36,7 +36,7 @@ test("um membro sai, e o mês fechado aparece congelado para quem ficou", async 
   await addExpense(casa, beto!.account.email, {
     amountCents: 100_000,
     occurredOn: `${past}-05`,
-    splitMode: "split",
+    ownership: "split",
   });
 
   await openSplit(page, past);

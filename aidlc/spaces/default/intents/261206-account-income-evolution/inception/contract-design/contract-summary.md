@@ -120,9 +120,16 @@ export interface PersonalIncomePortV1 {
   getMonthIncome(month: MonthRef): Promise<Result<MonthIncomeV1>>;
   /** U1. One entry per month in [from, to], for the balance (U4). */
   getMonthlyIncomeTotals(from: MonthRef, to: MonthRef): Promise<Result<{ month: MonthRef; totalIncomeCents: number }[]>>;
-  /** U2. CONFLICT when the month is frozen in a split the caller takes part in (FR5.6). */
+  /**
+   * U2. The lines changed in R4, in one transaction with the person's lock taken once: each line
+   * adjusts the month (amountCents 0..999_999_999) or goes back to the default (amountCents null,
+   * or equal to the default in force). All or nothing; the first failure names its line (BR1.8).
+   * A month frozen in a split is accepted: the frozen split does not change (FR5.6, BR1.6).
+   */
+  saveMonthIncome(month: MonthRef, lines: { sourceId: IncomeSourceId; amountCents: number | null }[]): Promise<Result<void>>;
+  /** U2. One line of saveMonthIncome; a frozen month is accepted and its split does not change (FR5.6). */
   adjustMonth(sourceId: IncomeSourceId, month: MonthRef, amountCents: number): Promise<Result<void>>;
-  /** U2. Back to the default (FR1.3). */
+  /** U2. Back to the default (FR1.3); any well-formed month; without an adjustment it is a success. */
   clearAdjustment(sourceId: IncomeSourceId, month: MonthRef): Promise<Result<void>>;
   /** U2. */
   addOneOff(input: { receivedOn: string; amountCents: number; description: string; idempotencyKey: string }): Promise<Result<OneOffIncomeV1>>;
@@ -133,8 +140,10 @@ export interface PersonalIncomePortV1 {
 
 **Falhas:**
 - `NOT_FOUND` para uma fonte ou entrada que não é da pessoa.
-- `VALIDATION` para valor fora de 1 a 999.999.999 centavos, nome vazio ou mês inválido.
-- `CONFLICT` para o ajuste de um mês congelado.
+- `VALIDATION` para valor fora de 1 a 999.999.999 centavos (de 0 a 999.999.999 num ajuste), nome vazio ou mês inválido. Em `saveMonthIncome`, a falha diz a linha a que se refere.
+- O ajuste de um mês congelado é aceito: a Divisão congelada não muda (U2, Q1 do desenho funcional; BR1.6).
+
+**Campos de U2:** `MonthIncomeLineV1.adjustedCents` e `effectiveCents`, e `MonthIncomeV1.oneOffs`, `splitIncomeCents` e `totalIncomeCents`, como no bloco acima. `getMonthlyIncomeTotals` passa a somar as entradas avulsas de cada mês.
 
 ## 2. Porta de Ledger (`LedgerPortV2`)
 
@@ -169,7 +178,13 @@ export type MonthRef = string; // "YYYY-MM", America/Sao_Paulo
 export type OwnershipV2 =
   | { kind: "split" } // Dividida
   | { kind: "author" } // Só minha (of the author)
-  | { kind: "member"; ownerMembershipId: MembershipId; confirmation: "pending" | "confirmed" | "refused" };
+  | {
+      kind: "member";
+      ownerMembershipId: MembershipId;
+      confirmation: "pending" | "confirmed" | "refused";
+      confirmationRevision: number; // U3 (NFR3.16): sent back with the answer; a stale one is CONFLICT
+      ownerEnded: boolean; // U3 (BR6.3): the named membership has ended, for the exit mark
+    };
 
 export interface ExpenseViewV2 {
   transactionId: string;
@@ -187,7 +202,7 @@ export interface ExpenseViewV2 {
 }
 
 export interface MonthTotalsV2 {
-  expenseCents: number; // pending and refused expenses excluded (FR4.3, FR9)
+  expenseCents: number; // pending and refused expenses excluded (FR4.3, FR9; U3 BR7.2, also in the per-category totals)
 }
 
 /** U3. What the PersonalBalance needs to compute "minha parte"; never other people's data. */
@@ -215,9 +230,9 @@ export interface LedgerPortV2 {
   getMonthTotalsByOrganizer(organizerIds: OrganizerId[], month: MonthRef): Promise<Result<({ organizerId: OrganizerId } & MonthTotalsV2)[]>>;
   /** U3. Ensures each month of each of the caller's organizers, then returns the caller's share inputs in [from, to]. */
   getMyShareInputs(from: MonthRef, to: MonthRef): Promise<Result<ShareInputV2[]>>;
-  /** U3. Expenses named for the caller and still pending (FR6.6). */
+  /** U3. Expenses named for the caller and still pending (FR6.6); at most 100, most recent first (NFR1.22, U3 performance design). */
   listMyPendingConfirmations(): Promise<Result<ExpenseViewV2[]>>;
-  /** U3. Expenses the caller launched that the named member refused (FR6.5). */
+  /** U3. Expenses the caller launched that the named member refused (FR6.5); at most 100 (NFR1.22). */
   listMyRefusedExpenses(): Promise<Result<ExpenseViewV2[]>>;
   /** U7. Expenses paid with the caller's benefit, by month, organizer and category (FR15.3). */
   getBenefitUsage(benefitId: string, month: MonthRef): Promise<Result<{ organizerId: OrganizerId; categoryId: CategoryId; totalCents: number; count: number }[]>>;
@@ -229,6 +244,7 @@ export interface LedgerPortV2 {
 - `VALIDATION` para mês malformado ou intervalo invertido.
 - `ensureMonth` continua idempotente.
 - `getMyShareInputs` nunca devolve descrição de gasto de outro membro. Ela devolve só o que entra na conta da pessoa.
+- `getMyShareInputs` devolve uma linha por organizador, mês, categoria e regra, com a soma dos gastos em centavos inteiros (U3, NFR1.23: uma linha por gasto passava de 400 ms com o volume de Q1).
 
 ## 3. Porta de IncomeSplit (`IncomeSplitPortV1`, nova)
 
@@ -490,6 +506,7 @@ channels:
     x-publisher: Organizers
     x-subscribers:
       - 'IncomeSplit (U1): freezes closed months from the profile income (ADR-016), reading the leaving person from the transaction-local mark left by app.end_membership (contract 16), then deletes the membership''s sharing settings'
+      - 'Ledger (U3): after IncomeSplit, calls app.refuse_pending_on_exit, which reads the same mark (contract 16) and refuses the pending expenses named for the membership and its "member confirmed" series (BR6.1, Q2)'
       - 'Cards (U5): when owner and guest of a share no longer share any active organizer, ends the share (reason: no-shared-organizer)'
 components:
   messages:
@@ -538,14 +555,15 @@ reads:
   - app.income_sharing_settings (consent, visibility)
   - PersonalIncome: income sources, default amounts by month, month adjustments (U2) of each active member
   - Ledger: sum of expenses with ownership 'split' in the month (U3; U1 keeps today's 'split' mark)
-member_income_rule: sum over the member's sources in force in the month of coalesce(adjustment, default); one-off income never counts (FR5.1)
+member_income_rule: sum over the member's sources in force in the month of coalesce(adjustment, default); one-off income never counts (FR5.1). From U2, app.person_month_incomes (internal, no role executes it) sums the adjustments and answers a row for a person and month if and only if she has a source in force (income 0 when every source was adjusted to zero)
+readiness_u2: a member is ready with a source in force in the month and the consent (BR3.6); a ready member with income 0 gets 0% and share 0; the split waits ('missing', 'no-income' for everyone) when the incomes of every member add up to zero; 'no-consent' comes before the zero income
 returns:
   status: frozen | missing | no-split | complete
   splitTotalCents: integer
   members:
     - membershipId: uuid
       label: text
-      reported: boolean           # has income > 0 in the month and consent
+      reported: boolean           # ready (source in force and consent) and the incomes add up to more than zero
       missingReason: no-income | no-consent | null
       proportionBasisPoints: integer | null   # only when every member reported
       shareCents: integer | null              # only when splitTotalCents > 0
@@ -559,9 +577,15 @@ callers:
   - reason consent-withdrawn: the person herself, for her own active membership, through app.withdraw_income_consent(p_organizer_id uuid) (kept unchanged; IncomeSplit owns it)
 input_errors: reason outside the four values -> 22023
 leaving_person: for an ended membership, read from the transaction-local mark set by app.end_membership (contract 16); for consent-withdrawn, the membership's own person; never a parameter
-behaviour: freezes every closed month where all members of that instant (active ones plus the one leaving) reported, from the profile income at that moment (sources in U1; sources + adjustments from U2); stores proportions and shares, never income; then deletes the membership's sharing settings (consent and visibility). Profile income is never deleted here, because it belongs to PersonalIncome
+behaviour: freezes every closed month where all members of that instant (active ones plus the one leaving) are ready (U2, BR3.6: a source in force and the consent) and their incomes add up to more than zero, from the profile income at that moment (sources in U1; sources + adjustments from U2); stores proportions and shares, never income; then deletes the membership's sharing settings (consent and visibility). Profile income is never deleted here, because it belongs to PersonalIncome
 returns: number of months frozen; never an income
 ordering: in AccountDeleted it runs (inside the Organizers reaction) before PersonalIncome deletes the person's sources (ADR-018)
+---
+function: app.my_month_split_targets(p_month date) returns table (organizer_id uuid, organizer_name text, frozen boolean)   # U2 (BR3.5), additive
+security: security definer, search_path '', stable, plpgsql (one query by return query)
+callers: authenticated (else no execute); without auth.uid() -> 42501
+returns: one row per shared organizer where the caller has an active membership and the consent, created in p_month or before; frozen says whether p_month is frozen there
+never_returns: income, proportion, share, other members, organizers without the caller's consent or that she left
 ```
 
 **Mudança que quebra?** Não. A assinatura e quem pode chamar continuam os da primeira entrega. Muda o que a função lê: a renda vem do perfil, e a pessoa que saiu vem da marca do contrato 16. Muda também o que ela apaga: só as preferências, porque a renda por vínculo deixa de existir. O teste de integração da função cobre os quatro motivos, a repetição e o congelamento de quem saiu com renda só no perfil.
@@ -577,25 +601,51 @@ columns:   # app.transaction, app.recurring_series, app.installment_purchase
   owner_membership_id: uuid null references app.membership   # required when ownership = 'member'; must be an active member of the same organizer, other than the author
   confirmation_status: text check (confirmation_status in ('pending','confirmed','refused')) null   # non-null iff ownership = 'member'
   confirmation_answered_at: timestamptz null
+  confirmation_revision: integer not null default 0   # U3 (NFR3.16): +1 when ownership, owner_membership_id or a reopen column changes (NFR3.23)
   card_id: uuid null          # U5 (installment purchases already had it)
   invoice_month: text null    # U5; 'YYYY-MM' computed from the card closing day
   paid_with_benefit_id: uuid null   # U7
-migration_u3: split_mode 'split' -> ownership 'split'; 'individual' -> 'author'; split_mode dropped after the code stops reading it
-privileges: authenticated has no UPDATE on confirmation_status and confirmation_answered_at
-rules:
-  - creating or changing to 'member' sets confirmation_status 'pending'
-  - changing amount, date or owner of a confirmed 'member' expense sets it back to 'pending' (FR6.7)
+migration_u3: split_mode 'split' -> ownership 'split'; 'individual' -> 'author'; split_mode dropped after the code stops reading it (a later delivery); while it exists, a trigger keeps split_mode and ownership in step, ownership wins (BR8.4)
+privileges: >
+  grant update (ownership, owner_membership_id) on the three tables to authenticated;
+  no UPDATE on confirmation_status, confirmation_answered_at nor confirmation_revision
+rules:   # decided in the database by the <table>_ownership_guard triggers (security invoker), through app.decide_confirmation
+  - BR3.1: creating or changing to 'member' sets confirmation_status 'pending'
+  - BR3.2: description, category and card never change the status
+  - BR3.3 (a): the named person changing the amount or date of her own confirmed expense keeps it 'confirmed'
+  - BR3.3 (b): the writer naming herself sets it 'confirmed' at once
+  - BR3.4: changing amount, date or owner of a confirmed 'member' expense sets it back to 'pending' (FR6.7)
+  - BR3.5: naming a membership that ended sets it 'refused'
 ---
-function: app.answer_expense_confirmation(p_transaction_id uuid, p_answer text) returns void
+function: app.decide_confirmation(...) returns (status, answered_at)
+security: immutable, pure; the same table of cases as decideConfirmation in TypeScript (equivalence test, NFR8.7)
+---
+function: app.ledger_write_context(p_organizer_id uuid, p_named_membership_id uuid) returns table (writer_membership_id uuid, named_active boolean)
+security: security definer, search_path ''
+callers: authenticated with an active membership in the organizer (else 42501); locks the named membership for share (NFR3.17)
+---
+function: app.answer_expense_confirmation(p_kind text, p_id uuid, p_answer text, p_revision integer) returns integer
 security: security definer, search_path '', volatile
-callers: authenticated, whose active membership is owner_membership_id of the expense (else 42501)
-input_errors: answer not in ('confirmed','refused') -> 22023; expense not 'member' or not 'pending' -> 40001
-behaviour: sets confirmation_status and confirmation_answered_at only; for a series or installment purchase, applies to the parent and every occurrence or installment
+callers: authenticated, whose active membership is owner_membership_id of the expense (else 42501, also without a session, for the author, another member, an ex-member or a non-member)
+input_errors: p_kind not in ('transaction','series','purchase') or p_answer not in ('confirmed','refused') -> 22023; expense not 'pending' or p_revision <> confirmation_revision -> 40001
+locks: the named membership for share, the answered row for update, its series or purchase, then the group by id for update (NFR3.15)
+behaviour: >
+  sets confirmation_status and confirmation_answered_at only, through the transaction-local mark
+  app.ledger_confirmation_write (on and off, also on error); applies to the group of BR5.2: the
+  row, its series or purchase, and every occurrence or installment of the same parent still
+  'member', with the same owner and 'pending' (an occurrence changed "só este mês" stays out);
+  returns how many rows changed
+---
+function: app.refuse_pending_on_exit(p_membership_id uuid) returns integer
+security: security definer, search_path ''; executable by authenticated only
+guard: the one of app.freeze_split_on_exit: the membership ended in this transaction and the mark app.membership_end.m<id> exists (contract 16), else 42501; a repetition returns 0
+behaviour: the 'pending' rows of the three tables named for the membership and its 'member confirmed' series become 'refused' (BR6.1, Q2); occurrences and installments already written stay as they are (BR6.2)
 ---
 functions:
-  - app.ensure_series_month(p_organizer_id uuid, p_month text) returns void   # changed in U3, U7
-  - app.write_installments(p_purchase_id uuid) returns void                   # changed in U3, U5
-change: copy ownership, owner_membership_id, confirmation_status (and paid_with_benefit_id in U7; card_id and invoice_month in U5) from the series or purchase to each row they write
+  - app.ensure_series_month(p_organizer_id uuid, p_month text) returns integer   # changed in U3, U7
+  - app.write_installments(p_purchase_id uuid) returns void                      # changed in U3, U5
+  - private.split_expense_total(p_organizer_id uuid, p_months text[])            # changed in U3: ownership = 'split' only (BR7.1)
+change: copy ownership, owner_membership_id, confirmation_status, confirmation_answered_at and confirmation_revision (and paid_with_benefit_id in U7; card_id and invoice_month in U5) from the series or purchase to each row they write, with the mark on and off
 ```
 
 ## 13. Fatura (`app.card_invoice`)
@@ -630,7 +680,7 @@ never_returns: description, category, date, organizer, amount per item, count or
 # shared-schema — owner: Organizers
 function: app.end_membership(p_membership_id uuid, p_reason text) returns boolean   # signature unchanged
 change_u1: before clearing person_id, sets a transaction-local mark (set_config(..., true), the same mechanism as app.account_deleting) keyed by the membership, holding the person of the membership
-readers: only app.freeze_split_on_exit, in the same transaction
+readers: app.freeze_split_on_exit (U1) and app.refuse_pending_on_exit (U3), in the same transaction
 lifetime: ends with the transaction; never stored in a table, never returned, never logged
 unchanged: callers, reasons (left, removed, account-deleted), errors and the clearing of person_id, display_name and last_used_at
 ```
@@ -665,7 +715,7 @@ functions:
   - app.delete_my_benefits_on_account_deletion()         # U7
 security: security definer, search_path ''
 callers: authenticated, only while app.account_deleting is set for the caller in this transaction (else 42501)
-behaviour: deletes only rows of auth.uid(); returns void
+behaviour: deletes only rows of auth.uid(); returns void. The income one (U2) deletes, in this order, the one-off incomes, the month adjustments, the default amounts and the sources
 ```
 
 ## Regras de dono e de mudança

@@ -5,6 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { requestMeta } from "@/app/_server/request";
 import type { TransactionItem, TransactionPage } from "@/app/_server/use-cases";
+import type { OwnershipChoice } from "@/ledger/domain/ownership";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import {
@@ -29,7 +30,8 @@ export async function recordTransactionAction(input: {
   description?: string | null;
   recurring?: boolean;
   installments?: { cardId: string; count: number } | null;
-  splitMode?: "split" | "individual";
+  /** Intent 261206, U3 (BR1.1): only when it is not "Dividida". */
+  ownership?: OwnershipChoice;
 }): Promise<ActionResult<TransactionItem>> {
   const result = await handleRecordTransaction(input, await deps());
   // U4: a row of another organizer, a series or a purchase changes other screens too; U6: the

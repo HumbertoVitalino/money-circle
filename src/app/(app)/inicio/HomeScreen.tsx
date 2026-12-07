@@ -6,9 +6,10 @@
 // and the toast "Gasto registrado." with "Desfazer" for 5 s (BR14.1, BR14.4); each row opens the
 // edit screen (T6). U5: the BalanceCard of the month on top (F1, BR19.1) and the month navigation
 // shared with the summary, "?mes=YYYY-MM" (F3, BR19.6). The quick record code is loaded after the
-// first paint, outside the first-render path (performance-design NFR1.1, NFR1.2). U6: the marks
-// "dividida" / "individual" where the split exists (BR20.7). Intent 261206 (U1: BR4.1, F11):
-// expenses only, and the pending-income band is gone with the income per membership.
+// first paint, outside the first-render path (performance-design NFR1.1, NFR1.2). Intent 261206
+// (U1: BR4.1, F11): expenses only, and the pending-income band is gone with the income per
+// membership; U3: the marks of "de quem é" (BR7.3) and the people of "De quem é" for the quick
+// record (BR1.4).
 import { Plus, User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -29,7 +30,6 @@ import type {
   QuickAddProps,
   QuickAddResult,
 } from "@/ui-kit/QuickAdd/QuickAdd";
-import { hasSplit } from "@/ui-kit/registrations/u6";
 import { Toast, type ToastAction } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
@@ -146,7 +146,7 @@ export function HomeScreen({
       if (!result.ok) return null;
       const pick = (list: RecordOptions["expense"]) =>
         list.map((c) => ({ categoryId: c.categoryId, name: c.name }));
-      return { expense: pick(result.value.expense) };
+      return { expense: pick(result.value.expense), people: result.value.people ?? null };
     },
     [recordOptionsAction],
   );
@@ -249,10 +249,6 @@ export function HomeScreen({
           loadingMore={loadingMore}
           loadError={loadError}
           onLoadMore={() => void loadMore()}
-          splitMarks={hasSplit({
-            organizerKind: data.organizer.kind,
-            activeMemberCount: data.organizer.activeMemberCount,
-          })}
         />
       </main>
 
@@ -275,6 +271,7 @@ export function HomeScreen({
         organizerName={data.organizer.name}
         categories={data.categories.map((c) => ({ categoryId: c.categoryId, name: c.name }))}
         organizers={data.organizers}
+        people={data.people ?? null}
         cards={data.cards}
         today={today}
         loadOptions={recordOptionsAction ? loadOptions : undefined}

@@ -287,34 +287,64 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     );
   });
 
-  it("U6: in Casa, Mais opções brings Dividida checked; Individual is sent only when chosen (BR20.7, AC5.3.1)", async () => {
-    const { record } = full({ organizerId: CASA, organizerName: "Casa" });
+  // Intent 261206, U3: "De quem é" in place of "Dividida / Individual" (BR1.1, BR1.4, BR9.1).
+  const ANA = "00000000-0000-4000-8000-0000000000a1";
+  const RAFA = "00000000-0000-4000-8000-0000000000a2";
+  const PEOPLE = {
+    viewerMembershipId: ANA,
+    activeMembers: [
+      { membershipId: ANA, name: "Ana" },
+      { membershipId: RAFA, name: "Rafa" },
+    ],
+  };
+
+  it("U3: in Casa, Mais opções brings Dividida checked; Só de Rafa is sent only when chosen, with the sentence (BR1.1, BR9.1, AC2.1.1)", async () => {
+    const { record } = full({ organizerId: CASA, organizerName: "Casa", people: PEOPLE });
     await userEvent.click(screen.getByTestId("more-options"));
-    expect(screen.getByTestId("split-mode-split")).toBeChecked();
+    expect(screen.getByRole("radiogroup", { name: "De quem é" })).toBeInTheDocument();
+    expect(screen.getByTestId("ownership-split")).toBeChecked();
+    expect(screen.getByLabelText("Só minha")).toBeInTheDocument();
     await userEvent.type(screen.getByTestId("amount-input"), "80");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
-    await userEvent.click(screen.getByTestId("split-mode-individual"));
+    await userEvent.click(screen.getByTestId(`ownership-member-${RAFA}`));
+    expect(screen.getByTestId("ownership-sentence")).toHaveTextContent("Rafa precisa confirmar");
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
       expect(record).toHaveBeenCalledWith(
-        expect.objectContaining({ organizerId: CASA, splitMode: "individual" }),
+        expect.objectContaining({
+          organizerId: CASA,
+          ownership: { ownership: "member", ownerMembershipId: RAFA },
+        }),
       ),
     );
   });
 
-  it("U6: the minimal path in Casa and any record in Pessoal send no split mark (NFR2.5)", async () => {
-    const { record } = full({ organizerId: CASA, organizerName: "Casa" });
+  it("U3: the minimal path in Casa and any record in Pessoal send no ownership (NFR2.5)", async () => {
+    const { record } = full({ organizerId: CASA, organizerName: "Casa", people: PEOPLE });
     await userEvent.type(screen.getByTestId("amount-input"), "80");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() => expect(record).toHaveBeenCalled());
-    expect(record.mock.calls[0]![0]).not.toHaveProperty("splitMode");
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("ownership");
   });
 
-  it("U6: Pessoal has no Dividida / Individual", async () => {
+  it("U3: the people of the organizer chosen in Hoje · Casa come with its categories (BR1.4)", async () => {
+    const loadOptions = vi.fn(async () => ({
+      expense: [{ categoryId: "00000000-0000-4000-8000-0000000000dd", name: "Moradia" }],
+      people: PEOPLE,
+    }));
+    full({ loadOptions });
+    await userEvent.click(screen.getByTestId("quick-add-context"));
+    await userEvent.selectOptions(screen.getByTestId("record-organizer"), CASA);
+    await screen.findByTestId("category-chip-Moradia");
+    await userEvent.click(screen.getByTestId("more-options"));
+    expect(screen.getByTestId(`ownership-member-${RAFA}`)).toBeInTheDocument();
+  });
+
+  it("U3: Pessoal has no De quem é (BR1.2)", async () => {
     full();
     await userEvent.click(screen.getByTestId("more-options"));
-    expect(screen.queryByTestId("split-mode")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ownership")).not.toBeInTheDocument();
   });
 
   it("counts the description and sends it with Repetir todo mês (BR14.3, BR15.1)", async () => {

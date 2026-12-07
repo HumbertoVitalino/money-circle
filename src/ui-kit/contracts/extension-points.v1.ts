@@ -22,13 +22,32 @@ export interface TransactionFormSectionV1 {
   Component: ComponentType<{ ctx: unknown }>; // section-specific props are typed by the owning Unit
 }
 
+/**
+ * Intent 261206, U3: "de quem é" a row, with the names and the point of view the marks of BR7.3
+ * and BR6.3 need. Replaces the `splitMode` of U6.
+ */
+export interface RowOwnershipV1 {
+  ownership: "split" | "author" | "member";
+  authorMembershipId: string;
+  ownerMembershipId: string | null;
+  confirmationStatus: "pending" | "confirmed" | "refused" | null;
+  confirmationRevision: number;
+  ownerEnded: boolean;
+  /** The labels of the author and of the named membership ("ex-membro" once ended). */
+  authorName: string;
+  ownerName: string | null;
+  /** The viewer's own active membership in the organizer. */
+  viewerMembershipId: string;
+}
+
 /** TransactionRow marks (T5). */
 export interface TransactionMarkV1 {
-  id: string; // "recurring", "installment" (U4), "split" (U6)
+  id: string; // "recurring", "installment" (U4), "ownership" (U6 entry, intent 261206 U3)
   render: (tx: {
     recurring: boolean;
     installment: { number: number; count: number } | null;
-    splitMode: "split" | "individual" | null;
+    /** Intent 261206, U3: null in Pessoal. */
+    ownership: RowOwnershipV1 | null;
   }) => string | null;
 }
 

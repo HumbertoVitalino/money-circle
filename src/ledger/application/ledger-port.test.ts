@@ -129,9 +129,13 @@ describe("totals and export (BR14.9, BR15.8)", () => {
 
   it("U6: sums the split expenses of the ensured month, after the membership check (BR20.8)", async () => {
     const { w, record } = await filled();
-    await record({ occurredOn: "2026-03-08", amountCents: 5_000, splitMode: "individual" });
-    // 1.000 + the series' 200.000 + the first installment's 10.000; individual ones never enter
-    // (AC5.3.2).
+    await record({
+      occurredOn: "2026-03-08",
+      amountCents: 5_000,
+      ownership: { ownership: "author", ownerMembershipId: null },
+    });
+    // 1.000 + the series' 200.000 + the first installment's 10.000; "Só minha" never enters
+    // (intent 261206 BR7.1).
     expect(await w.depsFor(ANA).ledger.getSplitExpensesTotal(w.casa, "2026-03")).toEqual({
       ok: true,
       value: { totalCents: 211_000 },
@@ -226,5 +230,113 @@ describe("totals and export (BR14.9, BR15.8)", () => {
         [false, null],
       ]),
     );
+  });
+});
+
+// Intent 261206, U3 (contract 2; BR7.2, BR7.4; FR6.5, FR6.6; NFR1.22, NFR2.19).
+describe("the reads of U3 for U4", () => {
+  async function owned() {
+    const { w, record } = await world();
+    const caio = w.membershipOf(w.casa, CAIO);
+    const named = { ownership: { ownership: "member", ownerMembershipId: caio } };
+    const split = await record({ occurredOn: "2026-03-01" });
+    const mine = await record({
+      occurredOn: "2026-03-02",
+      ownership: { ownership: "author", ownerMembershipId: null },
+    });
+    const pending = await record({ occurredOn: "2026-03-03", ...named });
+    const refused = await record({ occurredOn: "2026-03-04", ...named });
+    await w
+      .depsFor(CAIO)
+      .repos.transactions.answer("transaction", refused.transactionId, "refused", 0);
+    const personal = await record({ occurredOn: "2026-03-05" }, w.pessoal);
+    return { w, split, mine, pending, refused, personal };
+  }
+
+  it("getMyShareInputs: the caller's sums by organizer, month, category and rule, with no description (BR7.4, NFR1.23)", async () => {
+    const { w, split, mine, pending, personal } = await owned();
+    const ana = await w.depsFor(ANA).ledger.getMyShareInputs("2026-03", "2026-03");
+    expect(ana.ok).toBe(true);
+    const rules = (ana.ok ? ana.value : []).map((r) => [r.amountCents, r.organizerKind, r.rule]);
+    // Casa: one row per rule (the four expenses are all in Moradia), plus the one of Pessoal.
+    expect(rules).toHaveLength(4);
+    expect(rules.filter(([, kind]) => kind === "personal")).toEqual([
+      [personal.amountCents, "personal", "full"],
+    ]);
+    expect(ana.ok && ana.value.every((r) => !("description" in r))).toBe(true);
+    expect(ana.ok && ana.value.every((r) => r.month === "2026-03")).toBe(true);
+    const sharedOf = async (personId: string) => {
+      const answer = await w.depsFor(personId).ledger.getMyShareInputs("2026-03", "2026-03");
+      return answer.ok
+        ? answer.value
+            .filter((r) => r.organizerKind === "shared")
+            .map((r) => [r.rule, r.amountCents])
+            .sort()
+        : [];
+    };
+    // Ana: split, her own; pending for Caio and refused by Caio are summed as zero.
+    expect(await sharedOf(ANA)).toEqual([
+      ["full", 10_000],
+      ["split", 10_000],
+      ["zero", 20_000],
+    ]);
+    // Caio: split; Ana's own, pending for him (zero until he confirms) and refused are zero.
+    expect(await sharedOf(CAIO)).toEqual([
+      ["split", 10_000],
+      ["zero", 30_000],
+    ]);
+    expect([split, mine, pending].every((t) => t.organizerId === w.casa)).toBe(true);
+  });
+
+  it("getMyShareInputs writes the occurrences of a series behind before the read (contract 2)", async () => {
+    const { w, record } = await world();
+    await record({ recurring: true, occurredOn: "2026-01-10", amountCents: 200_000 });
+    const answer = await w.depsFor(CAIO).ledger.getMyShareInputs("2026-01", "2026-03");
+    const months = (answer.ok ? answer.value : [])
+      .filter((r) => r.organizerId === w.casa)
+      .map((r) => [r.month, r.amountCents, r.rule]);
+    expect(months).toEqual([
+      ["2026-01", 200_000, "split"],
+      ["2026-02", 200_000, "split"],
+      ["2026-03", 200_000, "split"],
+    ]);
+    // A second read finds nothing behind and gives the same sums.
+    expect(await w.depsFor(CAIO).ledger.getMyShareInputs("2026-01", "2026-03")).toEqual(answer);
+  });
+
+  it("getMyShareInputs refuses a malformed or inverted range (VALIDATION)", async () => {
+    const { w } = await world();
+    const ledger = w.depsFor(ANA).ledger;
+    expect(await ledger.getMyShareInputs("2026-3", "2026-03")).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION" },
+    });
+    expect(await ledger.getMyShareInputs("2026-04", "2026-03")).toMatchObject({ ok: false });
+  });
+
+  it("lists the pending for the named person and the refused for the author, never to anyone else (NFR2.19)", async () => {
+    const { w, pending, refused } = await owned();
+    const ids = async (personId: string, list: "pending" | "refused") => {
+      const ledger = w.depsFor(personId).ledger;
+      const answer =
+        list === "pending"
+          ? await ledger.listMyPendingConfirmations()
+          : await ledger.listMyRefusedExpenses();
+      return answer.ok ? answer.value.map((e) => e.transactionId) : null;
+    };
+    expect(await ids(CAIO, "pending")).toEqual([pending.transactionId]);
+    expect(await ids(ANA, "pending")).toEqual([]);
+    expect(await ids(BETO, "pending")).toEqual([]);
+    expect(await ids(ANA, "refused")).toEqual([refused.transactionId]);
+    expect(await ids(CAIO, "refused")).toEqual([]);
+  });
+
+  it("leaves pending and refused expenses out of the month totals (BR7.2)", async () => {
+    const { w, split, mine } = await owned();
+    const totals = await w.depsFor(ANA).ledger.getMonthTotals(w.casa, "2026-03");
+    expect(totals).toMatchObject({
+      ok: true,
+      value: { expenseCents: split.amountCents + mine.amountCents },
+    });
   });
 });

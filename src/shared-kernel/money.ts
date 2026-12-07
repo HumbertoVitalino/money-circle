@@ -67,7 +67,10 @@ export const FULL_PROPORTION_BASIS_POINTS = 10_000;
 export interface ProportionalInput {
   /** Any stable identifier, the last tie-breaker (the database uses the membership id). */
   id: string;
-  /** The weight: an income in integer cents, at least 1. */
+  /**
+   * The weight: an income in integer cents, 0 or more (intent 261206, U2, BR3.6: a member whose
+   * sources are all adjusted to zero takes part with 0%). The weights add up to at least 1.
+   */
   incomeCents: number;
   /**
    * Intent 261206, U1 (BR2.4): when the member gave the consent in the organizer, the tie-break
@@ -103,7 +106,9 @@ function distribute(total: bigint, weights: readonly bigint[], order: readonly n
   const sum = weights.reduce((acc, weight) => acc + weight, 0n);
   const parts = weights.map((weight) => (total * weight) / sum);
   let leftover = total - parts.reduce((acc, part) => acc + part, 0n);
-  // Each floor loses less than one unit, so the leftover is below the number of parts.
+  // Each floor of a weight above zero loses less than one unit and a zero weight loses nothing, so
+  // the leftover is below the number of weights above zero; `order` puts the largest weights
+  // first, so a zero weight never receives a leftover unit (U2, D-01).
   for (const index of order) {
     if (leftover === 0n) break;
     parts[index]! += 1n;
@@ -123,12 +128,16 @@ export function splitProportionally(
   incomes: readonly ProportionalInput[],
 ): ProportionalShare[] {
   if (!Number.isSafeInteger(totalCents) || totalCents < 0) throw new InvalidMoneyError();
+  let sum = 0;
   for (const income of incomes) {
-    if (!Number.isSafeInteger(income.incomeCents) || income.incomeCents < 1) {
+    if (!Number.isSafeInteger(income.incomeCents) || income.incomeCents < 0) {
       throw new InvalidMoneyError();
     }
+    sum += income.incomeCents;
   }
   if (incomes.length === 0) return [];
+  // BR3.6: with every income at zero there is no proportion; the caller waits instead.
+  if (sum === 0) throw new InvalidMoneyError();
 
   const weights = incomes.map((income) => BigInt(income.incomeCents));
   const order = incomes

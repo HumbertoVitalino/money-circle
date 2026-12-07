@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleRecordTransaction } from "@/app/(app)/app-handlers";
-import { handleChangeSplitMode } from "@/app/(app)/ledger-handlers";
+import { handleChangeOwnership } from "@/app/(app)/ledger-handlers";
 import {
   handleChooseVisibility,
   handleGiveConsent,
@@ -109,8 +109,12 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
         ),
         handleWithdrawConsent({ organizerId: casa.organizerId }, deps(ana, origin)),
         handleSplitMonth({ organizerId: casa.organizerId, month }, deps(ana, origin)),
-        handleChangeSplitMode(
-          { organizerId: casa.organizerId, transactionId: randomUUID(), splitMode: "individual" },
+        handleChangeOwnership(
+          {
+            organizerId: casa.organizerId,
+            transactionId: randomUUID(),
+            ownership: { ownership: "author", ownerMembershipId: null },
+          },
           deps(ana, origin),
         ),
       ];
@@ -187,7 +191,7 @@ describe("the hidden income never leaves the server (NFR7.13, BR20.12)", () => {
         },
         deps(identityOf(casa.members[1]!)),
       );
-      expect(expense).toMatchObject({ ok: true, value: { splitMode: "split" } });
+      expect(expense).toMatchObject({ ok: true, value: { ownership: { ownership: "split" } } });
 
       for (const other of casa.members.slice(1)) {
         const identity = identityOf(other);
@@ -208,13 +212,13 @@ describe("the hidden income never leaves the server (NFR7.13, BR20.12)", () => {
           await loadHomeFor(identity, {}, { correlationId: randomUUID() }),
         );
         expectNoHiddenIncome(
-          "split mark",
+          "ownership",
           expense.ok
-            ? await handleChangeSplitMode(
+            ? await handleChangeOwnership(
                 {
                   organizerId: casa.organizerId,
                   transactionId: expense.value.transactionId,
-                  splitMode: "split",
+                  ownership: { ownership: "split", ownerMembershipId: null },
                 },
                 deps(identity),
               )
@@ -294,7 +298,7 @@ with members as (
 ), totals as (
   select t.organizer_id, to_char(t.occurred_on, 'YYYY-MM') as month, sum(t.amount_cents) as split
   from app.transaction t
-  where t.kind = 'expense' and t.split_mode = 'split'
+  where t.kind = 'expense' and t.ownership = 'split'
   group by t.organizer_id, to_char(t.occurred_on, 'YYYY-MM')
 ), ready as (
   select t.organizer_id, t.month, count(*) as ready

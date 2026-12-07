@@ -56,7 +56,7 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
     await arrangeExpense(admin, casa, {
       month,
       amountCents: 50_000,
-      splitMode: "individual",
+      ownership: "author",
       day: 1,
     });
 
@@ -121,7 +121,7 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
     await arrangeExpense(admin, casa, {
       month,
       amountCents: 9_000,
-      splitMode: "individual",
+      ownership: "author",
       day: 1,
     });
     const split = await monthSplitAs(appServer, casa.members[1]!, casa.organizerId, month);
@@ -335,8 +335,8 @@ describe("app.delete_organizer_income_split (BR20.13, NFR9.26)", () => {
   });
 });
 
-describe("the split mark in the U4 functions (BR20.7, AC2.9.3)", () => {
-  it("occurrences copy the series' mark and installments copy the purchase's", async () => {
+describe("de quem é in the U4 functions (intent 261206 U3: BR5.1; BR20.7, AC2.9.3)", () => {
+  it("occurrences copy the series' ownership and installments copy the purchase's", async () => {
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
     const ana = casa.members[0]!;
     const month = await currentMonth(admin);
@@ -346,11 +346,11 @@ describe("the split mark in the U4 functions (BR20.7, AC2.9.3)", () => {
       categoryId: casa.categoryId,
       startMonth: shiftMonth(month, -2),
     });
-    await admin`update app.recurring_series set split_mode = 'individual' where id = ${seriesId}`;
+    await admin`update app.recurring_series set ownership = 'author' where id = ${seriesId}`;
     await ensureAs(appServer, ana.person, casa.organizerId, month);
-    const occurrences = await admin`select distinct split_mode from app.transaction
+    const occurrences = await admin`select distinct ownership from app.transaction
                                     where recurring_series_id = ${seriesId}`;
-    expect(occurrences).toEqual([{ split_mode: "individual" }]);
+    expect(occurrences).toEqual([{ ownership: "author" }]);
 
     const cardId = await arrangeCard(appServer, ana.person, { closingDay: 5 });
     const purchaseId = await arrangePurchase(appServer, ana.person, {
@@ -364,11 +364,11 @@ describe("the split mark in the U4 functions (BR20.7, AC2.9.3)", () => {
       purchasedOn: `${month}-01`,
     });
     await asPerson(appServer, ana.person.id, async (tx) => {
-      await tx`update app.installment_purchase set split_mode = 'split' where id = ${purchaseId}`;
+      await tx`update app.installment_purchase set ownership = 'author' where id = ${purchaseId}`;
       await tx`select app.write_installments(${purchaseId}::uuid)`;
     });
-    const installments = await admin`select distinct split_mode from app.transaction
+    const installments = await admin`select distinct ownership from app.transaction
                                      where installment_purchase_id = ${purchaseId}`;
-    expect(installments).toEqual([{ split_mode: "split" }]);
+    expect(installments).toEqual([{ ownership: "author" }]);
   });
 });

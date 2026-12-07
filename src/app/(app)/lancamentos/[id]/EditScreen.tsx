@@ -6,8 +6,13 @@
 // changes and deletion apply to every installment (BR17.6, BR17.7). "Salvar" stays disabled
 // while nothing changed; leaving with changes asks "Descartar alterações?". A failure keeps what
 // was typed and offers "Tentar de novo" (NFR9.20); the dialogs give the focus back (NFR8.4).
-// U6: "Dividida / Individual" on an expense of a shared organizer with 2 or more members; a mark
-// changed alone is saved by its own action (BR20.7).
+// Intent 261206, U3: "De quem é" (OwnershipChoice) replaces the "Dividida / Individual" of U6 on
+// an expense of a shared organizer, with the warning of reconfirmation (BR3.4); a choice changed
+// alone is saved by its own action. On top, the named person answers a pending expense with
+// [Confirmar] and [Recusar], at the revision she read, and the author decides a refused one with
+// [Fica só minha], [Dividir] and [Apagar] (BR9.2, BR4.1); in a series, "só este mês" or "este e
+// os próximos" (BR5.3). Recusar and Apagar ask first; the result is said in a Toast and in an
+// aria-live region.
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
@@ -17,20 +22,60 @@ import type { TransactionItem } from "@/app/_server/use-cases";
 import type { DeletedWhat } from "@/ledger/application/delete-transaction";
 import type { PurchaseSummary } from "@/ledger/application/edit-transaction";
 import { shortMonth } from "@/ledger/domain/installment-rules";
+import {
+  needsReconfirm,
+  optionKey,
+  type OwnershipChoice as Choice,
+  type OwnershipOption,
+  ownershipOptions,
+} from "@/ledger/domain/ownership";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { normalizeAmountInput } from "@/shared-kernel/amount-input";
 import { addMonths, dateInMonth, dayOfDate, monthOfDate } from "@/shared-kernel/month-ref";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { OwnershipChoice } from "@/ui-kit/OwnershipChoice/OwnershipChoice";
 import { DescriptionField } from "@/ui-kit/QuickAdd/sections";
-import { hasSplit } from "@/ui-kit/registrations/u6";
-import { type SplitMode, SplitModeField } from "@/ui-kit/SplitMode/SplitModeSection";
+import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
-import { SAVE_FAILED } from "../../messages";
+import { LEDGER_TOASTS, REFUSE_CONFIRMATION, SAVE_FAILED, memberGoneMessage } from "../../messages";
 
 type Scope = "only" | "forward";
 type Deleted = ActionResult<{ deleted: DeletedWhat; count: number }>;
+type Answer = (input: {
+  organizerId: string;
+  transactionId: string;
+  revision: number;
+}) => Promise<ActionResult<TransactionItem>>;
+
+/**
+ * BR1.4: the options of the edit screen, from the viewer's point of view; a stored "Só de [nome]"
+ * whose membership has ended stays listed, so the saved choice is shown.
+ */
+export function editOptions(data: EditScreenData): OwnershipOption[] {
+  const o = data.ownership;
+  if (!o || !data.people) return [];
+  const options = ownershipOptions({
+    viewerMembershipId: data.people.viewerMembershipId,
+    author: { membershipId: o.authorMembershipId, name: o.authorName },
+    activeMembers: data.people.activeMembers,
+  });
+  if (
+    o.ownership === "member" &&
+    o.ownerMembershipId &&
+    !options.some((option) => option.choice.ownerMembershipId === o.ownerMembershipId)
+  ) {
+    options.push({
+      key: optionKey({ ownership: "member", ownerMembershipId: o.ownerMembershipId }),
+      label: `Só de ${o.ownerName ?? "ex-membro"}`,
+      choice: { ownership: "member", ownerMembershipId: o.ownerMembershipId },
+      name: o.ownerName,
+      asksConfirmation: false,
+    });
+  }
+  return options;
+}
 
 export interface EditScreenProps {
   data: EditScreenData;
@@ -43,13 +88,24 @@ export interface EditScreenProps {
     occurredOn: string;
     description: string | null;
     scope?: Scope;
-    splitMode?: SplitMode;
+    ownership?: Choice;
   }) => Promise<ActionResult<TransactionItem>>;
-  /** U6 (BR20.7): the mark changed alone (transaction.split_mode). */
-  splitModeAction?: (input: {
+  /** Intent 261206, U3: "De quem é" changed alone (transaction.ownership). */
+  ownershipAction?: (input: {
     organizerId: string;
     transactionId: string;
-    splitMode: SplitMode;
+    ownership: Choice;
+    scope?: Scope;
+  }) => Promise<ActionResult<TransactionItem>>;
+  /** Intent 261206, U3 (BR2.3, BR2.4): the named person's answers. */
+  confirmAction?: Answer;
+  refuseAction?: Answer;
+  /** Intent 261206, U3 (BR4.1): the author's decision on a refused expense. */
+  decideRefusedAction?: (input: {
+    organizerId: string;
+    transactionId: string;
+    decision: "author" | "split";
+    scope?: Scope;
   }) => Promise<ActionResult<TransactionItem>>;
   editPurchaseAction: (input: {
     organizerId: string;
@@ -60,7 +116,7 @@ export interface EditScreenProps {
     categoryId: string;
     description: string | null;
     cardId?: string | null;
-    splitMode?: SplitMode;
+    ownership?: Choice;
   }) => Promise<ActionResult<PurchaseSummary>>;
   deleteAction: (input: {
     organizerId: string;
@@ -127,13 +183,19 @@ export function EditScreen(props: EditScreenProps) {
   const [description, setDescription] = useState(initial.description);
   const [count, setCount] = useState(initial.count);
   const [cardId, setCardId] = useState("");
-  // U6 (BR20.7): "Dividida / Individual", only where the split exists (every line is an expense
-  // since intent 261206, U1).
-  const splitShown =
-    tx.splitMode !== null &&
-    hasSplit({ organizerKind: organizer.kind, activeMemberCount: organizer.activeMemberCount });
-  const initialSplit: SplitMode = tx.splitMode ?? "split";
-  const [splitMode, setSplitMode] = useState<SplitMode>(initialSplit);
+  // Intent 261206, U3: "De quem é" in a shared organizer (BR1.1, BR1.2).
+  const stored = data.ownership;
+  const options = useMemo(() => editOptions(data), [data]);
+  const ownershipShown = stored !== null && options.length > 0;
+  const initialChoice: Choice = {
+    ownership: stored?.ownership ?? "split",
+    ownerMembershipId: stored?.ownerMembershipId ?? null,
+  };
+  const [choice, setChoice] = useState<Choice>(initialChoice);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [refusing, setRefusing] = useState(false);
+  const [deciding, setDeciding] = useState<"author" | "split" | null>(null);
+  const refuseRef = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
@@ -151,9 +213,33 @@ export function EditScreen(props: EditScreenProps) {
     date !== initial.date ||
     description !== initial.description ||
     (purchase !== null && (count !== initial.count || cardId !== ""));
-  const splitDirty = splitShown && splitMode !== initialSplit;
+  const splitDirty = ownershipShown && optionKey(choice) !== optionKey(initialChoice);
   const dirty = fieldsDirty || splitDirty;
-  const splitChange = splitDirty ? { splitMode } : {};
+  const splitChange = splitDirty ? { ownership: choice } : {};
+  const viewer = data.people?.viewerMembershipId ?? null;
+  // BR3.4: the warning, before saving, when someone else changes a confirmed "Só de [nome]".
+  const reconfirmName =
+    stored && viewer
+      ? needsReconfirm({
+          stored,
+          next: choice,
+          reopened:
+            amountCents !== (purchase?.totalAmountCents ?? tx.amountCents) ||
+            date !== initial.date ||
+            (purchase !== null && count !== initial.count),
+          writer: viewer,
+        })
+        ? stored.ownerName
+        : null
+      : null;
+  const answering =
+    stored?.ownership === "member" &&
+    stored.confirmationStatus === "pending" &&
+    stored.ownerMembershipId === viewer;
+  const decidingRefused =
+    stored?.ownership === "member" &&
+    stored.confirmationStatus === "refused" &&
+    stored.authorMembershipId === viewer;
   const amountValid = amountCents > 0 && amountCents <= 999_999_999;
   const canSave = dirty && amountValid && date !== "" && !saving;
 
@@ -169,7 +255,12 @@ export function EditScreen(props: EditScreenProps) {
     try {
       const result = await work();
       if (result.ok) return true;
-      setError(messageOf(result));
+      // NFR7.14: the named person left while the screen was open.
+      const gone =
+        result.reason === "ownership.memberInvalid"
+          ? memberGoneMessage(options.find((o) => o.key === optionKey(choice))?.name ?? null)
+          : null;
+      setError(gone ?? messageOf(result));
       setCanRetry(result.kind === "unexpected");
       return false;
     } catch {
@@ -182,20 +273,56 @@ export function EditScreen(props: EditScreenProps) {
     }
   }
 
-  /** U6: only the mark changed, outside a recurring: transaction.split_mode. */
+  /** U3: only "de quem é" changed, outside a recurring: transaction.ownership. */
   const onlyMark = splitDirty && !fieldsDirty && editable.type !== "occurrence";
+
+  /** BR9.2: an answer or a decision; the screen reads the expense again and says the result. */
+  async function act(work: () => Promise<ActionResult<TransactionItem>>, done: string) {
+    if (await run(work)) {
+      setNotice(done);
+      router.refresh();
+    }
+  }
+
+  function answer(action: Answer | undefined, done: string) {
+    if (!action || !stored) return;
+    void act(
+      () =>
+        action({
+          organizerId: organizer.organizerId,
+          transactionId: tx.transactionId,
+          revision: stored.confirmationRevision,
+        }),
+      done,
+    );
+  }
+
+  function decide(decision: "author" | "split", chosen: Scope) {
+    const action = props.decideRefusedAction;
+    if (!action) return;
+    void act(
+      () =>
+        action({
+          organizerId: organizer.organizerId,
+          transactionId: tx.transactionId,
+          decision,
+          ...(editable.type === "occurrence" ? { scope: chosen } : {}),
+        }),
+      LEDGER_TOASTS.saved,
+    );
+  }
 
   async function save(chosen?: Scope) {
     if (!canSave) return;
     const description_ = description.trim() || null;
-    const splitModeAction = props.splitModeAction;
+    const ownershipAction = props.ownershipAction;
     const done =
-      onlyMark && splitModeAction
+      onlyMark && ownershipAction
         ? await run(() =>
-            splitModeAction({
+            ownershipAction({
               organizerId: organizer.organizerId,
               transactionId: tx.transactionId,
-              splitMode,
+              ownership: choice,
             }),
           )
         : purchase
@@ -273,6 +400,88 @@ export function EditScreen(props: EditScreenProps) {
       </header>
 
       <main className="flex flex-col gap-6 pt-6" data-testid="edit-screen">
+        <p role="status" aria-live="polite" className="sr-only" data-testid="edit-notice">
+          {notice ?? ""}
+        </p>
+        {answering && props.confirmAction && props.refuseAction ? (
+          <section
+            aria-label="Confirmação"
+            className="flex flex-col gap-3 rounded-lg bg-card p-4"
+            data-testid="confirm-panel"
+          >
+            <p className="text-[15px]">
+              {stored?.authorName} lançou este gasto como só seu. Confirme para que ele desconte de
+              você.
+            </p>
+            {/* NFR3.16: the revision the screen read goes back with the answer. */}
+            <input
+              type="hidden"
+              name="revision"
+              value={stored?.confirmationRevision ?? 0}
+              data-testid="confirm-revision"
+            />
+            <div className="flex gap-2">
+              <Button
+                disabled={saving}
+                data-testid="confirm-expense"
+                onClick={() => answer(props.confirmAction, LEDGER_TOASTS.confirmed)}
+              >
+                Confirmar
+              </Button>
+              <Button
+                ref={refuseRef}
+                variant="outline"
+                disabled={saving}
+                data-testid="refuse-expense"
+                onClick={() => setRefusing(true)}
+              >
+                Recusar
+              </Button>
+            </div>
+          </section>
+        ) : null}
+        {decidingRefused && props.decideRefusedAction ? (
+          <section
+            aria-label="Gasto recusado"
+            className="flex flex-col gap-3 rounded-lg bg-card p-4"
+            data-testid="refused-panel"
+          >
+            <p className="text-[15px]">
+              {stored?.ownerEnded
+                ? "Recusado: ex-membro saiu do organizador. O que fazer com este gasto?"
+                : `${stored?.ownerName ?? "ex-membro"} recusou este gasto. O que fazer com ele?`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={saving}
+                data-testid="refused-keep-mine"
+                onClick={() =>
+                  editable.type === "occurrence" ? setDeciding("author") : decide("author", "only")
+                }
+              >
+                Fica só minha
+              </Button>
+              <Button
+                variant="outline"
+                disabled={saving}
+                data-testid="refused-split"
+                onClick={() =>
+                  editable.type === "occurrence" ? setDeciding("split") : decide("split", "only")
+                }
+              >
+                Dividir
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={saving}
+                data-testid="refused-delete"
+                onClick={() => setDeleting(true)}
+              >
+                Apagar
+              </Button>
+            </div>
+          </section>
+        ) : null}
         {purchase ? (
           <section
             aria-label="Compra parcelada"
@@ -375,8 +584,16 @@ export function EditScreen(props: EditScreenProps) {
 
         <DescriptionField value={description} onChange={setDescription} testId="edit-description" />
 
-        {splitShown ? (
-          <SplitModeField value={splitMode} onChange={setSplitMode} testId="edit-split-mode" />
+        {ownershipShown ? (
+          <OwnershipChoice
+            options={options}
+            value={choice}
+            onChange={setChoice}
+            disabled={saving}
+            reconfirmName={reconfirmName}
+            confirmed={stored?.confirmationStatus === "confirmed" && !splitDirty}
+            testId="edit-ownership"
+          />
         ) : null}
 
         {purchase && data.cards.length > 0 ? (
@@ -450,6 +667,39 @@ export function EditScreen(props: EditScreenProps) {
           </Button>
         </div>
       </main>
+
+      <ConfirmDialog
+        open={refusing}
+        title="Recusar este gasto?"
+        impact={REFUSE_CONFIRMATION}
+        confirmLabel="Recusar"
+        loadingLabel="Recusando…"
+        onConfirm={async () => {
+          setRefusing(false);
+          answer(props.refuseAction, LEDGER_TOASTS.refused);
+          return null;
+        }}
+        onClose={() => setRefusing(false)}
+        returnFocus={() => refuseRef.current?.focus()}
+        testId="refuse-dialog"
+      />
+
+      {deciding ? (
+        <ScopeDialog
+          title="Decidir este recorrente"
+          scope={scope}
+          onScope={setScope}
+          onCancel={() => setDeciding(null)}
+          onContinue={() => {
+            const decision = deciding;
+            setDeciding(null);
+            decide(decision, scope);
+          }}
+          returnFocus={() => saveRef.current?.focus()}
+        />
+      ) : null}
+
+      <Toast message={notice} onDismiss={() => setNotice(null)} />
 
       {asking ? (
         <ScopeDialog

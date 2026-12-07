@@ -2,8 +2,10 @@
 // transaction (FR6.4): a single one (BR14.5), an occurrence "só este mês" or "este e os
 // próximos" (BR15.3, BR15.4), or a whole installment purchase, whose installments are written
 // again by the database with the purchase's author (BR17.6, BR15.9). Type and organizer never
-// change. Each save runs in one person transaction (NFR9.18). U6: the split mark changes with the
-// save, for this transaction, the series from this month on, or the whole purchase (BR20.7).
+// change. Each save runs in one person transaction (NFR9.18). Intent 261206 U3: "de quem é"
+// changes with the save, for this transaction, the series from this month on, or the whole
+// purchase (BR5.3); the database decides the confirmation again (BR3.1 to BR3.5) and its refusals
+// come back as results (NFR7.14).
 import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
 import {
   firstInstallmentMonth,
@@ -13,9 +15,6 @@ import {
 import { type OccurrenceScope, planForward } from "@/ledger/domain/recurring-rules";
 import {
   normalizeDescription,
-  resolveSplitMode,
-  type SplitMode,
-  type TransactionKind,
   validateAmount,
   validateOccurredOn,
 } from "@/ledger/domain/transaction-rules";
@@ -24,6 +23,8 @@ import type { TransactionRecord } from "@/ledger/infrastructure/transaction-repo
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { isUuid, notFound, ok, validation } from "@/shared-kernel/result";
+import { askedOwnership, storedChoice } from "./change-ownership";
+import { LedgerRefusedError, withRefusals } from "./ledger-refused";
 import { type LedgerDeps, required, toExpenseView } from "./record-transaction";
 
 export interface PurchaseSummary {
@@ -71,21 +72,6 @@ export async function findVisible(
   return record && record.organizerId === organizerId
     ? ok({ ...record, organizerKind: membership.value.organizerKind })
     : transactionNotFound();
-}
-
-/**
- * U6, BR20.7: the mark asked by the edit screen, when it asked one. Only an expense of a shared
- * organizer has a mark; asking it elsewhere is refused.
- */
-function askedSplitMode(
-  requested: SplitMode | null | undefined,
-  kind: TransactionKind,
-  organizerKind: "personal" | "shared",
-): Result<{ splitMode?: SplitMode }> {
-  if (requested === undefined || requested === null) return ok({});
-  const resolved = resolveSplitMode({ kind, organizerKind, requested });
-  if (!resolved.ok) return resolved;
-  return ok(resolved.value ? { splitMode: resolved.value } : {});
 }
 
 export function summarizePurchase(purchase: InstallmentPurchaseRecord): PurchaseSummary {
@@ -151,12 +137,19 @@ export interface EditTransactionInput {
   description: string | null;
   /** Only for an occurrence: "só este mês" (default) or "este e os próximos". */
   scope?: OccurrenceScope;
-  /** U6 (BR20.7): "Dividida" or "Individual", only for an expense of a shared organizer. */
-  splitMode?: SplitMode | null;
+  /** U3: "de quem é", only for an expense of a shared organizer; the raw value is checked here. */
+  ownership?: unknown;
 }
 
 /** BR14.5, BR15.3, BR15.4: saves a single transaction or an occurrence. */
-export async function editTransaction(
+export function editTransaction(
+  input: EditTransactionInput,
+  deps: EditDeps,
+): Promise<Result<ExpenseViewV2>> {
+  return withRefusals(() => editChecked(input, deps));
+}
+
+async function editChecked(
   input: EditTransactionInput,
   deps: EditDeps,
 ): Promise<Result<ExpenseViewV2>> {
@@ -179,7 +172,13 @@ export async function editTransaction(
   if (!date.ok) return date;
   const description = normalizeDescription(input.description);
   if (!description.ok) return description;
-  const split = askedSplitMode(input.splitMode, record.kind, record.organizerKind);
+  const split = await askedOwnership(deps, {
+    organizerId: input.organizerId,
+    organizerKind: record.organizerKind,
+    authorMembershipId: record.authorMembershipId,
+    stored: storedChoice(record),
+    requested: input.ownership,
+  });
   if (!split.ok) return split;
   const changes = {
     amountCents: amount.value.cents,
@@ -199,15 +198,32 @@ export async function editTransaction(
     const values = { ...plan.value.series, ...split.value };
     if (!(await series.update(current.seriesId, values))) return transactionNotFound();
     seriesWritten = true;
-    await series.updateOccurrencesFrom(current.seriesId, plan.value.fromMonth, values);
+    await afterSeries(() =>
+      series.updateOccurrencesFrom(current.seriesId, plan.value.fromMonth, values),
+    );
   }
 
-  const updated = await deps.transactions.update(record.transactionId, changes);
+  const updated = seriesWritten
+    ? await afterSeries(() => deps.transactions.update(record.transactionId, changes))
+    : await deps.transactions.update(record.transactionId, changes);
   if (updated) return ok(toExpenseView(updated));
   // NFR9.18: the series and its occurrences were already written in this transaction; an
   // expected-error result would commit them half done, so throw to roll the whole edit back.
   if (seriesWritten) throw new ForwardEditInterruptedError();
   return transactionNotFound();
+}
+
+/**
+ * NFR9.18: once the series is written, a refusal of the database must not turn into a result,
+ * which would commit the series alone; it rolls the whole edit back instead.
+ */
+async function afterSeries<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof LedgerRefusedError) throw new ForwardEditInterruptedError();
+    throw error;
+  }
 }
 
 /** Thrown when "este e os próximos" cannot finish after writing the series (NFR9.18). */
@@ -228,12 +244,19 @@ export interface EditPurchaseInput {
   description: string | null;
   /** A new card: only one of the caller's own active cards (BR17.6). */
   cardId?: string | null;
-  /** U6 (BR20.7): copied to every installment by app.write_installments. */
-  splitMode?: SplitMode | null;
+  /** U3: copied to every installment by app.write_installments (BR5.1). */
+  ownership?: unknown;
 }
 
 /** BR17.6: changes the whole purchase and writes all its installments again. */
-export async function editPurchase(
+export function editPurchase(
+  input: EditPurchaseInput,
+  deps: EditDeps,
+): Promise<Result<PurchaseSummary>> {
+  return withRefusals(() => editPurchaseChecked(input, deps));
+}
+
+async function editPurchaseChecked(
   input: EditPurchaseInput,
   deps: EditDeps,
 ): Promise<Result<PurchaseSummary>> {
@@ -262,7 +285,13 @@ export async function editPurchase(
   if (!date.ok) return date;
   const description = normalizeDescription(input.description);
   if (!description.ok) return description;
-  const split = askedSplitMode(input.splitMode, "expense", membership.value.organizerKind);
+  const split = await askedOwnership(deps, {
+    organizerId: input.organizerId,
+    organizerKind: membership.value.organizerKind,
+    authorMembershipId: purchase.authorMembershipId,
+    stored: storedChoice(purchase),
+    requested: input.ownership,
+  });
   if (!split.ok) return split;
 
   let card: { cardId: string; closingDayUsed: number } | undefined;

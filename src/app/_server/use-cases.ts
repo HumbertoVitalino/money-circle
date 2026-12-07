@@ -22,6 +22,7 @@ import {
   type RecordTransactionInput,
 } from "@/ledger/application/record-transaction";
 import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
+import { FORMER_MEMBER } from "@/ledger/domain/ownership";
 import { MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
 import { createRecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
@@ -41,6 +42,7 @@ import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { monthOf } from "@/shared-kernel/month-ref";
 import { notFound, ok } from "@/shared-kernel/result";
+import type { RowOwnershipV1 } from "@/ui-kit/contracts/extension-points.v1";
 import { orderByUse } from "./quick-record-categories";
 
 export function servicesFor(tx: PersonTx, personId: string, correlationId?: string) {
@@ -125,8 +127,11 @@ export interface TransactionItem {
   /** U4 (BR14.8): what the marks "recorrente" and "n/N" are made of. */
   recurring?: boolean;
   installment?: { number: number; count: number } | null;
-  /** U6 (BR20.7): the mark "dividida" or "individual"; null in Pessoal. */
-  splitMode?: "split" | "individual" | null;
+  /**
+   * Intent 261206, U3 (BR7.3, BR6.3): "de quem é", with the names and the viewer's membership the
+   * marks need; null in Pessoal. Replaces the split mark of U6.
+   */
+  ownership?: RowOwnershipV1 | null;
 }
 
 export interface TransactionPage {
@@ -134,19 +139,46 @@ export interface TransactionPage {
   nextCursor: string | null;
 }
 
-/** BR11.6: the author labels, only in a shared organizer and only of its own memberships. */
+/**
+ * BR11.6: the labels of the authors and, since intent 261206 U3, of the named memberships, only
+ * in a shared organizer and only of its own memberships, with the viewer's own membership.
+ */
 export async function authorsOf(
   services: Services,
   organizerId: string,
   views: ExpenseViewV2[],
-): Promise<Map<string, string> | null> {
+): Promise<{ labels: Map<string, string>; viewerMembershipId: string } | null> {
   if (views.length === 0) return null;
   const membership = await services.organizers.requireActiveMembership(organizerId);
   if (!membership.ok || membership.value.organizerKind !== "shared") return null;
-  const labels = await services.organizers.getMembershipLabels(organizerId, [
-    ...new Set(views.map((v) => v.authorMembershipId)),
-  ]);
-  return new Map((labels.ok ? labels.value : []).map((l) => [l.membershipId, l.label]));
+  const ids = new Set(views.map((v) => v.authorMembershipId));
+  for (const v of views) if (v.ownership?.kind === "member") ids.add(v.ownership.ownerMembershipId);
+  const labels = await services.organizers.getMembershipLabels(organizerId, [...ids]);
+  return {
+    labels: new Map((labels.ok ? labels.value : []).map((l) => [l.membershipId, l.label])),
+    viewerMembershipId: membership.value.membershipId,
+  };
+}
+
+/** Intent 261206, U3: the row's "de quem é" as the marks and the edit screen read it. */
+export function rowOwnership(
+  view: ExpenseViewV2,
+  people: { labels: Map<string, string>; viewerMembershipId: string },
+): RowOwnershipV1 | null {
+  const o = view.ownership;
+  if (!o) return null;
+  const owner = o.kind === "member" ? o.ownerMembershipId : null;
+  return {
+    ownership: o.kind,
+    authorMembershipId: view.authorMembershipId,
+    ownerMembershipId: owner,
+    confirmationStatus: o.kind === "member" ? o.confirmation : null,
+    confirmationRevision: o.kind === "member" ? o.confirmationRevision : 0,
+    ownerEnded: o.kind === "member" ? o.ownerEnded : false,
+    authorName: people.labels.get(view.authorMembershipId) ?? FORMER_MEMBER,
+    ownerName: owner ? (people.labels.get(owner) ?? FORMER_MEMBER) : null,
+    viewerMembershipId: people.viewerMembershipId,
+  };
 }
 
 export async function toItems(
@@ -157,17 +189,17 @@ export async function toItems(
   const ids = [...new Set(views.map((v) => v.categoryId))];
   const names = await services.categories.getCategoryNames(organizerId, ids);
   const byId = new Map((names.ok ? names.value : []).map((c) => [c.categoryId, c.name]));
-  const authors = await authorsOf(services, organizerId, views);
+  const people = await authorsOf(services, organizerId, views);
   return views.map((v) => ({
     transactionId: v.transactionId,
     amountCents: v.amountCents,
     occurredOn: v.occurredOn,
     categoryName: byId.get(v.categoryId) ?? "",
-    ...(authors ? { author: authors.get(v.authorMembershipId) ?? "ex-membro" } : {}),
+    ...(people ? { author: people.labels.get(v.authorMembershipId) ?? FORMER_MEMBER } : {}),
     description: v.description,
     recurring: v.recurring,
     installment: v.installment,
-    splitMode: v.splitMode,
+    ownership: people ? rowOwnership(v, people) : null,
   }));
 }
 
@@ -186,6 +218,32 @@ export interface HomeData {
   balance?: MonthSummary;
   /** U5: the current month of São Paulo, where the month navigation stops (BR19.6). */
   currentMonth?: string;
+  /** Intent 261206, U3: who "De quem é" is said for, in a shared organizer (BR1.4). */
+  people?: PeopleOfOrganizer | null;
+}
+
+/** Intent 261206, U3 (BR1.4, BR1.6): the viewer's membership and the active members. */
+export interface PeopleOfOrganizer {
+  viewerMembershipId: string;
+  activeMembers: { membershipId: string; name: string }[];
+}
+
+/** The people of a shared organizer for "De quem é"; null in Pessoal or for a non-member. */
+export async function peopleOf(
+  services: Services,
+  organizerId: string,
+): Promise<PeopleOfOrganizer | null> {
+  const membership = await services.organizers.requireActiveMembership(organizerId);
+  if (!membership.ok || membership.value.organizerKind !== "shared") return null;
+  const members = await services.organizers.listActiveMembers(organizerId);
+  if (!members.ok) return null;
+  return {
+    viewerMembershipId: membership.value.membershipId,
+    activeMembers: members.value.map((m) => ({
+      membershipId: m.membershipId,
+      name: m.displayName,
+    })),
+  };
 }
 
 /**
@@ -247,7 +305,9 @@ function readHome(
     if (!categories.ok) return categories;
     if (!list.ok) return list;
     const items = await toItems(services, organizer.organizerId, list.value.items);
+    const people = await peopleOf(services, organizer.organizerId);
     return ok({
+      people,
       person: person.value,
       organizer,
       month,

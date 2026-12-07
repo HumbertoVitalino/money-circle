@@ -1,7 +1,8 @@
 // IncomeSplit domain: the state of a month's split and its texts (BR2.2, BR2.3 of intent 261206,
 // U1). The state is the first one that applies, in a fixed order: frozen, missing ("esperando"),
-// no split, complete. A member is ready with income above zero in the month, from her profile,
-// and the consent in the organizer. The texts never carry an income value (BR2.5).
+// no split, complete. A member is ready with a source in force in the month, from her profile, and
+// the consent in the organizer (U2, BR3.6: income zero included, with 0%); the split waits while
+// someone is not ready or the incomes add up to zero. The texts never carry an income value (BR2.5).
 import { type MonthRef } from "@/shared-kernel/month-ref";
 
 export type MonthSplitStatus = "frozen" | "missing" | "no-split" | "complete";
@@ -15,13 +16,37 @@ export type FreezeReason = "left" | "removed" | "account-deleted" | "consent-wit
 /** The label `OrganizersPortV1.getMembershipLabels` gives an ended membership (BR11.6). */
 export const EX_MEMBER_LABEL = "ex-membro";
 
-/** BR2.2: ready, or what is missing — the income first, since it is what the person does first. */
+/**
+ * BR2.2 of U1 with BR3.6 of U2: ready, or what is missing — the income first, since it is what the
+ * person does first. A member is ready with a source in force in the month (even when every
+ * source is adjusted to zero) and the consent; without a source in force she is missing the
+ * income, and with one but without the consent she is missing the consent (even at income zero).
+ */
 export function missingReasonOf(input: {
-  incomeCents: number;
+  hasSource: boolean;
   hasConsent: boolean;
 }): MissingReason | null {
-  if (input.incomeCents <= 0) return "no-income";
+  if (!input.hasSource) return "no-income";
   return input.hasConsent ? null : "no-consent";
+}
+
+/**
+ * BR3.6 (U2, D-01): the readiness of every member of a month, in the input order. Each one has the
+ * reason of `missingReasonOf`; when everyone is ready but the incomes add up to zero, the split
+ * waits and every member is missing the income. `ready` is true only when the proportions can be
+ * calculated: everyone ready and the sum above zero (then a member at zero gets 0%).
+ */
+export function monthReadiness(
+  members: readonly { hasSource: boolean; hasConsent: boolean; incomeCents: number }[],
+): { reasons: (MissingReason | null)[]; ready: boolean } {
+  const reasons = members.map((m) => missingReasonOf(m));
+  const everyoneReady = reasons.every((reason) => reason === null);
+  let sum = 0;
+  for (const member of members) sum += member.incomeCents;
+  if (everyoneReady && sum === 0) {
+    return { reasons: members.map(() => "no-income"), ready: false };
+  }
+  return { reasons, ready: everyoneReady };
 }
 
 /** BR2.3: the first state that applies, in this order. */

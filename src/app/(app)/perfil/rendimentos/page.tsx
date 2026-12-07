@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { loadIncomeSources } from "@/app/_server/personal-income-use-cases";
+import {
+  entriesMonthOf,
+  loadIncomeSources,
+  loadMonthEntries,
+} from "@/app/_server/personal-income-use-cases";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import {
+  addOneOffAction,
   changeIncomeSourceAction,
   createIncomeSourceAction,
   deleteIncomeSourceAction,
   endIncomeSourceAction,
+  removeOneOffAction,
+  saveMonthIncomeAction,
 } from "./actions";
 import { IncomeSourcesScreen } from "./IncomeSourcesScreen";
 
@@ -16,22 +23,36 @@ export const metadata: Metadata = { title: "Rendimentos · Orçabeto" };
 export const dynamic = "force-dynamic";
 
 /**
- * Perfil > Rendimentos (intent 261206, U1: R3, sources part): the person's own income. The
- * address carries no identifier (NFR7.6); a failure to load goes to error.tsx.
+ * Perfil > Rendimentos (intent 261206, U1: R3, sources part; U2: the section "Entradas do mês",
+ * R4 and R5). The month of the section comes from `?mes=AAAA-MM`, never in the future nor before
+ * 2000-01 (BR5.1 of U2); the address carries no identifier (NFR7.6). A failure to load goes to
+ * error.tsx.
  */
-export default async function IncomeSourcesPage() {
+export default async function IncomeSourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mes?: string | string[] }>;
+}) {
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
-  const data = await orSessionEnded(loadIncomeSources(identity));
+  const { mes } = await searchParams;
+  const now = new Date();
+  const data = await orSessionEnded(loadIncomeSources(identity, now));
   if (!data.ok) throw new Error("income sources unavailable");
+  const entries = await orSessionEnded(loadMonthEntries(identity, entriesMonthOf(mes, now), now));
+  if (!entries.ok) throw new Error("month entries unavailable");
 
   return (
     <IncomeSourcesScreen
       data={data.value}
+      entries={entries.value}
       createAction={createIncomeSourceAction}
       changeAction={changeIncomeSourceAction}
       endAction={endIncomeSourceAction}
       deleteAction={deleteIncomeSourceAction}
+      saveMonthAction={saveMonthIncomeAction}
+      addOneOffAction={addOneOffAction}
+      removeOneOffAction={removeOneOffAction}
     />
   );
 }

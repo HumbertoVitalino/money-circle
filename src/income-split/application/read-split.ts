@@ -20,11 +20,33 @@ import {
   type MonthSplitStatus,
   noProfileIncomeText,
 } from "@/income-split/domain/month-split";
-import type { MonthSplitAnswer } from "@/income-split/infrastructure/split-repository";
+import type {
+  MonthSplitAnswer,
+  SplitRepository,
+  SplitTarget,
+} from "@/income-split/infrastructure/split-repository";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { isMonthRef, monthOf } from "@/shared-kernel/month-ref";
 import { ok, validation } from "@/shared-kernel/result";
 import { type IncomeSplitDeps, requireSplit, type SplitScope } from "./deps";
+
+/** The first month R4 opens (BR5.1 of U2), the first start month of a source. */
+const FIRST_MONTH = "2000-01";
+
+/**
+ * U2 (BR3.5, BR5.3): the Divisões that an adjustment of the caller's income in `month` changes,
+ * and the ones where that month is frozen and does not change, for the notices of R4. One call to
+ * app.my_month_split_targets (NFR1.17); never an income, a proportion or another member.
+ */
+export async function affectedSplits(
+  month: unknown,
+  deps: { split: Pick<SplitRepository, "monthTargets">; now?: () => Date },
+): Promise<Result<SplitTarget[]>> {
+  const currentMonth = monthOf((deps.now ?? (() => new Date()))());
+  if (!isMonthRef(month) || month < FIRST_MONTH) return validation("month", "month.invalid");
+  if (month > currentMonth) return validation("month", "income.futureMonth");
+  return ok(await deps.split.monthTargets(month));
+}
 
 export interface SplitMemberView {
   membershipId: string;
@@ -159,7 +181,8 @@ export async function loadSplitMonth(
       visibility: settings?.visibility ?? DEFAULT_VISIBILITY,
       hasConsent: settings !== null,
       deductionWarning: showsDeductionWarning(scope.value.members.length),
-      noIncomeText: incomeCents > 0 ? null : noProfileIncomeText(month),
+      // U2 (BR3.6): only without a source in force; a source adjusted to zero is income zero.
+      noIncomeText: own.value.sources.length > 0 ? null : noProfileIncomeText(month),
       frozenReason: reason ? frozenIncomeText(reason, who) : null,
     },
   });

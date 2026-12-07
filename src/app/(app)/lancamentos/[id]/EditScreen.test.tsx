@@ -28,7 +28,7 @@ function data(type: "single" | "occurrence" | "installment"): EditScreenData {
     occurredOn: "2026-03-10",
     description: type === "installment" ? "Geladeira" : null,
     authorMembershipId: "m",
-    splitMode: null,
+    ownership: null,
     recurring: type === "occurrence",
     installment: type === "installment" ? { number: 3, count: 10 } : null,
   };
@@ -72,6 +72,8 @@ function data(type: "single" | "occurrence" | "installment"): EditScreenData {
     author: "Ana",
     cardName: type === "installment" ? "Nubank" : null,
     cards: [],
+    ownership: null,
+    people: null,
   };
 }
 
@@ -232,72 +234,249 @@ describe("EditScreen of an installment (BR17.6, BR17.7)", () => {
   });
 });
 
-// U6 (BR20.7, AC5.3.2, NFR8.6): "Dividida / Individual" on the edit screen (T6).
-function withSplit(
+// Intent 261206, U3 (BR1.4, BR3.4, BR4.1, BR5.3, BR9.2; NFR3.16): "De quem é", the answers of
+// the named person and the decision on a refused expense, on the edit screen (T6).
+const ANA = "11111111-1111-4111-8111-111111111111";
+const RAFA = "22222222-2222-4222-8222-222222222222";
+const BIA = "33333333-3333-4333-8333-333333333333";
+const ok = () => vi.fn(async () => ({ ok: true as const, value: {} as never }));
+
+function withOwnership(
   type: "single" | "occurrence" | "installment",
-  splitMode: "split" | "individual" | null,
-  organizer: Partial<EditScreenData["organizer"]> = {},
+  stored: Partial<NonNullable<EditScreenData["ownership"]>> | null,
+  viewer = ANA,
 ): EditScreenData {
   const base = data(type);
+  if (stored === null) return base;
   return {
     ...base,
-    organizer: { ...base.organizer, ...organizer },
-    editable: {
-      ...base.editable,
-      transaction: { ...base.editable.transaction, splitMode },
-    } as EditScreenData["editable"],
+    ownership: {
+      ownership: "split",
+      authorMembershipId: ANA,
+      ownerMembershipId: null,
+      confirmationStatus: null,
+      confirmationRevision: 0,
+      ownerEnded: false,
+      authorName: "Ana",
+      ownerName: null,
+      viewerMembershipId: viewer,
+      ...stored,
+    },
+    people: {
+      viewerMembershipId: viewer,
+      activeMembers: [
+        { membershipId: ANA, name: "Ana" },
+        { membershipId: RAFA, name: "Rafa" },
+      ],
+    },
   };
 }
 
-describe("EditScreen: split mark (U6, T6)", () => {
-  it("shows the mark of the expense and saves a change of only the mark through splitModeAction", async () => {
-    const splitModeAction = vi.fn(async () => ({ ok: true as const, value: {} as never }));
-    const props = setup("single", { data: withSplit("single", "split"), splitModeAction });
-    expect(screen.getByRole("group", { name: "Divisão da despesa" })).toBeInTheDocument();
-    expect(screen.getByTestId("edit-split-mode-split")).toBeChecked();
+const namedRafa = (status: "pending" | "confirmed" | "refused", revision = 0) => ({
+  ownership: "member" as const,
+  ownerMembershipId: RAFA,
+  ownerName: "Rafa",
+  confirmationStatus: status,
+  confirmationRevision: revision,
+});
+
+describe("EditScreen: De quem é (intent 261206 U3, T6)", () => {
+  it("lists the options from the viewer's point of view and saves a change of only the choice through ownershipAction", async () => {
+    const ownershipAction = ok();
+    const props = setup("single", { data: withOwnership("single", {}), ownershipAction });
+    expect(screen.getByRole("radiogroup", { name: "De quem é" })).toBeInTheDocument();
+    expect(screen.getByTestId("edit-ownership-split")).toBeChecked();
+    expect(screen.getByLabelText("Só minha")).toBeInTheDocument();
     expect(screen.getByTestId("edit-save")).toBeDisabled();
-    await userEvent.click(screen.getByTestId("edit-split-mode-individual"));
-    expect(screen.getByTestId("edit-save")).toBeEnabled();
+    await userEvent.click(screen.getByTestId(`edit-ownership-member-${RAFA}`));
+    // BR9.1: the sentence of the confirmation.
+    expect(screen.getByTestId("edit-ownership-sentence")).toHaveTextContent(
+      "Rafa precisa confirmar este gasto. Até lá ele não desconta de ninguém.",
+    );
     await userEvent.click(screen.getByTestId("edit-save"));
     await waitFor(() =>
-      expect(splitModeAction).toHaveBeenCalledWith({
+      expect(ownershipAction).toHaveBeenCalledWith({
         organizerId: ORGANIZER,
         transactionId: TX,
-        splitMode: "individual",
+        ownership: { ownership: "member", ownerMembershipId: RAFA },
       }),
     );
     expect(props.editAction).not.toHaveBeenCalled();
-    expect(push).toHaveBeenCalledWith("/inicio");
   });
 
-  it("sends the mark with the other changes, and for a recurring with the chosen scope", async () => {
-    const splitModeAction = vi.fn();
+  it("sends the choice with the other changes, and for a recurring with the chosen scope (BR5.3)", async () => {
+    const ownershipAction = ok();
     const props = setup("occurrence", {
-      data: withSplit("occurrence", "individual"),
-      splitModeAction,
+      data: withOwnership("occurrence", { ownership: "author" }),
+      ownershipAction,
     });
-    await userEvent.click(screen.getByTestId("edit-split-mode-split"));
+    await userEvent.click(screen.getByTestId("edit-ownership-split"));
     await userEvent.click(screen.getByTestId("edit-save"));
-    expect(await screen.findByTestId("scope-dialog")).toHaveTextContent("O que deve mudar?");
+    await userEvent.click(await screen.findByTestId("save-scope-forward"));
     await userEvent.click(screen.getByTestId("scope-continue"));
     await waitFor(() =>
       expect(props.editAction).toHaveBeenCalledWith(
-        expect.objectContaining({ scope: "only", splitMode: "split" }),
+        expect.objectContaining({
+          scope: "forward",
+          ownership: { ownership: "split", ownerMembershipId: null },
+        }),
       ),
     );
-    expect(splitModeAction).not.toHaveBeenCalled();
+    expect(ownershipAction).not.toHaveBeenCalled();
   });
 
-  it("shows no mark in Pessoal, with a single active member or for a transaction without a mark", () => {
-    setup("single", { data: withSplit("single", null) });
-    expect(screen.queryByTestId("edit-split-mode")).not.toBeInTheDocument();
-    cleanup();
-    setup("single", { data: withSplit("single", "split", { activeMemberCount: 1 }) });
-    expect(screen.queryByTestId("edit-split-mode")).not.toBeInTheDocument();
+  it("warns that the named person confirms again when someone else changes the amount of a confirmed expense (BR3.4)", async () => {
+    setup("single", { data: withOwnership("single", namedRafa("confirmed")) });
+    expect(screen.queryByTestId("edit-ownership-reconfirm")).not.toBeInTheDocument();
+    const amount = screen.getByTestId("amount-input");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "50000");
+    expect(screen.getByTestId("edit-ownership-reconfirm")).toHaveTextContent(
+      "Rafa vai precisar confirmar este gasto de novo.",
+    );
+    expect(screen.getByRole("radiogroup", { name: "De quem é" })).toHaveAccessibleDescription(
+      "Rafa vai precisar confirmar este gasto de novo.",
+    );
+  });
+
+  it("gives the named person Confirmar with the revision she read, then says the result (BR2.3, BR9.2; NFR3.16)", async () => {
+    refresh.mockReset();
+    const confirmAction = ok();
+    setup("single", {
+      data: withOwnership("single", namedRafa("pending", 3), RAFA),
+      confirmAction,
+      refuseAction: ok(),
+    });
+    expect(screen.getByTestId("confirm-panel")).toHaveTextContent("Ana lançou este gasto");
+    expect(screen.getByTestId("confirm-revision")).toHaveValue("3");
+    await userEvent.click(screen.getByTestId("confirm-expense"));
+    await waitFor(() =>
+      expect(confirmAction).toHaveBeenCalledWith({
+        organizerId: ORGANIZER,
+        transactionId: TX,
+        revision: 3,
+      }),
+    );
+    expect(await screen.findByTestId("toast")).toHaveTextContent("Gasto confirmado.");
+    expect(screen.getByTestId("edit-notice")).toHaveTextContent("Gasto confirmado.");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("asks before Recusar and sends the refusal (BR2.4, BR9.2)", async () => {
+    const refuseAction = ok();
+    setup("single", {
+      data: withOwnership("single", namedRafa("pending", 1), RAFA),
+      confirmAction: ok(),
+      refuseAction,
+    });
+    await userEvent.click(screen.getByTestId("refuse-expense"));
+    expect(screen.getByTestId("refuse-dialog-impact")).toHaveTextContent(
+      "Recusar este gasto? Quem lançou vai decidir o que fazer com ele.",
+    );
+    expect(refuseAction).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("refuse-dialog-confirm"));
+    await waitFor(() =>
+      expect(refuseAction).toHaveBeenCalledWith(expect.objectContaining({ revision: 1 })),
+    );
+    expect(await screen.findByTestId("toast")).toHaveTextContent("Gasto recusado.");
+  });
+
+  it("shows the CONFLICT of a stale answer and keeps the screen (NFR3.16)", async () => {
+    const stale = "O gasto mudou depois que você abriu. Confira o valor e responda de novo.";
+    setup("single", {
+      data: withOwnership("single", namedRafa("pending", 2), RAFA),
+      confirmAction: vi.fn(async () => ({
+        ok: false as const,
+        kind: "conflict" as const,
+        reason: "confirmation.stale",
+        message: stale,
+      })),
+      refuseAction: ok(),
+    });
+    await userEvent.click(screen.getByTestId("confirm-expense"));
+    expect(await screen.findByTestId("edit-error")).toHaveTextContent(stale);
+    expect(screen.queryByTestId("edit-retry")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("toast")).not.toBeInTheDocument();
+  });
+
+  it("gives no answer buttons to the author or to someone else (BR2.2)", () => {
+    setup("single", {
+      data: withOwnership("single", namedRafa("pending")),
+      confirmAction: ok(),
+      refuseAction: ok(),
+    });
+    expect(screen.queryByTestId("confirm-panel")).not.toBeInTheDocument();
     cleanup();
     setup("single", {
-      data: withSplit("single", "split", { kind: "personal", activeMemberCount: 1 }),
+      data: withOwnership("single", namedRafa("pending"), BIA),
+      confirmAction: ok(),
+      refuseAction: ok(),
     });
-    expect(screen.queryByTestId("edit-split-mode")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("confirm-panel")).not.toBeInTheDocument();
+  });
+
+  it("gives the author of a refused expense Fica só minha, Dividir and Apagar (BR4.1)", async () => {
+    const decideRefusedAction = ok();
+    const props = setup("single", {
+      data: withOwnership("single", namedRafa("refused")),
+      decideRefusedAction,
+    });
+    expect(screen.getByTestId("refused-panel")).toHaveTextContent("Rafa recusou este gasto.");
+    await userEvent.click(screen.getByTestId("refused-keep-mine"));
+    await waitFor(() =>
+      expect(decideRefusedAction).toHaveBeenCalledWith({
+        organizerId: ORGANIZER,
+        transactionId: TX,
+        decision: "author",
+      }),
+    );
+    await userEvent.click(screen.getByTestId("refused-delete"));
+    await userEvent.click(screen.getByTestId("delete-dialog-confirm"));
+    await waitFor(() =>
+      expect(props.deleteAction).toHaveBeenCalledWith({
+        organizerId: ORGANIZER,
+        transactionId: TX,
+      }),
+    );
+  });
+
+  it("asks only this month or this and the next before deciding a refused recurring (BR5.3)", async () => {
+    const decideRefusedAction = ok();
+    setup("occurrence", {
+      data: withOwnership("occurrence", { ...namedRafa("refused"), ownerEnded: true }),
+      decideRefusedAction,
+    });
+    expect(screen.getByTestId("refused-panel")).toHaveTextContent("ex-membro saiu do organizador");
+    await userEvent.click(screen.getByTestId("refused-split"));
+    await userEvent.click(await screen.findByTestId("save-scope-forward"));
+    await userEvent.click(screen.getByTestId("scope-continue"));
+    await waitFor(() =>
+      expect(decideRefusedAction).toHaveBeenCalledWith(
+        expect.objectContaining({ decision: "split", scope: "forward" }),
+      ),
+    );
+  });
+
+  it("says the name of the person who left while the screen was open (NFR7.14)", async () => {
+    setup("single", {
+      data: withOwnership("single", {}),
+      ownershipAction: vi.fn(async () => ({
+        ok: false as const,
+        kind: "validation" as const,
+        reason: "ownership.memberInvalid",
+        message: "Essa pessoa não está mais no organizador.",
+      })),
+    });
+    await userEvent.click(screen.getByTestId(`edit-ownership-member-${RAFA}`));
+    await userEvent.click(screen.getByTestId("edit-save"));
+    expect(await screen.findByTestId("edit-error")).toHaveTextContent(
+      "Rafa não está mais no organizador.",
+    );
+  });
+
+  it("shows no choice in Pessoal (BR1.2)", () => {
+    setup("single", { data: withOwnership("single", null) });
+    expect(screen.queryByTestId("edit-ownership")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("confirm-panel")).not.toBeInTheDocument();
   });
 });

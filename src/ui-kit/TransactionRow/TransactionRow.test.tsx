@@ -29,7 +29,7 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
     );
   });
 
-  it("U6: shows the split mark from the registry next to the others (AC3.4.2, BR20.7)", () => {
+  it("intent 261206 U3: shows the ownership mark from the registry next to the others, in text (BR7.3, NFR8.25)", () => {
     render(
       <TransactionRow
         categoryName="Mercado"
@@ -38,13 +38,23 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
         marks={transactionMarks({
           recurring: false,
           installment: { number: 3, count: 10 },
-          splitMode: "individual",
+          ownership: {
+            ownership: "member",
+            authorMembershipId: "m-ana",
+            ownerMembershipId: "m-rafa",
+            confirmationStatus: "refused",
+            confirmationRevision: 1,
+            ownerEnded: false,
+            authorName: "Ana",
+            ownerName: "Rafa",
+            viewerMembershipId: "m-ana",
+          },
         })}
       />,
     );
-    expect(screen.getByText("01/11 · 3/10 · individual")).toBeInTheDocument();
+    expect(screen.getByText("01/11 · 3/10 · recusado por Rafa")).toBeInTheDocument();
     expect(screen.getByRole("group")).toHaveAccessibleName(
-      "Mercado, menos 320 reais, 01/11, 3/10, individual",
+      "Mercado, menos 320 reais, 01/11, 3/10, recusado por Rafa",
     );
   });
 

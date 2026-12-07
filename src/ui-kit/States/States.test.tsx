@@ -119,17 +119,17 @@ describe("extension points (contract 8)", () => {
   });
 
   it("registers the U4 marks and form sections (T5, T4, T6)", () => {
-    expect(transactionMarks({ recurring: true, installment: null, splitMode: null })).toEqual([
+    expect(transactionMarks({ recurring: true, installment: null, ownership: null })).toEqual([
       "recorrente",
     ]);
     expect(
       transactionMarks({
         recurring: false,
         installment: { number: 3, count: 10 },
-        splitMode: null,
+        ownership: null,
       }),
     ).toEqual(["3/10"]);
-    expect(transactionMarks({ recurring: false, installment: null, splitMode: null })).toEqual([]);
+    expect(transactionMarks({ recurring: false, installment: null, ownership: null })).toEqual([]);
     const ctx = { organizerKind: "personal" as const, activeMemberCount: 1 };
     expect(formSections({ ...ctx, mode: "create" }).map((s) => s.id)).toEqual([
       "description",
@@ -139,26 +139,57 @@ describe("extension points (contract 8)", () => {
     expect(formSections({ ...ctx, mode: "edit" }).map((s) => s.id)).toEqual(["description"]);
   });
 
-  it("registers the U6 split mark and the split-mode section only with 2 or more members (BR20.1, BR20.7)", () => {
+  it("intent 261206 U3: registers the ownership mark from the viewer's point of view and the section in every shared organizer (BR1.1, BR1.6, BR7.3)", () => {
     const none = { recurring: false, installment: null };
-    expect(transactionMarks({ ...none, splitMode: "split" })).toEqual(["dividida"]);
-    expect(transactionMarks({ ...none, splitMode: "individual" })).toEqual(["individual"]);
+    const row = {
+      ownership: "split" as const,
+      authorMembershipId: "m-ana",
+      ownerMembershipId: null,
+      confirmationStatus: null,
+      confirmationRevision: 0,
+      ownerEnded: false,
+      authorName: "Ana",
+      ownerName: null,
+      viewerMembershipId: "m-rafa",
+    };
+    // Dividida has no mark (BR7.3).
+    expect(transactionMarks({ ...none, ownership: row })).toEqual([]);
+    expect(transactionMarks({ ...none, ownership: { ...row, ownership: "author" } })).toEqual([
+      "Só de Ana",
+    ]);
+    const pending = {
+      ...row,
+      ownership: "member" as const,
+      ownerMembershipId: "m-rafa",
+      ownerName: "Rafa",
+      confirmationStatus: "pending" as const,
+    };
+    expect(transactionMarks({ recurring: true, installment: null, ownership: pending })).toEqual([
+      "recorrente",
+      "aguardando sua confirmação",
+    ]);
     expect(
-      transactionMarks({ recurring: true, installment: null, splitMode: "individual" }),
-    ).toEqual(["recorrente", "individual"]);
+      transactionMarks({ ...none, ownership: { ...pending, viewerMembershipId: "m-ana" } }),
+    ).toEqual(["aguardando confirmação de Rafa"]);
     const shared = { organizerKind: "shared" as const, activeMemberCount: 2 };
     expect(formSections({ ...shared, mode: "create" }).map((s) => s.id)).toEqual([
       "description",
       "recurring",
       "installments",
-      "split-mode",
+      "ownership",
     ]);
     expect(formSections({ ...shared, mode: "edit" }).map((s) => s.id)).toEqual([
       "description",
-      "split-mode",
+      "ownership",
     ]);
+    // BR1.6: with one active member, "De quem é" stays (Dividida and Só minha).
     expect(
       formSections({ ...shared, activeMemberCount: 1, mode: "create" }).map((s) => s.id),
-    ).not.toContain("split-mode");
+    ).toContain("ownership");
+    expect(
+      formSections({ organizerKind: "personal", activeMemberCount: 1, mode: "create" }).map(
+        (s) => s.id,
+      ),
+    ).not.toContain("ownership");
   });
 });

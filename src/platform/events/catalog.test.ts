@@ -103,10 +103,11 @@ describe("event catalog (contract 5)", () => {
     ]);
   });
 
-  it("delivers MembershipEnded to IncomeSplit (U6) alone (BR20.9, BR20.13)", () => {
-    expect(eventBus.subscribersOf("MembershipEnded")).toEqual(["IncomeSplit (U6)"]);
+  it("delivers MembershipEnded to IncomeSplit (U6), then to the Ledger (U3) (BR20.9; intent 261206 BR6.1)", () => {
+    expect(eventBus.subscribersOf("MembershipEnded")).toEqual(["IncomeSplit (U6)", "Ledger (U3)"]);
     expect(catalog.get("MembershipEnded")?.subscribers).toEqual([
       { name: "IncomeSplit (U6)", unit: "U6" },
+      { name: "Ledger (U3)", unit: "U3" },
     ]);
   });
 

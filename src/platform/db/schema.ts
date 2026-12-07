@@ -7,6 +7,7 @@
 // its own tables through its repositories; the RLS policies are the only cross-table reader.
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -23,6 +24,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { authUsers } from "drizzle-orm/supabase";
+// Relative on purpose: drizzle-kit loads this file without the `@/` alias.
+import { CONFIRMATION_STATUSES, OWNERSHIP_KINDS } from "../../ledger/domain/ownership-kinds";
 
 export const appSchema = pgSchema("app");
 
@@ -224,6 +227,75 @@ export const incomeSourceAmount = appSchema.table(
   ],
 );
 
+// Intent 261206, U2: the month adjustments and the one-off incomes. Their Row Level Security
+// (only the person herself, BR4.1, NFR2.8), the column privileges and the new bodies of the
+// functions that read them are in the hand-written part of the u2_income_adjustments migration.
+
+/**
+ * IncomeSourceAdjustment (U2 entities.md; BR1.1, BR1.3, BR1.5): the amount of a source in one
+ * single month, instead of its default; zero is valid. One row per source and month (adjusting
+ * again replaces it); the primary key is also the lookup of NFR1.15. Deleting the source deletes
+ * its adjustments.
+ */
+export const incomeSourceAdjustment = appSchema.table(
+  "income_source_adjustment",
+  {
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => incomeSource.id, { onDelete: "cascade" }),
+    month: date("month", { mode: "string" }).notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "income_source_adjustment_pkey", columns: [t.sourceId, t.month] }),
+    check(
+      "income_source_adjustment_cents_range",
+      sql`${t.amountCents} between 0 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check("income_source_adjustment_month_valid", sql`extract(day from ${t.month}) = 1`),
+  ],
+);
+
+/**
+ * OneOffIncome (U2 entities.md; BR2.1–BR2.4, BR2.6): money that comes in once, counted only in
+ * the entries of the month of its date, never in the Divisão. Never changed (BR2.5). The person
+ * reference does not cascade: the AccountDeleted reaction deletes the one-offs before the profile
+ * (BR4.3). The same submission repeated writes one row (unique person and key, NFR3.10).
+ */
+export const incomeOneOff = appSchema.table(
+  "income_one_off",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    description: text("description").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // BR2.1: from 2000-01-01 (the upper bound, today, is checked by the domain).
+    check("income_one_off_received_on_valid", sql`${t.receivedOn} >= date '2000-01-01'`),
+    // BR2.2: R$ 0,01 to R$ 9.999.999,99.
+    check(
+      "income_one_off_cents_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    // BR2.3: 1 to 140 characters, trimmed by the application.
+    check(
+      "income_one_off_description_length",
+      sql`char_length(${t.description}) between 1 and 140 and ${t.description} = btrim(${t.description})`,
+    ),
+    // NFR1.15, NFR1.12: the one-offs of a person in a range of dates.
+    index("income_one_off_person_received_idx").on(t.personId, t.receivedOn),
+    // BR2.4, NFR3.10.
+    unique("income_one_off_person_key").on(t.personId, t.idempotencyKey),
+  ],
+);
+
 // --- Organizers --------------------------------------------------------------------------
 
 /**
@@ -402,6 +474,75 @@ const MONTH_FORMAT = sql.raw(`'^[0-9]{4}-(0[1-9]|1[0-2])$'`);
 const SPLIT_MODES = ["split", "individual"] as const;
 
 /**
+ * U3 (entities.md, Ownership; ADR-014): the five columns of "de quem é" and of the confirmation,
+ * the same in transaction, recurring_series and installment_purchase. `split_mode` stays until a
+ * later delivery; the u3 migration keeps both in step by a trigger (BR8.4) and the code of U3
+ * never reads it. The confirmation columns are written only by the database (BR2.6): the trigger
+ * <table>_ownership_guard and the restricted functions of the u3 migration.
+ */
+function ownershipColumns() {
+  return {
+    ownership: text("ownership", { enum: OWNERSHIP_KINDS }),
+    ownerMembershipId: uuid("owner_membership_id"),
+    confirmationStatus: text("confirmation_status", { enum: CONFIRMATION_STATUSES }),
+    confirmationAnsweredAt: timestamp("confirmation_answered_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
+    // NFR3.16: +1 on every change of ownership, owner or a reopen column (NFR3.23).
+    confirmationRevision: integer("confirmation_revision").notNull().default(0),
+  };
+}
+
+const OWNERSHIP_LIST = sql.raw(OWNERSHIP_KINDS.map((value) => `'${value}'`).join(", "));
+const CONFIRMATION_LIST = sql.raw(CONFIRMATION_STATUSES.map((value) => `'${value}'`).join(", "));
+
+interface OwnershipTable {
+  organizerId: AnyPgColumn;
+  authorMembershipId: AnyPgColumn;
+  ownership: AnyPgColumn;
+  ownerMembershipId: AnyPgColumn;
+  confirmationStatus: AnyPgColumn;
+}
+
+/** U3: the checks, the composite foreign key and the two partial indexes of NFR1.31. */
+function ownershipConstraints(name: string, t: OwnershipTable) {
+  return [
+    check(
+      `${name}_ownership_valid`,
+      sql`${t.ownership} is null or ${t.ownership} in (${OWNERSHIP_LIST})`,
+    ),
+    check(
+      `${name}_confirmation_status_valid`,
+      sql`${t.confirmationStatus} is null or ${t.confirmationStatus} in (${CONFIRMATION_LIST})`,
+    ),
+    // BR1.3: the named membership exists if and only if the expense is "Só de [nome]".
+    check(
+      `${name}_owner_iff_member`,
+      sql`(${t.ownership} is not distinct from 'member') = (${t.ownerMembershipId} is not null)`,
+    ),
+    // BR2.1: the confirmation exists if and only if the expense is "Só de [nome]".
+    check(
+      `${name}_confirmation_iff_member`,
+      sql`(${t.ownership} is not distinct from 'member') = (${t.confirmationStatus} is not null)`,
+    ),
+    // The named membership belongs to the same organizer (as the author's).
+    foreignKey({
+      name: `${name}_owner_same_organizer_fk`,
+      columns: [t.organizerId, t.ownerMembershipId],
+      foreignColumns: [membership.organizerId, membership.id],
+    }),
+    // NFR1.31: "what waits for me" and "what was refused to me".
+    index(`${name}_pending_owner_idx`)
+      .on(t.ownerMembershipId)
+      .where(sql`${t.confirmationStatus} = 'pending'`),
+    index(`${name}_refused_author_idx`)
+      .on(t.authorMembershipId)
+      .where(sql`${t.confirmationStatus} = 'refused'`),
+  ];
+}
+
+/**
  * RecurringSeries (U4, entities.md, ADR-003): a transaction repeated every month on the same day.
  * Its occurrences are written by app.ensure_series_month, which copies the series' author
  * (BR15.6, BR15.9). The category foreign key is made deferrable in the hand-written
@@ -433,8 +574,11 @@ export const recurringSeries = appSchema.table(
       .defaultNow(),
     // U6 (BR20.7): copied to every occurrence by app.ensure_series_month (AC2.9.3).
     splitMode: text("split_mode", { enum: SPLIT_MODES }),
+    // U3: copied, with the confirmation, to every occurrence (BR5.1).
+    ...ownershipColumns(),
   },
   (t) => [
+    ...ownershipConstraints("recurring_series", t),
     check("recurring_series_kind_valid", sql`${t.kind} = 'expense'`),
     check(
       "recurring_series_split_mode_valid",
@@ -510,8 +654,11 @@ export const installmentPurchase = appSchema.table(
       .defaultNow(),
     // U6 (BR20.7): copied to every installment by app.write_installments.
     splitMode: text("split_mode", { enum: SPLIT_MODES }),
+    // U3: copied, with the confirmation, to every installment (BR5.1).
+    ...ownershipColumns(),
   },
   (t) => [
+    ...ownershipConstraints("installment_purchase", t),
     check("installment_purchase_kind_expense", sql`${t.kind} = 'expense'`),
     check(
       "installment_purchase_split_mode_valid",
@@ -577,8 +724,11 @@ export const transaction = appSchema.table(
     installmentNumber: integer("installment_number"),
     // U6 (BR20.7): "split" or "individual" on an expense of a shared organizer, else empty.
     splitMode: text("split_mode", { enum: SPLIT_MODES }),
+    // U3 (entities.md): "de quem é" and the confirmation; empty in Pessoal.
+    ...ownershipColumns(),
   },
   (t) => [
+    ...ownershipConstraints("transaction", t),
     check(
       "transaction_split_mode_valid",
       sql`${t.splitMode} is null or (${t.splitMode} in ('split', 'individual') and ${t.kind} = 'expense')`,

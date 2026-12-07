@@ -7,19 +7,21 @@
 //   4. write with the idempotency key and the author membership: INSERT … ON CONFLICT DO
 //      NOTHING, then compare with what the key already wrote (BR14.7, NFR9.16);
 //   5. last used organizer (BR2.4, BR14.2).
-// U6 adds the split mark: "dividida" by default on an expense of a shared organizer, kept by the
-// series and the purchase for their occurrences and installments (BR20.7).
+// Intent 261206, U3: "de quem é" replaces the split mark of U6. Dividida by default on an expense
+// of a shared organizer (BR1.1), none in Pessoal (BR1.2), "Só de [nome]" naming another active
+// member (BR1.3); the series and the purchase keep it for their occurrences and installments
+// (BR5.1). The database decides the confirmation (BR3.6) and refuses a named membership that is
+// not valid, which comes back as VALIDATION (NFR7.14).
 import { randomUUID } from "node:crypto";
 import type { AccountPortV1 } from "@/account/contracts/account-port.v1";
 import type { CategoriesPortU1 } from "@/categories/application/categories-port";
-import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
+import type { ExpenseViewV2, OwnershipV2 } from "@/ledger/contracts/ledger-port.v2";
 import { firstInstallmentMonth, validateInstallments } from "@/ledger/domain/installment-rules";
+import { type OwnershipChoice, resolveOwnership } from "@/ledger/domain/ownership";
 import { seriesStartOf } from "@/ledger/domain/recurring-rules";
 import {
   isSameRecord,
   normalizeDescription,
-  resolveSplitMode,
-  type SplitMode,
   type TransactionKind,
   validateAmount,
   validateKind,
@@ -38,9 +40,11 @@ import type {
   TransactionRepository,
 } from "@/ledger/infrastructure/transaction-repository";
 import type { OrganizersPortU1 } from "@/organizers/application/organizers-port";
+import type { OrganizersPortV1 } from "@/organizers/contracts/organizers-port.v1";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { fail, isUuid, ok, validation } from "@/shared-kernel/result";
+import { withRefusals } from "./ledger-refused";
 
 export interface RecordTransactionInput {
   organizerId: string;
@@ -62,13 +66,15 @@ export interface RecordTransactionInput {
   recurring?: boolean;
   /** U4: "Parcelar no cartão" (BR17.1). */
   installments?: { cardId: string; count: number } | null;
-  /** U6: "Dividida" by default in a shared organizer (BR20.7); only for expenses. */
-  splitMode?: SplitMode | null;
+  /** U3: "Dividida" by default in a shared organizer (BR1.1); the raw value is checked here. */
+  ownership?: unknown;
 }
 
 /** What the Ledger use cases work with inside one person transaction. */
 export interface LedgerDeps {
-  organizers: Pick<OrganizersPortU1, "requireActiveMembership" | "setLastUsedOrganizer">;
+  /** U3: listActiveMembers checks "Só de [nome]" early; without it only the database does. */
+  organizers: Pick<OrganizersPortU1, "requireActiveMembership" | "setLastUsedOrganizer"> &
+    Partial<Pick<OrganizersPortV1, "listActiveMembers">>;
   categories: Pick<CategoriesPortU1, "validateForTransaction">;
   transactions: TransactionRepository;
   series?: RecurringSeriesRepository;
@@ -81,6 +87,32 @@ export interface LedgerDeps {
 
 export type RecordTransactionDeps = LedgerDeps;
 
+/** U3 (contract 2): the stored columns as OwnershipV2; null in Pessoal. */
+export function toOwnershipView(record: {
+  ownership: TransactionRecord["ownership"];
+  ownerMembershipId: string | null;
+  confirmationStatus: TransactionRecord["confirmationStatus"];
+  confirmationRevision: number;
+  ownerEnded: boolean;
+}): OwnershipV2 | null {
+  switch (record.ownership) {
+    case "split":
+      return { kind: "split" };
+    case "author":
+      return { kind: "author" };
+    case "member":
+      return {
+        kind: "member",
+        ownerMembershipId: record.ownerMembershipId ?? "",
+        confirmation: record.confirmationStatus ?? "pending",
+        confirmationRevision: record.confirmationRevision,
+        ownerEnded: record.ownerEnded,
+      };
+    default:
+      return null;
+  }
+}
+
 /** The row as LedgerPortV2 shows it: always an expense, so no kind (contract 2). */
 export function toExpenseView(record: TransactionRecord): ExpenseViewV2 {
   return {
@@ -91,7 +123,7 @@ export function toExpenseView(record: TransactionRecord): ExpenseViewV2 {
     occurredOn: record.occurredOn,
     description: record.description,
     authorMembershipId: record.authorMembershipId,
-    splitMode: record.splitMode,
+    ownership: toOwnershipView(record),
     recurring: record.recurringSeriesId !== null,
     installment:
       record.installmentNumber !== null && record.installmentCount !== null
@@ -115,7 +147,22 @@ interface Validated {
   description: string | null;
   authorMembershipId: string;
   idempotencyKey: string;
-  splitMode: SplitMode | null;
+  ownership: OwnershipChoice | null;
+}
+
+/** U3: the active memberships when the record names one, so BR1.3 answers before the write. */
+async function activeMembershipIdsFor(
+  deps: LedgerDeps,
+  organizerId: string,
+  requested: unknown,
+): Promise<Result<string[] | null>> {
+  const named =
+    typeof requested === "object" &&
+    requested !== null &&
+    (requested as { ownership?: unknown }).ownership === "member";
+  if (!named || !deps.organizers.listActiveMembers) return ok(null);
+  const members = await deps.organizers.listActiveMembers(organizerId);
+  return members.ok ? ok(members.value.map((m) => m.membershipId)) : members;
 }
 
 async function validateInput(
@@ -142,12 +189,15 @@ async function validateInput(
   if (!date.ok) return date;
   const description = normalizeDescription(input.description);
   if (!description.ok) return description;
-  const splitMode = resolveSplitMode({
-    kind: kind.value,
+  const active = await activeMembershipIdsFor(deps, input.organizerId, input.ownership);
+  if (!active.ok) return active;
+  const ownership = resolveOwnership({
     organizerKind: membership.value.organizerKind,
-    requested: input.splitMode,
+    requested: input.ownership,
+    authorMembershipId: membership.value.membershipId,
+    activeMembershipIds: active.value,
   });
-  if (!splitMode.ok) return splitMode;
+  if (!ownership.ok) return ownership;
   return ok({
     organizerId: input.organizerId,
     kind: kind.value,
@@ -157,11 +207,18 @@ async function validateInput(
     description: description.value,
     authorMembershipId: membership.value.membershipId,
     idempotencyKey: input.idempotencyKey,
-    splitMode: splitMode.value,
+    ownership: ownership.value,
   });
 }
 
-export async function recordTransaction(
+export function recordTransaction(
+  input: RecordTransactionInput,
+  deps: RecordTransactionDeps,
+): Promise<Result<ExpenseViewV2>> {
+  return withRefusals(() => recordChecked(input, deps));
+}
+
+async function recordChecked(
   input: RecordTransactionInput,
   deps: RecordTransactionDeps,
 ): Promise<Result<ExpenseViewV2>> {
@@ -248,7 +305,7 @@ async function recordSeries(
     startMonth: start.startMonth,
     authorMembershipId: valid.authorMembershipId,
     idempotencyKey: valid.idempotencyKey,
-    splitMode: valid.splitMode,
+    ownership: valid.ownership,
   });
   if (!created) {
     const existing = await series.findByIdempotencyKey(
@@ -321,7 +378,7 @@ async function recordPurchase(
     authorMembershipId: valid.authorMembershipId,
     closingDayUsed: closing.value.closingDay,
     idempotencyKey: valid.idempotencyKey,
-    splitMode: valid.splitMode,
+    ownership: valid.ownership,
   });
   let target = created?.purchaseId;
   if (!created) {

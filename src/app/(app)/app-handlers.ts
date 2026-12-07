@@ -3,6 +3,7 @@
 // (security-design §5). The Server Actions in actions.ts are thin wrappers over these handlers.
 import { z } from "zod";
 import type { RequestMeta } from "@/app/_server/request";
+import { OWNERSHIP_KINDS } from "@/ledger/domain/ownership";
 import {
   loadMoreTransactions,
   recordTransactionFor,
@@ -74,8 +75,10 @@ const recordInput = z.object({
   description: z.string().max(1_000).nullable().optional(),
   recurring: z.boolean().optional(),
   installments: z.object({ cardId: z.uuid(), count: z.number().int() }).nullable().optional(),
-  // U6 (BR20.7): sent only when the person chose "Individual"; "Dividida" is the default.
-  splitMode: z.enum(["split", "individual"]).optional(),
+  // Intent 261206, U3 (BR1.1, ADR-014): sent only when it is not "Dividida", the default.
+  ownership: z
+    .object({ ownership: z.enum(OWNERSHIP_KINDS), ownerMembershipId: z.uuid().nullable() })
+    .optional(),
 });
 
 const loadMoreInput = z.object({

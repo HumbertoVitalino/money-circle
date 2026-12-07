@@ -10,8 +10,10 @@ import { createCategoryRepository } from "@/categories/infrastructure/category-r
 import { onMembershipEnded as freezeSplitOnMembershipEnded } from "@/income-split/application/on-membership-ended";
 import { onOrganizerDeleted as deleteIncomeSplitOnOrganizerDeleted } from "@/income-split/application/on-organizer-deleted";
 import { createSplitRepository } from "@/income-split/infrastructure/split-repository";
+import { onMembershipEnded as refuseExpensesOnMembershipEnded } from "@/ledger/application/on-membership-ended";
 import { onOrganizerDeleted as deleteLedgerOnOrganizerDeleted } from "@/ledger/application/on-organizer-deleted";
 import { createLedgerCleanup } from "@/ledger/infrastructure/ledger-cleanup";
+import { createTransactionRepository } from "@/ledger/infrastructure/transaction-repository";
 import { onAccountActivated } from "@/organizers/application/on-account-activated";
 import { onAccountDeleted } from "@/organizers/application/on-account-deleted";
 import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
@@ -97,6 +99,11 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
       split: createSplitRepository(tx),
       onFrozen: reportFrozen,
     }),
+  ),
+  // MembershipEnded → then refuses every expense still waiting for that membership, in the same
+  // transaction (intent 261206, U3; BR6.1, contract 10).
+  subscribe<PersonTx, "MembershipEnded">("MembershipEnded", "Ledger (U3)", (event, { tx }) =>
+    refuseExpensesOnMembershipEnded(event, { transactions: createTransactionRepository(tx) }),
   ),
 ];
 

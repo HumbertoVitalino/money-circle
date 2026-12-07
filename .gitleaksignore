@@ -10,3 +10,9 @@
 55369ccc9947c7b1c977a1eefda27d64454cb674:tests/integration/u1/server.test.ts:generic-api-key:79
 56aa388ddc61fd32659d9f389c246b2de8ddf116:e2e/u3/invite.spec.ts:generic-api-key:31
 65fce3087bc2bbb66652df9c8446660c42af3247:tests/integration/u1/server.test.ts:generic-api-key:71
+# Reviewed by hand on 2026-12-07 (PR #7, U2): made-up UUIDs used as idempotency keys in tests,
+# flagged only because the variable is named KEY / idempotencyKey. None is a credential.
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/app/(app)/perfil/rendimentos/income-source-handlers.test.ts:generic-api-key:241
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/domain/one-off.test.ts:generic-api-key:11
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.test.tsx:generic-api-key:16
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/application/month-income.test.ts:generic-api-key:14

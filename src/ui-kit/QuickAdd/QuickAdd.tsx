@@ -8,12 +8,19 @@
 // date and the organizer (BR14.2), and "Mais opções", collapsed by default, with the sections of
 // contract 8 (description, "Repetir todo mês", "Parcelar no cartão" with its preview and the card
 // sheet on top, BR14.3, BR15.1, BR17.1–BR17.5). The idempotency key is generated when the window
-// opens and kept until success, so "Tentar de novo" never duplicates (BR14.7, NFR9.1). U6 adds
-// "Dividida / Individual" to "Mais opções" of a shared organizer with 2 or more members, with
-// "Dividida" checked (BR20.7, AC5.3.1); the minimal path sends nothing new (NFR2.5).
+// opens and kept until success, so "Tentar de novo" never duplicates (BR14.7, NFR9.1). Intent
+// 261206, U3: "De quem é" (OwnershipChoice) replaces the "Dividida / Individual" of U6 in "Mais
+// opções" of a shared organizer, with "Dividida" checked (BR1.1, BR9.1); the minimal path sends
+// nothing new (NFR2.5).
 import { Dialog } from "radix-ui";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { cn } from "@/lib/utils";
+import {
+  type MemberName,
+  type OwnershipChoice,
+  ownershipOptions,
+  SPLIT,
+} from "@/ledger/domain/ownership";
 import { addMonths, dateInMonth, dayOfDate, monthOfDate } from "@/shared-kernel/month-ref";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
@@ -42,8 +49,14 @@ export interface QuickAddInput {
   description?: string | null;
   recurring?: boolean;
   installments?: { cardId: string; count: number } | null;
-  /** U6 (BR20.7): sent only for "Individual"; "Dividida" is the server's default. */
-  splitMode?: "individual";
+  /** Intent 261206, U3: sent only when it is not "Dividida", the server's default (BR1.1). */
+  ownership?: OwnershipChoice;
+}
+
+/** Intent 261206, U3: who the options of "De quem é" are said for (BR1.4). */
+export interface QuickAddPeople {
+  viewerMembershipId: string;
+  activeMembers: MemberName[];
 }
 
 export type QuickAddResult<T> =
@@ -71,8 +84,12 @@ export interface QuickAddProps<T> {
   today?: string;
   /** U4: the organizers the person can choose in "Hoje · Casa" (BR14.2). */
   organizers?: QuickAddOrganizer[];
-  /** U4: the expense categories of another organizer. */
-  loadOptions?: (organizerId: string) => Promise<{ expense: QuickAddCategory[] } | null>;
+  /** U4: the expense categories of another organizer; U3 of intent 261206: and its people. */
+  loadOptions?: (
+    organizerId: string,
+  ) => Promise<{ expense: QuickAddCategory[]; people?: QuickAddPeople | null } | null>;
+  /** Intent 261206, U3: the people of `organizerId`, in a shared organizer. */
+  people?: QuickAddPeople | null;
   /** U4: the person's active cards (BR17.1). */
   cards?: QuickAddCard[];
   /** U4: the card sheet on top (BR17.5). */
@@ -185,8 +202,21 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const [cardSheet, setCardSheet] = useState(false);
   const cardChosen = useRef(false);
   const installmentsRef = useRef<HTMLDivElement>(null);
-  // U6 (BR20.7, AC5.3.1): "Dividida" comes checked and asks for no tap (NFR2.5).
-  const [splitMode, setSplitMode] = useState<"split" | "individual">("split");
+  // Intent 261206, U3 (BR1.1): "Dividida" comes checked and asks for no tap (NFR2.5).
+  const [ownership, setOwnership] = useState<OwnershipChoice>(SPLIT);
+  const [people, setPeople] = useState<QuickAddPeople | null>(props.people ?? null);
+  const choices = useMemo(
+    () =>
+      people
+        ? ownershipOptions({
+            viewerMembershipId: people.viewerMembershipId,
+            // In the quick record the viewer is the author.
+            author: { membershipId: people.viewerMembershipId, name: "" },
+            activeMembers: people.activeMembers,
+          })
+        : [],
+    [people],
+  );
 
   const organizer = organizers.find((o) => o.organizerId === organizerId);
   const visible = showAll ? ordered : ordered.slice(0, QUICK_RECORD_VISIBLE);
@@ -215,13 +245,16 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     if (next === organizerId || !loadOptions) return;
     setOrganizerId(next);
     setCategoryId(null);
-    setSplitMode("split");
+    setOwnership(SPLIT);
+    setPeople(null);
     setLoadingOptions(true);
     setError(null);
     try {
       const options = await loadOptions(next);
-      if (options) setOrdered(options.expense);
-      else setError(SAVE_FAILED);
+      if (options) {
+        setOrdered(options.expense);
+        setPeople(options.people ?? null);
+      } else setError(SAVE_FAILED);
     } catch {
       setError("Não foi possível carregar as categorias. Tente de novo.");
     } finally {
@@ -253,15 +286,17 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     setInstallmentCount,
     preview,
     addCard: () => setCardSheet(true),
-    splitMode,
-    setSplitMode,
+    ownershipOptions: choices,
+    ownership,
+    setOwnership,
   };
   const sectionContext = {
     organizerKind: organizer?.kind ?? ("personal" as const),
     activeMemberCount: organizer?.activeMemberCount ?? 1,
   };
   const sections = formSections({ ...sectionContext, mode: "create" });
-  const splitShown = sections.some((section) => section.id === "split-mode");
+  const ownershipShown =
+    sections.some((section) => section.id === "ownership") && choices.length > 0;
 
   function inputOf(): QuickAddInput | null {
     if (!canRecord || categoryId === null) return null;
@@ -272,9 +307,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     if (installments && cardId) {
       input.installments = { cardId, count: installmentCount };
     }
-    if (splitShown && splitMode === "individual") {
-      input.splitMode = "individual";
-    }
+    if (ownershipShown && ownership.ownership !== "split") input.ownership = ownership;
     return input;
   }
 

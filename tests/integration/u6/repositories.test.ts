@@ -21,7 +21,7 @@ import {
 } from "../support/income-split";
 import { arrangeCard, currentMonth, monthsBetween, shiftMonth } from "../support/ledger";
 
-// NFR9.27, NFR1.21, NFR10.14 and BR20.7: the U6 repositories and the Ledger's split mark against
+// NFR9.27, NFR1.21, NFR10.14 and BR20.7: the U6 repositories and the Ledger's ownership against
 // the local Supabase, with the volumes of the NFR design inserted in bulk by the migration owner
 // and VACUUM ANALYZE before measuring. The write of an income (NFR1.22) became the write of a
 // profile source, measured in tests/integration/u1-income/performance.test.ts (intent 261206).
@@ -75,8 +75,13 @@ describe("preference repository (NFR9.27, BR20.5; intent 261206 BR3.1, BR3.2)", 
   });
 });
 
-describe("the Ledger's split mark (BR20.7)", () => {
-  it("writes and reads the mark of a transaction, a series and a purchase with its installments", async () => {
+// Intent 261206, U3: "de quem é" replaced the split mark; the full cases are in
+// tests/integration/u3-ownership/repositories.test.ts.
+const AUTHOR = { ownership: "author", ownerMembershipId: null } as const;
+const SPLIT = { ownership: "split", ownerMembershipId: null } as const;
+
+describe("the Ledger's ownership (intent 261206 U3; BR20.7)", () => {
+  it("writes and reads the ownership of a transaction, a series and a purchase with its installments", async () => {
     const tx = await as(ana, (t) =>
       createTransactionRepository(t).insertIdempotent({
         transactionId: randomUUID(),
@@ -87,14 +92,14 @@ describe("the Ledger's split mark (BR20.7)", () => {
         occurredOn: monthBounds(month).fromDate,
         authorMembershipId: ana.membershipId,
         idempotencyKey: randomUUID(),
-        splitMode: "individual",
+        ownership: AUTHOR,
       }),
     );
-    expect(tx?.splitMode).toBe("individual");
+    expect(tx?.ownership).toBe("author");
     const changed = await as(ana, (t) =>
-      createTransactionRepository(t).setSplitMode(tx!.transactionId, "split"),
+      createTransactionRepository(t).setOwnership(tx!.transactionId, SPLIT),
     );
-    expect(changed?.splitMode).toBe("split");
+    expect(changed?.ownership).toBe("split");
 
     const series = await as(ana, (t) =>
       createRecurringSeriesRepository(t).insertIdempotent({
@@ -108,10 +113,10 @@ describe("the Ledger's split mark (BR20.7)", () => {
         startMonth: month,
         authorMembershipId: ana.membershipId,
         idempotencyKey: randomUUID(),
-        splitMode: "individual",
+        ownership: AUTHOR,
       }),
     );
-    expect(series?.splitMode).toBe("individual");
+    expect(series?.ownership).toBe("author");
 
     const cardId = await arrangeCard(appServer, ana.person, { closingDay: 5 });
     const purchaseId = randomUUID();
@@ -130,14 +135,14 @@ describe("the Ledger's split mark (BR20.7)", () => {
         authorMembershipId: ana.membershipId,
         closingDayUsed: 5,
         idempotencyKey: randomUUID(),
-        splitMode: "split",
+        ownership: SPLIT,
       });
       await purchases.writeInstallments(purchaseId);
-      expect(await purchases.setSplitMode(purchaseId, "individual")).toBe(true);
+      expect(await purchases.setOwnership(purchaseId, AUTHOR)).toBe(true);
     });
-    const marks = await admin`select distinct split_mode from app.transaction
+    const marks = await admin`select distinct ownership from app.transaction
                               where installment_purchase_id = ${purchaseId}`;
-    expect(marks).toEqual([{ split_mode: "individual" }]);
+    expect(marks).toEqual([{ ownership: "author" }]);
   });
 
   it("sums only the split expenses of the month", async () => {
@@ -147,7 +152,7 @@ describe("the Ledger's split mark (BR20.7)", () => {
     await arrangeExpense(admin, other, {
       month: past,
       amountCents: 2_000,
-      splitMode: "individual",
+      ownership: "author",
     });
     await arrangeExpense(admin, other, { month, amountCents: 8_000 });
     const total = await as(other.members[1]!, (tx) =>
@@ -225,10 +230,10 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
     // 10.000 transactions in the organizer, mostly split expenses.
     await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                              occurred_on, author_membership_id, idempotency_key,
-                                             split_mode)
+                                             ownership)
                 select ${big.organizerId}, 'expense', 1 + (random() * 50000)::int, ${big.categoryId},
                        current_date - (g % 1800), ${ids[0]!}, gen_random_uuid(),
-                       case when g % 5 = 0 then 'individual' else 'split' end
+                       case when g % 5 = 0 then 'author' else 'split' end
                 from generate_series(1, 10000) as g`;
     await admin.unsafe("vacuum analyze app.income_source");
     await admin.unsafe("vacuum analyze app.income_source_amount");
@@ -263,7 +268,7 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
     const total = await explain(
       `select coalesce(sum(t.amount_cents), 0) from app.transaction t
        where t.organizer_id = $1 and t.occurred_on >= $2::date and t.occurred_on < $3::date
-         and t.kind = 'expense' and t.split_mode = 'split'`,
+         and t.kind = 'expense' and t.ownership = 'split'`,
       [big.organizerId, monthBounds(month).fromDate, monthBounds(month).toDate],
     );
     expect(total).toContain("transaction_organizer_list_idx");
@@ -274,7 +279,7 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
             where organizer_id = ${big.organizerId}::uuid
               and occurred_on >= ${monthBounds(month).fromDate}::date
               and occurred_on < ${monthBounds(month).toDate}::date
-              and kind = 'expense' and split_mode = 'split'`,
+              and kind = 'expense' and ownership = 'split'`,
       ),
     );
     expect(JSON.stringify(orm)).toContain("transaction_organizer_list_idx");

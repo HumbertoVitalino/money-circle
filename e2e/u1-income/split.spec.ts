@@ -49,7 +49,7 @@ test("espera a renda e o consentimento de Ana, e depois divide 60/40 (AC1.2.1–
   await addExpense(casa, rafa!.account.email, {
     amountCents: 100_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
   });
 
   // AC1.2.2: Ana has no source in force: the Divisão waits for her income, with no shares.
@@ -76,13 +76,14 @@ test("espera a renda e o consentimento de Ana, e depois divide 60/40 (AC1.2.1–
   );
   await expectNoViolations(page, "Divisão esperando a renda (T8)");
 
-  // AC1.2.2: a new expense of Casa is still recorded (individual, so the total stays R$ 1.000,00).
+  // AC1.2.2: a new expense of Casa is still recorded ("Só minha", so the total stays
+  // R$ 1.000,00; intent 261206 U3 replaced "Individual").
   await page.goto("/inicio");
   await openQuickAdd(page);
   await page.getByTestId("amount-input").fill("50");
   await page.getByTestId("category-chip-Mercado").click();
   await openMoreOptions(page);
-  await page.getByTestId("split-mode-individual").check();
+  await page.getByTestId("ownership-author").check();
   await recordAndWait(page);
 
   // AC1.2.3: with a source but no consent, the Divisão waits for the consent.

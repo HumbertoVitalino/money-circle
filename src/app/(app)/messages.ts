@@ -31,10 +31,31 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "month.invalid": "Escolha um mês",
   "undo.expired": "Não dá mais para desfazer. Edite o lançamento.",
   "undo.notAuthor": "Não dá mais para desfazer. Edite o lançamento.",
-  // U6 (BR20.7).
-  "splitMode.notAllowed": "Só despesas de organizadores compartilhados são divididas.",
-  "splitMode.invalid": "Escolha Dividida ou Individual",
+  // Intent 261206, U3 (BR1.1 to BR1.3, BR4.1; reliability-design.md "Falhas e o que a pessoa
+  // vê"). The "splitMode.*" texts of U6 left with the split mark.
+  "ownership.notAllowed": "No Pessoal o gasto é todo seu.",
+  "ownership.invalid": "Escolha de quem é o gasto",
+  "ownership.memberInvalid": "Essa pessoa não está mais no organizador.",
+  "confirmation.answered": "Este gasto já foi respondido. Atualize a página.",
+  "confirmation.stale": "O gasto mudou depois que você abriu. Confira o valor e responda de novo.",
+  "confirmation.answerInvalid": "Confira os dados e tente de novo.",
+  "confirmation.revisionInvalid": "Confira os dados e tente de novo.",
+  "refused.decisionInvalid": "Escolha o que fazer com o gasto",
 };
+
+/** Intent 261206, U3 (NFR7.14): "[nome] não está mais no organizador.", when the name is known. */
+export function memberGoneMessage(name: string | null): string {
+  return name
+    ? `${name} não está mais no organizador.`
+    : (RECORD_MESSAGES["ownership.memberInvalid"] as string);
+}
+
+/** Intent 261206, U3: the NOT_FOUND of an answer (reliability-design.md). */
+export const EXPENSE_NOT_FOUND_MESSAGE = "Gasto não encontrado.";
+
+/** Intent 261206, U3 (BR9.2): the confirmation asked before "Recusar". */
+export const REFUSE_CONFIRMATION =
+  "Recusar este gasto? Quem lançou vai decidir o que fazer com ele.";
 
 // pt-BR texts of the Divisão (rules.md BR20.x of U6; intent 261206 U1: the income comes from the
 // profile, so the Divisão only takes the consent and the visibility). Never an income, a
@@ -69,6 +90,9 @@ export const LEDGER_TOASTS = {
   deleted: "Lançamento excluído.",
   purchaseDeleted: "Compra excluída.",
   seriesEnded: "Recorrente encerrado.",
+  // Intent 261206, U3 (BR9.2).
+  confirmed: "Gasto confirmado.",
+  refused: "Gasto recusado.",
 } as const;
 
 // pt-BR texts of the cards (rules.md BR16.x).
@@ -121,6 +145,16 @@ export const INCOME_SOURCE_MESSAGES: Record<string, string> = {
   "incomeSource.endMonth": "Escolha um mês depois do início da fonte",
   "incomeSource.ended": "Esta fonte já foi encerrada. Para um valor novo, adicione outra fonte.",
   "incomeSource.not_found": "Esta fonte não existe mais.",
+  // U2 (rules.md BR1.1, BR1.2, BR1.8, BR2.1–BR2.5).
+  "adjustment.amount": "Informe um valor entre R$ 0,00 e R$ 9.999.999,99",
+  "adjustment.month": "Escolha um mês em que a fonte vale, até o mês atual",
+  "adjustment.source": "Confira as fontes e tente de novo.",
+  "adjustment.lines": "Confira os dados e tente de novo.",
+  "oneOff.date": "Escolha uma data entre 01/01/2000 e hoje",
+  "oneOff.amount": "Informe um valor entre R$ 0,01 e R$ 9.999.999,99",
+  "oneOff.description": "Informe uma descrição de até 140 caracteres",
+  "oneOff.key": "Confira os dados e tente de novo.",
+  "oneOff.not_found": "Esta entrada não existe mais.",
   input: "Confira os dados e tente de novo.",
 };
 
@@ -133,6 +167,14 @@ export const INCOME_SOURCE_TOASTS = {
   changed: "Valor alterado a partir deste mês.",
   ended: "Fonte encerrada.",
   deleted: "Fonte excluída.",
+} as const;
+
+// U2 (functional-spec F2, F4, F5): the messages after R4 and R5. `month` is the month's name.
+export const MONTH_INCOME_TOASTS = {
+  saved: (month: string) => `Entradas de ${month} salvas.`,
+  oneOffAdded: "Entrada lançada.",
+  oneOffAddedIn: (month: string) => `Entrada lançada em ${month}.`,
+  oneOffRemoved: "Entrada excluída.",
 } as const;
 
 // pt-BR texts of the categories (rules.md BR6.x).

@@ -20,8 +20,11 @@ A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda
 - **Garantir o mês (`month.ensure`):** a linha só aparece quando alguma série estava atrasada e traz em `count` quantas ocorrências foram gravadas. Acima de 500 ocorrências numa chamada, a linha sai com `"level":"warn"`: é uma série parada há muito tempo. Para achá-las, filtre os registros da Vercel por `"route":"month.ensure"` e `"level":"warn"`.
 - **Códigos da U5:** `overview.month` (o início com o saldo do mês e o Resumo, inclusive a troca de mês), `overview.balances` (os saldos do seletor) e `overview.export` (a exportação em CSV). A linha de `overview.export` traz em `count` só a quantidade de lançamentos do arquivo; o nome do arquivo não é registrado. Nenhum leva valor, saldo, nome de organizador, categoria ou pessoa, descrição ou identificador, e o mês da navegação também não (NFR7.12, NFR13.12).
 - **Exportação sem arquivo:** uma falha da exportação aparece como `"route":"overview.export"` com `outcome` igual ao código do erro de domínio ou `unexpected` (com o `errorType`); a pessoa vê "Não foi possível exportar." e nenhum arquivo é entregue pela metade (NFR9.24).
-- **Códigos da U6:** `split.view` (a aba Divisão, inclusive a troca de mês), `income.save` (informar ou alterar a renda), `income.visibility` (quem vê o valor), `income.consent_withdraw` ("Parar de usar minha renda"), `transaction.split_mode` (a marca "Dividida / Individual" mudada sozinha na edição) e `split.freeze` (o congelamento dos meses fechados quando um membro sai, é removido, exclui a conta ou retira o consentimento). A linha de `split.freeze` traz em `count` só a quantidade de meses congelados naquela saída. Nenhum leva renda, proporção, cota, total dividido, nome, mês ou identificador de pessoa, participação ou organizador (NFR7.14, NFR13.13).
-- **Códigos da renda do perfil (intenção 261206, U1):** `income_source.create` (nova fonte), `income_source.change` (mudar o valor a partir do mês), `income_source.end` (encerrar a partir de um mês), `income_source.delete` (excluir a fonte) e `split.consent` (aceitar usar a renda do perfil numa Divisão). O `income.save` deixou de existir com a renda por participação; `split.view`, `income.visibility`, `income.consent_withdraw`, `transaction.split_mode` e `split.freeze` continuam. Nenhum leva valor, nome de fonte, mês, renda, proporção ou identificador de pessoa, fonte, participação ou organizador (NFR7.3).
+- **Códigos da U6:** `split.view` (a aba Divisão, inclusive a troca de mês), `income.save` (informar ou alterar a renda), `income.visibility` (quem vê o valor), `income.consent_withdraw` ("Parar de usar minha renda"), `transaction.split_mode` (a marca "Dividida / Individual" mudada sozinha na edição; deixou de existir na intenção 261206, U3, trocado por `transaction.ownership`) e `split.freeze` (o congelamento dos meses fechados quando um membro sai, é removido, exclui a conta ou retira o consentimento). A linha de `split.freeze` traz em `count` só a quantidade de meses congelados naquela saída. Nenhum leva renda, proporção, cota, total dividido, nome, mês ou identificador de pessoa, participação ou organizador (NFR7.14, NFR13.13).
+- **Códigos da renda do perfil (intenção 261206, U1):** `income_source.create` (nova fonte), `income_source.change` (mudar o valor a partir do mês), `income_source.end` (encerrar a partir de um mês), `income_source.delete` (excluir a fonte) e `split.consent` (aceitar usar a renda do perfil numa Divisão). O `income.save` deixou de existir com a renda por participação; `split.view`, `income.visibility`, `income.consent_withdraw` e `split.freeze` continuam (o `transaction.split_mode` continuou até a U3 desta intenção). Nenhum leva valor, nome de fonte, mês, renda, proporção ou identificador de pessoa, fonte, participação ou organizador (NFR7.3).
+- **Códigos das entradas do mês (intenção 261206, U2):** `income_source.adjust` (salvar as entradas de um mês, todas as linhas de uma vez), `income_source.clear_adjustment` ("Voltar ao padrão" sozinho), `income_one_off.add` (lançar uma entrada avulsa) e `income_one_off.remove` (excluir uma entrada avulsa). Cada linha traz só o código e o `outcome` (`ok`, o código do erro de domínio ou `unexpected`); nenhuma leva valor, mês, data, nome de fonte, descrição ou identificador de pessoa, fonte ou entrada, e nenhuma sai como `unknown` (BR4.2, NFR7.9, NFR7.10). Para ver só as entradas avulsas nos registros da Vercel, filtre por `"route":"income_one_off.`.
+- **Códigos de "de quem é" e da confirmação (intenção 261206, U3):** `transaction.ownership` (mudar "De quem é" sozinho na edição, e a decisão de quem lançou sobre um gasto recusado: "Fica só minha" ou "Dividir"), `transaction.confirm` ("Confirmar" da pessoa nomeada) e `transaction.refuse` ("Recusar"). Eles substituem o `transaction.split_mode` da primeira entrega. Cada linha traz só o código e o `outcome` (`ok`, `VALIDATION`, `NOT_FOUND`, `CONFLICT` ou `unexpected`); nenhuma leva valor, descrição, nome, escolha, resposta, revisão ou identificador de pessoa, participação, gasto ou organizador (NFR7.12, NFR7.13). A recusa automática na saída do organizador não tem linha própria: ela roda na mesma transação da saída e, se falhar, a saída inteira é desfeita e aparece como `"route":"membership.leave"` ou `"membership.remove"` com `outcome` igual a `unexpected` (NFR3.18).
+- **Como ler `CONFLICT` e `unexpected` na U3:** `CONFLICT` em `transaction.confirm` ou `transaction.refuse` é esperado de vez em quando: a pessoa respondeu um gasto que já tinha sido respondido, ou que mudou (valor, data ou dono) depois que ela abriu a tela, e viu "Este gasto já foi respondido. Atualize a página." ou "O gasto mudou depois que você abriu. Confira o valor e responda de novo." Também aparece quando duas respostas ao mesmo grupo (uma série ou uma compra parcelada) chegam juntas. Só pede investigação quando cresce muito num dia (por exemplo, mais de 20). `unexpected` nesses códigos nunca é esperado: procure o identificador de correlação da linha (o `errorType` diz o tipo da falha) e trate como erro (NFR7.15).
 - **Congelamento que falhou:** o congelamento roda na mesma transação que encerra a participação; se ele falhar, a saída, a remoção ou a retirada do consentimento é desfeita e aparece como `"route":"membership.leave"`, `"membership.remove"` ou `"income.consent_withdraw"` com `outcome` igual a `unexpected` (com o `errorType`). Nada fica congelado pela metade (BR20.9, BR20.13).
 - **Códigos da U3:** `organizer.create`, `organizer.switch`, `organizer.delete`, `invitation.create`, `invitation.resend`, `invitation.cancel`, `invitation.open`, `invitation.accept`, `membership.leave`, `membership.remove` e `invitation.email_failed`. Nenhum leva email, nome, nome de organizador ou código de convite (NFR13.8).
 - **Falha de envio de convite:** a linha `invitation.email_failed` traz em `errorType` o tipo da falha do SMTP (`SmtpTimeout`, `SmtpAuth`, `SmtpRejected`, `SmtpUnavailable` ou `SmtpNotConfigured`) e o mesmo identificador de correlação da ação de convidar, para ligar a falha ao pedido.
@@ -137,6 +140,30 @@ order by day desc;
 
 A quantidade de meses de cada congelamento fica só na linha de registro (campo `count` de `"route":"split.freeze"`), não na métrica.
 
+#### Entradas do mês (intenção 261206, U2)
+
+```sql
+-- p95 do salvar das entradas de um mês, de "Voltar ao padrão" e das entradas avulsas (lançar e
+-- excluir), e quantas falharam, por dia, nos últimos 14 dias.
+select
+  day,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route in ('income_source.adjust', 'income_source.clear_adjustment'))
+    as p95_ajustes_ms,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route like 'income_one_off.%') as p95_avulsas_ms,
+  count(*) filter (where route like 'income_one_off.%') as acoes_avulsas,
+  count(*) filter (where (route in ('income_source.adjust', 'income_source.clear_adjustment')
+                          or route like 'income_one_off.%')
+                     and outcome = 'unexpected') as erros_entradas
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+group by day
+order by day desc;
+```
+
+As metas de U2 (até 300 ms no servidor em 95% das vezes para abrir as entradas do mês, salvar, lançar e excluir uma avulsa e ler os totais de 12 meses, NFR1.10 a NFR1.12) são aplicadas nos testes de desempenho (`tests/integration/u2-income/performance.test.ts`), que rodam no CI. Em operação, o p95 é conferido por esta consulta, rodada à mão, sem alerta (R-02 da revisão da infraestrutura de U2): acima de 300 ms em `p95_ajustes_ms` ou `p95_avulsas_ms` por dois dias seguidos pede investigação.
+
 **Métrica de sucesso (NFR13.14, BR20.14, AC5.4.3).** Quantos organizadores têm dois meses seguidos com a divisão fechada. Um mês conta como fechado quando está congelado, ou quando todos os membros ativos hoje (2 ou mais) deram o consentimento no organizador e têm uma fonte de renda no perfil em vigor naquele mês (intenção 261206, U1), e o total dividido é maior que zero. A pessoa responsável pela operação roda a consulta no editor SQL do Supabase (ou pela CLI, como acima) com o papel do dono do banco, que contorna o Row Level Security; ela só lê e devolve apenas um número, sem renda, valor, nome ou identificador. Abrir a Divisão não grava nada para esta métrica. O teste de integração `tests/integration/u6/server.test.ts` roda a mesma consulta e confere que a resposta é só esse número.
 
 ```sql
@@ -146,7 +173,7 @@ with members as (
 ), totals as (
   select t.organizer_id, to_char(t.occurred_on, 'YYYY-MM') as month, sum(t.amount_cents) as split
   from app.transaction t
-  where t.kind = 'expense' and t.split_mode = 'split'
+  where t.kind = 'expense' and t.ownership = 'split'
   group by t.organizer_id, to_char(t.occurred_on, 'YYYY-MM')
 ), ready as (
   select t.organizer_id, t.month, count(*) as ready
@@ -174,6 +201,35 @@ join closed n
   on n.organizer_id = c.organizer_id
  and to_date(n.month || '-01', 'YYYY-MM-DD') = to_date(c.month || '-01', 'YYYY-MM-DD') + interval '1 month';
 ```
+
+Desde a intenção 261206 (U3), a Divisão conta só os gastos "Dividida" (`ownership = 'split'`); a consulta acima já usa essa coluna.
+
+#### De quem é e confirmação (intenção 261206, U3)
+
+```sql
+-- Resultado das ações de "de quem é" e da confirmação, por dia e por outcome, nos últimos 14 dias.
+select
+  day,
+  route,
+  outcome,
+  count(*) as pedidos,
+  percentile_cont(0.95) within group (order by duration_ms) as p95_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and route in ('transaction.ownership', 'transaction.confirm', 'transaction.refuse')
+group by day, route, outcome
+order by day desc, route, outcome;
+
+-- Todas as ações de lançamento, por outcome, no mesmo período (para comparar a U3 com o resto).
+select route, outcome, count(*) as pedidos
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and route like 'transaction.%'
+group by route, outcome
+order by route, outcome;
+```
+
+As metas de U3 (até 300 ms no servidor em 95% das vezes para registrar, editar, mudar "De quem é", confirmar ou recusar e ler as listas de pendentes e recusados; até 400 ms para as somas de "minha parte" de 12 meses, NFR1.19 a NFR1.24) são aplicadas nos testes de desempenho (`tests/integration/u3-ownership/performance.test.ts`), que rodam no CI. Em operação, a primeira consulta é rodada à mão, sem alerta: `p95_ms` acima de 300 ms por dois dias seguidos, `unexpected` em qualquer quantidade ou `CONFLICT` acima de 20 num dia pedem investigação (veja "Como ler `CONFLICT` e `unexpected` na U3" acima).
 
 ### Acesso, sessão e exclusão de conta (U7)
 
