@@ -4,10 +4,10 @@ import { withAdmin } from "./organizers";
 
 // U5 end-to-end helpers: transactions written straight into the U1 tables by the migration
 // owner (unit-test-instructions, "Dados de teste"), so a summary of several months is arranged
-// in one step, and the months the tests navigate to.
+// in one step, and the months the tests navigate to. Since intent 261206 (U1: BR4.1) every row
+// is an expense: an organizer holds no income.
 
 export interface Row {
-  kind?: "expense" | "income";
   amountCents: number;
   category: string;
   occurredOn: string;
@@ -42,15 +42,14 @@ export async function addTransactions(
       where p.email = ${email} and o.name = ${organizerName} and m.status = 'active'`;
     if (!space) throw new Error(`no organizer ${organizerName} for the person`);
     for (const row of rows) {
-      const kind = row.kind ?? "expense";
       const [category] = await sql<{ id: string }[]>`
         select id from app.category
-        where organizer_id = ${space.organizer_id} and name = ${row.category} and kind = ${kind}`;
-      if (!category) throw new Error(`no category ${row.category} (${kind})`);
+        where organizer_id = ${space.organizer_id} and name = ${row.category} and kind = 'expense'`;
+      if (!category) throw new Error(`no category ${row.category}`);
       await sql`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                              occurred_on, description, author_membership_id,
                                              idempotency_key)
-                values (${space.organizer_id}, ${kind}, ${row.amountCents}, ${category.id},
+                values (${space.organizer_id}, 'expense', ${row.amountCents}, ${category.id},
                         ${row.occurredOn}, ${row.description ?? null}, ${space.membership_id},
                         ${randomUUID()})`;
     }

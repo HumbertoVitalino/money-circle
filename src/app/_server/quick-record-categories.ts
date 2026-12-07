@@ -31,8 +31,8 @@ export interface UsageRequest {
 
 export type CountUsage = (request: UsageRequest) => Promise<Result<CategoryUsageV1[]>>;
 
-/** LedgerPortV1.getCategoryUsage in a transaction of its own, with a statement timeout. */
-const countUsage: CountUsage = ({ personId, sessionId, organizerId, kind }) =>
+/** LedgerPortV2.getCategoryUsage in a transaction of its own, with a statement timeout. */
+const countUsage: CountUsage = ({ personId, sessionId, organizerId }) =>
   withPersonTransaction({ personId, sessionId }, async (tx) => {
     await tx.execute(
       sql`select set_config('statement_timeout', ${String(USAGE_TIMEOUT_MS)}, true)`,
@@ -45,7 +45,7 @@ const countUsage: CountUsage = ({ personId, sessionId, organizerId, kind }) =>
     return createLedgerPort({
       organizers,
       transactions: createTransactionRepository(tx),
-    }).getCategoryUsage(organizerId, kind);
+    }).getCategoryUsage(organizerId);
   });
 
 class UsageTimeoutError extends Error {

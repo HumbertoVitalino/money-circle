@@ -15,12 +15,11 @@ async function world() {
     extra: Record<string, unknown>,
     personId = ANA,
   ) => {
-    const kind = (extra.kind as "expense" | "income" | undefined) ?? "expense";
     const result = await recordTransaction(
       {
         organizerId,
         amountCents: 10_000,
-        categoryId: w.category(organizerId, category, kind),
+        categoryId: w.category(organizerId, category),
         idempotencyKey: randomUUID(),
         ...extra,
       },
@@ -37,18 +36,16 @@ function overviewDeps(w: LedgerWorld, personId = ANA) {
 }
 
 describe("readMonthSummary (BR19.1, AC3.1.1)", () => {
-  it("answers the balance of the month: entradas − saídas, in integer cents", async () => {
+  it("answers the expenses of the month and, with no income in organizers, minus them (intent 261206 BR4.1)", async () => {
     const { w, record } = await world();
-    await record(w.pessoal, "Salário", { kind: "income", amountCents: 500_000 });
     await record(w.pessoal, "Moradia", { amountCents: 376_544 });
     expect(await readMonthSummary(overviewDeps(w), w.pessoal, "2026-11")).toEqual({
       ok: true,
       value: {
         organizerId: w.pessoal,
         month: "2026-11",
-        incomeCents: 500_000,
         expenseCents: 376_544,
-        balanceCents: 123_456,
+        balanceCents: -376_544,
       },
     });
   });
@@ -64,7 +61,8 @@ describe("readMonthSummary (BR19.1, AC3.1.1)", () => {
       ok: false,
       error: { code: "NOT_FOUND" },
     });
-    expect(() => balanceOf({ incomeCents: 0.5, expenseCents: 0 })).toThrow();
+    expect(() => balanceOf({ expenseCents: 0.5 })).toThrow();
+    expect(balanceOf({ expenseCents: 0 })).toBe(0);
   });
 });
 
@@ -114,16 +112,12 @@ describe("readMonthOverview (BR19.3–BR19.5, NFR1.18)", () => {
     ]);
   });
 
-  it("answers no bars for a month without expenses (AC3.2.2)", async () => {
-    const { w, record } = await world();
-    await record(w.pessoal, "Salário", { kind: "income", amountCents: 1_000 });
+  it("answers no bars and no month for a month without expenses (AC3.2.2)", async () => {
+    const { w } = await world();
     const overview = await readMonthOverview(overviewDeps(w), w.pessoal, "2026-11");
     expect(overview).toMatchObject({
       ok: true,
-      value: {
-        categories: [],
-        months: [{ month: "2026-11", incomeCents: 1_000, expenseCents: 0 }],
-      },
+      value: { categories: [], months: [], summary: { expenseCents: 0, balanceCents: 0 } },
     });
   });
 

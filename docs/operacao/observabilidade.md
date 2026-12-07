@@ -21,6 +21,7 @@ A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda
 - **Códigos da U5:** `overview.month` (o início com o saldo do mês e o Resumo, inclusive a troca de mês), `overview.balances` (os saldos do seletor) e `overview.export` (a exportação em CSV). A linha de `overview.export` traz em `count` só a quantidade de lançamentos do arquivo; o nome do arquivo não é registrado. Nenhum leva valor, saldo, nome de organizador, categoria ou pessoa, descrição ou identificador, e o mês da navegação também não (NFR7.12, NFR13.12).
 - **Exportação sem arquivo:** uma falha da exportação aparece como `"route":"overview.export"` com `outcome` igual ao código do erro de domínio ou `unexpected` (com o `errorType`); a pessoa vê "Não foi possível exportar." e nenhum arquivo é entregue pela metade (NFR9.24).
 - **Códigos da U6:** `split.view` (a aba Divisão, inclusive a troca de mês), `income.save` (informar ou alterar a renda), `income.visibility` (quem vê o valor), `income.consent_withdraw` ("Parar de usar minha renda"), `transaction.split_mode` (a marca "Dividida / Individual" mudada sozinha na edição) e `split.freeze` (o congelamento dos meses fechados quando um membro sai, é removido, exclui a conta ou retira o consentimento). A linha de `split.freeze` traz em `count` só a quantidade de meses congelados naquela saída. Nenhum leva renda, proporção, cota, total dividido, nome, mês ou identificador de pessoa, participação ou organizador (NFR7.14, NFR13.13).
+- **Códigos da renda do perfil (intenção 261206, U1):** `income_source.create` (nova fonte), `income_source.change` (mudar o valor a partir do mês), `income_source.end` (encerrar a partir de um mês), `income_source.delete` (excluir a fonte) e `split.consent` (aceitar usar a renda do perfil numa Divisão). O `income.save` deixou de existir com a renda por participação; `split.view`, `income.visibility`, `income.consent_withdraw`, `transaction.split_mode` e `split.freeze` continuam. Nenhum leva valor, nome de fonte, mês, renda, proporção ou identificador de pessoa, fonte, participação ou organizador (NFR7.3).
 - **Congelamento que falhou:** o congelamento roda na mesma transação que encerra a participação; se ele falhar, a saída, a remoção ou a retirada do consentimento é desfeita e aparece como `"route":"membership.leave"`, `"membership.remove"` ou `"income.consent_withdraw"` com `outcome` igual a `unexpected` (com o `errorType`). Nada fica congelado pela metade (BR20.9, BR20.13).
 - **Códigos da U3:** `organizer.create`, `organizer.switch`, `organizer.delete`, `invitation.create`, `invitation.resend`, `invitation.cancel`, `invitation.open`, `invitation.accept`, `membership.leave`, `membership.remove` e `invitation.email_failed`. Nenhum leva email, nome, nome de organizador ou código de convite (NFR13.8).
 - **Falha de envio de convite:** a linha `invitation.email_failed` traz em `errorType` o tipo da falha do SMTP (`SmtpTimeout`, `SmtpAuth`, `SmtpRejected`, `SmtpUnavailable` ou `SmtpNotConfigured`) e o mesmo identificador de correlação da ação de convidar, para ligar a falha ao pedido.
@@ -68,8 +69,8 @@ order by day desc;
 | p95 das ações da U3 (consulta abaixo)                   | acima de 700 ms                 | NFR1.10           |
 | p95 das ações da U4 (consulta abaixo)                   | acima de 700 ms                 | NFR1.12           |
 | `month.ensure` com aviso (busca abaixo)                 | qualquer um                     | NFR1.13, NFR10.10 |
-| `p95_divisao_ms` (consulta abaixo)                      | acima de 400 ms                 | NFR1.21           |
-| `p95_renda_ms` (consulta abaixo)                        | acima de 300 ms                 | NFR1.22           |
+| `p95_divisao_ms` (consulta abaixo)                      | acima de 400 ms                 | NFR1.21, NFR1.1   |
+| `p95_fontes_ms` (consulta abaixo)                       | acima de 300 ms                 | NFR1.3 (U1)       |
 | `organizers` da métrica de sucesso (consulta abaixo)    | acompanhar a tendência          | NFR13.14, BR20.14 |
 
 ### Convites e organizadores (U3)
@@ -114,19 +115,20 @@ order by day desc;
 
 A contagem de ocorrências gravadas fica só na linha de registro (campo `count`), não na métrica. Os avisos de `month.ensure` acima de 500 ocorrências aparecem na busca de avisos da Vercel: filtro por texto `"route":"month.ensure"` com `"level":"warn"`.
 
-### Divisão proporcional à renda (U6)
+### Divisão proporcional à renda (U6) e renda do perfil (intenção 261206, U1)
 
 ```sql
--- p95 da aba Divisão e de salvar a renda, e quantas saídas congelaram meses, por dia, nos
--- últimos 14 dias.
+-- p95 da aba Divisão e das ações das fontes de renda (criar, mudar, encerrar e excluir), e
+-- quantas saídas congelaram meses, por dia, nos últimos 14 dias.
 select
   day,
   percentile_cont(0.95) within group (order by duration_ms)
     filter (where route = 'split.view') as p95_divisao_ms,
   percentile_cont(0.95) within group (order by duration_ms)
-    filter (where route = 'income.save') as p95_renda_ms,
+    filter (where route like 'income_source.%') as p95_fontes_ms,
   count(*) filter (where route = 'split.freeze') as congelamentos,
-  count(*) filter (where route ~ '^(split|income)\.' and outcome = 'unexpected') as erros_u6
+  count(*) filter (where (route ~ '^(split|income)\.' or route like 'income_source.%')
+                     and outcome = 'unexpected') as erros_renda_divisao
 from private.request_metric
 where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
 group by day
@@ -135,28 +137,35 @@ order by day desc;
 
 A quantidade de meses de cada congelamento fica só na linha de registro (campo `count` de `"route":"split.freeze"`), não na métrica.
 
-**Métrica de sucesso (NFR13.14, BR20.14, AC5.4.3).** Quantos organizadores têm dois meses seguidos com a divisão fechada. Um mês conta como fechado quando está congelado, ou quando todos os membros ativos hoje (2 ou mais) informaram a renda dele e o total dividido é maior que zero. A pessoa responsável pela operação roda a consulta no editor SQL do Supabase (ou pela CLI, como acima) com o papel do dono do banco, que contorna o Row Level Security; ela só lê e devolve apenas um número, sem renda, valor, nome ou identificador. Abrir a Divisão não grava nada para esta métrica. O teste de integração `tests/integration/u6/server.test.ts` roda a mesma consulta e confere que a resposta é só esse número.
+**Métrica de sucesso (NFR13.14, BR20.14, AC5.4.3).** Quantos organizadores têm dois meses seguidos com a divisão fechada. Um mês conta como fechado quando está congelado, ou quando todos os membros ativos hoje (2 ou mais) deram o consentimento no organizador e têm uma fonte de renda no perfil em vigor naquele mês (intenção 261206, U1), e o total dividido é maior que zero. A pessoa responsável pela operação roda a consulta no editor SQL do Supabase (ou pela CLI, como acima) com o papel do dono do banco, que contorna o Row Level Security; ela só lê e devolve apenas um número, sem renda, valor, nome ou identificador. Abrir a Divisão não grava nada para esta métrica. O teste de integração `tests/integration/u6/server.test.ts` roda a mesma consulta e confere que a resposta é só esse número.
 
 ```sql
 with members as (
   select organizer_id, count(*) as active
   from app.membership where status = 'active' group by organizer_id
-), reported as (
-  select i.organizer_id, i.month, count(*) as incomes
-  from app.monthly_income i
-  join app.membership m on m.id = i.membership_id and m.status = 'active'
-  group by i.organizer_id, i.month
 ), totals as (
   select t.organizer_id, to_char(t.occurred_on, 'YYYY-MM') as month, sum(t.amount_cents) as split
   from app.transaction t
   where t.kind = 'expense' and t.split_mode = 'split'
   group by t.organizer_id, to_char(t.occurred_on, 'YYYY-MM')
+), ready as (
+  select t.organizer_id, t.month, count(*) as ready
+  from totals t
+  join app.membership m on m.organizer_id = t.organizer_id and m.status = 'active'
+  join app.income_sharing_settings st on st.membership_id = m.id
+  where exists (
+    select 1 from app.income_source s
+    where s.person_id = m.person_id
+      and s.start_month <= to_date(t.month || '-01', 'YYYY-MM-DD')
+      and (s.end_month is null or s.end_month >= to_date(t.month || '-01', 'YYYY-MM-DD'))
+  )
+  group by t.organizer_id, t.month
 ), closed as (
   select s.organizer_id, s.month from app.split_snapshot s
   union
   select r.organizer_id, r.month
-  from reported r
-  join members mb on mb.organizer_id = r.organizer_id and mb.active >= 2 and r.incomes = mb.active
+  from ready r
+  join members mb on mb.organizer_id = r.organizer_id and mb.active >= 2 and r.ready = mb.active
   join totals t on t.organizer_id = r.organizer_id and t.month = r.month and t.split > 0
 )
 select count(distinct c.organizer_id)::int as organizers

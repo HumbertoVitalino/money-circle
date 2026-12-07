@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 import { barHeight, MonthlyBars } from "./MonthlyBars";
 
 // BR19.5, BR19.13, AC3.3.1, AC3.3.2, NFR8.5: the 6 months with a table of the same numbers.
+// Since intent 261206 (U1: BR4.1) only the saídas: an organizer holds no income.
 const POINTS = [
-  { month: "2026-06", incomeCents: 500_000, expenseCents: 250_000 },
-  { month: "2026-11", incomeCents: 0, expenseCents: 376_544 },
+  { month: "2026-06", expenseCents: 250_000 },
+  { month: "2026-11", expenseCents: 376_544 },
 ];
 
 describe("MonthlyBars", () => {
@@ -24,27 +25,28 @@ describe("MonthlyBars", () => {
     expect(screen.getByTestId("monthly-table")).not.toBeVisible();
   });
 
-  it("has the same numbers in the table, with the signs written (AC3.3.1)", async () => {
+  it("has the same numbers in the table, with the signs written and no entradas (AC3.3.1)", async () => {
     render(<MonthlyBars points={POINTS} />);
     await userEvent.click(screen.getByTestId("monthly-table-toggle"));
     const rows = screen.getAllByTestId("monthly-table-row");
     expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByRole("rowheader")).toHaveTextContent("Junho 2026");
-    expect(rows[0]).toHaveTextContent("+ R$ 5.000,00");
     expect(rows[0]).toHaveTextContent("− R$ 2.500,00");
     expect(rows[1]).toHaveTextContent("Novembro 2026");
     expect(rows[1]).toHaveTextContent("− R$ 3.765,44");
+    expect(screen.queryByText("Entradas")).not.toBeInTheDocument();
   });
 
   it("shows a single month without error, the bars hidden from screen readers (AC3.3.2)", () => {
     render(<MonthlyBars points={[POINTS[1]!]} />);
     expect(screen.getAllByTestId("monthly-bar-expense")).toHaveLength(1);
     expect(screen.getByTestId("monthly-bar-expense")).toHaveStyle({ height: "100%" });
-    expect(screen.getByTestId("monthly-bar-income")).toHaveStyle({ height: "0%" });
-    expect(screen.getByTestId("monthly-bar-income").closest("[aria-hidden='true']")).not.toBeNull();
-    // The legend names both patterns, so the colors are never the only difference.
-    expect(screen.getAllByText("Saídas", { selector: "span" })).toHaveLength(1);
-    expect(screen.getAllByText("Entradas", { selector: "span" })).toHaveLength(1);
+    expect(screen.queryByTestId("monthly-bar-income")).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("monthly-bar-expense").closest("[aria-hidden='true']"),
+    ).not.toBeNull();
+    // The legend names the pattern in text.
+    expect(screen.getByText("Saídas", { selector: "p" })).toBeInTheDocument();
   });
 
   it("sizes the bars in whole percents of the tallest", () => {

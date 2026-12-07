@@ -4,7 +4,8 @@ import { confirmedAccount, resetAuthAttempts, signIn } from "../support/organize
 import { addTransactions } from "../support/overview";
 
 // AC4.4.1 (BR19.7, NFR9.23): the switcher shows Pessoal and Casa, each with the balance of the
-// month, a negative one with "−"; the list works the same while the balances arrive.
+// month, a negative one with "−"; the list works the same while the balances arrive. Since intent
+// 261206 (U1) an organizer holds only expenses, so each balance is minus its expenses.
 test.beforeEach(async () => {
   await resetAuthAttempts();
 });
@@ -15,7 +16,6 @@ test("o seletor mostra o Pessoal e a Casa com o saldo do mês (AC4.4.1)", async 
   await secondOrganizer(account.email, "Casa");
   const day = `${currentMonth()}-01`;
   await addTransactions(account.email, "Pessoal", [
-    { kind: "income", amountCents: 500_000, category: "Salário", occurredOn: day },
     { amountCents: 120_000, category: "Mercado", occurredOn: day },
   ]);
   await addTransactions(account.email, "Casa", [
@@ -25,7 +25,7 @@ test("o seletor mostra o Pessoal e a Casa com o saldo do mês (AC4.4.1)", async 
 
   await page.getByTestId("organizer-switcher").click();
   await expect(page.getByTestId("organizer-option-Pessoal")).toBeVisible();
-  await expect(page.getByTestId("organizer-balance-Pessoal")).toHaveText("R$ 3.800,00");
+  await expect(page.getByTestId("organizer-balance-Pessoal")).toHaveText("− R$ 1.200,00");
   await expect(page.getByTestId("organizer-balance-Casa")).toHaveText("− R$ 2.100,00");
 
   // Choosing Casa still works and makes it the current organizer (AC4.4.2 of U3).

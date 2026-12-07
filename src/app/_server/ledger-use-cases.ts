@@ -59,10 +59,10 @@ async function organizerOf(
 
 // --- Quick record -------------------------------------------------------------------------
 
+/** Intent 261206, U1 (BR4.1): only expense categories; the quick record has no "Entrada". */
 export interface RecordOptions {
   organizerId: string;
   expense: CategoryNameV1[];
-  income: CategoryNameV1[];
 }
 
 /** F1: the categories of another organizer chosen in "Hoje · Casa", the most used first. */
@@ -71,23 +71,16 @@ export async function loadRecordOptionsFor(
   input: { organizerId: string },
   options: { correlationId?: string } = {},
 ): Promise<Result<RecordOptions>> {
-  const read = await run(session, async (services) => {
-    const expense = await services.categories.orderForQuickRecord(input.organizerId, "expense", []);
-    if (!expense.ok) return expense;
-    const income = await services.categories.orderForQuickRecord(input.organizerId, "income", []);
-    if (!income.ok) return income;
-    return ok({ expense: expense.value, income: income.value });
-  });
+  const read = await run(session, (services) =>
+    services.categories.orderForQuickRecord(input.organizerId, "expense", []),
+  );
   if (!read.ok) return read;
-  const order = (kind: "expense" | "income", categories: CategoryNameV1[]) =>
-    orderByUse(
-      { ...session, organizerId: input.organizerId, kind, categories },
-      { correlationId: options.correlationId },
-    );
   return ok({
     organizerId: input.organizerId,
-    expense: await order("expense", read.value.expense),
-    income: await order("income", read.value.income),
+    expense: await orderByUse(
+      { ...session, organizerId: input.organizerId, kind: "expense", categories: read.value },
+      { correlationId: options.correlationId },
+    ),
   });
 }
 
@@ -133,8 +126,11 @@ export function loadEditFor(
     );
     if (!editable.ok) return editable;
 
-    const kind = editable.value.transaction.kind;
-    const active = await services.categories.orderForQuickRecord(organizer.organizerId, kind, []);
+    const active = await services.categories.orderForQuickRecord(
+      organizer.organizerId,
+      "expense",
+      [],
+    );
     const names = await services.categories.getCategoryNames(organizer.organizerId, [
       editable.value.transaction.categoryId,
     ]);

@@ -38,11 +38,14 @@ function setup(record: (input: QuickAddInput) => Promise<QuickAddResult<string>>
 }
 
 describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
-  it("opens with the amount in focus, Saída, the first 5 categories and Mais", () => {
+  it("opens with the amount in focus, no Saída/Entrada choice, the first 5 categories and Mais", () => {
     setup(vi.fn());
-    expect(screen.getByRole("dialog", { name: "Novo lançamento" })).toBeInTheDocument();
+    // Intent 261206, U1 (AC1.5.1): the quick record is always a gasto.
+    expect(screen.getByRole("dialog", { name: "Novo gasto" })).toBeInTheDocument();
     expect(screen.getByTestId("amount-input")).toHaveFocus();
-    expect(screen.getByTestId("kind-expense")).toHaveTextContent("Saída");
+    expect(screen.queryByTestId("kind-expense")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("kind-income")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Tipo" })).not.toBeInTheDocument();
     const chips = screen.getAllByRole("button", { pressed: false });
     expect(chips.map((chip) => chip.textContent)).toEqual([
       "Alimentação",
@@ -97,7 +100,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     });
     resolve({ ok: true, value: "recorded" });
     await waitFor(() =>
-      expect(onRecorded).toHaveBeenCalledWith("recorded", { kind: "expense", organizerId: "org" }),
+      expect(onRecorded).toHaveBeenCalledWith("recorded", { organizerId: "org" }),
     );
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -201,7 +204,6 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
 });
 
 describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17.5)", () => {
-  const INCOME = [{ categoryId: "00000000-0000-4000-8000-0000000000aa", name: "Salário" }];
   const CARD = { cardId: "00000000-0000-4000-8000-0000000000cc", name: "Nubank", closingDay: 5 };
   const CASA = "00000000-0000-4000-8000-0000000000ca";
 
@@ -220,7 +222,6 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
         organizerId="org"
         organizerName="Pessoal"
         categories={CATEGORIES}
-        incomeCategories={INCOME}
         organizers={[
           { organizerId: "org", name: "Pessoal", kind: "personal", activeMemberCount: 1 },
           { organizerId: CASA, name: "Casa", kind: "shared", activeMemberCount: 2 },
@@ -242,34 +243,30 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(screen.getByTestId("more-options")).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByTestId("record-description")).not.toBeInTheDocument();
     expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
-    expect(screen.getByTestId("kind-expense")).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByTestId("kind-income")).not.toBeInTheDocument();
   });
 
-  it("records an income with its categories and tells the kind to the caller (BR14.1)", async () => {
+  it("records only a gasto: the request never carries a kind (intent 261206 U1, AC1.5.1)", async () => {
     const { record, onRecorded } = full();
-    await userEvent.click(screen.getByTestId("kind-income"));
-    expect(screen.getByTestId("kind-income")).toHaveAttribute("aria-checked", "true");
-    expect(screen.queryByTestId("category-chip-Mercado")).not.toBeInTheDocument();
     await userEvent.type(screen.getByTestId("amount-input"), "4000");
-    await userEvent.click(screen.getByTestId("category-chip-Salário"));
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
       expect(record).toHaveBeenCalledWith({
         organizerId: "org",
         amountCents: 400_000,
-        categoryId: INCOME[0]!.categoryId,
+        categoryId: CATEGORIES[1]!.categoryId,
         idempotencyKey: KEY,
-        kind: "income",
         occurredOn: "2026-11-20",
       }),
     );
-    expect(onRecorded).toHaveBeenCalledWith("ok", { kind: "income", organizerId: "org" });
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("kind");
+    expect(onRecorded).toHaveBeenCalledWith("ok", { organizerId: "org" });
   });
 
   it("changes the date and the organizer in Hoje · Casa, loading its categories (BR14.2)", async () => {
     const loadOptions = vi.fn(async () => ({
       expense: [{ categoryId: "00000000-0000-4000-8000-0000000000dd", name: "Moradia" }],
-      income: INCOME,
     }));
     const { record } = full({ loadOptions });
     await userEvent.click(screen.getByTestId("quick-add-context"));

@@ -121,6 +121,13 @@ Antes do merge da U7 em cada ambiente, no painel do Supabase daquele projeto:
 
 A conferência do Auth (`scripts/check-auth-config.mjs`) lê a configuração pela API de gerenciamento antes das migrações e a cada segunda-feira (`auth-config.yml`), e compara só estes campos: `jwt_exp` (900), `refresh_token_rotation_enabled` (ligado), `security_refresh_token_reuse_interval` (10), `mailer_otp_exp` (3600), `rate_limit_email_sent` (30), `external_google_enabled` (ligado), `external_google_client_id` e `smtp_host` (preenchidos), `site_url` (o `APP_ORIGIN`) e `uri_allow_list` (exatamente os quatro endereços). A saída é "ok" ou os nomes dos campos que divergem, nunca os valores. Uma diferença bloqueia a publicação, salvo a saída de emergência (`volta-atras.md`).
 
+**Esquema `app` fora da API de dados (renda do perfil, NFR2.4).** A mesma conferência lê também `GET /v1/projects/<ref>/postgrest` e confere que a lista de esquemas expostos (`db_schema`) não tem o `app`, onde ficam as fontes de renda. Se tiver, a saída é "A API de dados expõe o esquema app" e a publicação para. Para corrigir, no painel do Supabase daquele projeto:
+
+1. **Project Settings → Data API → Exposed schemas:** deixe só os esquemas padrão (`public` e `graphql_public`); tire o `app` se ele estiver na lista e salve.
+2. Rode a conferência de novo (comando abaixo) até a saída ser "ok"; depois, rode outra vez o fluxo `deliver.yml`.
+
+A aplicação nunca usa a API de dados para o `app`: o servidor fala com o banco pelo papel `app_server`.
+
 Para rodar a conferência na sua máquina:
 
 ```bash

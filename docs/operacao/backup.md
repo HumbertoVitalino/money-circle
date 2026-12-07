@@ -45,6 +45,28 @@ bash scripts/backup.sh
 
 O teste automático `tests/integration/u7/restore.test.ts` faz este caminho no Supabase local: backup, exclusão de uma pessoa, restauração e `ops:redelete`, com a lista do banco atual e com o arquivo exportado.
 
+## Backup da homologação
+
+Antes de um pull request para `develop` com uma migração que apaga dados (a primeira é a da renda do perfil, na intenção 261206, que descarta as rendas por participação, as entradas e os consentimentos), faça uma cópia da homologação com o mesmo roteiro. A caixa do modelo de pull request lembra disso.
+
+1. Use outra pasta, só da homologação, para que as cópias e as listas de exclusões dos dois ambientes não se misturem:
+
+   ```bash
+   export BACKUP_DB_URL='postgresql://postgres.<ref-da-homologação>:<senha-do-dono>@<host-do-pooler>:5432/postgres?sslmode=require'
+   export BACKUP_PASSPHRASE='<senha do backup>'
+   export BACKUP_DIR='/caminho/no/seu/disco/backups-orcabeto-homologacao'
+   bash scripts/backup.sh
+   ```
+
+2. O roteiro grava o arquivo com o nome da produção. Renomeie-o para `orcabeto-homologacao-<data>.tar.gz.enc`, com a mesma data, para nunca confundi-lo com uma cópia da produção.
+3. A retenção de 35 dias do roteiro só reconhece o nome `orcabeto-producao-*`: apague à mão a cópia renomeada quando a migração estiver publicada e conferida em homologação, e no máximo em 35 dias.
+
+**Consultar a cópia num Supabase local.** O despejo leva a estrutura e os dados, mas não o histórico de migrações. Por isso a cópia não serve para aplicar migrações por cima; ela serve para consultar os dados como estavam:
+
+1. Num diretório à parte, com o código do último commit antes da migração que apagou os dados (por exemplo `git worktree add ../orcabeto-consulta <commit>`), suba um Supabase local limpo: `npx supabase stop --no-backup` e `npm run db:start`. Assim a estrutura local é a mesma da cópia.
+2. Descriptografe, abra e carregue só os dados, como nos passos 2 e 3 de "Restaurar num Supabase local" acima, trocando o nome do arquivo por `orcabeto-homologacao-<data>.tar.gz.enc`.
+3. Consulte pelo `psql` local. Ao terminar, apague `backup.tar.gz`, `schema.sql` e `data.sql`, pare o Supabase local e remova o diretório à parte.
+
 ## Restaurar em produção (dados perdidos ou corrompidos)
 
 1. Avise que a aplicação ficará indisponível e volte o código para a publicação boa, se for o caso (`volta-atras.md`).

@@ -23,7 +23,7 @@ channels:
         $ref: '#/components/messages/OrganizerCreated'
     x-publisher: Organizers (U1 para o espaço pessoal, U3 para os compartilhados)
     x-subscribers:
-      - Categories (U1): cria a lista padrão de despesa e receita (FR3.1)
+      - Categories (U1): cria a lista padrão de despesa (FR3.1; só gastos desde a intenção 261206)
   AccountDeleted:
     address: account.deleted.v1
     messages:
@@ -39,6 +39,10 @@ channels:
         (3) em seguida a participação vira ex-membro e publica MembershipEnded;
         (4) por fim apaga os convites pendentes para o email da pessoa.
       - 'Ledger (U4): apaga os cartões da pessoa'
+      - >
+        PersonalIncome (U1): apaga as fontes de rendimento da pessoa e os seus valores
+        (intenção 261206, BR5.4), sempre depois de Organizers, para que cada MembershipEnded
+        congele a Divisão enquanto as fontes ainda existem (ADR-018)
   MembershipEnded:
     address: organizers.membership-ended.v1
     messages:
@@ -46,7 +50,7 @@ channels:
         $ref: '#/components/messages/MembershipEnded'
     x-publisher: Organizers (U3), ao sair, ser removido ou na reação a AccountDeleted
     x-subscribers:
-      - 'IncomeSplit (U6): congela os meses fechados e então apaga a renda e a preferência de visibilidade da participação'
+      - 'IncomeSplit (U6): congela os meses fechados prontos com a renda do perfil e então apaga o consentimento e a preferência de visibilidade da participação'
   OrganizerDeleted:
     address: organizers.organizer-deleted.v1
     messages:
@@ -60,7 +64,7 @@ channels:
     x-subscribers:
       - 'Categories (U2): apaga as categorias do organizador'
       - 'Ledger (U4): apaga lançamentos, séries recorrentes e compras parceladas do organizador'
-      - 'IncomeSplit (U6): apaga rendas, preferências e meses congelados do organizador'
+      - 'IncomeSplit (U6): apaga consentimentos, preferências e meses congelados do organizador'
 operations:
   publishAccountActivated: { action: send, channel: { $ref: '#/channels/AccountActivated' } }
   publishOrganizerCreated: { action: send, channel: { $ref: '#/channels/OrganizerCreated' } }

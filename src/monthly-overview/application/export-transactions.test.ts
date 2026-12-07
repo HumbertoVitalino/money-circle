@@ -17,12 +17,11 @@ async function world() {
     extra: Record<string, unknown> = {},
     personId = ANA,
   ) => {
-    const kind = (extra.kind as "expense" | "income" | undefined) ?? "expense";
     const result = await recordTransaction(
       {
         organizerId,
         amountCents: 10_000,
-        categoryId: w.category(organizerId, category, kind),
+        categoryId: w.category(organizerId, category),
         idempotencyKey: randomUUID(),
         ...extra,
       },
@@ -62,7 +61,7 @@ describe("exportTransactions (F5)", () => {
     const { w, record } = await world();
     await record(w.pessoal, "Mercado", { occurredOn: "2026-11-05", description: "Feira" });
     await record(w.casa, "Moradia", { occurredOn: "2026-11-05", amountCents: 210_000 }, CAIO);
-    await record(w.casa, "Salário", { kind: "income", occurredOn: "2026-11-01", amountCents: 1 });
+    await record(w.casa, "Mercado", { occurredOn: "2026-11-01", amountCents: 1 });
     const file = await exportTransactions(exportDeps(w));
     expect(file.ok).toBe(true);
     if (!file.ok) return;
@@ -70,7 +69,7 @@ describe("exportTransactions (F5)", () => {
     expect(file.value.rowCount).toBe(3);
     expect(linesOf(file.value.content)).toEqual([
       HEADER,
-      "01/11/2026;Casa;Entrada;Salário;0,01;;Ana",
+      "01/11/2026;Casa;Saída;Mercado;-0,01;;Ana",
       "05/11/2026;Casa;Saída;Moradia;-2100,00;;Caio",
       "05/11/2026;Pessoal;Saída;Mercado;-100,00;Feira;Ana",
     ]);
@@ -121,7 +120,7 @@ describe("exportTransactions (F5)", () => {
     await stored(w, "2021-06-15");
     await stored(w, "2026-11-10");
     const deps = exportDeps(w);
-    const listSpy = vi.spyOn(deps.ledger, "listTransactionsForExport");
+    const listSpy = vi.spyOn(deps.ledger, "listExpensesForExport");
     const namesSpy = vi.spyOn(deps.categories, "getCategoryNames");
     const file = await exportTransactions(deps);
     expect(file).toMatchObject({ ok: true, value: { rowCount: 3 } });
@@ -137,7 +136,7 @@ describe("exportTransactions (F5)", () => {
     await stored(w, "2016-12-01");
     await stored(w, "2026-11-10");
     const deps = exportDeps(w);
-    const real = deps.ledger.listTransactionsForExport.bind(deps.ledger);
+    const real = deps.ledger.listExpensesForExport.bind(deps.ledger);
     let calls = 0;
     const failing: ExportDeps = {
       ...deps,
@@ -145,7 +144,7 @@ describe("exportTransactions (F5)", () => {
         ...deps.ledger,
         ensureMonth: deps.ledger.ensureMonth.bind(deps.ledger),
         getTransactionMonthRange: deps.ledger.getTransactionMonthRange.bind(deps.ledger),
-        listTransactionsForExport: async (...args) => {
+        listExpensesForExport: async (...args) => {
           calls += 1;
           return calls === 2
             ? { ok: false, error: { code: "VALIDATION", reason: "range.tooLong" } }
@@ -162,7 +161,7 @@ describe("exportTransactions (F5)", () => {
       ...failing,
       ledger: {
         ...failing.ledger,
-        listTransactionsForExport: async (...args) => {
+        listExpensesForExport: async (...args) => {
           calls += 1;
           if (calls === 2) throw new Error("connection lost");
           return real(...args);

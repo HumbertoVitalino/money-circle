@@ -125,7 +125,6 @@ function SummaryBody({
     <>
       <BalanceCard
         month={summary.month}
-        incomeCents={summary.incomeCents}
         expenseCents={summary.expenseCents}
         balanceCents={summary.balanceCents}
       />

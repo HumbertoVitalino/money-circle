@@ -255,7 +255,6 @@ describe("structured log (NFR13.1, BR5.2)", () => {
     for (const route of [
       "split.view",
       "split.freeze",
-      "income.save",
       "income.visibility",
       "income.consent_withdraw",
       "transaction.split_mode",
@@ -274,7 +273,7 @@ describe("structured log (NFR13.1, BR5.2)", () => {
         ts: "2026-12-03T15:00:00.000Z",
         level: "error",
         correlationId: CORRELATION,
-        route: "income.save",
+        route: "income.visibility",
         outcome: "unexpected",
         errorType: "DataAccessError",
         durationMs: 25,
@@ -292,7 +291,7 @@ describe("structured log (NFR13.1, BR5.2)", () => {
       ts: "2026-12-03T15:00:00.000Z",
       level: "error",
       correlationId: CORRELATION,
-      route: "income.save",
+      route: "income.visibility",
       outcome: "unexpected",
       errorType: "DataAccessError",
       durationMs: 25,
@@ -301,6 +300,48 @@ describe("structured log (NFR13.1, BR5.2)", () => {
       expect(lines[0]).not.toContain(secret);
     }
     expect(sanitizeLogEntry({ route: "split.freeze", count: 24 }).count).toBe(24);
+  });
+
+  it("keeps the five codes of intent 261206 U1 as they are, never a value, a source name or an id (NFR7.3, NFR7.4)", () => {
+    for (const route of [
+      "income_source.create",
+      "income_source.change",
+      "income_source.end",
+      "income_source.delete",
+      "split.consent",
+    ]) {
+      const { lines, sink } = capture();
+      writeLog(
+        {
+          ts: "2026-12-06T15:00:00.000Z",
+          level: "info",
+          correlationId: CORRELATION,
+          route,
+          outcome: "ok",
+          durationMs: 4,
+          amountCents: 500_000,
+          defaultCents: 500_000,
+          name: "Salário da Ana",
+          sourceId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+          message: "Salário da Ana 500000",
+        },
+        sink,
+      );
+      expect(JSON.parse(lines[0]!)).toEqual({
+        ts: "2026-12-06T15:00:00.000Z",
+        level: "info",
+        correlationId: CORRELATION,
+        route,
+        outcome: "ok",
+        durationMs: 4,
+      });
+      for (const secret of ["500000", "Salário", "0b1c2d3e"]) {
+        expect(lines[0]).not.toContain(secret);
+      }
+    }
+    for (const route of ["income_source.Salário", "income_source.500000", "income_source."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
   });
 
   it("keeps the U7 auth, policy and account codes, never an email, a name, an id, a code or a link (NFR13.15, BR21.20)", () => {

@@ -127,7 +127,6 @@ describe("organizers, memberships and categories", () => {
       await categories.insertDefaults(organizerId, [
         { name: "Mercado", kind: "expense", sortOrder: 1 },
         { name: "Alimentação", kind: "expense", sortOrder: 0 },
-        { name: "Salário", kind: "income", sortOrder: 0 },
       ]);
       const before = await memberships.listActiveUsage(person.id);
       const touched = await memberships.touchLastUsed(organizerId, person.id);

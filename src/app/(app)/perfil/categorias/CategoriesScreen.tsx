@@ -1,7 +1,8 @@
 "use client";
 
-// Categories of the current organizer (T10, F1–F5): the "Despesas" and "Receitas" sections in
-// the default order, each category with its actions (none on the fixed "Outras"), the archived
+// Categories of the current organizer (T10, F1–F5): the "Despesas" section in the default order
+// (since intent 261206, U1: BR4.1, an organizer has only expense categories; the income is the
+// person's, in Perfil > Rendimentos), each category with its actions (none on the fixed "Outras"), the archived
 // ones in a collapsed section with "Restaurar", and the name dialog. The screen updates with
 // the answer of each action.
 import { ChevronDown, ChevronLeft, Ellipsis, Plus } from "lucide-react";
@@ -32,7 +33,6 @@ export interface CategoriesScreenProps {
 
 const SECTIONS: readonly { kind: TransactionKind; title: string }[] = [
   { kind: "expense", title: "Despesas" },
-  { kind: "income", title: "Receitas" },
 ];
 
 type Editing = { type: "create" } | { type: "rename"; category: CategoryItem };
@@ -262,10 +262,9 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
         <CategoryDialog
           title={editing.type === "create" ? "Nova categoria" : "Renomear categoria"}
           initialName={editing.type === "rename" ? editing.category.name : undefined}
-          chooseKind={editing.type === "create"}
-          save={({ name, kind }) =>
+          save={({ name }) =>
             editing.type === "create"
-              ? props.createAction({ organizerId, kind, name })
+              ? props.createAction({ organizerId, kind: "expense", name })
               : props.renameAction({
                   organizerId,
                   categoryId: editing.category.categoryId,

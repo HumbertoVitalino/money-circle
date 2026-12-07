@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeAmountInput, parseAmountInput } from "./amount-input";
+import { formatAmountInput, normalizeAmountInput, parseAmountInput } from "./amount-input";
 
 describe("typed amount to cents (BR4.2, AC2.1.3)", () => {
   it.each([
@@ -38,5 +38,21 @@ describe("typed amount to cents (BR4.2, AC2.1.3)", () => {
   it("keeps the value an integer even for long inputs", () => {
     const cents = parseAmountInput("99999999999999,99");
     expect(Number.isSafeInteger(cents)).toBe(true);
+  });
+});
+
+describe("cents to the field's text (intent 261206, U1: the amount of a source)", () => {
+  it.each([
+    [600_000, "6.000,00"],
+    [5, "0,05"],
+    [0, "0,00"],
+    [999_999_999, "9.999.999,99"],
+  ])("shows %i as %j and reads it back", (cents, shown) => {
+    expect(formatAmountInput(cents)).toBe(shown);
+    expect(parseAmountInput(formatAmountInput(cents))).toBe(cents);
+  });
+
+  it.each([1.5, -1, Number.NaN])("refuses %d, which is not integer cents", (cents) => {
+    expect(() => formatAmountInput(cents)).toThrow(RangeError);
   });
 });

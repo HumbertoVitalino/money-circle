@@ -32,7 +32,7 @@ function changed(result: ActionResult<CategoryItem>): ActionResult<CategoryItem>
 
 export async function createCategoryAction(input: {
   organizerId: string;
-  kind: "expense" | "income";
+  kind: "expense";
   name: string;
 }): Promise<ActionResult<CategoryItem>> {
   return changed(await handleCreateCategory(input, await deps()));

@@ -2,6 +2,8 @@
 // (BR19.10, Q4) with the formula guard of BR19.11 (NFR3.25). UTF-8 with a byte order mark, ";"
 // between columns, "\r\n" at the end of every line, dates as dd/mm/aaaa and amounts in reais with
 // a decimal comma, written from integer cents (NFR5.3). No income column or value exists (BR19.9).
+// Intent 261206, U1 (BR4.1): organizers hold only expenses, so every row is a "Saída" with a
+// negative amount; the "Tipo" column stays, so the layout of the file does not change.
 
 /** BR19.10: the header, a tested constant with no income column (NFR7.11). */
 export const CSV_HEADER = [
@@ -18,11 +20,10 @@ export const CSV_BOM = "﻿";
 const SEPARATOR = ";";
 const LINE_END = "\r\n";
 
-/** One line of the file: one transaction of an organizer of the person (ExportRow). */
+/** One line of the file: one expense of an organizer of the person (ExportRow). */
 export interface ExportRow {
   occurredOn: string; // "YYYY-MM-DD"
   organizerName: string;
-  kind: "expense" | "income";
   categoryName: string;
   amountCents: number; // integer cents, > 0
   description: string | null;
@@ -41,17 +42,17 @@ export function formatCsvDate(date: string): string {
 }
 
 /**
- * BR19.10: reais with a decimal comma and no thousands separator, from integer cents: 15000 of an
- * expense → "-150,00", 123456 of an income → "1234,56". Never a fractional Number.
+ * BR19.10: reais with a decimal comma and no thousands separator, from integer cents of an
+ * expense: 15000 → "-150,00". Never a fractional Number.
  */
-export function formatCsvAmount(amountCents: number, kind: "expense" | "income"): string {
+export function formatCsvAmount(amountCents: number): string {
   if (!Number.isSafeInteger(amountCents) || amountCents < 0) {
     throw new RangeError("Amounts are non-negative integer cents");
   }
   const digits = String(amountCents).padStart(3, "0");
   const reais = digits.slice(0, -2);
   const centavos = digits.slice(-2);
-  return `${kind === "expense" && amountCents > 0 ? "-" : ""}${reais},${centavos}`;
+  return `${amountCents > 0 ? "-" : ""}${reais},${centavos}`;
 }
 
 /** Quotes a cell that holds ";", a quote or a line break, doubling the inner quotes. */
@@ -68,18 +69,17 @@ export function textCell(value: string): string {
   return quoteCell(guarded);
 }
 
-export function kindLabel(kind: "expense" | "income"): string {
-  return kind === "income" ? "Entrada" : "Saída";
-}
+/** The "Tipo" of every row: organizers hold only expenses (BR4.1). */
+export const EXPENSE_LABEL = "Saída";
 
 /** One line, without its line end. The amount column is written by the system: no apostrophe. */
 export function csvLine(row: ExportRow): string {
   return [
     formatCsvDate(row.occurredOn),
     textCell(row.organizerName),
-    kindLabel(row.kind),
+    EXPENSE_LABEL,
     textCell(row.categoryName),
-    formatCsvAmount(row.amountCents, row.kind),
+    formatCsvAmount(row.amountCents),
     textCell(row.description ?? ""),
     textCell(row.authorLabel),
   ].join(SEPARATOR);

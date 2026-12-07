@@ -8,9 +8,9 @@ export const WINDOW_MONTHS = 6;
 /** NFR10.12: the export reads at most 60 months at a time, below the port's limit of 120. */
 export const EXPORT_WINDOW_MONTHS = 60;
 
+/** The expenses of a month (intent 261206, U1: organizers hold only expenses). */
 export interface MonthlyTotals {
   month: string;
-  incomeCents: number;
   expenseCents: number;
 }
 
@@ -24,9 +24,7 @@ export function sixMonthWindow(month: string): { from: string; to: string } {
  * one leave the chart and the table.
  */
 export function monthlyPoints(totals: readonly MonthlyTotals[]): MonthlyTotals[] {
-  return totals
-    .filter((t) => t.incomeCents > 0 || t.expenseCents > 0)
-    .sort((a, b) => a.month.localeCompare(b.month));
+  return totals.filter((t) => t.expenseCents > 0).sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /**

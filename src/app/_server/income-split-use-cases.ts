@@ -1,15 +1,14 @@
 // Composition of the U6 use cases for the screens (server only). Every call opens the person's
 // transaction (path 1) and builds the ports and repositories over that `tx`, so the Divisão is
 // read in one transaction (NFR1.21) and each write is all or nothing; none uses a service key.
-// - F2: the Divisão of /divisao?mes=YYYY-MM (loadSplitFor, loadSplitPage, loadSplitMonthFor).
-// - F1, F6: the income, the visibility and the consent withdrawal.
-// Logs and metrics use the codes split.view, split.freeze, income.save, income.visibility and
+// - F7: the Divisão of /divisao?mes=YYYY-MM (loadSplitFor, loadSplitPage, loadSplitMonthFor).
+// - F6, F8, F9 (intent 261206, U1): the consent, the visibility and the consent withdrawal.
+// Logs and metrics use the codes split.view, split.freeze, split.consent, income.visibility and
 // income.consent_withdraw, never an income, a proportion, a share, a name or an id (NFR13.13).
 import type { IncomeSplitDeps } from "@/income-split/application/deps";
 import {
   chooseVisibility,
-  saveIncome,
-  type SaveIncomeInput,
+  giveConsent,
   withdrawConsent,
 } from "@/income-split/application/manage-income";
 import { loadSplitMonth, type SplitView } from "@/income-split/application/read-split";
@@ -106,16 +105,16 @@ export function loadSplitMonthFor(
   return runSplit(session, options, (deps) => loadSplitMonth(input, deps));
 }
 
-/** F1: "Salvar" of the income dialog. */
-export function saveIncomeFor(
+/** F6, BR3.1: the consent to use the profile income in the organizer. */
+export function giveConsentFor(
   session: PersonSession,
-  input: SaveIncomeInput,
+  input: { organizerId: string },
   options: SplitOptions = {},
-): Promise<Result<{ month: string; amountCents: number; visibility: IncomeVisibility }>> {
-  return runSplit(session, options, (deps) => saveIncome(input, deps));
+): Promise<Result<{ created: boolean }>> {
+  return runSplit(session, options, (deps) => giveConsent(input, deps));
 }
 
-/** BR20.5: "Só a proporção" or "O valor". */
+/** F8, BR3.2: "Só a proporção" or "O valor". */
 export function chooseVisibilityFor(
   session: PersonSession,
   input: { organizerId: string; visibility: IncomeVisibility },

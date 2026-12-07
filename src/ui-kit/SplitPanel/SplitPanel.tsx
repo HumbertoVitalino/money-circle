@@ -1,9 +1,12 @@
-// SplitPanel (T8, F2, interaction-spec "Divisão"): the month's split in the four states of
-// BR20.10, in this order: frozen (the stored shares and why, BR20.9), missing (who is missing and
-// no share), no split (proportions and "Nenhuma despesa dividida neste mês.") and complete (one
-// row per member with avatar, name, income "informada" or its value, proportion and share). The
-// state and "informada" / "falta" are text, never only an icon or a color (NFR8.6). Another
-// member's income shows only when she chose to show it (BR20.12).
+// SplitPanel (R8 of intent 261206 U1, F7; interaction-spec "Divisão"): the month's split in the
+// states of BR2.3, in this order: frozen (the stored shares and why, BR2.6), waiting (who is
+// missing the profile income or the consent, and "Os gastos continuam sendo registrados."), no
+// split (proportions and "Nenhuma despesa dividida neste mês.") and computed (one row per member
+// with avatar, name, income "informada" or its value, proportion and share: "Rafa 60% R$ 600,00",
+// AC1.2.1). The state and "falta a renda" / "falta o consentimento" are text, never only an icon
+// or a color. Another member's income shows only when she chose to show it (BR2.5): the server
+// never sends a hidden one.
+import type { MissingReason } from "@/income-split/domain/month-split";
 import { formatProportion, NO_SPLIT_TEXT } from "@/income-split/domain/month-split";
 import { formatBRL } from "@/shared-kernel/format-brl";
 
@@ -11,8 +14,11 @@ export interface SplitPanelMember {
   membershipId: string;
   label: string;
   isMe: boolean;
-  reported: boolean;
-  amountCents: number | null;
+  /** Ready: income above zero in the month and the consent (BR2.2). */
+  ready: boolean;
+  missingReason: MissingReason | null;
+  /** The month income, only the caller's own or one its owner chose to show. */
+  incomeCents: number | null;
   proportionBasisPoints: number | null;
   shareCents: number | null;
 }
@@ -22,8 +28,15 @@ export interface SplitPanelProps {
   splitTotalCents: number;
   members: SplitPanelMember[];
   missingText: string | null;
+  /** "Os gastos continuam sendo registrados.", only while waiting (AC1.2.3). */
+  keepRecordingText?: string | null;
   frozenText: string | null;
 }
+
+const MISSING_TEXT: Record<MissingReason, string> = {
+  "no-income": "falta a renda",
+  "no-consent": "falta o consentimento",
+};
 
 function initials(label: string): string {
   const letters = label
@@ -35,8 +48,10 @@ function initials(label: string): string {
 }
 
 function incomeText(member: SplitPanelMember): string {
-  if (!member.reported) return "falta";
-  return member.amountCents !== null ? formatBRL(member.amountCents) : "informada";
+  if (!member.ready) return MISSING_TEXT[member.missingReason ?? "no-income"];
+  return member.incomeCents !== null
+    ? `Renda: ${formatBRL(member.incomeCents)}`
+    : "Renda: informada";
 }
 
 function MemberRow({
@@ -68,7 +83,7 @@ function MemberRow({
         </p>
         {showIncome ? (
           <p className="text-[13px] text-muted-foreground" data-testid="split-member-income">
-            Renda: {incomeText(member)}
+            {incomeText(member)}
           </p>
         ) : null}
       </div>
@@ -99,6 +114,7 @@ export function SplitPanel({
   splitTotalCents,
   members,
   missingText,
+  keepRecordingText = null,
   frozenText,
 }: SplitPanelProps) {
   return (
@@ -122,6 +138,11 @@ export function SplitPanel({
       {status === "missing" && missingText ? (
         <p role="status" className="pt-3 text-[15px] font-medium" data-testid="split-missing">
           {missingText}
+        </p>
+      ) : null}
+      {status === "missing" && keepRecordingText ? (
+        <p className="pt-1 text-[13px] text-muted-foreground" data-testid="split-keep-recording">
+          {keepRecordingText}
         </p>
       ) : null}
       {status === "no-split" ? (

@@ -16,11 +16,7 @@ import type {
   CategoryRecord,
   CategoryRepository,
 } from "@/categories/infrastructure/category-repository";
-import type { FreezeReason } from "@/income-split/domain/month-split";
-import type {
-  IncomeRecord,
-  IncomeRepository,
-} from "@/income-split/infrastructure/income-repository";
+import { missingReasonOf, type FreezeReason } from "@/income-split/domain/month-split";
 import type {
   SharingSettingsRecord,
   SharingSettingsRepository,
@@ -43,6 +39,15 @@ import type {
   TransactionRecord,
   TransactionRepository,
 } from "@/ledger/infrastructure/transaction-repository";
+import {
+  type IncomeSource,
+  type IncomeSourceAmount,
+  monthIncome,
+} from "@/personal-income/domain/income-source";
+import {
+  type IncomeSourceRepository,
+  MissingProfileError,
+} from "@/personal-income/infrastructure/income-source-repository";
 import { splitProportionally } from "@/shared-kernel/money";
 import {
   addMonths,
@@ -102,8 +107,12 @@ export interface InMemoryStore {
   series: RecurringSeriesRecord[];
   purchases: InstallmentPurchaseRecord[];
   cards: StoredCard[];
+  /** Intent 261206, U1: the income sources of each person (app.income_source and amounts). */
+  incomeSources: StoredIncomeSource[];
+  incomeAmounts: IncomeSourceAmount[];
+  /** Contract 16: the person of each membership ended (app.end_membership's mark). */
+  endMarks: Record<string, string>;
   /** U6. */
-  incomes: IncomeRecord[];
   incomeSettings: SharingSettingsRecord[];
   snapshots: StoredSnapshot[];
   /** U7: acceptances, people removed from auth.users and app.account_deletion_log. */
@@ -113,6 +122,12 @@ export interface InMemoryStore {
   clock: number;
   /** U4: the instant the stand-ins of the database functions use for "now" (BR15.6). */
   now: () => Date;
+}
+
+/** Intent 261206, U1: an income source with the person it belongs to. */
+export interface StoredIncomeSource extends IncomeSource {
+  personId: string;
+  createdAt: number;
 }
 
 /** U6: a frozen month with its shares (split_snapshot and split_snapshot_share). */
@@ -137,7 +152,9 @@ export function createInMemoryStore(): InMemoryStore {
     series: [],
     purchases: [],
     cards: [],
-    incomes: [],
+    incomeSources: [],
+    incomeAmounts: [],
+    endMarks: {},
     incomeSettings: [],
     snapshots: [],
     acceptances: [],
@@ -191,11 +208,11 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     store.memberships.find(
       (m) => m.organizerId === organizerId && m.role === "owner" && m.status === "active",
     );
-  /** Stands for the foreign keys: transactions or incomes left over make the deletion fail. */
+  /** Stands for the foreign keys: transactions, consents or snapshots left make it fail. */
   const purgeOrganizer = (organizerId: string) => {
     if (
       store.transactions.some((t) => t.organizerId === organizerId) ||
-      store.incomes.some((i) => i.organizerId === organizerId) ||
+      store.incomeSettings.some((s) => s.organizerId === organizerId) ||
       store.snapshots.some((s) => s.organizerId === organizerId)
     ) {
       throw Object.assign(new Error("rows left"), { code: "23503" });
@@ -367,6 +384,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       ) {
         throw refused();
       }
+      // Contract 16: the person of the ended membership, kept only for the freeze that follows
+      // in the same transaction (the in-memory world has no transactions: one mark per id).
+      if (target.personId) store.endMarks[target.id] = target.personId;
       Object.assign(target, {
         status: "ended",
         endedAt: new Date(tick()),
@@ -620,9 +640,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const rows = isMember(input.organizerId)
         ? store.transactions.filter((t) => inPeriod(t, input))
         : [];
-      const sum = (kind: string) =>
-        rows.filter((t) => t.kind === kind).reduce((total, t) => total + t.amountCents, 0);
-      return { incomeCents: sum("income"), expenseCents: sum("expense") };
+      return { expenseCents: rows.reduce((total, t) => total + t.amountCents, 0) };
     },
     async sumExpensesByCategory(input) {
       const totals = new Map<string, number>();
@@ -638,14 +656,13 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         .sort((a, b) => b.totalCents - a.totalCents || a.categoryId.localeCompare(b.categoryId));
     },
     async sumByMonth(input) {
-      const byMonth = new Map<string, { incomeCents: number; expenseCents: number }>();
+      const byMonth = new Map<string, { expenseCents: number }>();
       if (isMember(input.organizerId)) {
         for (const t of store.transactions) {
           if (!inPeriod(t, input)) continue;
           const month = t.occurredOn.slice(0, 7);
-          const entry = byMonth.get(month) ?? { incomeCents: 0, expenseCents: 0 };
-          if (t.kind === "income") entry.incomeCents += t.amountCents;
-          else entry.expenseCents += t.amountCents;
+          const entry = byMonth.get(month) ?? { expenseCents: 0 };
+          entry.expenseCents += t.amountCents;
           byMonth.set(month, entry);
         }
       }
@@ -680,25 +697,20 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       return firstDate && lastDate ? { firstDate, lastDate } : null;
     },
     async sumByOrganizer(organizerIds, fromDate, toDate) {
-      const totals = new Map<string, { incomeCents: number; expenseCents: number }>();
+      const totals = new Map<string, { expenseCents: number }>();
       for (const t of store.transactions) {
         if (!organizerIds.includes(t.organizerId) || !isMember(t.organizerId)) continue;
         if (t.occurredOn < fromDate || t.occurredOn >= toDate) continue;
-        const entry = totals.get(t.organizerId) ?? { incomeCents: 0, expenseCents: 0 };
-        if (t.kind === "income") entry.incomeCents += t.amountCents;
-        else entry.expenseCents += t.amountCents;
+        const entry = totals.get(t.organizerId) ?? { expenseCents: 0 };
+        entry.expenseCents += t.amountCents;
         totals.set(t.organizerId, entry);
       }
       return [...totals].map(([organizerId, sums]) => ({ organizerId, ...sums }));
     },
-    async countByCategory({ organizerId, authorMembershipId, kind }) {
+    async countByCategory({ organizerId, authorMembershipId }) {
       const uses = new Map<string, number>();
       for (const t of store.transactions) {
-        if (
-          t.organizerId === organizerId &&
-          t.authorMembershipId === authorMembershipId &&
-          t.kind === kind
-        ) {
+        if (t.organizerId === organizerId && t.authorMembershipId === authorMembershipId) {
           uses.set(t.categoryId, (uses.get(t.categoryId) ?? 0) + 1);
         }
       }
@@ -1197,6 +1209,11 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     },
     async deleteMine() {
       if (!accountDeleting) throw refused();
+      // Intent 261206, U1: the foreign key of app.income_source on the profile (no cascade):
+      // PersonalIncome must have deleted the sources first (BR5.4).
+      if (store.incomeSources.some((s) => s.personId === personId)) {
+        throw Object.assign(new Error("income sources left"), { code: "23503" });
+      }
       store.acceptances = store.acceptances.filter((a) => a.personId !== personId);
       store.profiles = store.profiles.filter((p) => p.personId !== personId);
       store.deletionLog = store.deletionLog.filter((l) => l.personId !== personId);
@@ -1234,20 +1251,151 @@ export function todayIn(store: InMemoryStore): string {
 
 // --- IncomeSplit (U6) ----------------------------------------------------------------------
 
+// --- PersonalIncome (intent 261206, U1) ------------------------------------------------------
+
+/** The income of `person` in `month` from her sources (app.person_month_incomes; BR1.9). */
+export function personMonthIncome(store: InMemoryStore, person: string, month: string): number {
+  const sources = store.incomeSources.filter((s) => s.personId === person);
+  const ids = new Set(sources.map((s) => s.sourceId));
+  return monthIncome(
+    sources,
+    store.incomeAmounts.filter((a) => ids.has(a.sourceId)),
+    month,
+  ).totalCents;
+}
+
+/**
+ * Stand-in of IncomeSourceRepository under RLS: only the person's own sources and amounts. The
+ * per-person lock is the check that the profile row exists (MissingProfileError otherwise): the
+ * in-memory world runs one operation at a time, so the queue of the lock is trivial here; the
+ * integration tests cover the real lock and its order. `accountDeleting` stands for the
+ * transaction-local `app.account_deleting` mark (contract 15); without it, deleteAllMine is
+ * refused with 42501.
+ */
+export function inMemoryIncomeSources(
+  store: InMemoryStore,
+  personId: string,
+  options: { accountDeleting?: () => boolean } = {},
+): IncomeSourceRepository {
+  const mine = () => store.incomeSources.filter((s) => s.personId === personId);
+  const find = (sourceId: string) => mine().find((s) => s.sourceId === sourceId);
+  const view = (s: StoredIncomeSource): IncomeSource => ({
+    sourceId: s.sourceId,
+    name: s.name,
+    startMonth: s.startMonth,
+    endMonth: s.endMonth,
+  });
+  async function lockMine() {
+    if (!store.profiles.some((p) => p.personId === personId)) throw new MissingProfileError();
+  }
+  return {
+    async callerPersonId() {
+      return personId;
+    },
+    lockMine,
+    async listMine() {
+      const sources = mine().sort(
+        (a, b) => a.startMonth.localeCompare(b.startMonth) || a.createdAt - b.createdAt,
+      );
+      const ids = new Set(sources.map((s) => s.sourceId));
+      return {
+        sources: sources.map(view),
+        amounts: store.incomeAmounts
+          .filter((a) => ids.has(a.sourceId))
+          .sort(
+            (a, b) =>
+              a.sourceId.localeCompare(b.sourceId) || a.fromMonth.localeCompare(b.fromMonth),
+          )
+          .map((a) => ({ ...a })),
+      };
+    },
+    async findMine(sourceId) {
+      const found = find(sourceId);
+      return found ? view(found) : null;
+    },
+    async countOpen(currentMonth) {
+      return mine().filter((s) => s.endMonth === null || s.endMonth >= currentMonth).length;
+    },
+    async create(input) {
+      await lockMine();
+      // The insert policy: a start month up to the current one of São Paulo.
+      if (input.startMonth > monthOf(store.now())) throw refused();
+      const source: StoredIncomeSource = {
+        sourceId: randomUUID(),
+        personId,
+        name: input.name,
+        startMonth: input.startMonth,
+        endMonth: null,
+        createdAt: (store.clock += 1),
+      };
+      store.incomeSources.push(source);
+      store.incomeAmounts.push({
+        sourceId: source.sourceId,
+        fromMonth: input.startMonth,
+        amountCents: input.amountCents,
+      });
+      return view(source);
+    },
+    async setAmount(sourceId, fromMonth, amountCents) {
+      await lockMine();
+      if (!find(sourceId)) return false;
+      const row = store.incomeAmounts.find(
+        (a) => a.sourceId === sourceId && a.fromMonth === fromMonth,
+      );
+      if (row) row.amountCents = amountCents;
+      else store.incomeAmounts.push({ sourceId, fromMonth, amountCents });
+      return true;
+    },
+    async setEnd(sourceId, endMonth) {
+      await lockMine();
+      const found = find(sourceId);
+      if (!found) return false;
+      found.endMonth = endMonth;
+      return true;
+    },
+    async delete(sourceId) {
+      await lockMine();
+      if (!find(sourceId)) return false;
+      store.incomeSources = store.incomeSources.filter((s) => s.sourceId !== sourceId);
+      store.incomeAmounts = store.incomeAmounts.filter((a) => a.sourceId !== sourceId);
+      return true;
+    },
+    async deleteAllMine() {
+      await lockMine();
+      // Contract 15: app.delete_my_income_on_account_deletion refuses outside an account deletion.
+      if (!(options.accountDeleting?.() ?? false)) throw refused();
+      const ids = new Set(mine().map((s) => s.sourceId));
+      store.incomeSources = store.incomeSources.filter((s) => !ids.has(s.sourceId));
+      store.incomeAmounts = store.incomeAmounts.filter((a) => !ids.has(a.sourceId));
+    },
+    async monthTotals(from, to) {
+      const totals: { month: string; totalCents: number }[] = [];
+      for (let month = from; month <= to; month = addMonths(month, 1)) {
+        const totalCents = personMonthIncome(store, personId, month);
+        if (mine().some((s) => s.startMonth <= month && (s.endMonth ?? month) >= month)) {
+          totals.push({ month, totalCents });
+        }
+      }
+      return totals;
+    },
+  };
+}
+
+// --- IncomeSplit (U6; intent 261206, U1) ------------------------------------------------------
+
 export interface InMemoryIncomeSplit {
-  incomes: IncomeRepository;
   settings: SharingSettingsRepository;
   split: SplitRepository;
 }
 
-const FROZEN_MONTH = () => Object.assign(new Error("the month is frozen"), { code: "55000" });
-
 /**
- * U6 stand-ins of the policies of monthly_income and income_sharing_settings (only the own
- * active membership), of the frozen-month trigger and of the restricted functions
- * app.month_split, app.freeze_split_on_exit, app.withdraw_income_consent and
- * app.delete_organizer_income_split. app.month_split answers only what the SQL function answers:
- * the income only of who chose "amount".
+ * U6 stand-ins of the policies of income_sharing_settings (only the own active membership) and
+ * of the restricted functions app.month_split, app.freeze_split_on_exit,
+ * app.withdraw_income_consent and app.delete_organizer_income_split, with the profile income of
+ * intent 261206 (contract 11). A member is ready with income above zero in the month and the
+ * consent; app.month_split answers only what the SQL function answers: the month total only of
+ * who chose "amount". The freeze reads the person of an ended membership from its mark
+ * (contract 16).
  */
 export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InMemoryIncomeSplit {
   const ownActive = (membershipId: string) =>
@@ -1278,11 +1426,36 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
       )
       .reduce((total, t) => total + t.amountCents, 0);
   };
-  const incomeOf = (membershipId: string, month: string) =>
-    store.incomes.find((i) => i.membershipId === membershipId && i.month === month);
   const stamp = () => new Date(store.now().getTime() + (store.clock += 1)).toISOString();
+  const settingsOf = (membershipId: string) =>
+    store.incomeSettings.find((s) => s.membershipId === membershipId);
+  /** The person of a membership: its own, or the mark of the end (contract 16). */
+  const personOf = (membershipId: string) => {
+    const membership = store.memberships.find((m) => m.id === membershipId);
+    return membership?.personId ?? store.endMarks[membershipId] ?? null;
+  };
+  const incomeOf = (membershipId: string, month: string) => {
+    const person = personOf(membershipId);
+    return person ? personMonthIncome(store, person, month) : 0;
+  };
+  /** BR2.2: income above zero in the month and the consent in the organizer. */
+  const readiness = (membershipId: string, month: string) =>
+    missingReasonOf({
+      incomeCents: incomeOf(membershipId, month),
+      hasConsent: settingsOf(membershipId) !== undefined,
+    });
+  const proportionalInput = (id: string, month: string) => ({
+    id,
+    incomeCents: incomeOf(id, month),
+    consentAcceptedAt: settingsOf(id)!.consentAcceptedAt.toISOString(),
+  });
 
-  /** The freeze of BR20.9 for `participants`, then the cleanup of `target`. */
+  /**
+   * The freeze of BR2.7 for `participants`: the months up to the current one with split expenses,
+   * not frozen yet, where every participant is ready; then the cleanup of `target`'s consent and
+   * preference. (The database also starts at the organizer's creation month; the in-memory
+   * organizers have no creation time, and only months with split expenses are frozen anyway.)
+   */
   function freeze(
     organizerId: string,
     target: string,
@@ -1291,21 +1464,21 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
   ) {
     const current = monthOf(store.now());
     const months = [
-      ...new Set(store.incomes.filter((i) => i.organizerId === organizerId).map((i) => i.month)),
+      ...new Set(
+        store.transactions
+          .filter((t) => t.organizerId === organizerId && t.splitMode === "split")
+          .map((t) => t.occurredOn.slice(0, 7)),
+      ),
     ]
       .filter((month) => month <= current && !isFrozen(organizerId, month))
-      .filter((month) => participants.every((id) => incomeOf(id, month)))
+      .filter((month) => participants.every((id) => readiness(id, month) === null))
       .sort();
     if (participants.length < 2) months.length = 0;
     for (const month of months) {
       const total = splitTotal(organizerId, month);
       const shares = splitProportionally(
         total,
-        participants.map((id) => ({
-          id,
-          incomeCents: incomeOf(id, month)!.amountCents,
-          reportedAt: incomeOf(id, month)!.reportedAt,
-        })),
+        participants.map((id) => proportionalInput(id, month)),
       );
       store.snapshots.push({
         organizerId,
@@ -1321,25 +1494,21 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
         })),
       });
     }
-    store.incomes = store.incomes.filter((i) => i.membershipId !== target);
     store.incomeSettings = store.incomeSettings.filter((s) => s.membershipId !== target);
+    delete store.endMarks[target];
     return months.length;
   }
 
   function liveAnswer(organizerId: string, month: string): MonthSplitAnswer {
     const ids = activeIds(organizerId);
     const total = splitTotal(organizerId, month);
-    const missing = ids.some((id) => !incomeOf(id, month));
+    const missing = ids.some((id) => readiness(id, month) !== null);
     const status = missing ? "missing" : total === 0 ? "no-split" : "complete";
     const shares = missing
       ? []
       : splitProportionally(
           total,
-          ids.map((id) => ({
-            id,
-            incomeCents: incomeOf(id, month)!.amountCents,
-            reportedAt: incomeOf(id, month)!.reportedAt,
-          })),
+          ids.map((id) => proportionalInput(id, month)),
         );
     return {
       status,
@@ -1347,14 +1516,14 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
       splitTotalCents: total,
       frozen: null,
       members: ids.map((id) => {
-        const income = incomeOf(id, month);
-        const shown =
-          store.incomeSettings.find((s) => s.membershipId === id)?.visibility === "amount";
+        const reason = readiness(id, month);
+        const shown = settingsOf(id)?.visibility === "amount";
         const share = shares.find((s) => s.id === id);
         return {
           membershipId: id,
-          reported: income !== undefined,
-          amountCents: shown && income ? income.amountCents : null,
+          reported: reason === null,
+          missingReason: reason,
+          incomeCents: shown ? incomeOf(id, month) : null,
           proportionBasisPoints: share ? share.proportionBasisPoints : null,
           shareCents: share && status === "complete" ? share.shareCents : null,
         };
@@ -1362,52 +1531,22 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
     };
   }
 
-  const incomes: IncomeRepository = {
-    async findOwn(membershipId, months) {
-      if (!ownActive(membershipId)) return [];
-      return store.incomes
-        .filter((i) => i.membershipId === membershipId && months.includes(i.month))
-        .sort((a, b) => a.month.localeCompare(b.month));
-    },
-    async save(input) {
-      const membership = ownActive(input.membershipId);
-      if (
-        !membership ||
-        membership.organizerId !== input.organizerId ||
-        !store.incomeSettings.some((s) => s.membershipId === input.membershipId) ||
-        input.month > monthOf(store.now())
-      ) {
-        throw refused();
-      }
-      if (isFrozen(input.organizerId, input.month)) throw FROZEN_MONTH();
-      const existing = incomeOf(input.membershipId, input.month);
-      if (existing) {
-        existing.amountCents = input.amountCents;
-        existing.updatedAt = stamp();
-        return { ...existing };
-      }
-      const at = stamp();
-      const record: IncomeRecord = {
-        incomeId: randomUUID(),
-        ...input,
-        reportedAt: at,
-        updatedAt: at,
-      };
-      store.incomes.push(record);
-      return { ...record };
-    },
-  };
-
   const settings: SharingSettingsRepository = {
     async findOwn(membershipId) {
       if (!ownActive(membershipId)) return null;
-      return store.incomeSettings.find((s) => s.membershipId === membershipId) ?? null;
+      return settingsOf(membershipId) ?? null;
     },
-    async create(input) {
+    // BR3.1: "proportion" and the server's time; a second time changes nothing.
+    async giveConsent(input) {
       const membership = ownActive(input.membershipId);
       if (!membership || membership.organizerId !== input.organizerId) throw refused();
-      if (store.incomeSettings.some((s) => s.membershipId === input.membershipId)) return;
-      store.incomeSettings.push({ ...input, consentAcceptedAt: store.now() });
+      if (settingsOf(input.membershipId)) return false;
+      store.incomeSettings.push({
+        ...input,
+        visibility: "proportion",
+        consentAcceptedAt: new Date(store.now().getTime() + (store.clock += 1)),
+      });
+      return true;
     },
     async updateVisibility(membershipId, visibility) {
       const found = ownActive(membershipId)
@@ -1437,7 +1576,8 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
         members: snapshot.shares.map((s) => ({
           membershipId: s.membershipId,
           reported: true,
-          amountCents: null,
+          missingReason: null,
+          incomeCents: null,
           proportionBasisPoints: s.proportionBasisPoints,
           shareCents: s.shareCents,
         })),
@@ -1452,16 +1592,15 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
         ? { reason: snapshot.reason, reasonMembershipId: snapshot.reasonMembershipId }
         : null;
     },
-    // Stands for app.freeze_split_on_exit: an ended membership with data is frozen; one without
-    // data is a repetition; an active one is refused. (Only the database can tell whether it
-    // ended in the current transaction: the integration tests cover that case.)
+    // Stands for app.freeze_split_on_exit (BR2.7), in its three cases: an ended membership with
+    // its consent and its mark is frozen; one without consent left is a repetition (0); an
+    // active one, or an ended one with consent and no mark, is refused. (Only the database can
+    // tell the transaction an end happened in: the integration tests cover that.)
     async freezeOnExit(membershipId, reason) {
       const target = store.memberships.find((m) => m.id === membershipId);
       if (!target || target.status !== "ended") throw refused();
-      const hasData =
-        store.incomes.some((i) => i.membershipId === membershipId) ||
-        store.incomeSettings.some((s) => s.membershipId === membershipId);
-      if (!hasData) return 0;
+      if (!settingsOf(membershipId)) return 0;
+      if (!store.endMarks[membershipId]) throw refused();
       return freeze(
         target.organizerId,
         membershipId,
@@ -1486,10 +1625,9 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
       );
       if (!owner) throw refused();
       store.snapshots = store.snapshots.filter((s) => s.organizerId !== organizerId);
-      store.incomes = store.incomes.filter((i) => i.organizerId !== organizerId);
       store.incomeSettings = store.incomeSettings.filter((s) => s.organizerId !== organizerId);
     },
   };
 
-  return { incomes, settings, split };
+  return { settings, split };
 }

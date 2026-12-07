@@ -4,7 +4,7 @@ import { accountRows, submitSignIn } from "../support/account-flows";
 import {
   addExpense,
   openSplit,
-  setIncome,
+  setProfileIncome,
   sharedOrganizer,
   signedInMembers,
 } from "../support/income-split";
@@ -12,7 +12,8 @@ import { openMembers, resetAuthAttempts } from "../support/organizers";
 
 // US6.2 (F8; BR21.16–BR21.19): Beto deletes his account while sharing "Casa" with Ana. He goes
 // to "Entrar" with "Sua conta foi excluída."; Ana keeps his expenses as "ex-membro" and the
-// totals of Casa (balance, income and expense of the month) do not change.
+// totals of Casa (balance and expense of the month) do not change. Since intent 261206 (U1) the
+// incomes come from each profile, and Beto's sources go with his account.
 test.beforeEach(async () => {
   await resetAuthAttempts();
 });
@@ -23,8 +24,8 @@ test("excluir a conta com um organizador compartilhado", async ({ page, browser 
   const betoEmail = beto!.account.email;
   const casa = await sharedOrganizer([anaEmail, betoEmail]);
   const month = currentMonth();
-  await setIncome(casa, anaEmail, month, 500_000);
-  await setIncome(casa, betoEmail, month, 300_000);
+  await setProfileIncome(casa, anaEmail, month, 500_000);
+  await setProfileIncome(casa, betoEmail, month, 300_000);
   await addExpense(casa, betoEmail, {
     amountCents: 120_000,
     occurredOn: `${month}-01`,
@@ -43,7 +44,6 @@ test("excluir a conta com um organizador compartilhado", async ({ page, browser 
   await expect(page.getByTestId("transaction-row").filter({ hasText: "Beto" })).toHaveCount(1);
   const balanceBefore = await page.getByTestId("balance-amount").innerText();
   const expenseBefore = await page.getByTestId("balance-expense").innerText();
-  const incomeBefore = await page.getByTestId("balance-income").innerText();
   // Both expenses are split while Casa has two members (U6).
   await openSplit(page);
   await expect(page.getByTestId("split-total")).toHaveText("Total dividido: R$ 1.650,00");
@@ -80,7 +80,6 @@ test("excluir a conta com um organizador compartilhado", async ({ page, browser 
   await expect(page.getByTestId("transaction-row").filter({ hasText: "ex-membro" })).toHaveCount(1);
   await expect(page.getByTestId("balance-amount")).toHaveText(balanceBefore);
   await expect(page.getByTestId("balance-expense")).toHaveText(expenseBefore);
-  await expect(page.getByTestId("balance-income")).toHaveText(incomeBefore);
   // With Ana as the only member, Casa no longer offers the Divisão (U6: it needs two members),
   // so the address leads back to Início with the same totals.
   await page.goto("/divisao");

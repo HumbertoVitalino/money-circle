@@ -1,24 +1,24 @@
-// IncomeSplit application: the Divisão tab (T8, F2) and the pending-income band (F4). One person
-// transaction: the Ledger ensures the month (U4), the caller reads her own income and preference,
-// and app.month_split answers the split (NFR1.21). The members of a month not frozen are today's
-// active members (BR20.2); the state follows BR20.10. The income of another member appears only
-// when she chose to show it; the hidden one never reaches this layer (BR20.12, ADR-005).
+// IncomeSplit application: the Divisão tab (R8, F7 of intent 261206 U1). One person transaction:
+// the Ledger ensures the month, the caller reads her own profile income (PersonalIncome) and
+// preference, and app.month_split answers the split (contract 11). The members of a month not
+// frozen are today's active members; the state follows BR2.3 (frozen, waiting, no split,
+// complete). The income of another member appears only when she chose to show it, and only its
+// month total; the hidden one never reaches this layer (BR2.5, ADR-016).
 import {
   DEFAULT_VISIBILITY,
   type IncomeVisibility,
-  previousMonth,
   showsDeductionWarning,
-  suggestIncome,
 } from "@/income-split/domain/income";
 import {
   EX_MEMBER_LABEL,
   type FreezeReason,
   frozenIncomeText,
   frozenText,
+  KEEP_RECORDING_TEXT,
+  type MissingReason,
   missingText,
   type MonthSplitStatus,
-  pastMonthWarning,
-  pendingBannerText,
+  noProfileIncomeText,
 } from "@/income-split/domain/month-split";
 import type { MonthSplitAnswer } from "@/income-split/infrastructure/split-repository";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
@@ -31,9 +31,12 @@ export interface SplitMemberView {
   /** The display name, or "ex-membro" in a frozen month (BR11.6). */
   label: string;
   isMe: boolean;
-  reported: boolean;
-  /** The caller's own income, or another member's only when she chose to show it. */
-  amountCents: number | null;
+  /** Ready: income above zero in the month and the consent (BR2.2). */
+  ready: boolean;
+  /** What a member who is not ready is missing (BR2.2). */
+  missingReason: MissingReason | null;
+  /** The caller's own month income, or another member's only when she chose to show it. */
+  incomeCents: number | null;
   proportionBasisPoints: number | null;
   shareCents: number | null;
 }
@@ -46,23 +49,23 @@ export interface SplitView {
   splitTotalCents: number;
   activeMemberCount: number;
   members: SplitMemberView[];
-  /** BR20.10: "Falta a renda de dezembro de Ana", only while someone is missing. */
+  /** BR2.3, AC1.2.2: "Falta a renda de Ana em dezembro e o consentimento de Beto.". */
   missingText: string | null;
-  /** BR20.9: "Divisão guardada quando um membro saiu", only in a frozen month. */
+  /** BR2.3: "Os gastos continuam sendo registrados.", only while waiting. */
+  keepRecordingText: string | null;
+  /** "Divisão guardada quando um membro saiu", only in a frozen month. */
   frozenText: string | null;
   me: {
     membershipId: string;
-    incomeCents: number | null;
-    /** BR20.4: the value the dialog opens with. */
-    suggestedCents: number | null;
-    suggested: boolean;
+    /** The caller's profile income in the month; 0 without a source in force. */
+    incomeCents: number;
     visibility: IncomeVisibility;
     hasConsent: boolean;
-    /** BR20.5: the warning of exactly 2 members. */
+    /** F8: the warning of exactly 2 members. */
     deductionWarning: boolean;
-    /** BR20.11: "As cotas de outubro vão mudar", before saving a change. */
-    changeWarning: string | null;
-    /** BR20.11: why the income of a frozen month no longer changes. */
+    /** F6: "Você ainda não tem renda no perfil para dezembro", without a source in force. */
+    noIncomeText: string | null;
+    /** BR2.6: why a frozen month no longer changes. */
     frozenReason: string | null;
   };
 }
@@ -92,7 +95,7 @@ async function labelsOf(
 function memberViews(
   answer: MonthSplitAnswer,
   labels: Map<string, string>,
-  me: { membershipId: string; incomeCents: number | null },
+  me: { membershipId: string; incomeCents: number },
 ): SplitMemberView[] {
   return answer.members.map((m) => {
     const isMe = m.membershipId === me.membershipId;
@@ -100,15 +103,16 @@ function memberViews(
       membershipId: m.membershipId,
       label: labels.get(m.membershipId) ?? EX_MEMBER_LABEL,
       isMe,
-      reported: m.reported,
-      amountCents: isMe && answer.status !== "frozen" ? me.incomeCents : m.amountCents,
+      ready: m.reported,
+      missingReason: m.missingReason,
+      incomeCents: isMe && answer.status !== "frozen" ? me.incomeCents : m.incomeCents,
       proportionBasisPoints: m.proportionBasisPoints,
       shareCents: m.shareCents,
     };
   });
 }
 
-/** F2, BR20.2, BR20.8–BR20.11: the Divisão of a month up to the current one. */
+/** F7, BR2.1–BR2.5: the Divisão of a month up to the current one. */
 export async function loadSplitMonth(
   input: { organizerId: string; month: unknown },
   deps: IncomeSplitDeps,
@@ -123,17 +127,20 @@ export async function loadSplitMonth(
   if (!ensured.ok) return ensured;
 
   const myId = scope.value.membership.membershipId;
-  const own = await deps.incomes.findOwn(myId, [previousMonth(month), month]);
+  const own = await deps.income.getMonthIncome(month);
+  if (!own.ok) return own;
   const settings = await deps.settings.findOwn(myId);
   const answer = await deps.split.monthSplit(input.organizerId, month);
   const labels = await labelsOf(deps, input.organizerId, scope.value, answer);
 
-  const incomeCents = own.find((i) => i.month === month)?.amountCents ?? null;
-  const previous = own.find((i) => i.month === previousMonth(month))?.amountCents ?? null;
-  const suggestion = suggestIncome({ current: incomeCents, previous });
+  const incomeCents = own.value.splitIncomeCents;
   const reason: FreezeReason | null = answer.frozen?.reason ?? null;
   const who = frozenLabelOf(answer, labels);
-  const missing = answer.members.filter((m) => !m.reported).map((m) => labels.get(m.membershipId));
+  const missing = answer.members.flatMap((m) => {
+    const name = labels.get(m.membershipId);
+    return !m.reported && m.missingReason && name ? [{ name, reason: m.missingReason }] : [];
+  });
+  const waiting = answer.status === "missing";
 
   return ok({
     organizerId: input.organizerId,
@@ -143,51 +150,17 @@ export async function loadSplitMonth(
     splitTotalCents: answer.splitTotalCents,
     activeMemberCount: scope.value.members.length,
     members: memberViews(answer, labels, { membershipId: myId, incomeCents }),
-    missingText:
-      answer.status === "missing"
-        ? missingText(
-            month,
-            missing.filter((n): n is string => n !== undefined),
-          )
-        : null,
+    missingText: waiting && missing.length > 0 ? missingText(month, missing) : null,
+    keepRecordingText: waiting ? KEEP_RECORDING_TEXT : null,
     frozenText: reason ? frozenText(reason, who) : null,
     me: {
       membershipId: myId,
       incomeCents,
-      suggestedCents: suggestion.amountCents,
-      suggested: suggestion.suggested,
       visibility: settings?.visibility ?? DEFAULT_VISIBILITY,
       hasConsent: settings !== null,
       deductionWarning: showsDeductionWarning(scope.value.members.length),
-      changeWarning: pastMonthWarning({
-        month,
-        currentMonth,
-        status: answer.status,
-        changing: incomeCents !== null,
-      }),
+      noIncomeText: incomeCents > 0 ? null : noProfileIncomeText(month),
       frozenReason: reason ? frozenIncomeText(reason, who) : null,
     },
   });
-}
-
-/**
- * F4, BR20.10, AC5.2.2: "Ana ainda não informou a renda de dezembro", for the current month,
- * shown to every member inside the organizer. Null when nobody is missing, in Pessoal and in a
- * shared organizer with 1 member. Never an income value.
- */
-export async function loadPendingIncome(
-  input: { organizerId: string },
-  deps: IncomeSplitDeps,
-): Promise<Result<string | null>> {
-  const scope = await requireSplit(deps, input.organizerId);
-  if (!scope.ok) return scope.error.code === "FORBIDDEN" ? ok(null) : scope;
-  const month = monthOf((deps.now ?? (() => new Date()))());
-  const answer = await deps.split.monthSplit(input.organizerId, month);
-  if (answer.status !== "missing") return ok(null);
-  const names = new Map(scope.value.members.map((m) => [m.membershipId, m.displayName]));
-  const missing = answer.members
-    .filter((m) => !m.reported)
-    .map((m) => names.get(m.membershipId))
-    .filter((n): n is string => n !== undefined);
-  return ok(missing.length > 0 ? pendingBannerText(month, missing) : null);
 }

@@ -79,6 +79,8 @@ describe("extension points (contract 8)", () => {
     ).toEqual(["Lançamentos", "Resumo", "Membros"]);
     expect(profileItems()).toEqual([
       { id: "account", label: "Nome e email", order: 10, href: "/perfil" },
+      // Intent 261206, U1 (R3): the person's own income
+      { id: "income", label: "Rendimentos", order: 15, href: "/perfil/rendimentos" },
       // U5: the first item of the profile (T13)
       {
         id: "export",

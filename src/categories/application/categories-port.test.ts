@@ -41,7 +41,7 @@ async function setup() {
 }
 
 describe("BR3.1 default list", () => {
-  it("has 10 expense and 5 income categories in the order of Q1", () => {
+  it("has only the 10 expense categories in the order of Q1 (intent 261206 BR4.1)", () => {
     expect(DEFAULT_CATEGORIES.filter((c) => c.kind === "expense").map((c) => c.name)).toEqual([
       "Alimentação",
       "Mercado",
@@ -54,13 +54,8 @@ describe("BR3.1 default list", () => {
       "Compras",
       "Outras",
     ]);
-    expect(DEFAULT_CATEGORIES.filter((c) => c.kind === "income").map((c) => c.name)).toEqual([
-      "Salário",
-      "Freelance",
-      "Rendimentos",
-      "Presentes",
-      "Outras",
-    ]);
+    expect(DEFAULT_CATEGORIES).toHaveLength(10);
+    expect(DEFAULT_CATEGORIES.every((c) => c.kind === "expense")).toBe(true);
     expect(DEFAULT_CATEGORIES.filter((c) => c.kind === "expense").map((c) => c.sortOrder)).toEqual([
       0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
     ]);
@@ -118,9 +113,10 @@ describe("BR3.2 validateForTransaction", () => {
     });
   });
 
-  it("refuses a category of another kind", async () => {
-    const { portFor, organizerOf, categoryOf } = await setup();
-    const salary = categoryOf(ANA, "Salário", "income");
+  it("refuses a category of another kind (an income category left by the old data)", async () => {
+    const { store, portFor, organizerOf, categoryOf } = await setup();
+    const salary = { ...categoryOf(ANA, "Alimentação"), categoryId: crypto.randomUUID() };
+    store.categories.push({ ...salary, kind: "income" as unknown as "expense", name: "Salário" });
     expect(
       await portFor(ANA).validateForTransaction(organizerOf(ANA), salary.categoryId, "expense"),
     ).toMatchObject({

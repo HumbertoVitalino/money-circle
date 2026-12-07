@@ -167,14 +167,11 @@ describe("recurring_series (BR15.x, NFR10.9)", () => {
     await insertSeries({ end_month: "2026-02" });
   });
 
-  it("refuses a key repeated by the same author, and a category of another kind", async () => {
+  it("refuses a key repeated by the same author, and an income series (intent 261206 BR4.1)", async () => {
     const key = randomUUID();
     await insertSeries({ idempotency_key: key });
     await expectDbError(insertSeries({ idempotency_key: key }), SQLSTATE.uniqueViolation);
-    await expectDbError(
-      insertSeries({ category_id: ana.space.incomeCategoryId }),
-      SQLSTATE.foreignKeyViolation,
-    );
+    await check(insertSeries({ kind: "income" }));
   });
 });
 
@@ -192,16 +189,12 @@ describe("installment_purchase (BR17.x, NFR10.9)", () => {
     await check(insertPurchase({ [column]: value }));
   });
 
-  it("refuses less than one cent per installment, a repeated key and an income category", async () => {
+  it("refuses less than one cent per installment and a repeated key", async () => {
     await check(insertPurchase({ total_amount_cents: 23, installment_count: 24 }));
     await insertPurchase({ total_amount_cents: 24, installment_count: 24 });
     const key = randomUUID();
     await insertPurchase({ idempotency_key: key });
     await expectDbError(insertPurchase({ idempotency_key: key }), SQLSTATE.uniqueViolation);
-    await expectDbError(
-      insertPurchase({ category_id: ana.space.incomeCategoryId }),
-      SQLSTATE.foreignKeyViolation,
-    );
   });
 });
 

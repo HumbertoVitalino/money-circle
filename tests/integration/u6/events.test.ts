@@ -10,9 +10,11 @@ import { createEvent } from "@/platform/events/events.v1";
 import { eventBus } from "@/platform/events/registry";
 import { adminSql, appServerSql } from "../support/db";
 import {
+  addSource,
   arrangeExpense,
   arrangeIncomes,
   arrangeSplitCasa,
+  backdateOrganizer,
   frozenMonthsOf,
   leftoversOf,
   type SplitCasa,
@@ -21,7 +23,8 @@ import { currentMonth, shiftMonth } from "../support/ledger";
 
 // F5, BR20.9, BR20.13, NFR9.26: the IncomeSplit reactions published through the mechanisms of U3
 // (leaving, removing, deleting the organizer) and of the account deletion, against the local
-// Supabase, in the person's transaction of the real registry.
+// Supabase, in the person's transaction of the real registry. Since intent 261206 (U1) the income
+// is the person's profile income: the exit freezes the ready months and never deletes it.
 const admin = adminSql();
 const appServer = appServerSql();
 
@@ -29,29 +32,40 @@ afterAll(async () => {
   await closeDatabase();
 });
 
+/**
+ * Casa created last month, everyone with the consent and a profile source since then; the last
+ * member's source ended last month, so the current month waits for her income and stays open.
+ */
 async function casaWithClosedMonth(names = ["Ana", "Beto", "Caio"]) {
   const casa = await arrangeSplitCasa(appServer, admin, names);
   const month = await currentMonth(admin);
   const past = shiftMonth(month, -1);
-  await arrangeIncomes(appServer, casa, [
-    { month: past, amounts: names.map((_, i) => 300_000 + i * 100_000) },
-    // The current month is open: the last member did not report it.
-    { month, amounts: names.slice(0, -1).map(() => 200_000) },
-  ]);
+  await backdateOrganizer(admin, casa.organizerId, past);
+  await arrangeIncomes(
+    appServer,
+    casa,
+    past,
+    names.map((_, i) => (i === names.length - 1 ? undefined : 300_000 + i * 100_000)),
+  );
+  await addSource(appServer, casa.members.at(-1)!, {
+    startMonth: past,
+    amountCents: 200_000,
+    endMonth: past,
+  });
   await arrangeExpense(admin, casa, { month: past, amountCents: 90_000 });
+  await arrangeExpense(admin, casa, { month, amountCents: 10_000, day: 1 });
   return { casa, month, past };
 }
 
-async function incomeCountOf(casa: SplitCasa) {
-  const [row] = await admin<{ incomes: number; settings: number; snapshots: number }[]>`
-    select (select count(*)::int from app.monthly_income where organizer_id = ${casa.organizerId}) as incomes,
-           (select count(*)::int from app.income_sharing_settings where organizer_id = ${casa.organizerId}) as settings,
+async function splitRowsOf(casa: SplitCasa) {
+  const [row] = await admin<{ settings: number; snapshots: number }[]>`
+    select (select count(*)::int from app.income_sharing_settings where organizer_id = ${casa.organizerId}) as settings,
            (select count(*)::int from app.split_snapshot where organizer_id = ${casa.organizerId}) as snapshots`;
   return row!;
 }
 
-describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
-  it("leaving freezes the closed month and deletes the incomes and the preference of who left", async () => {
+describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13; intent 261206 BR2.7)", () => {
+  it("leaving freezes the ready month and deletes the preference of who left, never her income", async () => {
     const { casa, past } = await casaWithClosedMonth();
     const beto = casa.members[1]!;
 
@@ -63,7 +77,10 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     const frozen = await frozenMonthsOf(admin, casa.organizerId);
     expect(frozen.map((f) => [f.month, f.reason, f.total])).toEqual([[past, "left", 90_000]]);
     expect(frozen[0]!.shares.map((s) => s.membershipId)).toContain(beto.membershipId);
-    expect(await leftoversOf(admin, beto.membershipId)).toEqual({ incomes: 0, settings: 0 });
+    expect(await leftoversOf(admin, beto.membershipId, beto.person.id)).toEqual({
+      settings: 0,
+      sources: 1,
+    });
   });
 
   it("removing by the owner freezes with the reason 'removed'", async () => {
@@ -78,10 +95,13 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     expect(removed.ok).toBe(true);
     const frozen = await frozenMonthsOf(admin, casa.organizerId);
     expect(frozen.map((f) => [f.month, f.reason])).toEqual([[past, "removed"]]);
-    expect(await leftoversOf(admin, caio!.membershipId)).toEqual({ incomes: 0, settings: 0 });
+    expect(await leftoversOf(admin, caio!.membershipId, caio!.person.id)).toEqual({
+      settings: 0,
+      sources: 1,
+    });
   });
 
-  it("the account deletion of a member freezes with 'account-deleted'; publishing again does nothing (NFR9.26)", async () => {
+  it("the account deletion of a member freezes with 'account-deleted' and deletes her sources; publishing again does nothing (NFR9.26)", async () => {
     const { casa, past } = await casaWithClosedMonth();
     const beto = casa.members[1]!;
     const publishAccountDeleted = () =>
@@ -92,7 +112,12 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
     await publishAccountDeleted();
     const first = await frozenMonthsOf(admin, casa.organizerId);
     expect(first.map((f) => [f.month, f.reason])).toEqual([[past, "account-deleted"]]);
-    expect(await leftoversOf(admin, beto.membershipId)).toEqual({ incomes: 0, settings: 0 });
+    // The freeze ran before PersonalIncome deleted the sources (BR5.4, NFR3.4).
+    expect(first[0]!.shares.find((s) => s.membershipId === beto.membershipId)).toBeDefined();
+    expect(await leftoversOf(admin, beto.membershipId, beto.person.id)).toEqual({
+      settings: 0,
+      sources: 0,
+    });
 
     await publishAccountDeleted();
     expect(await frozenMonthsOf(admin, casa.organizerId)).toEqual(first);
@@ -115,24 +140,31 @@ describe("MembershipEnded, IncomeSplit (U6) (BR20.9, BR20.13)", () => {
         ),
       ),
     ).rejects.toMatchObject({ code: "42501" });
-    expect(await leftoversOf(admin, beto.membershipId)).toEqual({ incomes: 2, settings: 1 });
+    expect(await leftoversOf(admin, beto.membershipId, beto.person.id)).toEqual({
+      settings: 1,
+      sources: 1,
+    });
     expect(await frozenMonthsOf(admin, casa.organizerId)).toEqual([]);
   });
 });
 
 describe("OrganizerDeleted, IncomeSplit (U6) (BR20.13)", () => {
-  it("deleting the organizer deletes its incomes, preferences and frozen months, after the Ledger", async () => {
+  it("deleting the organizer deletes its preferences and frozen months, after the Ledger", async () => {
     const { casa } = await casaWithClosedMonth();
     await leaveOrganizerFor(casa.members[1]!.person, { organizerId: casa.organizerId });
-    expect((await incomeCountOf(casa)).snapshots).toBe(1);
+    expect((await splitRowsOf(casa)).snapshots).toBe(1);
 
     const deleted = await deleteOrganizerFor(casa.members[0]!.person, {
       organizerId: casa.organizerId,
     });
 
     expect(deleted).toEqual({ ok: true, value: { organizerId: casa.organizerId } });
-    expect(await incomeCountOf(casa)).toEqual({ incomes: 0, settings: 0, snapshots: 0 });
+    expect(await splitRowsOf(casa)).toEqual({ settings: 0, snapshots: 0 });
     expect(await admin`select 1 from app.organizer where id = ${casa.organizerId}`).toHaveLength(0);
+    // The members' profile incomes are theirs and stay (ADR-016).
+    expect(
+      await leftoversOf(admin, casa.members[0]!.membershipId, casa.members[0]!.person.id),
+    ).toMatchObject({ sources: 1 });
     // Repeating finds no organizer and answers NOT_FOUND, without error.
     expect(
       await deleteOrganizerFor(casa.members[0]!.person, { organizerId: casa.organizerId }),
@@ -148,7 +180,7 @@ describe("OrganizerDeleted, IncomeSplit (U6) (BR20.13)", () => {
       eventBus.publish(tx, createEvent("AccountDeleted", { personId: ana!.person.id })),
     );
 
-    expect(await incomeCountOf(casa)).toEqual({ incomes: 0, settings: 0, snapshots: 0 });
+    expect(await splitRowsOf(casa)).toEqual({ settings: 0, snapshots: 0 });
     expect(await admin`select 1 from app.organizer where id = ${casa.organizerId}`).toHaveLength(0);
   });
 });

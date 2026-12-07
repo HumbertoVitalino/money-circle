@@ -3,9 +3,11 @@ import { type Browser, expect, type Page } from "@playwright/test";
 import type { E2EAccount } from "./account";
 import { confirmedAccount, signIn, withAdmin } from "./organizers";
 
-// U6 end-to-end helpers: a shared organizer with several members, incomes and split expenses
-// written straight into the tables by the migration owner (unit-test-instructions, "Dados de
-// teste"), so a month of the Divisão is arranged in one step; and the steps of the income dialog.
+// Divisão end-to-end helpers: a shared organizer with several members, the profile income
+// sources, the consents and the split expenses written straight into the tables by the migration
+// owner (unit-test-instructions, "Dados de teste"), so a month of the Divisão is arranged in one
+// step; and the steps of the consent and of Perfil > Rendimentos. Since intent 261206 (U1) the
+// income comes from the person's profile and the consent is given per organizer (BR2.1, BR3.1).
 
 const MONTH_NAMES = [
   "janeiro",
@@ -25,6 +27,11 @@ const MONTH_NAMES = [
 /** "2026-12" → "dezembro", as the Divisão writes it. */
 export function monthName(month: string): string {
   return MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? "";
+}
+
+/** "2026-12" → "dez/2026", as the list of sources writes it. */
+export function shortMonth(month: string): string {
+  return `${monthName(month).slice(0, 3)}/${month.slice(0, 4)}`;
 }
 
 export interface Member {
@@ -63,15 +70,22 @@ export interface SharedOrganizer {
 
 /**
  * A shared organizer "Casa" with every person of `emails` as an active member (the first one as
- * the owner), its expense and income categories, and Casa as the last used organizer of each.
+ * the owner), its expense categories, and Casa as the last used organizer of each. `since` moves
+ * its creation back to that month: the freeze only looks at the months since the creation
+ * (intent 261206, NFR1.8).
  */
 export async function sharedOrganizer(
   emails: readonly string[],
   name = "Casa",
+  since?: string,
 ): Promise<SharedOrganizer> {
   return withAdmin(async (sql) => {
     const organizerId = randomUUID();
     await sql`insert into app.organizer (id, name, kind) values (${organizerId}, ${name}, 'shared')`;
+    if (since) {
+      await sql`update app.organizer set created_at = (${`${since}-15`}::date)::timestamptz
+                where id = ${organizerId}`;
+    }
     const memberships: Record<string, string> = {};
     for (const [index, email] of emails.entries()) {
       const [person] = await sql<{ id: string; display_name: string }[]>`
@@ -87,30 +101,59 @@ export async function sharedOrganizer(
     }
     await sql`insert into app.category (organizer_id, name, kind, is_default, sort_order)
               values (${organizerId}, 'Moradia', 'expense', true, 0),
-                     (${organizerId}, 'Mercado', 'expense', true, 1),
-                     (${organizerId}, 'Salário', 'income', true, 0)`;
+                     (${organizerId}, 'Mercado', 'expense', true, 1)`;
     return { organizerId, memberships };
   });
 }
 
-/** The income of a member in a month, with her consent and visibility recorded (BR20.6). */
-export async function setIncome(
+/** BR3.1: the consent of a member in the organizer, with the visibility she chose. */
+export async function giveConsent(
   organizer: SharedOrganizer,
   email: string,
-  month: string,
-  amountCents: number,
   visibility: "proportion" | "amount" = "proportion",
 ): Promise<void> {
   const membershipId = organizer.memberships[email];
   if (!membershipId) throw new Error("not a member of the organizer");
-  await withAdmin(async (sql) => {
-    await sql`insert into app.income_sharing_settings (membership_id, organizer_id, visibility)
-              values (${membershipId}, ${organizer.organizerId}, ${visibility})
-              on conflict (membership_id) do nothing`;
-    await sql`insert into app.monthly_income (organizer_id, membership_id, month, amount_cents)
-              values (${organizer.organizerId}, ${membershipId}, ${month}, ${amountCents})
-              on conflict (membership_id, month) do update set amount_cents = excluded.amount_cents`;
+  await withAdmin(
+    (sql) => sql`insert into app.income_sharing_settings (membership_id, organizer_id, visibility)
+                 values (${membershipId}, ${organizer.organizerId}, ${visibility})
+                 on conflict (membership_id) do nothing`,
+  );
+}
+
+/**
+ * BR1.1–BR1.5, BR1.7: a profile income source of the person, with its default amount from the
+ * start month on and, when given, the last month it counts in.
+ */
+export async function addSource(
+  email: string,
+  input: { startMonth: string; amountCents: number; name?: string; endMonth?: string },
+): Promise<string> {
+  return withAdmin(async (sql) => {
+    const [person] = await sql<{ id: string }[]>`
+      select person_id as id from app.user_profile where email = ${email}`;
+    if (!person) throw new Error("the person is not activated yet");
+    const [source] = await sql<{ id: string }[]>`
+      insert into app.income_source (person_id, name, start_month, end_month)
+      values (${person.id}, ${input.name ?? "Salário"}, ${`${input.startMonth}-01`},
+              ${input.endMonth ? `${input.endMonth}-01` : null})
+      returning id`;
+    await sql`insert into app.income_source_amount (source_id, from_month, amount_cents)
+              values (${source!.id}, ${`${input.startMonth}-01`}, ${input.amountCents})`;
+    return source!.id;
   });
+}
+
+/** The consent in the organizer and one profile source from `startMonth` on (BR2.1). */
+export async function setProfileIncome(
+  organizer: SharedOrganizer,
+  email: string,
+  startMonth: string,
+  amountCents: number,
+  options: { visibility?: "proportion" | "amount"; endMonth?: string } = {},
+): Promise<void> {
+  await giveConsent(organizer, email, options.visibility);
+  await addSource(email, { startMonth, amountCents, endMonth: options.endMonth });
 }
 
 /** An expense of the organizer, written by `email`, marked split or individual (BR20.7). */
@@ -150,14 +193,17 @@ export function memberRow(page: Page, label: string) {
   return page.getByTestId("split-member").filter({ hasText: label });
 }
 
-/** Informs the caller's income in the open Divisão, accepting the consent when it is asked. */
-export async function informIncome(page: Page, amount: string) {
-  await page.getByTestId("income-open").click();
-  await expect(page.getByTestId("income-dialog")).toBeVisible();
-  await page.getByTestId("amount-input").fill(amount);
-  const consent = page.getByTestId("income-consent");
-  if (await consent.isVisible()) await consent.check();
-  await page.getByTestId("income-save").click();
-  await expect(page.getByTestId("toast")).toHaveText("Renda salva.");
-  await expect(page.getByTestId("income-dialog")).toBeHidden();
+/** Accepts the consent in the open Divisão (BR3.1, F7). */
+export async function acceptConsent(page: Page) {
+  await page.getByTestId("split-consent-accept").click();
+  await expect(page.getByTestId("toast")).toHaveText(
+    "Sua renda do perfil passa a contar nesta Divisão.",
+  );
+  await expect(page.getByTestId("split-consent-accept")).toHaveCount(0);
+}
+
+/** Opens Perfil > Rendimentos and waits for the list of sources. */
+export async function openIncomeSources(page: Page) {
+  await page.goto("/perfil/rendimentos");
+  await expect(page.getByTestId("income-sources-title")).toHaveText("Como você recebe");
 }

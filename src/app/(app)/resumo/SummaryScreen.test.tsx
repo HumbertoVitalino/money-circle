@@ -32,17 +32,16 @@ function summary(month: string, overrides: Partial<SummaryData["overview"]> = {}
       summary: {
         organizerId: ORGANIZER.organizerId,
         month,
-        incomeCents: 500_000,
         expenseCents: 376_544,
-        balanceCents: 123_456,
+        balanceCents: -376_544,
       },
       categories: [
         { categoryId: "c-1", name: "Moradia", totalCents: 200_000, percent: 53 },
         { categoryId: "c-2", name: "Outras", totalCents: 176_544, percent: 47 },
       ],
       months: [
-        { month: "2026-10", incomeCents: 0, expenseCents: 1_000 },
-        { month, incomeCents: 500_000, expenseCents: 376_544 },
+        { month: "2026-10", expenseCents: 1_000 },
+        { month, expenseCents: 376_544 },
       ],
       ...overrides,
     },
@@ -62,7 +61,8 @@ describe("SummaryScreen (T7)", () => {
     setup(vi.fn());
     expect(screen.getByTestId("tab-summary")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("tab-transactions")).toHaveAttribute("href", "/inicio");
-    expect(screen.getByTestId("balance-amount")).toHaveTextContent("R$ 1.234,56");
+    // Intent 261206 (U1): an organizer holds only expenses, so its balance is minus them.
+    expect(screen.getByTestId("balance-amount")).toHaveTextContent("− R$ 3.765,44");
     expect(screen.getAllByTestId("category-bar")[0]).toHaveTextContent("Moradia, R$ 2.000,00, 53%");
     expect(screen.getByText("Por mês, últimos 6")).toBeInTheDocument();
     expect(screen.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");

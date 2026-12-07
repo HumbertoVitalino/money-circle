@@ -23,7 +23,6 @@ const ORGANIZER = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
 function item(id: number, occurredOn: string, amountCents = 5000): TransactionItem {
   return {
     transactionId: `t-${id}`,
-    kind: "expense",
     amountCents,
     occurredOn,
     categoryName: "Mercado",
@@ -76,9 +75,8 @@ describe("HomeScreen (T3/T5, F5)", () => {
           balance: {
             organizerId: ORGANIZER,
             month: "2026-10",
-            incomeCents: 500_000,
             expenseCents: 376_544,
-            balanceCents: 123_456,
+            balanceCents: -376_544,
           },
         }}
         today="2026-11-28"
@@ -253,11 +251,10 @@ describe("HomeScreen (T3/T5, F5)", () => {
     expect(rows[1]).toHaveTextContent("3/10");
   });
 
-  it("U6: shows the pending-income band inside a shared organizer, linking to the Divisão (F4, AC5.2.2)", () => {
+  it("U6: shows the Divisão tab and the split mark inside a shared organizer, with no pending-income band (intent 261206 U1)", () => {
     const shared: HomeData = {
       ...data([{ ...item(1, "2026-11-28"), splitMode: "individual" }]),
       organizer: { organizerId: ORGANIZER, name: "Casa", kind: "shared", activeMemberCount: 2 },
-      pendingIncome: "Ana ainda não informou a renda de novembro",
     };
     render(
       <HomeScreen
@@ -267,26 +264,14 @@ describe("HomeScreen (T3/T5, F5)", () => {
         loadMoreAction={vi.fn()}
       />,
     );
-    expect(screen.getByTestId("pending-income")).toHaveTextContent(
-      "Ana ainda não informou a renda de novembro",
-    );
-    expect(screen.getByTestId("pending-income-link")).toHaveAttribute("href", "/divisao");
+    // The income per membership is gone, and the band about it with it (F11).
+    expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
     expect(screen.getByTestId("tab-split")).toHaveAttribute("href", "/divisao");
     expect(screen.getAllByTestId("transaction-row")[0]).toHaveTextContent("individual");
   });
 
-  it("U6: shows no band when everyone reported, nor in Pessoal", () => {
-    const { rerender } = render(
-      <HomeScreen
-        data={{ ...data([]), pendingIncome: null }}
-        today="2026-11-28"
-        recordAction={vi.fn()}
-        loadMoreAction={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("tab-split")).not.toBeInTheDocument();
-    rerender(
+  it("U6: shows no Divisão tab in Pessoal", () => {
+    render(
       <HomeScreen
         data={data([])}
         today="2026-11-28"
@@ -294,7 +279,7 @@ describe("HomeScreen (T3/T5, F5)", () => {
         loadMoreAction={vi.fn()}
       />,
     );
-    expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tab-split")).not.toBeInTheDocument();
   });
 
   it("shows the server message inside the quick record when recording fails", async () => {

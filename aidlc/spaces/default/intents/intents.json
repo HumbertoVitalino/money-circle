@@ -6,5 +6,13 @@
     "scope": "mvp",
     "status": "complete",
     "request": "3fc3d7e3"
+  },
+  {
+    "uuid": "01a248c4-d974-7c6d-afe1-7e668c960844",
+    "slug": "account-income-evolution",
+    "dirName": "261206-account-income-evolution",
+    "scope": "feature",
+    "status": "in-flight",
+    "request": "6e15c529"
   }
 ]

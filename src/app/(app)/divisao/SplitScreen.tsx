@@ -1,11 +1,13 @@
 "use client";
 
-// Divisão (T8, F1, F2, F6): the switcher and Perfil at the top, the tabs, the month navigation
-// shared with the list and the summary ("?mes=YYYY-MM", BR19.6), the card "Sua renda de novembro"
-// with "Informar" or "Editar" and the visibility, the SplitPanel in the state of BR20.10, and
-// "Parar de usar minha renda" with its confirmation. The month changes on the spot through the
-// split action, with loading, the failure and "Tentar de novo". Nothing on this screen ever holds
-// the income another member chose to hide: the server never sends it (BR20.12).
+// Divisão (R8 of intent 261206 U1; F6–F9): the switcher and Perfil at the top, the tabs, the month
+// navigation shared with the list and the summary ("?mes=YYYY-MM", BR19.6), the card "Sua renda no
+// perfil em dezembro" read from Perfil > Rendimentos, the SplitPanel in the state of BR2.3, the
+// consent with the new text and the visibility (SplitConsent), and "Parar de usar minha renda
+// nesta Divisão" with its confirmation. The income itself is never typed here: it is the person's,
+// in her profile (ADR-016). The month changes on the spot through the split action, with loading,
+// the failure and "Tentar de novo". Nothing on this screen ever holds the income another member
+// chose to hide: the server never sends it (BR2.5).
 import { User } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useRef, useState } from "react";
@@ -16,9 +18,9 @@ import { monthName } from "@/income-split/domain/month-split";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
-import { IncomeDialog, type IncomeDialogResult } from "@/ui-kit/IncomeDialog/IncomeDialog";
 import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
+import { INCOME_PATH, SplitConsent } from "@/ui-kit/SplitPanel/SplitConsent";
 import { SplitPanel } from "@/ui-kit/SplitPanel/SplitPanel";
 import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
 import { Toast } from "@/ui-kit/Toast/Toast";
@@ -29,13 +31,7 @@ export interface SplitScreenProps {
   initial: SplitPageData;
   switcher?: ReactNode;
   loadMonth: (input: { organizerId: string; month: string }) => Promise<ActionResult<SplitView>>;
-  saveIncome: (input: {
-    organizerId: string;
-    month: string;
-    amountCents: number;
-    visibility?: IncomeVisibility;
-    acceptConsent?: boolean;
-  }) => Promise<ActionResult<unknown>>;
+  giveConsent: (input: { organizerId: string }) => Promise<ActionResult<unknown>>;
   chooseVisibility: (input: {
     organizerId: string;
     visibility: IncomeVisibility;
@@ -50,15 +46,15 @@ export function splitHref(month: string, currentMonth: string): string {
   return month === currentMonth ? "/divisao" : `/divisao?mes=${month}`;
 }
 
-const VISIBILITY_TEXT: Record<IncomeVisibility, string> = {
-  proportion: "Visível: só a proporção",
-  amount: "Visível: o valor",
-};
+/** F9: what withdrawing the consent does, said before it is done. */
+export const WITHDRAW_IMPACT =
+  "Os meses fechados em que todos estavam prontos ficam guardados como estão. Nos meses abertos, você volta a aparecer como quem falta. Sua renda no perfil não muda.";
 
-function dialogResult(result: ActionResult<unknown>): IncomeDialogResult {
-  return result.ok
-    ? { ok: true }
-    : { ok: false, message: result.message, retry: result.kind === "unexpected" };
+function problemOf(result: ActionResult<unknown>): string | null {
+  if (result.ok) return null;
+  return result.correlationId
+    ? `${result.message} Código: ${result.correlationId}`
+    : result.message;
 }
 
 export function SplitScreen(props: SplitScreenProps) {
@@ -67,19 +63,17 @@ export function SplitScreen(props: SplitScreenProps) {
   const [view, setView] = useState(initial.view);
   const [month, setMonth] = useState(initial.view.month);
   const [status, setStatus] = useState<Status>("ready");
-  const [dialog, setDialog] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const request = useRef(0);
-  const openRef = useRef<HTMLButtonElement>(null);
   const withdrawRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const withdrawn = useRef(false);
   const currentMonth = initial.view.currentMonth;
 
   /**
-   * Reads a month. `refresh` reads the shown month again in place (after saving the income or
-   * withdrawing the consent): the card stays mounted, so the focus given back by the dialog to
-   * "Editar" or "Informar" is not lost (NFR8.6).
+   * Reads a month. `refresh` reads the shown month again in place (after the consent, the
+   * visibility or the withdrawal), so the focus of the control that was used is not lost.
    */
   const load = useCallback(
     async (target: string, refresh = false) => {
@@ -107,6 +101,18 @@ export function SplitScreen(props: SplitScreenProps) {
   function navigate(target: string) {
     window.history.pushState(null, "", splitHref(target, currentMonth));
     void load(target);
+  }
+
+  /** Runs a change of the member's own part and reads the month again; a failure is returned. */
+  async function change(
+    work: Promise<ActionResult<unknown>>,
+    done: string,
+  ): Promise<string | null> {
+    const problem = problemOf(await work);
+    if (problem) return problem;
+    setToast(done);
+    await load(view.month, true);
+    return null;
   }
 
   const me = view.me;
@@ -140,7 +146,7 @@ export function SplitScreen(props: SplitScreenProps) {
         month={month !== currentMonth ? month : null}
       />
 
-      <main className="flex-1 pb-12" data-testid="split">
+      <main ref={mainRef} className="flex-1 pb-12" data-testid="split">
         <MonthNav month={month} currentMonth={currentMonth} onChange={navigate} />
         {status === "loading" ? (
           <div className="pt-6">
@@ -158,31 +164,26 @@ export function SplitScreen(props: SplitScreenProps) {
               className="mt-6 rounded-lg bg-card p-4 shadow-card"
             >
               <h3 id="income-card-title" className="text-xs leading-4 text-muted-foreground">
-                Sua renda de {name}
+                Sua renda no perfil em {name}
               </h3>
               <p
                 className="pt-1 text-[28px] leading-[34px] font-semibold tabular-nums"
                 data-testid="income-card-amount"
               >
-                {me.incomeCents !== null ? formatBRL(me.incomeCents) : "não informada"}
+                {formatBRL(me.incomeCents)}
               </p>
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <p
-                  className="text-[13px] text-muted-foreground"
-                  data-testid="income-card-visibility"
-                >
-                  {VISIBILITY_TEXT[me.visibility]}
+              {me.frozenReason ? (
+                <p className="pt-2 text-[13px] text-muted-foreground" data-testid="income-frozen">
+                  {me.frozenReason}
                 </p>
-                <Button
-                  ref={openRef}
-                  variant="outline"
-                  size="sm"
-                  data-testid="income-open"
-                  onClick={() => setDialog(true)}
-                >
-                  {me.incomeCents !== null ? "Editar" : "Informar"}
-                </Button>
-              </div>
+              ) : null}
+              <Link
+                href={INCOME_PATH}
+                data-testid="income-card-link"
+                className="mt-2 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Ver em Perfil &gt; Rendimentos
+              </Link>
             </section>
 
             <SplitPanel
@@ -190,7 +191,30 @@ export function SplitScreen(props: SplitScreenProps) {
               splitTotalCents={view.splitTotalCents}
               members={view.members}
               missingText={view.missingText}
+              keepRecordingText={view.keepRecordingText}
               frozenText={view.frozenText}
+            />
+
+            <SplitConsent
+              // A month read again starts the block from the server's answer.
+              key={`${view.month}:${String(me.hasConsent)}:${me.visibility}`}
+              organizerName={organizer.name}
+              hasConsent={me.hasConsent}
+              visibility={me.visibility}
+              deductionWarning={me.deductionWarning}
+              noIncomeText={me.noIncomeText}
+              onAccept={() =>
+                change(
+                  props.giveConsent({ organizerId: organizer.organizerId }),
+                  SPLIT_TOASTS.consentGiven,
+                )
+              }
+              onChooseVisibility={(visibility) =>
+                change(
+                  props.chooseVisibility({ organizerId: organizer.organizerId, visibility }),
+                  SPLIT_TOASTS.visibilitySaved,
+                )
+              }
             />
 
             {me.hasConsent ? (
@@ -201,51 +225,17 @@ export function SplitScreen(props: SplitScreenProps) {
                 data-testid="income-withdraw"
                 onClick={() => setWithdrawing(true)}
               >
-                Parar de usar minha renda
+                Parar de usar minha renda nesta Divisão
               </Button>
             ) : null}
           </>
         )}
       </main>
 
-      <IncomeDialog
-        // A new month or a saved income opens with the values read again.
-        key={`${view.month}:${me.incomeCents ?? "none"}:${me.visibility}`}
-        open={dialog}
-        onClose={() => setDialog(false)}
-        returnFocus={() => openRef.current?.focus()}
-        monthName={name}
-        initialCents={me.suggestedCents}
-        suggested={me.suggested}
-        visibility={me.visibility}
-        needsConsent={!me.hasConsent}
-        deductionWarning={me.deductionWarning}
-        changeWarning={me.changeWarning}
-        frozenReason={me.frozenReason}
-        save={async (input) =>
-          dialogResult(
-            await props.saveIncome({
-              organizerId: organizer.organizerId,
-              month: view.month,
-              ...input,
-            }),
-          )
-        }
-        chooseVisibility={async (visibility) =>
-          dialogResult(
-            await props.chooseVisibility({ organizerId: organizer.organizerId, visibility }),
-          )
-        }
-        onSaved={() => {
-          setToast(SPLIT_TOASTS.incomeSaved);
-          void load(view.month, true);
-        }}
-      />
-
       <ConfirmDialog
         open={withdrawing}
-        title="Parar de usar sua renda?"
-        impact="Os meses já fechados ficam guardados como estão. Suas rendas deste organizador são apagadas, e você volta a aparecer como quem falta nos meses abertos."
+        title="Parar de usar sua renda nesta Divisão?"
+        impact={WITHDRAW_IMPACT}
         confirmLabel="Parar de usar"
         loadingLabel="Parando…"
         onConfirm={async () => {
@@ -254,18 +244,23 @@ export function SplitScreen(props: SplitScreenProps) {
             if (!result.ok) return result.message;
             withdrawn.current = true;
             setToast(SPLIT_TOASTS.consentWithdrawn);
-            void load(view.month, true);
+            // Read again before closing, so "Aceitar" is there to take the focus.
+            await load(view.month, true);
             return null;
           } catch {
             return APP_MESSAGES.unexpected;
           }
         }}
         onClose={() => setWithdrawing(false)}
-        // After a withdrawal the button goes away with the consent: the focus goes to "Informar".
+        // After a withdrawal the button goes away with the consent: the focus goes to "Aceitar".
         returnFocus={() => {
-          const target = withdrawn.current ? openRef.current : withdrawRef.current;
+          const find = (testId: string) =>
+            mainRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+          const target = withdrawn.current
+            ? (find("split-consent-accept") ?? find("income-card-link"))
+            : withdrawRef.current;
           withdrawn.current = false;
-          (target ?? openRef.current)?.focus();
+          target?.focus();
         }}
         testId="withdraw-dialog"
       />

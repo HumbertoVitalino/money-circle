@@ -8,7 +8,7 @@
 // 5. the whole text is built before it is returned: a failure in any window is an error and no
 //    partial file (NFR9.24).
 import type { CategoriesPortV1 } from "@/categories/contracts/categories-port.v1";
-import type { LedgerPortV1, TransactionViewV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { ExpenseViewV2, LedgerPortV2 } from "@/ledger/contracts/ledger-port.v2";
 import { csvLines, csvStart, type ExportRow, exportFileName } from "@/monthly-overview/domain/csv";
 import { orderForExport } from "@/monthly-overview/domain/export-order";
 import { exportWindows } from "@/monthly-overview/domain/month-window";
@@ -25,10 +25,7 @@ const FORMER_MEMBER = "ex-membro";
 
 export interface ExportDeps {
   organizers: Pick<OrganizersPortV1, "listMyOrganizers" | "getMembershipLabels">;
-  ledger: Pick<
-    LedgerPortV1,
-    "ensureMonth" | "getTransactionMonthRange" | "listTransactionsForExport"
-  >;
+  ledger: Pick<LedgerPortV2, "ensureMonth" | "getTransactionMonthRange" | "listExpensesForExport">;
   categories: Pick<CategoriesPortV1, "getCategoryNames">;
   now?: () => Date;
 }
@@ -65,7 +62,7 @@ export async function exportTransactions(deps: ExportDeps): Promise<Result<Expor
   let content = csvStart();
   let rowCount = 0;
   for (const window of exportWindows(range.value.first, range.value.last)) {
-    const views = await deps.ledger.listTransactionsForExport(ids, window.from, window.to);
+    const views = await deps.ledger.listExpensesForExport(ids, window.from, window.to);
     if (!views.ok) return views;
     const rows = await toExportRows(views.value, organizers, labels);
     if (!rows.ok) return rows;
@@ -78,7 +75,7 @@ export async function exportTransactions(deps: ExportDeps): Promise<Result<Expor
 type Row = ExportRow & { organizerId: string };
 
 async function toExportRows(
-  views: readonly TransactionViewV1[],
+  views: readonly ExpenseViewV2[],
   organizers: ReadonlyMap<string, OrganizerSummaryV1>,
   labels: LabelBook,
 ): Promise<Result<Row[]>> {
@@ -89,7 +86,6 @@ async function toExportRows(
       organizerId: v.organizerId,
       occurredOn: v.occurredOn,
       organizerName: organizers.get(v.organizerId)?.name ?? "",
-      kind: v.kind,
       categoryName: labels.categoryName(v.organizerId, v.categoryId),
       amountCents: v.amountCents,
       description: v.description,
@@ -100,7 +96,7 @@ async function toExportRows(
 
 interface LabelBook {
   /** Reads the category names and author labels of `views` not read in an earlier window. */
-  learn(views: readonly TransactionViewV1[]): Promise<Result<void>>;
+  learn(views: readonly ExpenseViewV2[]): Promise<Result<void>>;
   categoryName(organizerId: string, categoryId: string): string;
   authorLabel(organizerId: string, membershipId: string): string;
 }
@@ -115,7 +111,7 @@ function createLabelBook(deps: Pick<ExportDeps, "organizers" | "categories">): L
     return found;
   };
 
-  async function learnOrganizer(organizerId: string, views: readonly TransactionViewV1[]) {
+  async function learnOrganizer(organizerId: string, views: readonly ExpenseViewV2[]) {
     const categoryBook = bookOf(categories, organizerId);
     const authorBook = bookOf(authors, organizerId);
     const newCategories = unknown(

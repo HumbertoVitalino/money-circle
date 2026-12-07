@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { servicesFor } from "@/app/_server/use-cases";
-import type { LedgerPortV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { LedgerPortV2 } from "@/ledger/contracts/ledger-port.v2";
 import { exportTransactions } from "@/monthly-overview/application/export-transactions";
 import { closeDatabase } from "@/platform/db/client";
 import { type PersonSession, withPersonTransaction } from "@/platform/db/person-transaction";
@@ -24,8 +24,8 @@ afterAll(async () => {
 });
 
 type ExportLedger = Pick<
-  LedgerPortV1,
-  "ensureMonth" | "getTransactionMonthRange" | "listTransactionsForExport"
+  LedgerPortV2,
+  "ensureMonth" | "getTransactionMonthRange" | "listExpensesForExport"
 >;
 
 function exportFor(
@@ -154,10 +154,10 @@ describe("Pessoal and Casa (AC6.1.1–AC6.1.3)", () => {
     const failing = (ledger: ExportLedger): ExportLedger => ({
       ensureMonth: (...args) => ledger.ensureMonth(...args),
       getTransactionMonthRange: (...args) => ledger.getTransactionMonthRange(...args),
-      listTransactionsForExport: async (...args) => {
+      listExpensesForExport: async (...args) => {
         windows += 1;
         if (windows === 2) throw new Error("connection lost");
-        return ledger.listTransactionsForExport(...args);
+        return ledger.listExpensesForExport(...args);
       },
     });
     await expect(exportFor(ana, failing)).rejects.toThrow();

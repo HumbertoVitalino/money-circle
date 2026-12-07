@@ -80,7 +80,8 @@ describe("category actions (F2–F6)", () => {
 
     const screen = await loadCategories(sara);
     expect(screen.ok && screen.value.organizerId).toBe(organizerId);
-    expect(screen.ok && screen.value.categories).toHaveLength(16);
+    // 10 default expense categories and Pet (now Bichos); no income ones (intent 261206 BR4.1).
+    expect(screen.ok && screen.value.categories).toHaveLength(11);
     expect(await expenseNames(sara)).toContain("Bichos");
 
     await vi.waitFor(async () => {

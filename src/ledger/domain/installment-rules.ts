@@ -20,10 +20,11 @@ export const MAX_INSTALLMENTS = 24;
 
 /**
  * BR17.1: only an expense, 2 to 24 installments of at least 1 cent each, never combined with
- * "Repetir todo mês". The card is checked by the use case (an active card of the person).
+ * "Repetir todo mês". The card is checked by the use case (an active card of the person). Since
+ * intent 261206 (U1, BR4.1) any kind other than an expense is refused with VALIDATION.
  */
 export function validateInstallments(input: {
-  kind: "expense" | "income";
+  kind: string;
   totalAmountCents: number;
   installmentCount: number;
   recurring?: boolean;

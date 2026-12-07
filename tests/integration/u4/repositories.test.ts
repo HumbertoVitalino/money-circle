@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { sql, type SQL } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createInstallmentPurchaseRepository,
@@ -17,6 +16,7 @@ import {
 import { closeDatabase } from "@/platform/db/client";
 import { type PersonTx, withPersonTransaction } from "@/platform/db/person-transaction";
 import { adminSql, appServerSql, expectDbError, SQLSTATE } from "../support/db";
+import { explainOf } from "../support/explain";
 import { arrangeCard, arrangeSeries, ensureAs } from "../support/ledger";
 import { arrangeNamedPerson, arrangeShared, type NamedPerson } from "../support/organizers";
 
@@ -60,13 +60,13 @@ describe("a resend with the same key never duplicates (NFR9.16)", () => {
     const input = {
       transactionId: randomUUID(),
       organizerId: ana.space.organizerId,
-      kind: "income" as const,
+      kind: "expense" as const,
       amountCents: 400_000,
-      categoryId: ana.space.incomeCategoryId,
+      categoryId: ana.space.expenseCategoryId,
       occurredOn: "2026-11-05",
       authorMembershipId: ana.space.membershipId,
       idempotencyKey: key,
-      description: "Salário de novembro",
+      description: "Aluguel de novembro",
     };
     const result = await asAna(async (tx) => {
       const transactions = createTransactionRepository(tx);
@@ -80,7 +80,7 @@ describe("a resend with the same key never duplicates (NFR9.16)", () => {
       const stored = await transactions.findByIdempotencyKey(ana.space.membershipId, key);
       return { first, same, other, stored };
     });
-    expect(result.first).toMatchObject({ kind: "income", description: "Salário de novembro" });
+    expect(result.first).toMatchObject({ description: "Aluguel de novembro" });
     expect(result.same).toBeNull();
     expect(result.other).toBeNull();
     expect(result.stored).toMatchObject({ amountCents: 400_000, occurredOn: "2026-11-05" });
@@ -196,21 +196,19 @@ describe("volume: 10.000 transactions (NFR1.14, NFR1.15, NFR10.9)", () => {
   });
 
   beforeAll(async () => {
-    const seed = async (count: number, dates: string[], kind: "expense" | "income") => {
-      const category =
-        kind === "expense" ? ana.space.expenseCategoryId : ana.space.incomeCategoryId;
+    const seed = async (count: number, dates: string[]) => {
       await admin`
         insert into app.transaction (organizer_id, kind, amount_cents, category_id, occurred_on,
                                      author_membership_id, idempotency_key, created_at)
-        select ${ana.space.organizerId}, ${kind}, 100, ${category},
+        select ${ana.space.organizerId}, 'expense', 100, ${ana.space.expenseCategoryId},
                (${dates}::date[])[1 + (g % ${dates.length})],
                ${ana.space.membershipId}, gen_random_uuid(), now() - (g || ' seconds')::interval
         from generate_series(1, ${count}) as g`;
     };
-    // March 2025: 900 expenses and 100 incomes (1.000 in the month); 9.000 in the other months.
-    await seed(900, MONTH_DATES, "expense");
-    await seed(100, MONTH_DATES, "income");
-    await seed(9_000, OTHER_DATES, "expense");
+    // March 2025: 1.000 expenses (intent 261206: organizers hold no incomes); 9.000 in the other
+    // months.
+    await seed(1_000, MONTH_DATES);
+    await seed(9_000, OTHER_DATES);
     // Marks in March: a series from January and a 24x purchase of March.
     await arrangeSeries(admin, {
       organizerId: ana.space.organizerId,
@@ -265,10 +263,10 @@ describe("volume: 10.000 transactions (NFR1.14, NFR1.15, NFR10.9)", () => {
     return timings.sort((x, y) => x - y)[2]!;
   }
 
-  it("sums the month by kind in up to 100 ms", async () => {
+  it("sums the month's expenses in up to 100 ms", async () => {
     const totals = await asAna((tx) => createTransactionRepository(tx).sumByKind(period()));
-    // 900 × 100 + the March occurrence (1.000) + the first installment (10.000); 100 × 100.
-    expect(totals).toEqual({ expenseCents: 90_000 + 1_000 + 10_000, incomeCents: 10_000 });
+    // 1.000 × 100 + the March occurrence (1.000) + the first installment (10.000).
+    expect(totals).toEqual({ expenseCents: 100_000 + 1_000 + 10_000 });
     expect(
       await median(() => asAna((tx) => createTransactionRepository(tx).sumByKind(period()))),
     ).toBeLessThan(100);
@@ -325,12 +323,3 @@ describe("volume: 10.000 transactions (NFR1.14, NFR1.15, NFR10.9)", () => {
     for (const plan of Object.values(plans)) expect(plan).not.toContain('"Seq Scan"');
   });
 });
-
-/** EXPLAIN of a drizzle query with its parameters inlined (test-only, trusted values). */
-function explainOf(query: { sql: string; params: unknown[] }): SQL {
-  const text = query.sql.replace(/\$(\d+)/g, (_, index: string) => {
-    const value = query.params[Number(index) - 1];
-    return typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`;
-  });
-  return sql.raw(`explain (format json) ${text}`);
-}

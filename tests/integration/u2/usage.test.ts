@@ -89,24 +89,22 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const usageOf = (membershipId: string, kind: "expense" | "income" = "expense") =>
+const usageOf = (membershipId: string) =>
   withPersonTransaction(ana, (tx) =>
     createTransactionRepository(tx).countByCategory({
       organizerId: space.organizerId,
       authorMembershipId: membershipId,
-      kind,
     }),
   );
 
 describe("countByCategory (BR7.2)", () => {
-  it("counts only the given membership, organizer and kind, over the whole history", async () => {
+  it("counts only the given membership and organizer, over the whole history (intent 261206: no kind)", async () => {
     const usage = await usageOf(space.membershipId);
     expect(Object.fromEntries(usage.map((u) => [u.categoryId, u.uses]))).toEqual({
       [space.expenseCategoryId]: 1,
       [marketId]: 6_999,
       [petId]: 3_000,
     });
-    expect(await usageOf(space.membershipId, "income")).toEqual([]);
     // A membership of another organizer finds nothing in this one.
     expect(await usageOf(anaSharedMembershipId)).toEqual([]);
   });
@@ -131,7 +129,6 @@ describe("countByCategory (BR7.2)", () => {
       const query = buildUsageQuery(tx, {
         organizerId: space.organizerId,
         authorMembershipId: space.membershipId,
-        kind: "expense",
       }).toSQL();
       // Inlines the parameters for EXPLAIN (test-only, trusted values).
       const text = query.sql.replace(

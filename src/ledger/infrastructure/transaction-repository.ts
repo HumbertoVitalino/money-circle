@@ -10,7 +10,8 @@ import type { SplitMode } from "@/ledger/domain/transaction-rules";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { installmentPurchase, transaction } from "@/platform/db/schema";
 
-export type TransactionKind = "expense" | "income";
+/** Intent 261206, U1 (BR4.1): organizers hold only expenses; the column stays for the category key. */
+export type TransactionKind = "expense";
 
 export interface TransactionRecord {
   transactionId: string;
@@ -76,8 +77,8 @@ export interface PeriodInput {
   toDate: string;
 }
 
+/** Intent 261206, U1: the totals are expenses only (contract 2, MonthTotalsV2). */
 export interface KindTotals {
-  incomeCents: number;
   expenseCents: number;
 }
 
@@ -116,21 +117,20 @@ export interface TransactionRepository {
     limit: number;
   }): Promise<TransactionRecord[]>;
   /**
-   * How many transactions of a kind each category has in the organizer, counting only those
-   * authored by the given membership, over the whole history (BR7.2).
+   * How many expenses each category has in the organizer, counting only those authored by the
+   * given membership, over the whole history (BR7.2).
    */
   countByCategory(input: {
     organizerId: string;
     authorMembershipId: string;
-    kind: TransactionKind;
   }): Promise<{ categoryId: string; uses: number }[]>;
   /** U3. How many transactions the organizer has, for the delete confirmation (BR12.1). */
   countOrganizerTransactions(organizerId: string): Promise<number>;
-  /** U4. Income and expense sums of the period (BR14.9, NFR1.15). */
+  /** U4. The expense sum of the period (BR14.9, NFR1.15); only expenses since intent 261206. */
   sumByKind(input: PeriodInput): Promise<KindTotals>;
   /** U4. Expense sums per category of the period, archived categories included (BR14.9). */
   sumExpensesByCategory(input: PeriodInput): Promise<{ categoryId: string; totalCents: number }[]>;
-  /** U4. Income and expense sums per month of the period; months without rows are left out. */
+  /** U4. Expense sums per month of the period; months without rows are left out. */
   sumByMonth(input: PeriodInput): Promise<({ month: string } & KindTotals)[]>;
   /** U4. Every transaction of the organizers in the period, oldest first, with the marks. */
   listForExport(input: {
@@ -144,7 +144,7 @@ export interface TransactionRepository {
    */
   findMonthRange(organizerIds: string[]): Promise<DateRange | null>;
   /**
-   * U5. Income and expense sums of each organizer with transactions in [fromDate, toDate), in one
+   * U5. Expense sums of each organizer with transactions in [fromDate, toDate), in one
    * grouped query (BR19.7, NFR10.13); organizers without rows are left out.
    */
   sumByOrganizer(
@@ -321,7 +321,7 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
 
     async sumByKind(input) {
       const rows = await buildSumByKindQuery(tx, input);
-      return rows[0] ?? { incomeCents: 0, expenseCents: 0 };
+      return rows[0] ?? { expenseCents: 0 };
     },
 
     async sumExpensesByCategory(input) {
@@ -415,7 +415,6 @@ export function buildSumByOrganizerQuery(
   return tx
     .select({
       organizerId: transaction.organizerId,
-      incomeCents: amountSum("income"),
       expenseCents: amountSum("expense"),
     })
     .from(transaction)
@@ -443,7 +442,7 @@ function inPeriod({ organizerId, fromDate, toDate }: PeriodInput) {
  */
 export function buildSumByKindQuery(tx: PersonTx, input: PeriodInput) {
   return tx
-    .select({ incomeCents: amountSum("income"), expenseCents: amountSum("expense") })
+    .select({ expenseCents: amountSum("expense") })
     .from(transaction)
     .where(inPeriod(input));
 }
@@ -467,7 +466,7 @@ export function buildSplitExpensesQuery(tx: PersonTx, input: PeriodInput) {
 export function buildSumByMonthQuery(tx: PersonTx, input: PeriodInput) {
   const month = sql<string>`to_char(${transaction.occurredOn}, 'YYYY-MM')`;
   return tx
-    .select({ month, incomeCents: amountSum("income"), expenseCents: amountSum("expense") })
+    .select({ month, expenseCents: amountSum("expense") })
     .from(transaction)
     .where(inPeriod(input))
     .groupBy(month)
@@ -489,7 +488,7 @@ export function buildUsageQuery(
       and(
         eq(transaction.organizerId, input.organizerId),
         eq(transaction.authorMembershipId, input.authorMembershipId),
-        eq(transaction.kind, input.kind),
+        eq(transaction.kind, "expense"),
       ),
     )
     .groupBy(transaction.categoryId);

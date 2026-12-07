@@ -9,7 +9,7 @@ import { createOrganizerAction, switchOrganizerAction } from "../organizer-actio
 import { switcherBalancesAction } from "../overview-actions";
 import {
   chooseVisibilityAction,
-  saveIncomeAction,
+  giveConsentAction,
   splitMonthAction,
   withdrawConsentAction,
 } from "../split-actions";
@@ -20,7 +20,8 @@ export const metadata: Metadata = { title: "Divisão · Orçabeto" };
 export const dynamic = "force-dynamic";
 
 /**
- * T8 (F2): the Divisão of the current organizer, in the month of "?mes=YYYY-MM" or the current one
+ * T8 (F2; R8 of intent 261206 U1, where the income comes from the profile and this screen gives
+ * the consent): the Divisão of the current organizer, in the month of "?mes=YYYY-MM" or the current one
  * (BR19.6), read in one transaction (NFR1.21) and logged as split.view. Only in a shared organizer
  * with 2 or more active members (BR20.1): elsewhere, or after the membership ended, the person goes
  * back home, like the Members tab.
@@ -42,7 +43,7 @@ export default async function SplitPage({
       key={`${data.organizer.organizerId}:${data.view.month}`}
       initial={data}
       loadMonth={splitMonthAction}
-      saveIncome={saveIncomeAction}
+      giveConsent={giveConsentAction}
       chooseVisibility={chooseVisibilityAction}
       withdrawConsent={withdrawConsentAction}
       switcher={

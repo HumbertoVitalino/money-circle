@@ -107,7 +107,7 @@ describe("isolation with two people (NFR3.23, BR19.12)", () => {
       value: {
         summary: { expenseCents: 5_000, balanceCents: -5_000 },
         categories: [{ name: "Alimentação", totalCents: 5_000, percent: 100 }],
-        months: [{ month, incomeCents: 0, expenseCents: 5_000 }],
+        months: [{ month, expenseCents: 5_000 }],
       },
     });
   });

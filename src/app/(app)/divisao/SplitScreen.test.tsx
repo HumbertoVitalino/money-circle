@@ -15,8 +15,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-// T8 (F1, F2, F6), BR19.6, BR20.10–BR20.12, NFR8.6: the Divisão screen around the IncomeDialog
-// and the SplitPanel, with the month in the address and "Parar de usar minha renda".
+// R8 of intent 261206 U1 (F6–F9; BR2.3, BR3.1–BR3.3; AC1.2.1–AC1.2.5), BR19.6: the Divisão from
+// the profile income, with the consent, the visibility, the month in the address and "Parar de
+// usar minha renda nesta Divisão". There is no income to type here any more.
 
 const ORGANIZER = {
   organizerId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
@@ -31,43 +32,65 @@ function view(month: string, overrides: Partial<SplitView> = {}): SplitView {
     month,
     currentMonth: "2026-12",
     status: "complete",
-    splitTotalCents: 320_000,
+    splitTotalCents: 100_000,
     activeMemberCount: 2,
     members: [
       {
         membershipId: "m-ana",
         label: "Ana",
         isMe: false,
-        reported: true,
-        amountCents: null,
-        proportionBasisPoints: 6_000,
-        shareCents: 192_000,
+        ready: true,
+        missingReason: null,
+        incomeCents: null,
+        proportionBasisPoints: 4_000,
+        shareCents: 40_000,
       },
       {
         membershipId: "m-rafa",
         label: "Rafa",
         isMe: true,
-        reported: true,
-        amountCents: 400_000,
-        proportionBasisPoints: 4_000,
-        shareCents: 128_000,
+        ready: true,
+        missingReason: null,
+        incomeCents: 600_000,
+        proportionBasisPoints: 6_000,
+        shareCents: 60_000,
       },
     ],
     missingText: null,
+    keepRecordingText: null,
     frozenText: null,
     me: {
       membershipId: "m-rafa",
-      incomeCents: 400_000,
-      suggestedCents: 400_000,
-      suggested: false,
+      incomeCents: 600_000,
       visibility: "proportion",
       hasConsent: true,
       deductionWarning: true,
-      changeWarning: null,
+      noIncomeText: null,
       frozenReason: null,
     },
     ...overrides,
   };
+}
+
+function waiting(month = "2026-12"): SplitView {
+  const base = view(month);
+  return view(month, {
+    status: "missing",
+    missingText: "Falta o consentimento de Rafa.",
+    keepRecordingText: "Os gastos continuam sendo registrados.",
+    members: base.members.map((m) =>
+      m.isMe
+        ? {
+            ...m,
+            ready: false,
+            missingReason: "no-consent",
+            proportionBasisPoints: null,
+            shareCents: null,
+          }
+        : { ...m, proportionBasisPoints: null, shareCents: null },
+    ),
+    me: { ...base.me, hasConsent: false },
+  });
 }
 
 function page(v: SplitView = view("2026-12")): SplitPageData {
@@ -80,7 +103,7 @@ function setup(overrides: Partial<SplitScreenProps> = {}, initial = page()) {
   const props: SplitScreenProps = {
     initial,
     loadMonth: vi.fn(async ({ month }: { organizerId: string; month: string }) => ok(view(month))),
-    saveIncome: vi.fn(async () => ok({})),
+    giveConsent: vi.fn(async () => ok({ created: true })),
     chooseVisibility: vi.fn(async () => ok({})),
     withdrawConsent: vi.fn(async () => ok({})),
     ...overrides,
@@ -93,88 +116,110 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("SplitScreen (T8)", () => {
-  it("shows the Divisão tab current, the caller's income card and the split of the month (AC5.4.1)", () => {
+describe("SplitScreen (R8)", () => {
+  it("shows the tab, the profile income of the month and the computed split (AC1.2.1)", () => {
     setup();
     expect(screen.getByTestId("tab-split")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("organizer-name")).toHaveTextContent("Casa");
-    expect(screen.getByTestId("income-card")).toHaveTextContent("Sua renda de dezembro");
-    expect(screen.getByTestId("income-card-amount")).toHaveTextContent("R$ 4.000,00");
-    expect(screen.getByTestId("income-card-visibility")).toHaveTextContent(
-      "Visível: só a proporção",
-    );
-    expect(screen.getByTestId("income-open")).toHaveTextContent("Editar");
+    expect(screen.getByTestId("income-card")).toHaveTextContent("Sua renda no perfil em dezembro");
+    expect(screen.getByTestId("income-card-amount")).toHaveTextContent("R$ 6.000,00");
+    expect(screen.getByTestId("income-card-link")).toHaveAttribute("href", "/perfil/rendimentos");
+    expect(screen.queryByTestId("income-open")).not.toBeInTheDocument();
     expect(screen.getByTestId("split-panel")).toHaveAttribute("data-status", "complete");
-    expect(screen.getByTestId("split-total")).toHaveTextContent("R$ 3.200,00");
+    const rows = screen.getAllByTestId("split-member");
+    expect(rows[1]).toHaveTextContent("60,0%");
+    expect(rows[1]).toHaveTextContent("R$ 600,00");
+    expect(screen.getByTestId("split-visibility-proportion")).toBeChecked();
   });
 
-  it("without an income: 'não informada', Informar, the suggestion, and saving reads the month again (AC5.1.1, AC5.2.1)", async () => {
-    const initial = page(
-      view("2026-12", {
-        status: "missing",
-        missingText: "Falta a renda de dezembro de Rafa",
-        me: {
-          ...view("2026-12").me,
-          incomeCents: null,
-          suggestedCents: 380_000,
-          suggested: true,
-          hasConsent: false,
-        },
-      }),
+  it("waiting: who is missing, that expenses go on, and the consent with its text (AC1.2.2, AC1.2.3, AC1.2.5)", async () => {
+    const props = setup(
+      {
+        loadMonth: vi.fn(async ({ month }: { organizerId: string; month: string }) =>
+          ok(view(month)),
+        ),
+      },
+      page(waiting()),
     );
-    const props = setup({}, initial);
-    expect(screen.getByTestId("income-card-amount")).toHaveTextContent("não informada");
+    expect(screen.getByTestId("split-missing")).toHaveTextContent("Falta o consentimento de Rafa.");
+    expect(screen.getByTestId("split-keep-recording")).toHaveTextContent(
+      "Os gastos continuam sendo registrados.",
+    );
+    expect(screen.getByTestId("split-consent-text")).toHaveTextContent(
+      "Para dividir os gastos da Casa pela renda",
+    );
     expect(screen.queryByTestId("income-withdraw")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByTestId("income-open"));
-    const dialog = await screen.findByTestId("income-dialog");
-    expect(within(dialog).getByTestId("amount-input")).toHaveValue("3.800,00");
-    await userEvent.click(within(dialog).getByTestId("income-consent"));
-    await userEvent.click(within(dialog).getByTestId("income-save"));
+
+    await userEvent.click(screen.getByTestId("split-consent-accept"));
     await waitFor(() =>
-      expect(props.saveIncome).toHaveBeenCalledWith({
-        organizerId: ORGANIZER.organizerId,
-        month: "2026-12",
-        amountCents: 380_000,
-        visibility: "proportion",
-        acceptConsent: true,
-      }),
+      expect(props.giveConsent).toHaveBeenCalledWith({ organizerId: ORGANIZER.organizerId }),
     );
-    expect(await screen.findByTestId("toast")).toHaveTextContent("Renda salva.");
+    expect(await screen.findByTestId("toast")).toHaveTextContent(
+      "Sua renda do perfil passa a contar nesta Divisão.",
+    );
+    // The month is read again in place, without the loading state.
     expect(props.loadMonth).toHaveBeenCalledWith({
       organizerId: ORGANIZER.organizerId,
       month: "2026-12",
     });
-    // The month is read again in place: the card stays and keeps the focus (NFR8.6).
     expect(screen.queryByTestId("loading-state")).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("income-open")).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByTestId("split-panel")).toHaveAttribute("data-status", "complete"),
+    );
   });
 
-  it("shows the server message in the dialog when saving is refused, without Tentar de novo", async () => {
-    const saveIncome = vi.fn(async (): Promise<ActionResult<unknown>> => ({
-      ok: false,
-      kind: "validation",
-      reason: "income.frozen",
-      message: "Esta divisão foi guardada e não muda mais",
-    }));
-    setup({ saveIncome });
-    await userEvent.click(screen.getByTestId("income-open"));
-    const dialog = await screen.findByTestId("income-dialog");
-    await userEvent.clear(within(dialog).getByTestId("amount-input"));
-    await userEvent.type(within(dialog).getByTestId("amount-input"), "4100");
-    await userEvent.click(within(dialog).getByTestId("income-save"));
-    expect(await within(dialog).findByTestId("income-error")).toHaveTextContent(
-      "Esta divisão foi guardada e não muda mais",
+  it("without a source in the month: R$ 0,00 and the way to Perfil > Rendimentos (F6)", () => {
+    setup(
+      {},
+      page(
+        view("2026-12", {
+          me: {
+            ...view("2026-12").me,
+            incomeCents: 0,
+            noIncomeText: "Você ainda não tem renda no perfil para dezembro",
+          },
+        }),
+      ),
     );
-    expect(within(dialog).queryByTestId("income-retry")).not.toBeInTheDocument();
+    expect(screen.getByTestId("income-card-amount")).toHaveTextContent("R$ 0,00");
+    expect(screen.getByTestId("split-no-income")).toHaveTextContent(
+      "Você ainda não tem renda no perfil para dezembro.",
+    );
+    expect(screen.getByTestId("split-income-link")).toHaveAttribute("href", "/perfil/rendimentos");
+  });
+
+  it("keeps the server's refusal of the consent in text, with no toast", async () => {
+    const giveConsent = vi.fn(async (): Promise<ActionResult<unknown>> => ({
+      ok: false,
+      kind: "not_found",
+      message: "Não encontrado.",
+    }));
+    setup({ giveConsent }, page(waiting()));
+    await userEvent.click(screen.getByTestId("split-consent-accept"));
+    expect(await screen.findByTestId("split-consent-error")).toHaveTextContent("Não encontrado.");
     expect(screen.queryByTestId("toast")).not.toBeInTheDocument();
   });
 
-  it("asks for confirmation before 'Parar de usar minha renda' and withdraws the consent (F6)", async () => {
+  it("changes the visibility and reads the month again (F8)", async () => {
     const props = setup();
+    await userEvent.click(screen.getByTestId("split-visibility-amount"));
+    await waitFor(() =>
+      expect(props.chooseVisibility).toHaveBeenCalledWith({
+        organizerId: ORGANIZER.organizerId,
+        visibility: "amount",
+      }),
+    );
+    expect(await screen.findByTestId("toast")).toHaveTextContent("Preferência salva.");
+    expect(props.loadMonth).toHaveBeenCalled();
+  });
+
+  it("asks for confirmation before withdrawing the consent, then gives the focus to Aceitar (F9)", async () => {
+    const loadMonth = vi.fn(async () => ok(waiting()));
+    const props = setup({ loadMonth });
     await userEvent.click(screen.getByTestId("income-withdraw"));
     const dialog = await screen.findByTestId("withdraw-dialog");
     expect(within(dialog).getByTestId("withdraw-dialog-impact")).toHaveTextContent(
-      "Os meses já fechados ficam guardados como estão.",
+      "Sua renda no perfil não muda.",
     );
     // Cancelar keeps everything as it was.
     await userEvent.click(within(dialog).getByTestId("withdraw-dialog-cancel"));
@@ -190,9 +235,8 @@ describe("SplitScreen (T8)", () => {
     expect(await screen.findByTestId("toast")).toHaveTextContent(
       "Sua renda não é mais usada neste organizador.",
     );
-    expect(props.loadMonth).toHaveBeenCalled();
-    // The withdraw button goes away with the consent: the focus goes to the income card.
-    await waitFor(() => expect(screen.getByTestId("income-open")).toHaveFocus());
+    // The withdraw button goes away with the consent: the focus goes to "Aceitar".
+    await waitFor(() => expect(screen.getByTestId("split-consent-accept")).toHaveFocus());
   });
 
   it("keeps the confirmation open with the message when the withdrawal fails", async () => {
@@ -213,7 +257,7 @@ describe("SplitScreen (T8)", () => {
     expect(screen.queryByTestId("toast")).not.toBeInTheDocument();
   });
 
-  it("loads the previous month in place, keeps it in the address and shows it frozen (BR19.6, BR20.9)", async () => {
+  it("loads the previous month in place, keeps it in the address and shows it frozen (BR19.6, BR2.6)", async () => {
     let answer: (value: ActionResult<SplitView>) => void = () => {};
     const loadMonth = vi.fn(
       () => new Promise<ActionResult<SplitView>>((resolve) => (answer = resolve)),
@@ -241,10 +285,9 @@ describe("SplitScreen (T8)", () => {
     expect(await screen.findByRole("note")).toHaveTextContent(
       "Divisão guardada quando um membro saiu",
     );
-    expect(screen.getByTestId("income-card")).toHaveTextContent("Sua renda de novembro");
+    expect(screen.getByTestId("income-card")).toHaveTextContent("Sua renda no perfil em novembro");
+    expect(screen.getByTestId("income-frozen")).toHaveTextContent("não muda mais");
     expect(screen.getByTestId("tab-transactions")).toHaveAttribute("href", "/inicio?mes=2026-11");
-    await userEvent.click(screen.getByTestId("income-open"));
-    expect(await screen.findByTestId("income-frozen")).toHaveTextContent("não muda mais");
   });
 
   it("shows the failure with Tentar de novo, and not found once the person is no longer a member", async () => {

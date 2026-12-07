@@ -59,12 +59,6 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     const base = await world();
     const { w, record } = base;
     await record({ occurredOn: "2026-03-05", amountCents: 1_000 });
-    await record({
-      kind: "income",
-      categoryId: w.category(w.casa, "Salário", "income"),
-      occurredOn: "2026-03-06",
-      amountCents: 400_000,
-    });
     await record({ recurring: true, occurredOn: "2026-01-10", amountCents: 200_000 });
     const cardId = await addCard(w, ANA, { closingDay: 31 });
     await record({
@@ -76,12 +70,12 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     return base;
   }
 
-  it("ensures the month and sums by kind and by category, every kind of transaction included", async () => {
+  it("ensures the month and sums the expenses and by category, every kind of expense included", async () => {
     const { w } = await filled();
     const ledger = w.depsFor(CAIO).ledger;
     expect(await ledger.getMonthTotals(w.casa, "2026-03")).toEqual({
       ok: true,
-      value: { incomeCents: 400_000, expenseCents: 1_000 + 200_000 + 10_000 },
+      value: { expenseCents: 1_000 + 200_000 + 10_000 },
     });
     expect(await ledger.getMonthExpensesByCategory(w.casa, "2026-03")).toEqual({
       ok: true,
@@ -116,11 +110,7 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     const { w, record } = await filled();
     await record({ occurredOn: "2026-02-01" }, w.pessoal);
     const ledger = w.depsFor(ANA).ledger;
-    const exported = await ledger.listTransactionsForExport(
-      [w.casa, w.pessoal],
-      "2026-01",
-      "2026-03",
-    );
+    const exported = await ledger.listExpensesForExport([w.casa, w.pessoal], "2026-01", "2026-03");
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
     expect(exported.value.filter((t) => t.recurring).map((t) => t.occurredOn)).toEqual([
@@ -133,17 +123,15 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     ]);
     expect(exported.value.some((t) => t.organizerId === w.pessoal)).toBe(true);
     expect(
-      await w
-        .depsFor(CAIO)
-        .ledger.listTransactionsForExport([w.casa, w.pessoal], "2026-01", "2026-03"),
+      await w.depsFor(CAIO).ledger.listExpensesForExport([w.casa, w.pessoal], "2026-01", "2026-03"),
     ).toMatchObject({ error: { code: "NOT_FOUND" } });
   });
 
   it("U6: sums the split expenses of the ensured month, after the membership check (BR20.8)", async () => {
     const { w, record } = await filled();
     await record({ occurredOn: "2026-03-08", amountCents: 5_000, splitMode: "individual" });
-    // 1.000 + the series' 200.000 + the first installment's 10.000; incomes and individual ones
-    // never enter (AC5.3.2).
+    // 1.000 + the series' 200.000 + the first installment's 10.000; individual ones never enter
+    // (AC5.3.2).
     expect(await w.depsFor(ANA).ledger.getSplitExpensesTotal(w.casa, "2026-03")).toEqual({
       ok: true,
       value: { totalCents: 211_000 },
@@ -198,15 +186,15 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     expect(result).toEqual({
       ok: true,
       value: [
-        { organizerId: w.pessoal, incomeCents: 0, expenseCents: 7_000 },
-        { organizerId: w.casa, incomeCents: 0, expenseCents: 200_000 + 10_000 },
+        { organizerId: w.pessoal, expenseCents: 7_000 },
+        { organizerId: w.casa, expenseCents: 200_000 + 10_000 },
       ],
     });
     // February to April of the series were written once, by the ensure of Casa.
     expect(ana.ensured).toEqual([{ written: 3 }]);
     expect(await ana.ledger.getMonthTotalsByOrganizer([w.pessoal], "2025-01")).toEqual({
       ok: true,
-      value: [{ organizerId: w.pessoal, incomeCents: 0, expenseCents: 0 }],
+      value: [{ organizerId: w.pessoal, expenseCents: 0 }],
     });
   });
 
@@ -230,7 +218,7 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     const { w } = await filled();
     const ledger = w.depsFor(CAIO).ledger;
     await ledger.ensureMonth(w.casa, "2026-03");
-    const page = await ledger.listMonthTransactions(w.casa, "2026-03", { limit: 50 });
+    const page = await ledger.listMonthExpenses(w.casa, "2026-03", { limit: 50 });
     expect(page.ok && page.value.items.map((t) => [t.recurring, t.installment])).toEqual(
       expect.arrayContaining([
         [true, null],

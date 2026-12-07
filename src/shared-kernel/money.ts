@@ -69,8 +69,11 @@ export interface ProportionalInput {
   id: string;
   /** The weight: an income in integer cents, at least 1. */
   incomeCents: number;
-  /** When the income was reported: ISO-8601 instants in one format, compared as text. */
-  reportedAt: string;
+  /**
+   * Intent 261206, U1 (BR2.4): when the member gave the consent in the organizer, the tie-break
+   * of equal incomes. ISO-8601 instants in one format, compared as text.
+   */
+  consentAcceptedAt: string;
 }
 
 export interface ProportionalShare {
@@ -82,13 +85,16 @@ export interface ProportionalShare {
 }
 
 /**
- * The order in which the leftover cents are given (BR20.8): the largest income (the largest
- * proportion) first; on a tie, the one reported first; then the id, so the result is always the
- * same. The database (app.month_split, app.freeze_split_on_exit) uses this very order.
+ * The order in which the leftover cents are given (BR2.4): the largest income (the largest
+ * proportion) first; on a tie, the earliest consent in the organizer; then the smallest id
+ * (the membership id), so the result is always the same. The database (app.month_split,
+ * app.freeze_split_on_exit) uses this very order.
  */
 function leftoverOrder(a: ProportionalInput, b: ProportionalInput): number {
   if (a.incomeCents !== b.incomeCents) return b.incomeCents - a.incomeCents;
-  if (a.reportedAt !== b.reportedAt) return a.reportedAt < b.reportedAt ? -1 : 1;
+  if (a.consentAcceptedAt !== b.consentAcceptedAt) {
+    return a.consentAcceptedAt < b.consentAcceptedAt ? -1 : 1;
+  }
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
@@ -107,10 +113,9 @@ function distribute(total: bigint, weights: readonly bigint[], order: readonly n
 }
 
 /**
- * BR20.8, NFR5.4, NFR9.25: the proportion and the share of each income in `totalCents`, exact in
- * integers. The share is total × income ÷ sum of incomes, rounded down to the cent with BigInt
- * arithmetic; the leftover cents go one by one from the largest proportion, ties to the income
- * reported first. The proportions, in hundredths of a percentage point, follow the same rule, so
+ * BR2.4, NFR3.2: the proportion and the share of each income in `totalCents`, exact in integers.
+ * The share is total × income ÷ sum of incomes, rounded down to the cent with BigInt arithmetic;
+ * the leftover cents go one by one from the largest proportion, ties to the earliest consent. The proportions, in hundredths of a percentage point, follow the same rule, so
  * the shares add up to the total and the proportions to 100%. Answers in the input order.
  */
 export function splitProportionally(

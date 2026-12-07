@@ -201,22 +201,26 @@ describe("the new actions refuse another origin and a missing session (NFR14.5)"
 });
 
 describe("the flows of T4, T6 and T9 through the actions", () => {
-  it("records an income with a description, undoes it and undoes it again without error", async () => {
+  it("refuses an income, records an expense with a description, undoes it and undoes it again", async () => {
     const ana = await activatedPerson("Caio");
-    const [income] = await admin`select id from app.category
-                                 where organizer_id = ${ana.organizerId} and kind = 'income' limit 1`;
-    const recorded = await handleRecordTransaction(
-      {
-        organizerId: ana.organizerId,
-        amountCents: 400_000,
-        categoryId: income!.id,
-        idempotencyKey: randomUUID(),
-        kind: "income",
-        description: "Salário",
-      },
-      deps(ana),
-    );
-    expect(recorded).toMatchObject({ ok: true, value: { kind: "income", description: "Salário" } });
+    const [expense] = await admin`select id from app.category
+                                  where organizer_id = ${ana.organizerId} and kind = 'expense' limit 1`;
+    const input = {
+      organizerId: ana.organizerId,
+      amountCents: 400_000,
+      categoryId: expense!.id,
+      idempotencyKey: randomUUID(),
+      description: "Aluguel",
+    };
+    // Intent 261206 (BR4.1, AC1.5.2): the server refuses an income, writing nothing.
+    expect(
+      await handleRecordTransaction(
+        { ...input, kind: "income", idempotencyKey: randomUUID() },
+        deps(ana),
+      ),
+    ).toMatchObject({ ok: false, kind: "validation", reason: "kind.expenseOnly" });
+    const recorded = await handleRecordTransaction(input, deps(ana));
+    expect(recorded).toMatchObject({ ok: true, value: { description: "Aluguel" } });
     if (!recorded.ok) return;
     const target = { organizerId: ana.organizerId, transactionId: recorded.value.transactionId };
     expect(await handleUndoTransaction(target, deps(ana))).toEqual({

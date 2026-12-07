@@ -8,15 +8,16 @@ import {
   SQLSTATE,
 } from "../support/db";
 import {
+  addSource,
   arrangeExpense,
   arrangeIncomes,
   arrangeSplitCasa,
+  backdateOrganizer,
   endAndFreeze,
   frozenMonthsOf,
   giveConsent,
   leftoversOf,
   monthSplitAs,
-  reportIncome,
 } from "../support/income-split";
 import {
   arrangeCard,
@@ -31,7 +32,9 @@ import { arrangeNamedPerson } from "../support/organizers";
 // NFR3.28, NFR3.29, NFR7.15, NFR9.26 and BR20.7: the restricted paths of U6 against the local
 // Supabase: the split of a month without the hidden income, the private total no client can run,
 // the freeze in its three cases (valid, repeated, improper), the consent withdrawal and the
-// organizer cleanup as owner and as member; and the split mark copied by the U4 functions.
+// organizer cleanup as owner and as member; and the split mark copied by the U4 functions. Since
+// intent 261206 (U1) every income is the person's profile income (tests/integration/u1-income/
+// month-split.test.ts and freeze.test.ts hold the full rules).
 const admin = adminSql();
 const appServer = appServerSql();
 const refused = (promise: Promise<unknown>) =>
@@ -47,10 +50,15 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
     const month = await currentMonth(admin);
     await giveConsent(appServer, casa, ana!, "proportion");
     await giveConsent(appServer, casa, rafa!, "amount");
-    await reportIncome(appServer, casa, ana!, month, HIDDEN);
-    await reportIncome(appServer, casa, rafa!, month, SHOWN);
-    await arrangeExpense(admin, casa, { month, amountCents: 100_001 });
-    await arrangeExpense(admin, casa, { month, amountCents: 50_000, splitMode: "individual" });
+    await addSource(appServer, ana!, { startMonth: month, amountCents: HIDDEN });
+    await addSource(appServer, rafa!, { startMonth: month, amountCents: SHOWN });
+    await arrangeExpense(admin, casa, { month, amountCents: 100_001, day: 1 });
+    await arrangeExpense(admin, casa, {
+      month,
+      amountCents: 50_000,
+      splitMode: "individual",
+      day: 1,
+    });
 
     const split = await monthSplitAs(appServer, rafa!, casa.organizerId, month);
 
@@ -58,8 +66,8 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
     const members = split.members as Record<string, unknown>[];
     const anaRow = members.find((m) => m.membershipId === ana!.membershipId)!;
     const rafaRow = members.find((m) => m.membershipId === rafa!.membershipId)!;
-    expect(anaRow).toMatchObject({ reported: true, amountCents: null });
-    expect(rafaRow).toMatchObject({ reported: true, amountCents: SHOWN });
+    expect(anaRow).toMatchObject({ reported: true, incomeCents: null });
+    expect(rafaRow).toMatchObject({ reported: true, incomeCents: SHOWN });
     expect(Number(anaRow.shareCents) + Number(rafaRow.shareCents)).toBe(100_001);
     expect(Number(anaRow.proportionBasisPoints) + Number(rafaRow.proportionBasisPoints)).toBe(
       10_000,
@@ -74,8 +82,9 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
   it("gives 60% / R$ 1.920,00 and 40% / R$ 1.280,00 (AC5.4.1) and no share while someone is missing (AC5.5.1)", async () => {
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto", "Caio"]);
     const month = await currentMonth(admin);
-    await arrangeIncomes(appServer, casa, [{ month, amounts: [600_000, 400_000] }]);
-    await arrangeExpense(admin, casa, { month, amountCents: 320_000 });
+    // Caio gives the consent but has no income in his profile.
+    await arrangeIncomes(appServer, casa, month, [600_000, 400_000, undefined]);
+    await arrangeExpense(admin, casa, { month, amountCents: 320_000, day: 1 });
 
     const missing = await monthSplitAs(appServer, casa.members[0]!, casa.organizerId, month);
     expect(missing.status).toBe("missing");
@@ -108,8 +117,13 @@ describe("app.month_split (NFR3.28, BR20.8, BR20.10, BR20.12)", () => {
   it("answers no-split with proportions and without shares when nothing is split", async () => {
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
     const month = await currentMonth(admin);
-    await arrangeIncomes(appServer, casa, [{ month, amounts: [300_000, 300_000] }]);
-    await arrangeExpense(admin, casa, { month, amountCents: 9_000, splitMode: "individual" });
+    await arrangeIncomes(appServer, casa, month, [300_000, 300_000]);
+    await arrangeExpense(admin, casa, {
+      month,
+      amountCents: 9_000,
+      splitMode: "individual",
+      day: 1,
+    });
     const split = await monthSplitAs(appServer, casa.members[1]!, casa.organizerId, month);
     expect(split).toMatchObject({ status: "no-split", splitTotalCents: 0 });
     expect((split.members as Record<string, unknown>[]).map((m) => m.shareCents)).toEqual([
@@ -174,10 +188,8 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
     ];
     const month = await currentMonth(admin);
     const past = shiftMonth(month, -1);
-    await arrangeIncomes(appServer, casa, [
-      { month: past, amounts: [500_000, 300_000, 200_000] },
-      { month, amounts: [500_000, 300_000, 200_000] },
-    ]);
+    await backdateOrganizer(admin, casa.organizerId, past);
+    await arrangeIncomes(appServer, casa, past, [500_000, 300_000, 200_000]);
     await arrangeExpense(admin, casa, { month: past, amountCents: 10_000 });
 
     // Improper: an active membership, of someone else, outside an exit.
@@ -198,14 +210,15 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
       ),
     );
 
-    // Valid: the owner removes Caio and the freeze runs in the same transaction.
-    expect(await endAndFreeze(appServer, ana, caio, "removed")).toBe(2);
-    expect(await leftoversOf(admin, caio.membershipId)).toEqual({ incomes: 0, settings: 0 });
+    // Valid: the owner removes Caio and the freeze runs in the same transaction. The current
+    // month has nothing split, so only the past one is frozen (intent 261206 BR2.7).
+    expect(await endAndFreeze(appServer, ana, caio, "removed")).toBe(1);
+    expect(await leftoversOf(admin, caio.membershipId, caio.person.id)).toEqual({
+      settings: 0,
+      sources: 1,
+    });
     const frozen = await frozenMonthsOf(admin, casa.organizerId);
-    expect(frozen.map((f) => [f.month, f.reason, f.total])).toEqual([
-      [past, "removed", 10_000],
-      [month, "removed", 0],
-    ]);
+    expect(frozen.map((f) => [f.month, f.reason, f.total])).toEqual([[past, "removed", 10_000]]);
     for (const f of frozen) {
       expect(f.shares.reduce((sum, s) => sum + s.shareCents, 0)).toBe(f.total);
       expect(f.shares.reduce((sum, s) => sum + s.basisPoints, 0)).toBe(10_000);
@@ -222,12 +235,12 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
     expect(await frozenMonthsOf(admin, casa.organizerId)).toEqual(frozen);
   });
 
-  it("refuses a membership ended in another transaction that still has incomes", async () => {
+  it("refuses a membership ended in another transaction that still has its consent", async () => {
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
     const [, beto] = casa.members;
     const month = await currentMonth(admin);
-    await arrangeIncomes(appServer, casa, [{ month, amounts: [100_000, 100_000] }]);
-    // Ended without its reaction (as if the incomes were left behind).
+    await arrangeIncomes(appServer, casa, month, [100_000, 100_000]);
+    // Ended without its reaction (as if the consent were left behind).
     await asPerson(
       appServer,
       beto!.person.id,
@@ -245,15 +258,13 @@ describe("app.freeze_split_on_exit (NFR3.29, NFR9.26)", () => {
 });
 
 describe("app.withdraw_income_consent (BR20.6, NFR7.15)", () => {
-  it("freezes the closed months, then deletes the incomes and the preference of the caller", async () => {
+  it("freezes the ready months, then deletes the preference of the caller, never her income", async () => {
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
     const [ana, beto] = casa.members;
     const month = await currentMonth(admin);
     const past = shiftMonth(month, -1);
-    await arrangeIncomes(appServer, casa, [
-      { month: past, amounts: [700_000, 300_000] },
-      { month, amounts: [700_000] },
-    ]);
+    await backdateOrganizer(admin, casa.organizerId, past);
+    await arrangeIncomes(appServer, casa, past, [700_000, 300_000]);
     await arrangeExpense(admin, casa, { month: past, amountCents: 10_001 });
 
     const frozen = await asPerson(appServer, beto!.person.id, async (tx) => {
@@ -263,7 +274,10 @@ describe("app.withdraw_income_consent (BR20.6, NFR7.15)", () => {
     });
 
     expect(frozen).toBe(1);
-    expect(await leftoversOf(admin, beto!.membershipId)).toEqual({ incomes: 0, settings: 0 });
+    expect(await leftoversOf(admin, beto!.membershipId, beto!.person.id)).toEqual({
+      settings: 0,
+      sources: 1,
+    });
     const [snapshot] = await frozenMonthsOf(admin, casa.organizerId);
     expect(snapshot).toMatchObject({ month: past, reason: "consent-withdrawn", total: 10_001 });
     // The centavo goes to the 70% (AC5.4.2); the snapshot tables keep no income column.
@@ -272,9 +286,14 @@ describe("app.withdraw_income_consent (BR20.6, NFR7.15)", () => {
       select column_name from information_schema.columns
       where table_schema = 'app' and table_name in ('split_snapshot', 'split_snapshot_share')`;
     expect(columns.map((c) => c.column_name)).not.toContain("amount_cents");
-    // Beto is "missing" again in the open month.
+    // Beto is "missing" his consent again in the open month.
     const open = await monthSplitAs(appServer, ana!, casa.organizerId, month);
     expect(open.status).toBe("missing");
+    expect(
+      (open.members as Record<string, unknown>[]).find(
+        (m) => m.membershipId === beto!.membershipId,
+      ),
+    ).toMatchObject({ missingReason: "no-consent" });
     // An outsider cannot withdraw anything.
     const outsider = await arrangeNamedPerson(appServer, admin, "x", "Xavier");
     await refused(
@@ -288,12 +307,13 @@ describe("app.withdraw_income_consent (BR20.6, NFR7.15)", () => {
 });
 
 describe("app.delete_organizer_income_split (BR20.13, NFR9.26)", () => {
-  it("only the active owner deletes incomes, preferences and frozen months; repeating finds nothing", async () => {
+  it("only the active owner deletes preferences and frozen months; repeating finds nothing", async () => {
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto", "Caio"]);
     const [ana, beto, caio] = casa.members;
     const month = await currentMonth(admin);
-    await arrangeIncomes(appServer, casa, [{ month, amounts: [1_000, 2_000, 3_000] }]);
-    await endAndFreeze(appServer, caio!, caio!);
+    await arrangeIncomes(appServer, casa, month, [1_000, 2_000, 3_000]);
+    await arrangeExpense(admin, casa, { month, amountCents: 600, day: 1 });
+    expect(await endAndFreeze(appServer, caio!, caio!)).toBe(1);
     const call = (personId: string) =>
       asPerson(
         appServer,
@@ -306,10 +326,12 @@ describe("app.delete_organizer_income_split (BR20.13, NFR9.26)", () => {
     await call(ana!.person.id);
 
     const [row] = await admin`
-      select (select count(*)::int from app.monthly_income where organizer_id = ${casa.organizerId}) as incomes,
-             (select count(*)::int from app.income_sharing_settings where organizer_id = ${casa.organizerId}) as settings,
-             (select count(*)::int from app.split_snapshot where organizer_id = ${casa.organizerId}) as snapshots`;
-    expect(row).toEqual({ incomes: 0, settings: 0, snapshots: 0 });
+      select (select count(*)::int from app.income_sharing_settings where organizer_id = ${casa.organizerId}) as settings,
+             (select count(*)::int from app.split_snapshot where organizer_id = ${casa.organizerId}) as snapshots,
+             (select count(*)::int from app.income_source
+               where person_id = any(${[ana!.person.id, beto!.person.id]}::uuid[])) as sources`;
+    // The members' profile incomes are theirs and stay (ADR-016).
+    expect(row).toEqual({ settings: 0, snapshots: 0, sources: 2 });
   });
 });
 

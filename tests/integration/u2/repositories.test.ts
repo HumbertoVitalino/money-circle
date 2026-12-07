@@ -13,7 +13,8 @@ import {
 } from "../support/db";
 
 // BR6.2, BR6.4, NFR9.9: the U2 writes of the category repository against the local Supabase.
-// arrangePersonalSpace creates "Alimentação" (expense, position 0) and "Salário" (income, 10).
+// arrangePersonalSpace creates "Alimentação" (expense, position 0); since intent 261206 (BR4.1)
+// organizers have no income category.
 const admin = adminSql();
 const appServer = appServerSql();
 const extraHandles: DatabaseHandle[] = [];
@@ -49,12 +50,10 @@ describe("insert", () => {
     const created = await repositoryFor(person, async (categories) => [
       await categories.insert({ organizerId, kind: "expense", name: "Pet" }),
       await categories.insert({ organizerId, kind: "expense", name: "Viagem" }),
-      await categories.insert({ organizerId, kind: "income", name: "Pet" }),
     ]);
     expect(created).toMatchObject([
       { name: "Pet", kind: "expense", sortOrder: 1, isDefault: false, archivedAt: null },
       { name: "Viagem", kind: "expense", sortOrder: 2 },
-      { name: "Pet", kind: "income", sortOrder: 11 },
     ]);
   });
 
@@ -70,13 +69,11 @@ describe("insert", () => {
         "Alimentação",
         space.expenseCategoryId,
       ),
-      otherKind: await categories.findByName(organizerId, "income", "Alimentação"),
       after: await categories.insert({ organizerId, kind: "expense", name: "Pet" }),
     }));
     expect(result.duplicate).toBeNull();
     expect(result.found?.categoryId).toBe(space.expenseCategoryId);
     expect(result.itself).toBeNull();
-    expect(result.otherKind).toBeNull();
     expect(result.after?.name).toBe("Pet");
   });
 
@@ -172,7 +169,6 @@ describe("archive, restore and listing", () => {
     expect(result.all.map((c) => [c.kind, c.name, c.archivedAt !== null])).toEqual([
       ["expense", "Alimentação", true],
       ["expense", "Pet", false],
-      ["income", "Salário", false],
     ]);
     expect(result.after.map((c) => c.name)).toEqual(["Alimentação", "Pet"]);
   });

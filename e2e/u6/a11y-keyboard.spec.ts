@@ -3,17 +3,18 @@ import { devices, expect, type Page, test } from "@playwright/test";
 import { currentMonth } from "../support/ledger";
 import {
   addExpense,
+  addSource,
   openSplit,
-  setIncome,
+  setProfileIncome,
   sharedOrganizer,
   signedInMembers,
 } from "../support/income-split";
 import { resetAuthAttempts } from "../support/organizers";
 
-// NFR8.6: no WCAG 2.1 AA violation in the Divisão (T8) with the income dialog, the
-// withdrawal confirmation and the band of the organizer; informing the income and marking an
-// expense as individual with the keyboard only. Keyboard use is checked on a desktop browser, as
-// in U1–U5.
+// NFR8.6: no WCAG 2.1 AA violation in the Divisão (T8) with the consent request, the visibility
+// choice and the withdrawal confirmation; accepting the consent and marking an expense as
+// individual with the keyboard only. Keyboard use is checked on a desktop browser, as in U1–U5.
+// Since intent 261206 (U1) the income comes from the profile, so there is no income dialog here.
 test.use({ ...devices["Desktop Chrome"] });
 
 test.beforeEach(async () => {
@@ -44,67 +45,59 @@ async function tabUntil(page: Page, testId: string) {
   await expect(target).toBeFocused();
 }
 
-test("Divisão, diálogo da renda e faixa sem violação AA (NFR8.6)", async ({ page, browser }) => {
+test("Divisão, consentimento e confirmação sem violação AA (NFR8.6)", async ({ page, browser }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const [ana, rafa] = await signedInMembers(page, browser, ["Ana", "Rafa"]);
   const casa = await sharedOrganizer([ana!.account.email, rafa!.account.email]);
   const month = currentMonth();
-  await setIncome(casa, rafa!.account.email, month, 400_000);
+  await setProfileIncome(casa, rafa!.account.email, month, 400_000);
+  await addSource(ana!.account.email, { startMonth: month, amountCents: 600_000 });
   await addExpense(casa, rafa!.account.email, {
     amountCents: 320_000,
     occurredOn: `${month}-01`,
     splitMode: "split",
   });
 
-  await page.reload();
-  await expect(page.getByTestId("pending-income")).toBeVisible();
-  await expectNoViolations(page, "início com a faixa de renda pendente (T3)");
-
   await openSplit(page);
   await expect(page.getByTestId("split-missing")).toBeVisible();
-  await expectNoViolations(page, "Divisão com renda faltando (T8)");
+  await expect(page.getByTestId("split-consent-text")).toBeVisible();
+  await expectNoViolations(page, "Divisão com o consentimento faltando (T8)");
 
-  await page.getByTestId("income-open").click();
-  await expect(page.getByTestId("income-dialog")).toBeVisible();
-  await expect(page.getByTestId("income-deduction")).toBeVisible();
-  await expectNoViolations(page, "diálogo da renda com consentimento (T8)");
-  await page.getByTestId("amount-input").fill("6000");
-  await page.getByTestId("income-consent").check();
-  await page.getByTestId("income-save").click();
+  await page.getByTestId("split-consent-accept").click();
   await expect(page.getByTestId("split-panel")).toHaveAttribute("data-status", "complete");
-  await expectNoViolations(page, "Divisão completa (T8)");
+  await expect(page.getByTestId("split-deduction-warning")).toBeVisible();
+  await expectNoViolations(page, "Divisão completa, com a escolha de quem vê (T8)");
 
   await page.getByTestId("income-withdraw").click();
   await expect(page.getByTestId("withdraw-dialog")).toBeVisible();
-  await expectNoViolations(page, "confirmação de parar de usar a renda (F6)");
+  await expectNoViolations(page, "confirmação de parar de usar a renda (F9)");
   await page.keyboard.press("Escape");
   await rafa!.close();
 });
 
-test("informa a renda e marca uma despesa como individual só com o teclado (NFR8.6)", async ({
+test("aceita o consentimento e marca uma despesa como individual só com o teclado (NFR8.6)", async ({
   page,
   browser,
 }) => {
   const [ana, rafa] = await signedInMembers(page, browser, ["Ana", "Rafa"]);
   const casa = await sharedOrganizer([ana!.account.email, rafa!.account.email]);
-  await setIncome(casa, rafa!.account.email, currentMonth(), 400_000);
+  const month = currentMonth();
+  await setProfileIncome(casa, rafa!.account.email, month, 400_000);
+  await addSource(ana!.account.email, { startMonth: month, amountCents: 600_000 });
   await rafa!.close();
 
-  // The income (T8): open the dialog, type, accept the consent and save with the keyboard.
+  // The consent (T8): reach "Aceitar" and accept it with the keyboard, then choose who sees.
   await openSplit(page);
-  await tabUntil(page, "income-open");
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("income-dialog")).toBeVisible();
-  await tabUntil(page, "amount-input");
-  await page.keyboard.type("6000");
-  await tabUntil(page, "income-consent");
-  await page.keyboard.press("Space");
-  await expect(page.getByTestId("income-consent")).toBeChecked();
-  await tabUntil(page, "income-save");
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("toast")).toHaveText("Renda salva.");
   await expect(page.getByTestId("income-card-amount")).toHaveText("R$ 6.000,00");
-  await expect(page.getByTestId("income-open")).toBeFocused();
+  await tabUntil(page, "split-consent-accept");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("toast")).toHaveText(
+    "Sua renda do perfil passa a contar nesta Divisão.",
+  );
+  await tabUntil(page, "split-visibility-proportion");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("split-visibility-amount")).toBeChecked();
+  await expect(page.getByTestId("toast")).toHaveText("Preferência salva.");
 
   // The expense marked "Individual" in "Mais opções" (T4): the radio group is one Tab stop and
   // the arrows choose inside it.

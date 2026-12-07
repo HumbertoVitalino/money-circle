@@ -25,7 +25,7 @@ interface Arranged {
   space: PersonalSpace;
 }
 
-/** An organizer with its owner, two categories and one transaction. */
+/** An organizer with its owner, one expense category and one transaction (intent 261206). */
 async function arrange(): Promise<Arranged> {
   const person = await createAuthUser("a");
   return { person, space: await arrangePersonalSpace(appServer, person) };
@@ -59,7 +59,7 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
       await cleanup(tx, mine.space.organizerId);
     });
     expect(await categoryCount(mine.space.organizerId)).toBe(0);
-    expect(await categoryCount(other.space.organizerId)).toBe(2);
+    expect(await categoryCount(other.space.organizerId)).toBe(1);
     // Repeating it in a new transaction finds no row and is not an error.
     await asPerson(appServer, mine.person.id, (tx) => cleanup(tx, mine.space.organizerId));
   });
@@ -85,8 +85,8 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
       asPerson(appServer, ended.person.id, (tx) => cleanup(tx, ended.space.organizerId)),
       SQLSTATE.insufficientPrivilege,
     );
-    expect(await categoryCount(space.organizerId)).toBe(2);
-    expect(await categoryCount(ended.space.organizerId)).toBe(2);
+    expect(await categoryCount(space.organizerId)).toBe(1);
+    expect(await categoryCount(ended.space.organizerId)).toBe(1);
   });
 
   it("succeeds when the transactions are deleted later in the same transaction", async () => {
@@ -109,7 +109,7 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
       asPerson(appServer, person.id, (tx) => cleanup(tx, space.organizerId)),
       SQLSTATE.foreignKeyViolation,
     );
-    expect(await categoryCount(space.organizerId)).toBe(2);
+    expect(await categoryCount(space.organizerId)).toBe(1);
     expect(
       await admin`select 1 from app.transaction where organizer_id = ${space.organizerId}`,
     ).toHaveLength(1);
@@ -131,7 +131,7 @@ describe("app.delete_organizer_categories (BR8.3)", () => {
         throw new Error("failed after the cleanup");
       }),
     ).rejects.toThrow("failed after the cleanup");
-    expect(await categoryCount(space.organizerId)).toBe(2);
+    expect(await categoryCount(space.organizerId)).toBe(1);
 
     // Published twice through the real registry: everything goes, with no error.
     await withPersonTransaction(person, async (tx) => {

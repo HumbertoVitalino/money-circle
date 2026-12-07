@@ -1,53 +1,61 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { recordTransaction } from "@/ledger/application/record-transaction";
 import { createEvent } from "@/platform/events/events.v1";
 import { ANA, CAIO, createSplitWorld, DAVI, type SplitWorld } from "@/testing/income-split-harness";
-import { saveIncome } from "./manage-income";
+import { giveConsent } from "./manage-income";
 import { onMembershipEnded } from "./on-membership-ended";
 
-// F5, BR20.9, BR20.13, NFR9.26: the IncomeSplit reaction to MembershipEnded, over the in-memory
-// stand-in of app.freeze_split_on_exit.
+// Intent 261206, U1 (F10, BR2.7, BR2.8): the IncomeSplit reaction to MembershipEnded, over the
+// in-memory stand-in of app.freeze_split_on_exit with the profile incomes and the end mark.
 
+/** October ready for everyone; November waits for Davi's income (his source ends in October). */
 async function closedOctober(w: SplitWorld) {
+  w.addSource(ANA, { startMonth: "2026-10", amountCents: 300_000 });
+  w.addSource(CAIO, { startMonth: "2026-10", amountCents: 300_000 });
+  w.addSource(DAVI, { startMonth: "2026-10", amountCents: 300_000, endMonth: "2026-10" });
   for (const person of [ANA, CAIO, DAVI]) {
-    await saveIncome(
-      { organizerId: w.casa, month: "2026-10", amountCents: 300_000, acceptConsent: true },
-      w.splitDeps(person),
-    );
+    await giveConsent({ organizerId: w.casa }, w.splitDeps(person));
   }
-  // November is open: Davi did not report it.
-  for (const person of [ANA, CAIO]) {
-    await saveIncome(
-      { organizerId: w.casa, month: "2026-11", amountCents: 300_000 },
-      w.splitDeps(person),
+  for (const occurredOn of ["2026-10-05", "2026-11-05"]) {
+    const recorded = await recordTransaction(
+      {
+        organizerId: w.casa,
+        amountCents: 30_001,
+        categoryId: w.category(w.casa, "Moradia"),
+        idempotencyKey: randomUUID(),
+        occurredOn,
+      },
+      w.depsFor(ANA).deps,
     );
+    if (!recorded.ok) throw new Error(`setup failed: ${recorded.error.reason}`);
   }
 }
 
 const ended = (organizerId: string, membershipId: string) =>
   createEvent("MembershipEnded", { organizerId, membershipId, reason: "left" });
 
-describe("onMembershipEnded (BR20.9, BR20.13)", () => {
-  it("freezes the closed months, then deletes the membership's incomes and preference", async () => {
+describe("onMembershipEnded (BR2.7)", () => {
+  it("freezes the ready months with the leaving member's income, then deletes her consent", async () => {
     const w = await createSplitWorld("2026-11-20T15:00:00.000Z", { withDavi: true });
     await closedOctober(w);
     const caio = w.endMembership(w.casa, CAIO);
     const onFrozen = vi.fn();
 
-    await onMembershipEnded(ended(w.casa, caio), {
-      split: w.splitDeps(ANA).split,
-      onFrozen,
-    });
+    await onMembershipEnded(ended(w.casa, caio), { split: w.splitDeps(ANA).split, onFrozen });
 
     expect(onFrozen).toHaveBeenCalledWith(1);
     expect(w.store.snapshots).toMatchObject([
-      { month: "2026-10", reason: "left", reasonMembershipId: caio },
+      { month: "2026-10", reason: "left", reasonMembershipId: caio, splitTotalCents: 30_001 },
     ]);
     expect(w.store.snapshots[0]!.shares).toHaveLength(3);
-    expect(w.store.incomes.some((i) => i.membershipId === caio)).toBe(false);
+    expect(w.store.snapshots[0]!.shares.reduce((sum, s) => sum + s.shareCents, 0)).toBe(30_001);
     expect(w.store.incomeSettings.some((s) => s.membershipId === caio)).toBe(false);
+    // The profile income belongs to PersonalIncome: the freeze never deletes it.
+    expect(w.store.incomeSources.filter((s) => s.personId === CAIO)).toHaveLength(1);
   });
 
-  it("repeating it does nothing and the first freeze stays (NFR9.26)", async () => {
+  it("repeating it does nothing and the first freeze stays", async () => {
     const w = await createSplitWorld("2026-11-20T15:00:00.000Z", { withDavi: true });
     await closedOctober(w);
     const caio = w.endMembership(w.casa, CAIO);
@@ -61,11 +69,18 @@ describe("onMembershipEnded (BR20.9, BR20.13)", () => {
     expect(w.store.snapshots).toEqual(first);
   });
 
-  it("fails, undoing the exit, when the membership is still active", async () => {
+  it("fails, undoing the exit, when the membership is still active or ended without its mark", async () => {
     const w = await createSplitWorld("2026-11-20T15:00:00.000Z", { withDavi: true });
+    await closedOctober(w);
     const davi = w.membershipOf(w.casa, DAVI);
     await expect(
       onMembershipEnded(ended(w.casa, davi), { split: w.splitDeps(ANA).split }),
     ).rejects.toMatchObject({ code: "42501" });
+    const caio = w.endMembership(w.casa, CAIO);
+    delete w.store.endMarks[caio];
+    await expect(
+      onMembershipEnded(ended(w.casa, caio), { split: w.splitDeps(ANA).split }),
+    ).rejects.toMatchObject({ code: "42501" });
+    expect(w.store.snapshots).toEqual([]);
   });
 });

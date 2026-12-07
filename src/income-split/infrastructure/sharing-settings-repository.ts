@@ -1,8 +1,9 @@
 // IncomeSplit infrastructure: IncomeSharingSettings repository over
 // `app.income_sharing_settings`, inside the person's transaction. Row Level Security lets the
-// person read, create and change only her own preference (NFR3.27). The row exists only with the
-// consent (Q3), whose moment `consent_accepted_at` is the column's default: the person has no
-// privilege to write it. It is deleted only by app.withdraw_income_consent or the cleanups.
+// person read, create and change only the preference of her own active membership (BR3.2). The
+// row exists only with the consent (BR3.1), whose moment `consent_accepted_at` is the column's
+// default, the server's clock: the person has no privilege to write it. It is deleted only by
+// app.freeze_split_on_exit (the consent withdrawal and the exits) or the organizer cleanup.
 import { eq, sql } from "drizzle-orm";
 import type { IncomeVisibility } from "@/income-split/domain/income";
 import type { PersonTx } from "@/platform/db/person-transaction";
@@ -16,15 +17,14 @@ export interface SharingSettingsRecord {
 }
 
 export interface SharingSettingsRepository {
-  /** The caller's own preference, or null before her first consent. */
+  /** The caller's own preference, or null without consent. */
   findOwn(membershipId: string): Promise<SharingSettingsRecord | null>;
-  /** Records the consent with the chosen visibility (BR20.6); nothing when it already exists. */
-  create(input: {
-    membershipId: string;
-    organizerId: string;
-    visibility: IncomeVisibility;
-  }): Promise<void>;
-  /** BR20.5; false when no row of the caller was visible to change. */
+  /**
+   * BR3.1: gives the consent with the visibility "proportion" and the server's time. False when
+   * it already existed (nothing changes) or the membership is not the caller's active one.
+   */
+  giveConsent(input: { membershipId: string; organizerId: string }): Promise<boolean>;
+  /** BR3.2; false when no row of the caller was visible to change. */
   updateVisibility(membershipId: string, visibility: IncomeVisibility): Promise<boolean>;
 }
 
@@ -46,12 +46,14 @@ export function createSharingSettingsRepository(tx: PersonTx): SharingSettingsRe
       return rows[0] ?? null;
     },
 
-    async create(input) {
+    async giveConsent(input) {
       // Raw SQL: only the columns the person may write (column privileges).
-      await tx.execute(sql`
+      const rows = await tx.execute<{ membership_id: string }>(sql`
         insert into app.income_sharing_settings (membership_id, organizer_id, visibility)
-        values (${input.membershipId}::uuid, ${input.organizerId}::uuid, ${input.visibility})
-        on conflict (membership_id) do nothing`);
+        values (${input.membershipId}::uuid, ${input.organizerId}::uuid, 'proportion')
+        on conflict (membership_id) do nothing
+        returning membership_id`);
+      return rows.length > 0;
     },
 
     async updateVisibility(membershipId, visibility) {

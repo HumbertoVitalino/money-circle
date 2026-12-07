@@ -49,6 +49,7 @@ export interface SeriesInput {
   organizerId: string;
   authorMembershipId: string;
   categoryId: string;
+  /** Intent 261206 (BR4.1): only "expense" is stored; another kind is refused by the check. */
   kind?: "expense" | "income";
   amountCents?: number;
   dayOfMonth?: number;

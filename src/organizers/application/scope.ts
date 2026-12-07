@@ -2,7 +2,7 @@
 // composition (src/app/_server/organizer-use-cases.ts) opens withPersonTransaction and builds the
 // scope over that `tx`; the unit tests build it over the in-memory repositories. Anything that
 // must not run inside the transaction (the sending counters, the email) is passed apart.
-import type { LedgerPortV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { LedgerPortV2 } from "@/ledger/contracts/ledger-port.v2";
 import type { OrganizersPortV1 } from "@/organizers/contracts/organizers-port.v1";
 import type { InvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import type { MembershipRepository } from "@/organizers/infrastructure/membership-repository";
@@ -15,7 +15,7 @@ export interface OrganizersScope {
   organizers: OrganizerRepository;
   memberships: MembershipRepository;
   invitations: InvitationRepository;
-  ledger: Pick<LedgerPortV1, "countOrganizerTransactions">;
+  ledger: Pick<LedgerPortV2, "countOrganizerTransactions">;
   /** Publishes an event whose subscribers run in the same transaction (contract 5). */
   publish: (event: DomainEventV1) => Promise<void>;
 }

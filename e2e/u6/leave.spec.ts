@@ -5,15 +5,15 @@ import {
   memberRow,
   monthName,
   openSplit,
-  setIncome,
+  setProfileIncome,
   sharedOrganizer,
   signedInMembers,
 } from "../support/income-split";
 import { openMembers, resetAuthAttempts } from "../support/organizers";
 
-// BR20.9, BR20.13 (MembershipEnded): a member leaves through the U3 screen; the closed month
-// stays frozen with the stored shares for those who stayed, and the open month goes on with
-// today's members.
+// BR20.9, BR20.13 (MembershipEnded), BR2.6: a member leaves through the U3 screen; the closed
+// month stays frozen with the stored shares for those who stayed, and the open month goes on with
+// today's members and their profile incomes.
 test.beforeEach(async () => {
   await resetAuthAttempts();
 });
@@ -24,14 +24,15 @@ test("um membro sai, e o mês fechado aparece congelado para quem ficou", async 
 }) => {
   const [ana, beto, caio] = await signedInMembers(page, browser, ["Ana", "Beto", "Caio"]);
   const emails = [ana!.account.email, beto!.account.email, caio!.account.email];
-  const casa = await sharedOrganizer(emails);
   const past = previousMonth();
+  // Casa exists since the month before, so that month can be frozen (NFR1.8).
+  const casa = await sharedOrganizer(emails, "Casa", past);
   const month = currentMonth();
-  // The month before is closed: the three reported. The current one only has Ana's income.
-  await setIncome(casa, ana!.account.email, past, 500_000);
-  await setIncome(casa, beto!.account.email, past, 300_000);
-  await setIncome(casa, caio!.account.email, past, 200_000);
-  await setIncome(casa, ana!.account.email, month, 500_000);
+  // The month before is closed: the three have a source in it. Beto's ended with that month, so
+  // the current one only lacks his income.
+  await setProfileIncome(casa, ana!.account.email, past, 500_000);
+  await setProfileIncome(casa, beto!.account.email, past, 300_000, { endMonth: past });
+  await setProfileIncome(casa, caio!.account.email, past, 200_000);
   await addExpense(casa, beto!.account.email, {
     amountCents: 100_000,
     occurredOn: `${past}-05`,
@@ -62,10 +63,8 @@ test("um membro sai, e o mês fechado aparece congelado para quem ficou", async 
   );
   await expect(memberRow(page, "Ana").getByTestId("split-member-share")).toHaveText("R$ 500,00");
   await expect(page.getByTestId("split-member-income")).toHaveCount(0);
-  // BR20.11: the income of a frozen month no longer changes.
-  await page.getByTestId("income-open").click();
+  // BR2.6: the profile income no longer changes a frozen month.
   await expect(page.getByTestId("income-frozen")).toContainText("não muda mais");
-  await page.getByTestId("income-close").click();
 
   // Beto sees the same frozen month.
   await openSplit(beto!.page, past);
@@ -76,11 +75,11 @@ test("um membro sai, e o mês fechado aparece congelado para quem ficou", async 
     "R$ 300,00",
   );
 
-  // The open month was not frozen: today's two members, with Beto missing.
+  // The open month was not frozen: today's two members, with Beto's income missing.
   await openSplit(page);
   await expect(page.getByTestId("split-panel")).toHaveAttribute("data-status", "missing");
   await expect(page.getByTestId("split-missing")).toHaveText(
-    `Falta a renda de ${monthName(month)} de Beto`,
+    `Falta a renda de Beto em ${monthName(month)}.`,
   );
   await expect(page.getByTestId("split-member")).toHaveCount(2);
   await beto!.close();

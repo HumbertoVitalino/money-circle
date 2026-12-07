@@ -66,7 +66,6 @@ describe("recordTransaction (F4)", () => {
     expect(result).toMatchObject({
       ok: true,
       value: {
-        kind: "expense",
         amountCents: 5000,
         organizerId,
         authorMembershipId: membership.id,
@@ -177,30 +176,38 @@ describe("full record of U4 (F1, BR14.1–BR14.3, BR15.1, BR17.1)", () => {
     return { world, record, ana };
   }
 
-  it("records an income with the date, the description and the chosen organizer made the last used", async () => {
+  it("records an expense with the date, the description and the chosen organizer made the last used", async () => {
     const { world, record } = await u4();
     const result = await record({
       organizerId: world.casa,
-      kind: "income",
-      categoryId: world.category(world.casa, "Salário", "income"),
+      categoryId: world.category(world.casa, "Moradia"),
       amountCents: 400_000,
       occurredOn: "2026-11-05",
-      description: "  Salário de novembro  ",
+      description: "  Aluguel de novembro  ",
     });
     expect(result).toMatchObject({
       ok: true,
       value: {
-        kind: "income",
         occurredOn: "2026-11-05",
-        description: "Salário de novembro",
+        description: "Aluguel de novembro",
         recurring: false,
         installment: null,
       },
     });
+    expect(result.ok && "kind" in result.value).toBe(false);
     const anaInCasa = world.store.memberships.find(
       (m) => m.organizerId === world.casa && m.personId === ANA,
     )!;
     expect(anaInCasa.lastUsedAt).not.toBeNull();
+  });
+
+  it("refuses an income with VALIDATION and writes nothing (intent 261206 BR4.1, AC1.5.2)", async () => {
+    const { world, record } = await u4();
+    expect(await record({ organizerId: world.casa, kind: "income" })).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", reason: "kind.expenseOnly" },
+    });
+    expect(world.store.transactions).toHaveLength(0);
   });
 
   it("refuses a date more than 12 months ahead and a recurring start more than 12 months back", async () => {
@@ -278,13 +285,10 @@ describe("full record of U4 (F1, BR14.1–BR14.3, BR15.1, BR17.1)", () => {
     expect(await record({ installments: { cardId: betoCard, count: 3 } })).toMatchObject({
       error: { reason: "installments.card" },
     });
+    // Intent 261206: an income is refused before the installments are looked at.
     expect(
-      await record({
-        kind: "income",
-        categoryId: world.category(world.pessoal, "Salário", "income"),
-        installments: { cardId: anaCard, count: 3 },
-      }),
-    ).toMatchObject({ error: { reason: "installments.expenseOnly" } });
+      await record({ kind: "income", installments: { cardId: anaCard, count: 3 } }),
+    ).toMatchObject({ error: { reason: "kind.expenseOnly" } });
     expect(
       await record({ recurring: true, installments: { cardId: anaCard, count: 3 } }),
     ).toMatchObject({ error: { reason: "installments.notRecurring" } });
@@ -312,7 +316,7 @@ describe("full record of U4 (F1, BR14.1–BR14.3, BR15.1, BR17.1)", () => {
   });
 });
 
-describe("listMonthTransactions (BR4.8)", () => {
+describe("listMonthExpenses (BR4.8)", () => {
   it("lists the month most recent first, 50 per page, with a cursor", async () => {
     const { store, organizerId, category } = await setup();
     const services = servicesFor(store, ANA);
@@ -336,7 +340,7 @@ describe("listMonthTransactions (BR4.8)", () => {
       idempotencyKey: randomUUID(),
     });
 
-    const first = await services.ledger.listMonthTransactions(organizerId, "2026-11", {
+    const first = await services.ledger.listMonthExpenses(organizerId, "2026-11", {
       limit: 50,
     });
     expect(first.ok).toBe(true);
@@ -346,7 +350,7 @@ describe("listMonthTransactions (BR4.8)", () => {
     expect(first.value.items[0]?.amountCents).toBe(119);
     expect(first.value.nextCursor).not.toBeNull();
 
-    const second = await services.ledger.listMonthTransactions(organizerId, "2026-11", {
+    const second = await services.ledger.listMonthExpenses(organizerId, "2026-11", {
       cursor: first.value.nextCursor ?? undefined,
       limit: 50,
     });
@@ -358,18 +362,16 @@ describe("listMonthTransactions (BR4.8)", () => {
   it("refuses a malformed month or cursor and a non-member", async () => {
     const { store, organizerId } = await setup();
     const ledger = servicesFor(store, ANA).ledger;
-    expect(await ledger.listMonthTransactions(organizerId, "2026-13", { limit: 50 })).toMatchObject(
-      {
-        error: { code: "VALIDATION", reason: "month.invalid" },
-      },
-    );
+    expect(await ledger.listMonthExpenses(organizerId, "2026-13", { limit: 50 })).toMatchObject({
+      error: { code: "VALIDATION", reason: "month.invalid" },
+    });
     expect(
-      await ledger.listMonthTransactions(organizerId, "2026-11", { cursor: "x", limit: 50 }),
+      await ledger.listMonthExpenses(organizerId, "2026-11", { cursor: "x", limit: 50 }),
     ).toMatchObject({
       error: { code: "VALIDATION", reason: "cursor.invalid" },
     });
     expect(
-      await servicesFor(store, BETO).ledger.listMonthTransactions(organizerId, "2026-11", {
+      await servicesFor(store, BETO).ledger.listMonthExpenses(organizerId, "2026-11", {
         limit: 50,
       }),
     ).toMatchObject({
@@ -380,7 +382,7 @@ describe("listMonthTransactions (BR4.8)", () => {
   it("returns an empty month without a cursor", async () => {
     const { store, organizerId } = await setup();
     expect(
-      await servicesFor(store, ANA).ledger.listMonthTransactions(organizerId, "2026-11", {
+      await servicesFor(store, ANA).ledger.listMonthExpenses(organizerId, "2026-11", {
         limit: 50,
       }),
     ).toEqual({

@@ -1,91 +1,122 @@
-# Inventário de Componentes — money-circle
+# Inventário de componentes
 
-Não há componentes de aplicação (serviços, módulos, rotas, tabelas). O inventário abaixo cobre o que existe: o design system Orçabeto, o ferramental shadcn e os arquivos de apoio. Os nomes dos títulos de nível 3 são os nomes canônicos dos componentes nesta base de conhecimento.
+Cada título de nível 3 abaixo é o nome exato do componente usado no bloco de escopo de `reverse-engineering-timestamp.md`.
 
-## Design system Orçabeto (`design-system/Orçabeto/`)
+## Componentes
 
-### Tokens
+### Platform
 
-- **Arquivos**: `tokens.json` (fonte), `tokens.css` (gerado), `api/tokens.md` (gerado)
-- **Responsabilidade**: definir cor (marca + semântica shadcn + `income`/`expense`/`gold-ink`, temas claro e escuro), tipografia (Fraunces, Inter, JetBrains Mono e 9 estilos), espaçamento em base 4, raio e sombra.
+- **Local**: `src/platform/`
+- **Responsabilidade**: infraestrutura transversal. `db/`: schema Drizzle de todas as tabelas, pool único (`client.ts`), caminho com a pessoa (`withPersonTransaction`), caminho sem pessoa (`withServerCall`, lista fechada de funções), erros (`SessionRevokedError`, `DatabaseUnavailableError`, `toDataAccessError`). `events/`: barramento em processo, eventos V1, registro de assinantes e catálogo AsyncAPI. `auth/`: identidade validada (`personId`, `sessionId`, email, nome) e cookies. `http/`: origem e cabeçalhos de segurança (CSP só `'self'`, exceção do `form-action` do Google). `rate-limit/`: limites de entrar, cadastrar, reenviar, convite e recuperação com chaves HMAC. `log/`: linha de log sem dados pessoais e métricas.
+- **Depende de**: drizzle-orm, postgres.js, @supabase/ssr, zod; os módulos de domínio só para montar o registro de eventos.
+- **Usado por**: todos os módulos e a camada web.
+
+### SharedKernel
+
+- **Local**: `src/shared-kernel/`
+- **Responsabilidade**: `Money` em centavos inteiros (`MAX_TRANSACTION_CENTS`, `splitCents`, `splitProportionally` com `bigint`), `MonthRef`/`CivilDate` no fuso `America/Sao_Paulo`, `Result` e auxiliares (`ok`, `fail`, `notFound`, `validation`, `isUuid`), formatação BRL, leitura do valor digitado.
 - **Depende de**: nada.
-- **Usado por**: todas as prévias de `components/`; a aplicação futura (via `globals.css`).
+- **Usado por**: todos os módulos de domínio, a camada web e o UiKit.
 
-### Logos
+### Account
 
-- **Arquivos**: `assets/Logos/orcabeto-mark.svg`, `orcabeto-mark-dark.svg`, `orcabeto-mark-mono.svg`, `assets/Logos/README.md`, `api/assets/Logos.md`
-- **Responsabilidade**: o símbolo "moeda com ç" em três versões (claro, escuro, uma cor) e as regras de uso (lockup com Fraunces 600, respiro mínimo, tamanho mínimo de 20px).
-- **Depende de**: valores de cor da paleta de marca (escritos diretamente nos SVGs).
-- **Usado por**: `Cover` (motivo da moeda), aplicação futura (cabeçalho, favicon).
+- **Local**: `src/account/`
+- **Responsabilidade**: perfil e ativação (`activate-person`), aceite versionado de política e termos (`policy-acceptance`, `legal/` com os textos `2026-12-v1`), sessão e inatividade (`session-meta`), tema, recuperação de senha e marcador de link usado, exclusão de conta tudo ou nada (`delete-account`, `redelete-accounts` para depois de uma restauração), **cartões da pessoa** (`manage-cards`, `card-repository`: nome de 1 a 40 caracteres, dia de fechamento 1 a 31, arquivar e restaurar, nunca apagar). Implementa `AccountPortV1`.
+- **Tabelas**: `user_profile`, `policy_acceptance`, `account_deletion_log`, `recovery_link_use`, `card`.
+- **Depende de**: Platform, SharedKernel.
+- **Usado por**: Ledger (dia de fechamento do cartão), camada web; assina `AccountDeleted` ("Ledger (U4)") para apagar os cartões.
 
-### Button
+### Organizers
 
-- **Arquivos**: `components/Button/README.md`, `components/Button/preview.html`, `api/components/Button.md`
-- **Responsabilidade**: `Button` do shadcn com as cores do Orçabeto; regra de uma ação `primary` por tela; variante própria `gold` só para o premium; `destructive` contornado com confirmação por `AlertDialog`; altura de 40px.
-- **Depende de**: Tokens; primitivo `Button` do shadcn (`buttonVariants`).
-- **Usado por**: ações de todas as telas ("Registrar gasto", "Convidar alguém", "Excluir").
+- **Local**: `src/organizers/`
+- **Responsabilidade**: organizador pessoal e compartilhados, vínculos (papéis `owner`/`member`, estados `active`/`ended`), último organizador usado, ordem do seletor, convites (código aleatório com hash, 7 dias, cotas de envio, email por SMTP), membros, sair, remover, excluir organizador, passagem de posse. Implementa `OrganizersPortV1`. Reage a `AccountActivated` (cria o "Pessoal") e a `AccountDeleted` (apaga ou passa adiante cada organizador da pessoa e publica `OrganizerDeleted`/`MembershipEnded`).
+- **Tabelas**: `organizer`, `membership`, `invitation`; `private.invite_quota`.
+- **Depende de**: Platform, SharedKernel, `LedgerPortV1.countOrganizerTransactions`.
+- **Usado por**: todos os módulos que exigem vínculo ativo.
 
-### BalanceCard
+### Categories
 
-- **Arquivos**: `components/BalanceCard/README.md`, `components/BalanceCard/preview.html`, `api/components/BalanceCard.md`
-- **Responsabilidade**: cartão de topo do organizador com nome (Fraunces), avatares dos membros (até 3 e "+N"), saldo do mês em `amount-xl`, entradas e saídas, e no máximo uma meta (barra `gold-500`).
-- **Depende de**: Tokens; `Card` e `Avatar` do shadcn; totais do mês já calculados pelo consumidor.
-- **Usado por**: tela do organizador (planejada).
+- **Local**: `src/categories/`
+- **Responsabilidade**: categorias por organizador e tipo, lista padrão (10 de gasto e 5 de entrada), nomes únicos sem diferenciar maiúsculas e acentos, "Outras" fixa, arquivar e restaurar, ordem do registro rápido pelas 5 mais usadas. Implementa `CategoriesPortV1`. Reage a `OrganizerCreated` e `OrganizerDeleted`.
+- **Tabelas**: `category`.
+- **Depende de**: Platform, SharedKernel, `OrganizersPortV1`, uso por categoria vindo do `LedgerPortV1.getCategoryUsage`.
+- **Usado por**: Ledger, MonthlyOverview, camada web.
 
-### QuickAdd
+### Ledger
 
-- **Arquivos**: `components/QuickAdd/README.md`, `components/QuickAdd/preview.html`, `api/components/QuickAdd.md`
-- **Responsabilidade**: registro em dois toques: valor com foco automático e teclado numérico, alternância Saída/Entrada (padrão Saída), chips das 5 categorias mais usadas e "Mais", data e organizador com padrão editável, toast "Gasto registrado." com "Desfazer".
-- **Depende de**: Tokens; Button; `Drawer`/`Dialog`, `Tabs` ou `ToggleGroup` e `Sonner` do shadcn; lista de categorias e histórico de uso da pessoa; último organizador usado.
-- **Usado por**: botão flutuante de registro (planejado).
+- **Local**: `src/ledger/`
+- **Responsabilidade**: lançamentos (gasto ou entrada) com idempotência, data, descrição, desfazer em 10 s, edição e exclusão por qualquer membro ativo; séries recorrentes (escritas pelo banco ao garantir o mês, "só este mês" ou "este e os próximos", encerrar); compras parceladas no cartão (2 a 24 parcelas, mês pela regra do fechamento, última parcela leva a diferença); marca `split_mode` (`split` por padrão em gasto de compartilhado, `individual` a pedido); lista paginada por cursor; totais do mês, por categoria, por mês, por organizador; soma dos gastos divididos; exportação. Implementa `LedgerPortV1`. Reage a `OrganizerDeleted`.
+- **Tabelas**: `transaction`, `recurring_series`, `installment_purchase`.
+- **Depende de**: Platform, SharedKernel, `OrganizersPortV1`, `CategoriesPortV1`, `AccountPortV1.getCardClosingDay`.
+- **Usado por**: IncomeSplit (`ensureMonth`), MonthlyOverview, Organizers (contagem), camada web.
 
-### TransactionRow
+### IncomeSplit
 
-- **Arquivos**: `components/TransactionRow/README.md`, `components/TransactionRow/preview.html`, `api/components/TransactionRow.md`
-- **Responsabilidade**: linha de lançamento com ícone lucide da categoria, descrição, metadados (quando e quem registrou, autor só em organizadores compartilhados) e valor com sinal explícito; toque abre edição em `Sheet`.
-- **Depende de**: Tokens; ícones lucide; `Sheet` do shadcn.
-- **Usado por**: lista de lançamentos (planejada).
+- **Local**: `src/income-split/`
+- **Responsabilidade**: renda mensal **por vínculo** num organizador compartilhado com 2 ou mais membros ativos (`requireSplit`), validação (valor positivo até o máximo, mês nunca futuro), sugestão do mês anterior, consentimento na primeira renda, visibilidade (`proportion` ou `amount`), aviso de dedução com exatamente 2 membros, estados do mês (`frozen`, `missing`, `no-split`, `complete`) e seus textos, faixa de renda pendente, retirada do consentimento. Reage a `MembershipEnded` (congela) e `OrganizerDeleted` (apaga). Não tem porta pública.
+- **Tabelas**: `monthly_income`, `income_sharing_settings`, `split_snapshot`, `split_snapshot_share`.
+- **Depende de**: Platform, SharedKernel, `OrganizersPortV1`, `LedgerPortV1.ensureMonth`, funções `app.month_split`, `app.freeze_split_on_exit`, `app.withdraw_income_consent`, `app.delete_organizer_income_split`.
+- **Usado por**: telas da Divisão, faixa de renda pendente da Início.
 
-### Cover
+### MonthlyOverview
 
-- **Arquivos**: `components/Cover/preview.html` (sem README; ausente da lista `components` do `manifest.json`)
-- **Responsabilidade**: capa/banner de 960×288 com o nome "Orçabeto" em Fraunces, o slogan e blocos de cor da marca com o motivo da moeda.
-- **Depende de**: Tokens.
-- **Usado por**: capa do próprio design system na ferramenta que o gerou; possível uso em landing.
+- **Local**: `src/monthly-overview/`
+- **Responsabilidade**: saldo do mês de um organizador (BalanceCard: entradas menos gastos dos lançamentos), resumo com barras por categoria e janela de 6 meses, navegação de mês, exportação CSV (com BOM, ordem fixa, nome de arquivo, nunca renda), saldos de vários organizadores para o seletor. Implementa `MonthlyOverviewPortV1`. Nunca lê o IncomeSplit (ADR-005).
+- **Tabelas**: nenhuma própria (lê pelas portas).
+- **Depende de**: `LedgerPortV1`, `CategoriesPortV1`, `OrganizersPortV1`.
+- **Usado por**: Início, Resumo, seletor de organizador, exportação.
 
-### Manifesto do design system
+### Web App
 
-- **Arquivos**: `manifest.json`
-- **Responsabilidade**: declarar nome (`Orçabeto`), namespace (`Orcabeto`), arquivos, os quatro componentes com grupo e resumo, o grupo de assets `Logos` e o armazenamento dos SVGs (ids de blob e tamanhos).
-- **Depende de**: Logos, Button, BalanceCard, QuickAdd, TransactionRow.
-- **Usado por**: a ferramenta de design system que gera `api/`.
+- **Local**: `src/app/`, `src/proxy.ts`
+- **Responsabilidade**: rotas do App Router, Server Actions finas e handlers testáveis (origem, zod, `observe`, mapeamento de `Result` para `ActionResult` com textos pt-BR), composição por requisição em `_server/` (`servicesFor`, `splitDepsFor`, `*-use-cases.ts`), telas Início, Resumo, Divisão, Membros, Edição, Perfil (Cartões, Categorias, Recorrentes, Privacidade), autenticação, convite, "Antes de começar", saúde. O `proxy` faz correlação, origem, sessão, inatividade e aceite.
+- **Depende de**: todos os módulos de domínio, Platform, UiKit.
+- **Usado por**: navegador.
 
-### Documentação gerada da API
+### UiKit
 
-- **Arquivos**: `api/tokens.md`, `api/assets/Logos.md`, `api/components/BalanceCard.md`, `api/components/Button.md`, `api/components/QuickAdd.md`, `api/components/TransactionRow.md`
-- **Responsabilidade**: referência gerada ("do not edit") dos tokens e componentes para quem consome o design system por agente ou ferramenta.
-- **Depende de**: Manifesto do design system; Tokens; READMEs dos componentes.
-- **Usado por**: agentes e ferramentas de design.
+- **Local**: `src/ui-kit/`, `src/components/ui/`, `src/lib/`
+- **Responsabilidade**: componentes do design system Orçabeto (AppShell, Button, TextField, AmountField, BalanceCard, MonthNav, MonthlyBars, CategoryBars, TransactionRow, QuickAdd e seções, OrganizerSwitcher, OrganizerTabs, SplitModeSection, SplitPanel, IncomeDialog, PendingIncomeBanner, CardDialog, ConfirmDialog, DeleteAccountDialog, LegalDocumentDialog, PolicyAcceptance, ThemeSelector, Toast, States), tokens CSS, contrato de pontos de extensão (contrato 8) e registros por unidade (`registrations/u1.ts` a `u7.ts`, agregados em `extension-registry.ts`).
+- **Depende de**: React, radix-ui, lucide-react, Tailwind, SharedKernel; tipos de alguns módulos.
+- **Usado por**: Web App.
 
-## Ferramental e apoio (raiz)
+### Database
 
-### Ferramental shadcn
+- **Local**: `supabase/migrations/`, `supabase/config.jsonc`, `supabase/templates/`
+- **Responsabilidade**: schemas `app` (dados do produto) e `private` (limitador, métricas, cotas de convite, registro das tarefas), papel `app_server`, RLS ligada e forçada em toda tabela, privilégios por coluna, funções restritas, gatilhos, pg_cron (quatro tarefas diárias em UTC). Cada unidade tem uma migração gerada pelo drizzle-kit e uma `*_security.sql` escrita à mão. Postgres 17.
+- **Depende de**: Supabase (Auth, `auth.users`, `auth.sessions`).
+- **Usado por**: Platform (os dois caminhos), integração, `deliver.yml`.
 
-- **Arquivos**: `package.json`, `package-lock.json`, `.mcp.json`
-- **Responsabilidade**: instalar o CLI `shadcn` 4.23.1 (devDependency) e registrar o servidor MCP `shadcn` (`npx shadcn@latest mcp`) para assistentes de IA.
-- **Depende de**: Node `>=20.18.1`; registro npm; 226 pacotes transitivos (ver `dependencies.md`).
-- **Usado por**: a pessoa e seus assistentes de IA ao iniciar a aplicação e adicionar componentes shadcn/ui.
+### Testing Support
 
-### README do projeto
+- **Local**: `src/testing/`, `src/platform/db/testing/`, `tests/`, `e2e/`
+- **Responsabilidade**: dublês em memória de todos os repositórios e das funções SQL (`in-memory.ts`), harnesses por área (ativação, organizadores, lançamentos, divisão), Postgres falso para o caminho sem pessoa; suítes de integração por unidade contra o Supabase local (RLS, funções, concorrência, eventos, migrações, exclusão e restauração); suítes ponta a ponta por unidade (fluxos, acessibilidade com axe, teclado, desempenho) e a conferência de homologação.
+- **Depende de**: Vitest, Testing Library, Playwright, Supabase local.
+- **Usado por**: `npm run verify`, CI.
 
-- **Arquivos**: `README.md`
-- **Responsabilidade**: descrever o produto (em inglês) e o experimento de desenvolvimento com AI-DLC e Claude Code.
-- **Depende de**: nada.
-- **Usado por**: quem visita o repositório.
+### Operations Scripts
 
-### Arquivo Orçabeto.zip
+- **Local**: `scripts/`, `docs/operacao/`
+- **Responsabilidade**: `local-env.mjs` (`.env.local` e senha do `app_server` locais), `verify.mjs` (sete etapas de qualidade em ordem), `check-auth-config.mjs` e `apply-auth-config.mjs` (configuração do Auth pela Management API), `backup.sh` (backup criptografado da produção na máquina da pessoa), `ops-redelete.ts` (reexclui contas depois de uma restauração), `seed-demo.mjs` (conta demo só local, ainda não versionado), e os guias de operação.
+- **Depende de**: Node 24, Supabase CLI, openssl, pg_dump.
+- **Usado por**: pessoa operadora, CI e `deliver.yml`.
 
-- **Arquivos**: `Orçabeto.zip`
-- **Responsabilidade**: cópia compactada dos 23 arquivos de `design-system/Orçabeto/` (mesmos tamanhos, datados de 2026-11-26 23:45).
-- **Depende de**: nada (duplicata).
-- **Usado por**: nada no repositório; provavelmente o pacote exportado da ferramenta de design.
+### CI/CD Pipelines
+
+- **Local**: `.github/workflows/`, `.github/pull_request_template.md`, `vercel.json`
+- **Responsabilidade**: `ci.yml` em todo PR para `develop` e `main` (auditoria de dependências de produção, Supabase local, `npm run verify`, gitleaks, variáveis privadas fora do pacote do navegador); `deliver.yml` em push para `develop` (homologação) e `main` (produção): migrar, publicar e conferir; `auth-config.yml` semanal para a deriva do Auth.
+- **Depende de**: GitHub Actions, ambientes `homologacao` e `producao`, Vercel CLI, Supabase CLI.
+- **Usado por**: fluxo de entrega (branch curta → `develop` → `main`).
+
+## Matriz de dependências entre componentes de domínio
+
+| De ↓ / Para → | Organizers | Categories | Ledger | Account | IncomeSplit | MonthlyOverview |
+| --- | --- | --- | --- | --- | --- | --- |
+| Organizers | — | evento | porta (contagem), evento | — | evento | — |
+| Categories | porta | — | porta (uso) | — | — | — |
+| Ledger | porta | porta | — | porta (cartão) | — | — |
+| Account | evento | — | — | evento (cartões, para si) | — | — |
+| IncomeSplit | porta | — | porta (`ensureMonth`) | — | — | — |
+| MonthlyOverview | porta | porta | porta | — | nunca | — |
+
+"evento" indica que o componente publica um evento que o outro assina.

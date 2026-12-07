@@ -6,7 +6,8 @@ import { sqlStateOf } from "@/platform/db/errors";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { category, NORMALIZED_NAME_FROM, NORMALIZED_NAME_TO } from "@/platform/db/schema";
 
-export type CategoryKind = "expense" | "income";
+/** Intent 261206, U1 (BR4.1): only expense categories. */
+export type CategoryKind = "expense";
 
 export interface CategoryRecord {
   categoryId: string;

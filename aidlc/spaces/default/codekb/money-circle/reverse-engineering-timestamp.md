@@ -2,36 +2,47 @@
 
 ## Run Record
 
-- Date: 2026-11-27
-- Commit: 520531764469d1e92791435cb53b46ef019f1bb6
+- Date: 2026-12-05
+- Commit: 51408f3f774574739fa487a3fad685da296e7473
 
-Varredura completa (primeira varredura, sem base anterior) do repositório da raiz do projeto `money-circle`, em profundidade Standard, feita pelo agente desenvolvedor sozinho (varredura e síntese). Ficaram fora a instalação do AI-DLC (`.claude/`, `aidlc/`), `node_modules/` e `.git/`. `package-lock.json` e `Orçabeto.zip` foram apenas percorridos (lockfile parcialmente lido; zip só listado).
+Reescaneamento completo do repositório na raiz `./`, feito pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261206-account-income-evolution`. Foram lidos a fundo o código de `src/`, as migrações e políticas de `supabase/migrations/`, os workflows de `.github/`, os arquivos de configuração da raiz e os scripts de operação; foram só percorridos os componentes de UI maiores, os dublês e as suítes de teste, a documentação de operação, a configuração local do Supabase e o protótipo do design system. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel e do Supabase, os arquivos `.env*` ignorados, o grafo gerado e a instalação do AI-DLC.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: full
-intent: finance-organizer
-fingerprint: 2bb6f764850fb06d1d5bf82ad5008e30ca095ce3
+intent: account-income-evolution
+fingerprint: 5434a6780f2d8f60cc40ad6a8b6a639df675a912
 analyzed:
   paths:
     - ./
   components:
-    - Tokens
-    - Logos
-    - Button
-    - BalanceCard
-    - QuickAdd
-    - TransactionRow
-    - Cover
-    - Manifesto do design system
-    - Documentação gerada da API
-    - Ferramental shadcn
-    - README do projeto
-    - Arquivo Orçabeto.zip
+    - Platform
+    - SharedKernel
+    - Account
+    - Organizers
+    - Categories
+    - Ledger
+    - IncomeSplit
+    - MonthlyOverview
+    - Web App
+    - UiKit
+    - Database
+    - Testing Support
+    - Operations Scripts
+    - CI/CD Pipelines
 shallow:
   paths:
-    - package-lock.json
-    - Orçabeto.zip
+    - src/testing/
+    - src/components/ui/
+    - src/lib/
+    - src/account/legal/
+    - tests/
+    - e2e/
+    - docs/operacao/
+    - supabase/config.jsonc
+    - supabase/templates/
+    - supabase/migrations/meta/
+    - design-system/
 ```

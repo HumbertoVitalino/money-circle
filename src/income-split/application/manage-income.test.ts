@@ -1,100 +1,75 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { ANA, BETO, CAIO, createSplitWorld, DAVI } from "@/testing/income-split-harness";
-import { chooseVisibility, saveIncome, withdrawConsent } from "./manage-income";
+import { recordTransaction } from "@/ledger/application/record-transaction";
+import { ANA, BETO, CAIO, createSplitWorld, type SplitWorld } from "@/testing/income-split-harness";
+import { chooseVisibility, giveConsent, withdrawConsent } from "./manage-income";
 
-describe("saveIncome (F1, BR20.3, BR20.6, NFR7.15, NFR9.27)", () => {
-  it("asks the consent on the first income, then records it with the chosen visibility", async () => {
+// Intent 261206, U1 (F6, F8, F9; BR3.1–BR3.3): the consent to use the profile income, who sees
+// it and stopping to use it, over the in-memory stand-ins.
+
+async function splitExpense(w: SplitWorld, amountCents: number, occurredOn: string) {
+  const recorded = await recordTransaction(
+    {
+      organizerId: w.casa,
+      amountCents,
+      categoryId: w.category(w.casa, "Moradia"),
+      idempotencyKey: randomUUID(),
+      occurredOn,
+    },
+    w.depsFor(ANA).deps,
+  );
+  if (!recorded.ok) throw new Error(`setup failed: ${recorded.error.reason}`);
+}
+
+describe("giveConsent (F6, BR3.1)", () => {
+  it("records the consent with 'proportion' and the server's time, once", async () => {
     const w = await createSplitWorld();
-    const input = { organizerId: w.casa, month: "2026-11", amountCents: 600_000 };
-    expect(await saveIncome(input, w.splitDeps(ANA))).toMatchObject({
-      error: { code: "VALIDATION", reason: "income.consentRequired" },
-    });
-    expect(w.store.incomes).toHaveLength(0);
-    expect(
-      await saveIncome({ ...input, acceptConsent: true, visibility: "amount" }, w.splitDeps(ANA)),
-    ).toEqual({
+    expect(await giveConsent({ organizerId: w.casa }, w.splitDeps(CAIO))).toEqual({
       ok: true,
-      value: { month: "2026-11", amountCents: 600_000, visibility: "amount" },
+      value: { created: true },
     });
-    expect(w.store.incomeSettings).toMatchObject([{ visibility: "amount", organizerId: w.casa }]);
-    // The next income asks nothing more and keeps the visibility.
-    expect(
-      await saveIncome({ ...input, month: "2026-10", amountCents: 550_000 }, w.splitDeps(ANA)),
-    ).toMatchObject({ ok: true, value: { visibility: "amount" } });
-  });
-
-  it("saving the same month twice keeps one income, the last amount and the first report", async () => {
-    const w = await createSplitWorld();
-    const input = { organizerId: w.casa, month: "2026-11", acceptConsent: true };
-    await saveIncome({ ...input, amountCents: 600_000 }, w.splitDeps(ANA));
-    const first = w.store.incomes[0]!.reportedAt;
-    await saveIncome(
-      { ...input, amountCents: 650_000, visibility: "proportion" },
-      w.splitDeps(ANA),
-    );
-    expect(w.store.incomes).toHaveLength(1);
-    expect(w.store.incomes[0]).toMatchObject({ amountCents: 650_000, reportedAt: first });
-  });
-
-  it.each([
-    [{ amountCents: 0 }, "income.zero"],
-    [{ amountCents: 12.5 }, "income.invalid"],
-    [{ month: "2026-12" }, "income.futureMonth"],
-    [{ month: "11/2026" }, "month.invalid"],
-    [{ visibility: "everyone" }, "income.visibility"],
-  ])("refuses %o with %s, writing nothing", async (change, reason) => {
-    const w = await createSplitWorld();
-    const result = await saveIncome(
-      { organizerId: w.casa, month: "2026-11", amountCents: 1_000, acceptConsent: true, ...change },
-      w.splitDeps(ANA),
-    );
-    expect(result).toMatchObject({ error: { code: "VALIDATION", reason } });
-    expect(w.store.incomes).toHaveLength(0);
-  });
-
-  it("does not change a frozen month (BR20.11)", async () => {
-    const w = await createSplitWorld("2026-11-20T15:00:00.000Z", { withDavi: true });
-    for (const person of [ANA, CAIO, DAVI]) {
-      await saveIncome(
-        { organizerId: w.casa, month: "2026-10", amountCents: 300_000, acceptConsent: true },
-        w.splitDeps(person),
-      );
-    }
-    const caio = w.endMembership(w.casa, CAIO);
-    await w.splitDeps(ANA).split.freezeOnExit(caio, "left");
-    expect(
-      await saveIncome({ organizerId: w.casa, month: "2026-10", amountCents: 1 }, w.splitDeps(ANA)),
-    ).toMatchObject({ error: { code: "VALIDATION", reason: "income.frozen" } });
+    expect(await giveConsent({ organizerId: w.casa }, w.splitDeps(CAIO))).toEqual({
+      ok: true,
+      value: { created: false },
+    });
+    expect(w.store.incomeSettings).toMatchObject([
+      { organizerId: w.casa, membershipId: w.membershipOf(w.casa, CAIO), visibility: "proportion" },
+    ]);
+    expect(w.store.incomeSettings[0]!.consentAcceptedAt).toBeInstanceOf(Date);
   });
 
   it("answers NOT_FOUND to a non-member and FORBIDDEN in Pessoal and with 1 member", async () => {
     const w = await createSplitWorld();
-    const input = { month: "2026-11", amountCents: 1_000, acceptConsent: true };
-    expect(await saveIncome({ ...input, organizerId: w.casa }, w.splitDeps(BETO))).toMatchObject({
+    expect(await giveConsent({ organizerId: w.casa }, w.splitDeps(BETO))).toMatchObject({
       error: { code: "NOT_FOUND" },
     });
-    expect(await saveIncome({ ...input, organizerId: w.pessoal }, w.splitDeps(ANA))).toMatchObject({
+    expect(await giveConsent({ organizerId: w.pessoal }, w.splitDeps(ANA))).toMatchObject({
+      error: { code: "FORBIDDEN", reason: "split.unavailable" },
+    });
+    expect(await giveConsent({ organizerId: w.solo }, w.splitDeps(BETO))).toMatchObject({
       error: { code: "FORBIDDEN" },
     });
-    expect(await saveIncome({ ...input, organizerId: w.solo }, w.splitDeps(BETO))).toMatchObject({
-      error: { code: "FORBIDDEN" },
-    });
+    expect(w.store.incomeSettings).toHaveLength(0);
   });
 });
 
-describe("chooseVisibility (BR20.5)", () => {
-  it("changes the visibility only after the consent", async () => {
+describe("chooseVisibility (F8, BR3.2)", () => {
+  it("changes the visibility only after the consent, only of the caller", async () => {
     const w = await createSplitWorld();
     expect(
       await chooseVisibility({ organizerId: w.casa, visibility: "amount" }, w.splitDeps(CAIO)),
-    ).toMatchObject({ error: { reason: "income.consentRequired" } });
-    await saveIncome(
-      { organizerId: w.casa, month: "2026-11", amountCents: 1_000, acceptConsent: true },
-      w.splitDeps(CAIO),
-    );
+    ).toMatchObject({ error: { code: "VALIDATION", reason: "income.consentRequired" } });
+    await giveConsent({ organizerId: w.casa }, w.splitDeps(CAIO));
+    await giveConsent({ organizerId: w.casa }, w.splitDeps(ANA));
     expect(
       await chooseVisibility({ organizerId: w.casa, visibility: "amount" }, w.splitDeps(CAIO)),
     ).toEqual({ ok: true, value: { visibility: "amount" } });
+    expect(w.store.incomeSettings.map((s) => [s.membershipId, s.visibility]).sort()).toEqual(
+      [
+        [w.membershipOf(w.casa, ANA), "proportion"],
+        [w.membershipOf(w.casa, CAIO), "amount"],
+      ].sort(),
+    );
     expect(
       await chooseVisibility({ organizerId: w.casa, visibility: "all" }, w.splitDeps(CAIO)),
     ).toMatchObject({ error: { reason: "income.visibility" } });
@@ -104,31 +79,46 @@ describe("chooseVisibility (BR20.5)", () => {
   });
 });
 
-describe("withdrawConsent (F6, BR20.6, NFR7.15)", () => {
-  it("freezes the closed months, deletes the caller's incomes and preference and reports the count", async () => {
+describe("withdrawConsent (F9, BR3.3, BR2.7)", () => {
+  it("freezes the ready months, deletes the caller's consent, keeps her profile income", async () => {
     const w = await createSplitWorld();
-    for (const [person, amount] of [
-      [ANA, 700_000],
-      [CAIO, 300_000],
-    ] as const) {
-      await saveIncome(
-        { organizerId: w.casa, month: "2026-10", amountCents: amount, acceptConsent: true },
-        w.splitDeps(person),
-      );
-    }
-    await saveIncome(
-      { organizerId: w.casa, month: "2026-11", amountCents: 300_000 },
-      w.splitDeps(CAIO),
-    );
+    w.addSource(ANA, { startMonth: "2026-10", amountCents: 700_000 });
+    w.addSource(CAIO, { startMonth: "2026-10", amountCents: 300_000 });
+    for (const person of [ANA, CAIO])
+      await giveConsent({ organizerId: w.casa }, w.splitDeps(person));
+    await splitExpense(w, 10_000, "2026-10-05");
+    await splitExpense(w, 20_000, "2026-11-05");
     const onFrozen = vi.fn();
 
     expect(await withdrawConsent({ organizerId: w.casa }, w.splitDeps(CAIO, onFrozen))).toEqual({
       ok: true,
-      value: { frozenMonths: 1 },
+      value: { frozenMonths: 2 },
     });
-    expect(onFrozen).toHaveBeenCalledWith(1);
-    expect(w.store.snapshots).toMatchObject([{ month: "2026-10", reason: "consent-withdrawn" }]);
-    expect(w.store.incomes.map((i) => i.amountCents)).toEqual([700_000]);
+    expect(onFrozen).toHaveBeenCalledWith(2);
+    expect(w.store.snapshots.map((s) => [s.month, s.reason])).toEqual([
+      ["2026-10", "consent-withdrawn"],
+      ["2026-11", "consent-withdrawn"],
+    ]);
+    expect(w.store.snapshots[0]!.shares.map((s) => s.proportionBasisPoints)).toEqual([
+      7_000, 3_000,
+    ]);
+    expect(w.store.incomeSettings.map((s) => s.membershipId)).toEqual([
+      w.membershipOf(w.casa, ANA),
+    ]);
+    expect(w.store.incomeSources).toHaveLength(2);
+  });
+
+  it("freezes nothing while someone is missing, and still deletes the consent", async () => {
+    const w = await createSplitWorld();
+    w.addSource(CAIO, { startMonth: "2026-10", amountCents: 300_000 });
+    for (const person of [ANA, CAIO])
+      await giveConsent({ organizerId: w.casa }, w.splitDeps(person));
+    await splitExpense(w, 10_000, "2026-10-05");
+    expect(await withdrawConsent({ organizerId: w.casa }, w.splitDeps(CAIO))).toEqual({
+      ok: true,
+      value: { frozenMonths: 0 },
+    });
+    expect(w.store.snapshots).toEqual([]);
     expect(w.store.incomeSettings).toHaveLength(1);
   });
 
