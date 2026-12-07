@@ -31,10 +31,31 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "month.invalid": "Escolha um mês",
   "undo.expired": "Não dá mais para desfazer. Edite o lançamento.",
   "undo.notAuthor": "Não dá mais para desfazer. Edite o lançamento.",
-  // U6 (BR20.7).
-  "splitMode.notAllowed": "Só despesas de organizadores compartilhados são divididas.",
-  "splitMode.invalid": "Escolha Dividida ou Individual",
+  // Intent 261206, U3 (BR1.1 to BR1.3, BR4.1; reliability-design.md "Falhas e o que a pessoa
+  // vê"). The "splitMode.*" texts of U6 left with the split mark.
+  "ownership.notAllowed": "No Pessoal o gasto é todo seu.",
+  "ownership.invalid": "Escolha de quem é o gasto",
+  "ownership.memberInvalid": "Essa pessoa não está mais no organizador.",
+  "confirmation.answered": "Este gasto já foi respondido. Atualize a página.",
+  "confirmation.stale": "O gasto mudou depois que você abriu. Confira o valor e responda de novo.",
+  "confirmation.answerInvalid": "Confira os dados e tente de novo.",
+  "confirmation.revisionInvalid": "Confira os dados e tente de novo.",
+  "refused.decisionInvalid": "Escolha o que fazer com o gasto",
 };
+
+/** Intent 261206, U3 (NFR7.14): "[nome] não está mais no organizador.", when the name is known. */
+export function memberGoneMessage(name: string | null): string {
+  return name
+    ? `${name} não está mais no organizador.`
+    : (RECORD_MESSAGES["ownership.memberInvalid"] as string);
+}
+
+/** Intent 261206, U3: the NOT_FOUND of an answer (reliability-design.md). */
+export const EXPENSE_NOT_FOUND_MESSAGE = "Gasto não encontrado.";
+
+/** Intent 261206, U3 (BR9.2): the confirmation asked before "Recusar". */
+export const REFUSE_CONFIRMATION =
+  "Recusar este gasto? Quem lançou vai decidir o que fazer com ele.";
 
 // pt-BR texts of the Divisão (rules.md BR20.x of U6; intent 261206 U1: the income comes from the
 // profile, so the Divisão only takes the consent and the visibility). Never an income, a
@@ -69,6 +90,9 @@ export const LEDGER_TOASTS = {
   deleted: "Lançamento excluído.",
   purchaseDeleted: "Compra excluída.",
   seriesEnded: "Recorrente encerrado.",
+  // Intent 261206, U3 (BR9.2).
+  confirmed: "Gasto confirmado.",
+  refused: "Gasto recusado.",
 } as const;
 
 // pt-BR texts of the cards (rules.md BR16.x).

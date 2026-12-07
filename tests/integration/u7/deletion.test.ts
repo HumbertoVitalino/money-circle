@@ -275,7 +275,7 @@ describe("volume (NFR1.26)", () => {
                   select unnest(${ids}::uuid[]), ${shared.organizerId}`;
       await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                                occurred_on, author_membership_id, idempotency_key,
-                                               split_mode)
+                                               ownership)
                   select ${shared.organizerId}, 'expense', 1 + (random() * 50000)::int, ${categoryId},
                          (${`${months[0]}-10`}::date + make_interval(months => g % 24))::date,
                          (${ids}::uuid[])[1 + g % 2], gen_random_uuid(),

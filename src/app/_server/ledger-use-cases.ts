@@ -12,7 +12,12 @@ import {
 } from "@/account/application/manage-cards";
 import type { CardV1 } from "@/account/contracts/account-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
-import { changeSplitMode, type ChangeSplitModeInput } from "@/ledger/application/change-split-mode";
+import {
+  type AnswerConfirmationInput,
+  answerConfirmation,
+} from "@/ledger/application/answer-confirmation";
+import { changeOwnership, type ChangeOwnershipInput } from "@/ledger/application/change-ownership";
+import { decideRefused, type DecideRefusedInput } from "@/ledger/application/decide-refused";
 import {
   deleteTransaction,
   type DeleteTransactionInput,
@@ -41,8 +46,16 @@ import {
 } from "@/platform/db/person-transaction";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { isUuid, notFound, ok } from "@/shared-kernel/result";
+import type { RowOwnershipV1 } from "@/ui-kit/contracts/extension-points.v1";
 import { orderByUse } from "./quick-record-categories";
-import { servicesFor, type Services, type TransactionItem, toItems } from "./use-cases";
+import {
+  type PeopleOfOrganizer,
+  peopleOf,
+  servicesFor,
+  type Services,
+  type TransactionItem,
+  toItems,
+} from "./use-cases";
 
 function run<T>(session: PersonSession, work: (services: Services) => Promise<T>): Promise<T> {
   return withPersonTransaction(session, (tx: PersonTx) => work(servicesFor(tx, session.personId)));
@@ -63,6 +76,8 @@ async function organizerOf(
 export interface RecordOptions {
   organizerId: string;
   expense: CategoryNameV1[];
+  /** Intent 261206, U3: who "De quem é" is said for, in a shared organizer (BR1.4). */
+  people: PeopleOfOrganizer | null;
 }
 
 /** F1: the categories of another organizer chosen in "Hoje · Casa", the most used first. */
@@ -71,14 +86,29 @@ export async function loadRecordOptionsFor(
   input: { organizerId: string },
   options: { correlationId?: string } = {},
 ): Promise<Result<RecordOptions>> {
-  const read = await run(session, (services) =>
-    services.categories.orderForQuickRecord(input.organizerId, "expense", []),
-  );
+  const read = await run(session, async (services) => {
+    const categories = await services.categories.orderForQuickRecord(
+      input.organizerId,
+      "expense",
+      [],
+    );
+    if (!categories.ok) return categories;
+    return ok({
+      categories: categories.value,
+      people: await peopleOf(services, input.organizerId),
+    });
+  });
   if (!read.ok) return read;
   return ok({
     organizerId: input.organizerId,
+    people: read.value.people,
     expense: await orderByUse(
-      { ...session, organizerId: input.organizerId, kind: "expense", categories: read.value },
+      {
+        ...session,
+        organizerId: input.organizerId,
+        kind: "expense",
+        categories: read.value.categories,
+      },
       { correlationId: options.correlationId },
     ),
   });
@@ -106,6 +136,10 @@ export interface EditScreenData {
   cardName: string | null;
   /** The caller's active cards, to swap the card of a purchase (BR17.6). */
   cards: CardV1[];
+  /** Intent 261206, U3: "de quem é" with names and the viewer; null in Pessoal. */
+  ownership: RowOwnershipV1 | null;
+  /** Intent 261206, U3: who "De quem é" is said for (BR1.4); null in Pessoal. */
+  people: PeopleOfOrganizer | null;
 }
 
 /** F3.1: the transaction of the address, in whichever organizer of the person it is. */
@@ -153,6 +187,8 @@ export function loadEditFor(
       author: item?.author ?? null,
       cardName: purchaseCard?.name ?? null,
       cards: cards.ok ? cards.value : [],
+      ownership: item?.ownership ?? null,
+      people: await peopleOf(services, organizer.organizerId),
     });
   });
 }
@@ -170,15 +206,41 @@ export function editTransactionFor(
   });
 }
 
-/** U6 (BR20.7): "Dividida / Individual" changed alone, logged as transaction.split_mode. */
-export function changeSplitModeFor(
+/** Intent 261206, U3: "De quem é" changed alone, logged as transaction.ownership. */
+export function changeOwnershipFor(
   session: PersonSession,
-  input: ChangeSplitModeInput,
+  input: ChangeOwnershipInput,
 ): Promise<Result<TransactionItem>> {
   return run(session, async (services) => {
-    const saved = await changeSplitMode(input, services.ledgerDeps);
+    const saved = await changeOwnership(input, services.ledgerDeps);
     if (!saved.ok) return saved;
     const [item] = await toItems(services, input.organizerId, [saved.value]);
+    return item ? ok(item) : notFound("transaction.not_found");
+  });
+}
+
+/** Intent 261206, U3: "Confirmar" or "Recusar" (transaction.confirm, transaction.refuse). */
+export function answerConfirmationFor(
+  session: PersonSession,
+  input: AnswerConfirmationInput,
+): Promise<Result<TransactionItem>> {
+  return run(session, async (services) => {
+    const answered = await answerConfirmation(input, services.ledgerDeps);
+    if (!answered.ok) return answered;
+    const [item] = await toItems(services, input.organizerId, [answered.value.expense]);
+    return item ? ok(item) : notFound("transaction.not_found");
+  });
+}
+
+/** Intent 261206, U3: "Fica só minha" or "Dividir" of a refused expense (transaction.ownership). */
+export function decideRefusedFor(
+  session: PersonSession,
+  input: DecideRefusedInput,
+): Promise<Result<TransactionItem>> {
+  return run(session, async (services) => {
+    const decided = await decideRefused(input, services.ledgerDeps);
+    if (!decided.ok) return decided;
+    const [item] = await toItems(services, input.organizerId, [decided.value]);
     return item ? ok(item) : notFound("transaction.not_found");
   });
 }

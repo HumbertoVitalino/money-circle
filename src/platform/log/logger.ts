@@ -30,7 +30,9 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // Perfil > Rendimentos, "income_source.create", "income_source.change", "income_source.end" and
 // "income_source.delete", and "split.consent"; "income.save" is gone with the income per
 // membership. U2 (NFR7.9) adds "income_source.adjust" and "income_source.clear_adjustment" and the
-// income_one_off prefix, "income_one_off.add" and "income_one_off.remove".
+// income_one_off prefix, "income_one_off.add" and "income_one_off.remove". U3 (NFR7.13) adds
+// "transaction.ownership", which replaces the "transaction.split_mode" of the first delivery (the
+// code the logs show before U3), "transaction.confirm" and "transaction.refuse".
 const ROUTE =
   /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income_source|income_one_off|income|auth|policy|account)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.

@@ -5,7 +5,9 @@
 // card's name or an identifier (NFR7.10, NFR13.11).
 import { z } from "zod";
 import {
-  changeSplitModeFor,
+  answerConfirmationFor,
+  changeOwnershipFor,
+  decideRefusedFor,
   deleteTransactionFor,
   editPurchaseFor,
   editTransactionFor,
@@ -15,25 +17,32 @@ import {
   undoTransactionFor,
 } from "@/app/_server/ledger-use-cases";
 import type { TransactionItem } from "@/app/_server/use-cases";
+import { REFUSED_DECISIONS } from "@/ledger/application/decide-refused";
 import type { DeletedWhat } from "@/ledger/application/delete-transaction";
 import type { PurchaseSummary } from "@/ledger/application/edit-transaction";
+import { OWNERSHIP_KINDS } from "@/ledger/domain/ownership";
 import type { Identity, PersonSession } from "@/platform/auth/identity";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { type ActionResult, type AppDeps, fromResult, guarded } from "./app-handlers";
-import { recordMessage } from "./messages";
+import { EXPENSE_NOT_FOUND_MESSAGE, recordMessage } from "./messages";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const target = z.object({ organizerId: z.uuid(), transactionId: z.uuid() });
-// U6 (BR20.7): "Dividida" or "Individual".
-const splitMode = z.enum(["split", "individual"]);
+const scope = z.enum(["only", "forward"]);
+// Intent 261206, U3 (ADR-014): "de quem é", from the one value domain; the named membership only
+// with "member". The use case checks the rest of BR1.3 and the database the end (NFR7.14).
+export const ownershipSchema = z.object({
+  ownership: z.enum(OWNERSHIP_KINDS),
+  ownerMembershipId: z.uuid().nullable(),
+});
 const editInput = target.extend({
   amountCents: z.number().int(),
   categoryId: z.uuid(),
   occurredOn: date,
   description: z.string().max(1_000).nullable(),
-  scope: z.enum(["only", "forward"]).optional(),
-  splitMode: splitMode.optional(),
+  scope: scope.optional(),
+  ownership: ownershipSchema.optional(),
 });
 const purchaseInput = z.object({
   organizerId: z.uuid(),
@@ -44,9 +53,12 @@ const purchaseInput = z.object({
   categoryId: z.uuid(),
   description: z.string().max(1_000).nullable(),
   cardId: z.uuid().nullable().optional(),
-  splitMode: splitMode.optional(),
+  ownership: ownershipSchema.optional(),
 });
-const splitModeInput = target.extend({ splitMode });
+const ownershipInput = target.extend({ ownership: ownershipSchema, scope: scope.optional() });
+// NFR3.16: the revision the screen read goes back with the answer.
+const answerInput = target.extend({ revision: z.number().int().min(0) });
+const decideInput = target.extend({ decision: z.enum(REFUSED_DECISIONS), scope: scope.optional() });
 const deleteInput = target.extend({ scope: z.enum(["only", "forward"]).optional() });
 const endInput = z.object({ organizerId: z.uuid(), seriesId: z.uuid(), fromMonth: month });
 const optionsInput = z.object({ organizerId: z.uuid() });
@@ -95,11 +107,40 @@ export const handleEditTransaction = handle<z.infer<typeof editInput>, Transacti
   editTransactionFor,
 );
 
-/** U6 (F3, BR20.7): "Dividida / Individual" changed alone, logged as transaction.split_mode. */
-export const handleChangeSplitMode = handle<z.infer<typeof splitModeInput>, TransactionItem>(
-  "transaction.split_mode",
-  splitModeInput,
-  changeSplitModeFor,
+/** Intent 261206, U3: "De quem é" changed alone, logged as transaction.ownership (NFR7.13). */
+export const handleChangeOwnership = handle<z.infer<typeof ownershipInput>, TransactionItem>(
+  "transaction.ownership",
+  ownershipInput,
+  changeOwnershipFor,
+);
+
+/** NOT_FOUND of an answer says "Gasto não encontrado.", never whether the expense exists. */
+function answering(
+  route: string,
+  answer: "confirmed" | "refused",
+): (raw: unknown, deps: AppDeps) => Promise<ActionResult<TransactionItem>> {
+  const run = handle<z.infer<typeof answerInput>, TransactionItem>(route, answerInput, (s, i) =>
+    answerConfirmationFor(s, { ...i, answer }),
+  );
+  return async (raw, deps) => {
+    const result = await run(raw, deps);
+    return !result.ok && result.kind === "not_found"
+      ? { ...result, message: EXPENSE_NOT_FOUND_MESSAGE }
+      : result;
+  };
+}
+
+/** Intent 261206, U3 (BR2.3, BR2.4): "Confirmar", logged as transaction.confirm. */
+export const handleConfirmExpense = answering("transaction.confirm", "confirmed");
+
+/** Intent 261206, U3 (BR2.3, BR2.4): "Recusar", logged as transaction.refuse. */
+export const handleRefuseExpense = answering("transaction.refuse", "refused");
+
+/** Intent 261206, U3 (BR4.1): "Fica só minha" or "Dividir", logged as transaction.ownership. */
+export const handleDecideRefused = handle<z.infer<typeof decideInput>, TransactionItem>(
+  "transaction.ownership",
+  decideInput,
+  decideRefusedFor,
 );
 
 /** F3, BR17.6: "Salvar" of a whole purchase. */

@@ -1,13 +1,32 @@
 // ledger/contracts/ledger-port.v2.ts — owner: Ledger (contract 2, intent 261206)
 // The V2 is born in U1, without incomes, and replaces LedgerPortV1 (Q1 of the contract design):
 // `kind` leaves the views, MonthTotalsV2 has only expenses and getCategoryUsage has no kind. Later
-// units add, as additive changes: U3 `ownership`, the confirmations and getMyShareInputs (which
-// replace `splitMode`); U5 `card` and `invoiceMonth`; U7 `paidWithBenefitId` and getBenefitUsage.
+// units add, as additive changes: U5 `card` and `invoiceMonth`; U7 `paidWithBenefitId` and
+// getBenefitUsage.
+// U3 (contract 2): `ownership` replaces `splitMode` in ExpenseViewV2 (OwnershipV2, with the
+// `confirmationRevision` of a "member" expense, NFR3.16); getMyShareInputs, listMyPendingConfirmations
+// and listMyRefusedExpenses come in (the two lists hold at most 100, NFR1.22); the month totals and
+// the per-category totals leave out pending and refused expenses (BR7.2); getSplitExpensesTotal
+// sums only "split" (BR7.1).
 import type { CategoryId, CategoryUsageV1 } from "@/categories/contracts/categories-port.v1";
 import type { MembershipId, OrganizerId } from "@/organizers/contracts/organizers-port.v1";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 
 export type MonthRef = string; // "YYYY-MM", America/Sao_Paulo
+
+/** U3. One value domain: TS type, DB check, zod schema and UI options (ADR-014). */
+export type OwnershipV2 =
+  | { kind: "split" } // Dividida
+  | { kind: "author" } // Só minha (of the author)
+  | {
+      kind: "member";
+      ownerMembershipId: MembershipId;
+      confirmation: "pending" | "confirmed" | "refused";
+      /** NFR3.16: sent back with the answer; a stale one is CONFLICT. */
+      confirmationRevision: number;
+      /** BR6.3: the named membership has ended. */
+      ownerEnded: boolean;
+    };
 
 export interface ExpenseViewV2 {
   transactionId: string;
@@ -17,14 +36,31 @@ export interface ExpenseViewV2 {
   occurredOn: string; // "YYYY-MM-DD"
   description: string | null;
   authorMembershipId: MembershipId;
-  /** The split mark of the first delivery, kept until U3 brings `ownership`; null in Pessoal. */
-  splitMode: "split" | "individual" | null;
+  /** U3; null in personal organizers. */
+  ownership: OwnershipV2 | null;
   recurring: boolean;
   installment: { number: number; count: number } | null; // "n/N"
 }
 
 export interface MonthTotalsV2 {
+  /** Pending and refused expenses excluded (BR7.2), also in the per-category totals. */
   expenseCents: number;
+}
+
+/**
+ * U3. What the PersonalBalance needs to compute "minha parte"; never other people's data. One row
+ * per organizer, month, category and rule, with the sum of the expenses in integer cents
+ * (NFR1.23: one row per expense is too slow with 10 organizers of 10.000 expenses).
+ */
+export interface ShareInputV2 {
+  organizerId: OrganizerId;
+  organizerKind: "personal" | "shared";
+  /** The month the expense counts in (occurredOn; U5 brings the invoice month). */
+  month: MonthRef;
+  categoryId: CategoryId;
+  amountCents: number;
+  /** full: personal, author is me, or member=me confirmed; split: Dividida; zero otherwise. */
+  rule: "full" | "split" | "zero";
 }
 
 /** The first and the last month with an expense. */
@@ -60,7 +96,7 @@ export interface LedgerPortV2 {
     from: MonthRef,
     to: MonthRef,
   ): Promise<Result<ExpenseViewV2[]>>;
-  /** Sum of the expenses marked "split" in the month (U3 narrows it). */
+  /** Sum of the "split" expenses of the month (U3, BR7.1). */
   getSplitExpensesTotal(
     organizerId: OrganizerId,
     month: MonthRef,
@@ -76,4 +112,13 @@ export interface LedgerPortV2 {
     organizerIds: OrganizerId[],
     month: MonthRef,
   ): Promise<Result<({ organizerId: OrganizerId } & MonthTotalsV2)[]>>;
+  /**
+   * U3. Ensures each month of each of the caller's organizers, then returns the caller's share
+   * inputs in [from, to] (BR7.4).
+   */
+  getMyShareInputs(from: MonthRef, to: MonthRef): Promise<Result<ShareInputV2[]>>;
+  /** U3. Expenses named for the caller and still pending (FR6.6); at most 100, most recent first. */
+  listMyPendingConfirmations(): Promise<Result<ExpenseViewV2[]>>;
+  /** U3. Expenses the caller launched that the named member refused (FR6.5); at most 100. */
+  listMyRefusedExpenses(): Promise<Result<ExpenseViewV2[]>>;
 }

@@ -45,7 +45,12 @@ async function setup() {
       installmentPurchaseId: null,
       installmentNumber: null,
       installmentCount: null,
-      splitMode: null,
+      ownership: null,
+      ownerMembershipId: null,
+      confirmationStatus: null,
+      confirmationAnsweredAt: null,
+      confirmationRevision: 0,
+      ownerEnded: false,
     });
   return { store, organizerId, ledgerFor, add };
 }

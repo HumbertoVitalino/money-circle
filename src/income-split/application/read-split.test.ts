@@ -33,7 +33,7 @@ async function expense(
   w: SplitWorld,
   amountCents: number,
   occurredOn: string,
-  splitMode?: "split" | "individual",
+  ownership?: "split" | "author",
 ) {
   const recorded = await recordTransaction(
     {
@@ -42,7 +42,7 @@ async function expense(
       categoryId: w.category(w.casa, "Moradia"),
       idempotencyKey: randomUUID(),
       occurredOn,
-      ...(splitMode ? { splitMode } : {}),
+      ...(ownership ? { ownership: { ownership, ownerMembershipId: null } } : {}),
     },
     w.depsFor(ANA).deps,
   );
@@ -121,7 +121,7 @@ describe("loadSplitMonth: the states of the month (BR2.3)", () => {
     await ready(w, ANA, "2026-10", 600_000);
     await ready(w, CAIO, "2026-11", 400_000, "amount");
     await expense(w, 320_000, "2026-11-05");
-    await expense(w, 99_000, "2026-11-06", "individual");
+    await expense(w, 99_000, "2026-11-06", "author");
     const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(CAIO));
     expect(view.ok).toBe(true);
     if (!view.ok) return;

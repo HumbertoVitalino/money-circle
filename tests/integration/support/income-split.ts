@@ -155,8 +155,37 @@ export async function arrangeIncomes(
   return sources;
 }
 
-/** An expense of the month with its split mark, written by the migration owner. */
+/**
+ * An expense of the month with its "de quem é" (intent 261206 U3: Dividida or Só de quem lançou),
+ * written by the migration owner.
+ */
 export async function arrangeExpense(
+  admin: Sql,
+  casa: SplitCasa,
+  input: {
+    month: string;
+    amountCents: number;
+    ownership?: "split" | "author";
+    day?: number;
+  },
+): Promise<string> {
+  const id = randomUUID();
+  await admin`insert into app.transaction (id, organizer_id, kind, amount_cents, category_id,
+                                           occurred_on, author_membership_id, idempotency_key,
+                                           ownership)
+              values (${id}, ${casa.organizerId}, 'expense', ${input.amountCents}, ${casa.categoryId},
+                      ${`${input.month}-${String(input.day ?? 10).padStart(2, "0")}`},
+                      ${casa.members[0]!.membershipId}, ${randomUUID()},
+                      ${input.ownership ?? "split"})`;
+  return id;
+}
+
+/**
+ * An expense with the split mark of U6, for the migration tests that reset the database to a
+ * structure before intent 261206 U3 (no `ownership` column yet); `split_mode` stays only there
+ * and in the bridge tests of U3.
+ */
+export async function arrangeLegacyExpense(
   admin: Sql,
   casa: SplitCasa,
   input: {

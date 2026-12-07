@@ -4,8 +4,8 @@ import { applyAppServerPassword } from "../../../scripts/local-env.mjs";
 import { adminSql, appServerSql, type Sql } from "../support/db";
 import {
   addSource,
-  arrangeExpense,
   arrangeIncomes,
+  arrangeLegacyExpense,
   arrangeSplitCasa,
   backdateOrganizer,
   endAndFreeze,
@@ -136,8 +136,8 @@ beforeAll(async () => {
       name: "Bico",
     });
     // Only the closed month has a split expense: it freezes, and the open month stays open.
-    await arrangeExpense(admin, casa, { month: past, amountCents: 10_000 });
-    await arrangeExpense(admin, casa, {
+    await arrangeLegacyExpense(admin, casa, { month: past, amountCents: 10_000 });
+    await arrangeLegacyExpense(admin, casa, {
       month,
       amountCents: 7_000,
       splitMode: "individual",

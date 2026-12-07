@@ -18,8 +18,6 @@ export interface TransactionListProps {
   loadingMore: boolean;
   loadError: boolean;
   onLoadMore: () => void;
-  /** U6 (BR20.1, BR20.7): "dividida" / "individual" only where the split exists. */
-  splitMarks?: boolean;
 }
 
 export function TransactionList({
@@ -29,7 +27,6 @@ export function TransactionList({
   loadingMore,
   loadError,
   onLoadMore,
-  splitMarks = true,
 }: TransactionListProps) {
   const sentinel = useRef<HTMLDivElement>(null);
 
@@ -67,12 +64,12 @@ export function TransactionList({
                 dateLabel={group.label}
                 author={item.author}
                 description={item.description}
-                // U4 (BR14.8): "recorrente" and "n/N"; U6 (BR20.7): "dividida" or
-                // "individual", through the marks of contract 8.
+                // U4 (BR14.8): "recorrente" and "n/N"; intent 261206 U3 (BR7.3, BR6.3): the
+                // text marks of "de quem é", through the marks of contract 8.
                 marks={transactionMarks({
                   recurring: item.recurring ?? false,
                   installment: item.installment ?? null,
-                  splitMode: splitMarks ? (item.splitMode ?? null) : null,
+                  ownership: item.ownership ?? null,
                 })}
                 // U4 (T6): the opaque id is the only identifier in the address (NFR7.10).
                 href={`/lancamentos/${item.transactionId}`}

@@ -45,7 +45,7 @@ test("o ajuste do mês recalcula a Divisão aberta, e R4 avisa a congelada (AC1.
   await addExpense(casa, rafa!.account.email, {
     amountCents: 100_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
   });
 
   await openSplit(page);

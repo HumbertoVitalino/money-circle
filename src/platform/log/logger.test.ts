@@ -257,7 +257,10 @@ describe("structured log (NFR13.1, BR5.2)", () => {
       "split.freeze",
       "income.visibility",
       "income.consent_withdraw",
-      "transaction.split_mode",
+      // Intent 261206, U3 (NFR7.12, NFR7.13): the three codes of "de quem é".
+      "transaction.ownership",
+      "transaction.confirm",
+      "transaction.refuse",
     ]) {
       const { lines, sink } = capture();
       writeLog({ route, outcome: "ok", correlationId: CORRELATION, durationMs: 3 }, sink);

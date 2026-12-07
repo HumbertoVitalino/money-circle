@@ -70,7 +70,7 @@ describe("recordTransaction (F4)", () => {
         organizerId,
         authorMembershipId: membership.id,
         description: null,
-        splitMode: null,
+        ownership: null,
         recurring: false,
         installment: null,
       },

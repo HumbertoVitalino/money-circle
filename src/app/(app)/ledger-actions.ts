@@ -10,17 +10,21 @@ import { requestMeta } from "@/app/_server/request";
 import type { TransactionItem } from "@/app/_server/use-cases";
 import type { DeletedWhat } from "@/ledger/application/delete-transaction";
 import type { PurchaseSummary } from "@/ledger/application/edit-transaction";
+import type { OwnershipChoice } from "@/ledger/domain/ownership";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import type { ActionResult } from "./app-handlers";
 import {
-  handleChangeSplitMode,
+  handleChangeOwnership,
+  handleConfirmExpense,
+  handleDecideRefused,
   handleDeletePurchase,
   handleDeleteTransaction,
   handleEditPurchase,
   handleEditTransaction,
   handleEndSeries,
   handleRecordOptions,
+  handleRefuseExpense,
   handleUndoTransaction,
 } from "./ledger-handlers";
 
@@ -55,18 +59,47 @@ export async function editTransactionAction(input: {
   occurredOn: string;
   description: string | null;
   scope?: "only" | "forward";
-  splitMode?: "split" | "individual";
+  ownership?: OwnershipChoice;
 }): Promise<ActionResult<TransactionItem>> {
   return changed(await handleEditTransaction(input, await deps()));
 }
 
-/** U6 (BR20.7): "Dividida / Individual" changed alone on the edit screen. */
-export async function changeSplitModeAction(input: {
+/** Intent 261206, U3: "De quem é" changed alone on the edit screen. */
+export async function changeOwnershipAction(input: {
   organizerId: string;
   transactionId: string;
-  splitMode: "split" | "individual";
+  ownership: OwnershipChoice;
+  scope?: "only" | "forward";
 }): Promise<ActionResult<TransactionItem>> {
-  return changed(await handleChangeSplitMode(input, await deps()));
+  return changed(await handleChangeOwnership(input, await deps()));
+}
+
+/** Intent 261206, U3: "Confirmar", with the revision the screen read (NFR3.16). */
+export async function confirmExpenseAction(input: {
+  organizerId: string;
+  transactionId: string;
+  revision: number;
+}): Promise<ActionResult<TransactionItem>> {
+  return changed(await handleConfirmExpense(input, await deps()));
+}
+
+/** Intent 261206, U3: "Recusar", with the revision the screen read (NFR3.16). */
+export async function refuseExpenseAction(input: {
+  organizerId: string;
+  transactionId: string;
+  revision: number;
+}): Promise<ActionResult<TransactionItem>> {
+  return changed(await handleRefuseExpense(input, await deps()));
+}
+
+/** Intent 261206, U3 (BR4.1): "Fica só minha" or "Dividir" of a refused expense. */
+export async function decideRefusedAction(input: {
+  organizerId: string;
+  transactionId: string;
+  decision: "author" | "split";
+  scope?: "only" | "forward";
+}): Promise<ActionResult<TransactionItem>> {
+  return changed(await handleDecideRefused(input, await deps()));
 }
 
 export async function editPurchaseAction(input: {
@@ -78,7 +111,7 @@ export async function editPurchaseAction(input: {
   categoryId: string;
   description: string | null;
   cardId?: string | null;
-  splitMode?: "split" | "individual";
+  ownership?: OwnershipChoice;
 }): Promise<ActionResult<PurchaseSummary>> {
   return changed(await handleEditPurchase(input, await deps()));
 }

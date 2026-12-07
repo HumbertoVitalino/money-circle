@@ -60,11 +60,11 @@ function arrangeSources(
 async function arrangeTransactions(casa: SplitCasa, count: number, days: number): Promise<void> {
   await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                            occurred_on, author_membership_id, idempotency_key,
-                                           split_mode)
+                                           ownership)
               select ${casa.organizerId}, 'expense', 1 + (g * 7907 % 50000), ${casa.categoryId},
                      (now() at time zone 'America/Sao_Paulo')::date - (g % ${days}),
                      ${casa.members[0]!.membershipId}, gen_random_uuid(),
-                     case when g % 5 = 0 then 'individual' else 'split' end
+                     case when g % 5 = 0 then 'author' else 'split' end
               from generate_series(1, ${count}) as g`;
 }
 
@@ -243,7 +243,7 @@ describe("statements of the freeze (NFR1.7)", () => {
     // One split expense on the first day of each month since the creation.
     await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                              occurred_on, author_membership_id, idempotency_key,
-                                             split_mode)
+                                             ownership)
                 select ${casa.organizerId}, 'expense', 10000, ${casa.categoryId},
                        (${`${first}-01`}::date + make_interval(months => m))::date,
                        ${casa.members[0]!.membershipId}, gen_random_uuid(), 'split'

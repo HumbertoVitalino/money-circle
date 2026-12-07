@@ -137,11 +137,11 @@ beforeAll(async () => {
   );
   await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                            occurred_on, author_membership_id, idempotency_key,
-                                           split_mode)
+                                           ownership)
               select ${big.organizerId}, 'expense', 1 + (g * 7907 % 50000), ${big.categoryId},
                      (now() at time zone 'America/Sao_Paulo')::date - (g % 1060),
                      ${big.members[0]!.membershipId}, gen_random_uuid(),
-                     case when g % 5 = 0 then 'individual' else 'split' end
+                     case when g % 5 = 0 then 'author' else 'split' end
               from generate_series(1, 10000) as g`;
   await vacuumAnalyze(admin, [
     "app.income_source",
@@ -342,7 +342,7 @@ describe("statements (NFR1.16–NFR1.18)", () => {
     );
     await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                              occurred_on, author_membership_id, idempotency_key,
-                                             split_mode)
+                                             ownership)
                 select ${casa.organizerId}, 'expense', 10000, ${casa.categoryId},
                        (${`${first}-01`}::date + make_interval(months => m))::date,
                        ${casa.members[0]!.membershipId}, gen_random_uuid(), 'split'

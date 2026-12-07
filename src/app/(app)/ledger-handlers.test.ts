@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  changeSplitModeFor,
+  answerConfirmationFor,
+  changeOwnershipFor,
+  decideRefusedFor,
   deleteTransactionFor,
   editPurchaseFor,
   editTransactionFor,
@@ -14,18 +16,23 @@ import { SessionRevokedError } from "@/platform/db/errors";
 import { fail, ok } from "@/shared-kernel/result";
 import { handleRecordTransaction } from "./app-handlers";
 import {
-  handleChangeSplitMode,
+  handleChangeOwnership,
+  handleConfirmExpense,
+  handleDecideRefused,
   handleDeletePurchase,
   handleDeleteTransaction,
   handleEditPurchase,
   handleEditTransaction,
   handleEndSeries,
   handleRecordOptions,
+  handleRefuseExpense,
   handleUndoTransaction,
 } from "./ledger-handlers";
 
 vi.mock("@/app/_server/ledger-use-cases", () => ({
-  changeSplitModeFor: vi.fn(),
+  answerConfirmationFor: vi.fn(),
+  changeOwnershipFor: vi.fn(),
+  decideRefusedFor: vi.fn(),
   deleteTransactionFor: vi.fn(),
   editPurchaseFor: vi.fn(),
   editTransactionFor: vi.fn(),
@@ -85,12 +92,24 @@ const HANDLERS = [
   ["transaction.undo", handleUndoTransaction, undoTransactionFor, target],
   ["transaction.edit", handleEditTransaction, editTransactionFor, edit],
   ["series.edit", handleEditTransaction, editTransactionFor, { ...edit, scope: "forward" }],
-  // U6 (BR20.7, NFR13.13): the split mark changed alone.
+  // Intent 261206, U3 (NFR7.13): "de quem é" changed alone, and the decision on a refused one.
   [
-    "transaction.split_mode",
-    handleChangeSplitMode,
-    changeSplitModeFor,
-    { ...target, splitMode: "individual" },
+    "transaction.ownership",
+    handleChangeOwnership,
+    changeOwnershipFor,
+    { ...target, ownership: { ownership: "member", ownerMembershipId: OTHER }, scope: "forward" },
+  ],
+  [
+    "transaction.ownership",
+    handleDecideRefused,
+    decideRefusedFor,
+    { ...target, decision: "author", scope: "only" },
+  ],
+  [
+    "transaction.edit",
+    handleEditTransaction,
+    editTransactionFor,
+    { ...edit, ownership: { ownership: "author", ownerMembershipId: null } },
   ],
   [
     "installment.edit",
@@ -140,7 +159,9 @@ afterEach(() => {
     deleteTransactionFor,
     endRecurringFor,
     loadRecordOptionsFor,
-    changeSplitModeFor,
+    changeOwnershipFor,
+    answerConfirmationFor,
+    decideRefusedFor,
   ]) {
     vi.mocked(fn).mockReset();
   }
@@ -244,7 +265,7 @@ describe("ledger handler results", () => {
 
   it("loads the categories of another organizer for the quick record", async () => {
     vi.mocked(loadRecordOptionsFor).mockResolvedValue(
-      ok({ organizerId: ORGANIZER, expense: [], income: [] }),
+      ok({ organizerId: ORGANIZER, expense: [], people: null }),
     );
     expect(await handleRecordOptions({ organizerId: ORGANIZER }, deps())).toMatchObject({
       ok: true,
@@ -254,5 +275,99 @@ describe("ledger handler results", () => {
       kind: "validation",
     });
     expect(JSON.parse(lines[0]!)).toMatchObject({ route: "action:recordOptions" });
+  });
+});
+
+// Intent 261206, U3 (BR2.3, BR2.4; NFR2.20, NFR3.15, NFR3.16, NFR7.13, NFR7.14).
+describe.each([
+  ["transaction.confirm", handleConfirmExpense, "confirmed"],
+  ["transaction.refuse", handleRefuseExpense, "refused"],
+] as const)("%s", (route, handler, answer) => {
+  const input = { ...target, revision: 4 };
+
+  it("sends the answer with the revision the screen read and logs only the code", async () => {
+    vi.mocked(answerConfirmationFor).mockResolvedValue(ok({}) as never);
+    expect(await handler(input, deps())).toMatchObject({ ok: true });
+    expect(answerConfirmationFor).toHaveBeenCalledWith(identity, { ...input, answer });
+    expect(JSON.parse(lines[0]!)).toMatchObject({ route, outcome: "ok" });
+    for (const secret of [ORGANIZER, TRANSACTION]) expect(lines.join("")).not.toContain(secret);
+  });
+
+  it("refuses another origin, a missing session and an invalid revision before the domain", async () => {
+    expect(await handler(input, deps({ origin: "https://evil.example" }))).toMatchObject({
+      kind: "forbidden",
+    });
+    expect(await handler(input, deps({ signedOut: true }))).toMatchObject({
+      kind: "unauthenticated",
+    });
+    for (const revision of [-1, 1.5, "4", null]) {
+      expect(await handler({ ...target, revision } as never, deps())).toMatchObject({
+        kind: "validation",
+        reason: "input",
+      });
+    }
+    expect(answerConfirmationFor).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "confirmation.stale",
+      "O gasto mudou depois que você abriu. Confira o valor e responda de novo.",
+    ],
+    ["confirmation.answered", "Este gasto já foi respondido. Atualize a página."],
+  ])("maps CONFLICT %s to its text", async (reason, message) => {
+    vi.mocked(answerConfirmationFor).mockResolvedValue(fail("CONFLICT", reason));
+    expect(await handler(input, deps())).toEqual({ ok: false, kind: "conflict", reason, message });
+    expect(JSON.parse(lines[0]!)).toMatchObject({ route, outcome: "CONFLICT" });
+  });
+
+  it("says 'Gasto não encontrado.' for NOT_FOUND, never whether it exists", async () => {
+    vi.mocked(answerConfirmationFor).mockResolvedValue(fail("NOT_FOUND", "transaction.not_found"));
+    expect(await handler(input, deps())).toMatchObject({
+      kind: "not_found",
+      message: "Gasto não encontrado.",
+    });
+  });
+
+  it("answers an unexpected failure with the correlation code", async () => {
+    vi.mocked(answerConfirmationFor).mockRejectedValue(new Error("boom"));
+    expect(await handler(input, deps())).toMatchObject({
+      kind: "unexpected",
+      correlationId: CORRELATION,
+    });
+  });
+});
+
+describe("ownership handler results (intent 261206 U3)", () => {
+  it("maps VALIDATION ownership.memberInvalid, refuses a decision out of the list and an unknown kind", async () => {
+    vi.mocked(changeOwnershipFor).mockResolvedValue(fail("VALIDATION", "ownership.memberInvalid"));
+    expect(
+      await handleChangeOwnership(
+        { ...target, ownership: { ownership: "member", ownerMembershipId: OTHER } },
+        deps(),
+      ),
+    ).toMatchObject({
+      kind: "validation",
+      reason: "ownership.memberInvalid",
+      message: "Essa pessoa não está mais no organizador.",
+    });
+    expect(
+      await handleChangeOwnership(
+        { ...target, ownership: { ownership: "individual", ownerMembershipId: null } } as never,
+        deps(),
+      ),
+    ).toMatchObject({ reason: "input" });
+    expect(
+      await handleDecideRefused({ ...target, decision: "delete" } as never, deps()),
+    ).toMatchObject({ reason: "input" });
+    expect(decideRefusedFor).not.toHaveBeenCalled();
+  });
+
+  it("maps CONFLICT confirmation.answered of a decision", async () => {
+    vi.mocked(decideRefusedFor).mockResolvedValue(fail("CONFLICT", "confirmation.answered"));
+    expect(await handleDecideRefused({ ...target, decision: "split" }, deps())).toMatchObject({
+      kind: "conflict",
+      message: "Este gasto já foi respondido. Atualize a página.",
+    });
   });
 });

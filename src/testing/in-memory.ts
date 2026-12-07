@@ -25,19 +25,30 @@ import type {
   MonthSplitAnswer,
   SplitRepository,
 } from "@/income-split/infrastructure/split-repository";
+import { LedgerRefusedError } from "@/ledger/application/ledger-refused";
 import { installmentSchedule } from "@/ledger/domain/installment-rules";
+import {
+  type ConfirmationStatus,
+  decideConfirmation,
+  type Ownership,
+  type OwnershipChoice,
+  shareRule,
+} from "@/ledger/domain/ownership";
 import type {
   InstallmentPurchaseRecord,
   InstallmentPurchaseRepository,
 } from "@/ledger/infrastructure/installment-purchase-repository";
 import type { LedgerCleanup } from "@/ledger/infrastructure/ledger-cleanup";
+import { ledgerErrorOf } from "@/ledger/infrastructure/ledger-errors";
 import type {
   RecurringSeriesRecord,
   RecurringSeriesRepository,
 } from "@/ledger/infrastructure/recurring-series-repository";
-import type {
-  TransactionRecord,
-  TransactionRepository,
+import {
+  PENDING_LIST_LIMIT,
+  type ShareInputRow,
+  type TransactionRecord,
+  type TransactionRepository,
 } from "@/ledger/infrastructure/transaction-repository";
 import {
   type IncomeSource,
@@ -208,6 +219,55 @@ function withoutUndefined<T extends object>(values: T): Partial<T> {
 /** Stands for the error a restricted function raises when it refuses the caller. */
 function refused(): Error {
   return Object.assign(new Error("refused by the database"), { code: "42501" });
+}
+
+/** Intent 261206, U3: a refusal of the Ledger as the repositories raise it (NFR7.14). */
+function ledgerRefusal(code: string, hint?: string): LedgerRefusedError {
+  return new LedgerRefusedError(ledgerErrorOf({ code, hint })!);
+}
+
+/** U3: the "de quem é" columns every Ledger row of the store carries (entities.md). */
+interface OwnedRow {
+  organizerId: string;
+  authorMembershipId: string;
+  ownership: Ownership | null;
+  ownerMembershipId: string | null;
+  confirmationStatus: ConfirmationStatus | null;
+  confirmationAnsweredAt: string | null;
+  confirmationRevision: number;
+}
+
+/** U3: what a write sends; the confirmation is never sent (BR2.6). */
+function ownershipValues(choice: OwnershipChoice | null | undefined) {
+  return {
+    ownership: choice?.ownership ?? null,
+    ownerMembershipId: choice?.ownership === "member" ? choice.ownerMembershipId : null,
+  };
+}
+
+/** U3 (NFR3.23): the columns whose change asks the named person to confirm again. */
+const SERIES_REOPEN: (keyof RecurringSeriesRecord)[] = [
+  "amountCents",
+  "dayOfMonth",
+  "startMonth",
+  "endMonth",
+];
+const PURCHASE_REOPEN: (keyof InstallmentPurchaseRecord)[] = [
+  "totalAmountCents",
+  "installmentCount",
+  "purchasedOn",
+  "firstInstallmentMonth",
+];
+
+/** U3: the five columns copied by the restricted functions (BR5.1). */
+function copiedOwnership(row: OwnedRow) {
+  return {
+    ownership: row.ownership,
+    ownerMembershipId: row.ownerMembershipId,
+    confirmationStatus: row.confirmationStatus,
+    confirmationAnsweredAt: row.confirmationAnsweredAt,
+    confirmationRevision: row.confirmationRevision,
+  };
 }
 
 export function inMemoryRepositories(store: InMemoryStore, personId: string): InMemoryRepositories {
@@ -567,7 +627,91 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       ? (store.purchases.find((p) => p.purchaseId === t.installmentPurchaseId)?.installmentCount ??
         null)
       : null,
+    // U3 (BR6.3): read with the row, as the repository's lookup of app.membership.
+    ownerEnded:
+      t.ownerMembershipId !== null &&
+      store.memberships.find((m) => m.id === t.ownerMembershipId)?.status === "ended",
   });
+
+  // --- U3 (intent 261206): stands for the ownership trigger of the three tables (BR3.6) ---
+  const writerIn = (organizerId: string) =>
+    store.memberships.find(
+      (m) => m.organizerId === organizerId && m.personId === personId && m.status === "active",
+    )?.id ?? null;
+  /**
+   * The trigger of a common write: the revision grows when a reopen column, the choice or the
+   * named membership changes; a new or changed named membership must be active in the organizer
+   * and not the author (22023); then decideConfirmation, the same table as the SQL function.
+   */
+  function guarded<T extends OwnedRow>(old: OwnedRow | null, next: T, reopened: boolean): T {
+    const ownership = next.ownership;
+    const owner = ownership === "member" ? next.ownerMembershipId : null;
+    const ownerChanged =
+      old === null || old.ownership !== ownership || old.ownerMembershipId !== owner;
+    const revision =
+      old === null ? 0 : old.confirmationRevision + (reopened || ownerChanged ? 1 : 0);
+    if (ownership !== "member") {
+      return {
+        ...next,
+        ownerMembershipId: null,
+        confirmationStatus: null,
+        confirmationAnsweredAt: null,
+        confirmationRevision: revision,
+      };
+    }
+    const named = store.memberships.find((m) => m.id === owner);
+    const namedActive = named?.status === "active" && named.organizerId === next.organizerId;
+    if ((ownerChanged && !namedActive) || owner === next.authorMembershipId) {
+      throw ledgerRefusal("22023");
+    }
+    const decided = decideConfirmation({
+      oldOwnership: old?.ownership ?? null,
+      oldOwner: old?.ownerMembershipId ?? null,
+      oldStatus: old?.confirmationStatus ?? null,
+      oldAnsweredAt: old?.confirmationAnsweredAt ?? null,
+      newOwnership: ownership,
+      newOwner: owner,
+      reopened,
+      writer: writerIn(next.organizerId),
+      namedActive,
+      now: store.now().toISOString(),
+    });
+    return {
+      ...next,
+      ownerMembershipId: owner,
+      confirmationStatus: decided.status,
+      confirmationAnsweredAt: decided.answeredAt,
+      confirmationRevision: revision,
+    };
+  }
+  /** Applies `changes` to the stored row through the trigger, in place. */
+  function writeGuarded<T extends OwnedRow>(row: T, changes: Partial<T>, reopenKeys: (keyof T)[]) {
+    const old = { ...row };
+    const next = { ...row, ...changes };
+    const reopened = reopenKeys.some((key) => next[key] !== old[key]);
+    Object.assign(row, guarded(old, next, reopened));
+  }
+  /** BR7.2: what the totals count. */
+  const counted = (t: TransactionRecord) =>
+    t.confirmationStatus === null || t.confirmationStatus === "confirmed";
+  const myActiveMemberships = () =>
+    store.memberships.filter((m) => m.personId === personId && m.status === "active");
+  /** NFR1.22: one row per series or purchase, its oldest, most recent first, at most 100. */
+  const myList = (keep: (t: TransactionRecord, mine: Set<string>) => boolean) => {
+    const mine = new Set(myActiveMemberships().map((m) => m.id));
+    const groups = new Map<string, TransactionRecord>();
+    const byDate = (a: TransactionRecord, b: TransactionRecord) =>
+      a.occurredOn.localeCompare(b.occurredOn) || a.transactionId.localeCompare(b.transactionId);
+    for (const t of [...store.transactions].sort(byDate)) {
+      if (t.ownership !== "member" || !keep(t, mine)) continue;
+      const group = t.installmentPurchaseId ?? t.recurringSeriesId ?? t.transactionId;
+      if (!groups.has(group)) groups.set(group, t);
+    }
+    return [...groups.values()]
+      .sort((a, b) => byDate(b, a))
+      .slice(0, PENDING_LIST_LIMIT)
+      .map(withCount);
+  };
   const visibleTransaction = (id: string) =>
     store.transactions.find((t) => t.transactionId === id && isMember(t.organizerId));
   const isOwnActiveMembership = (organizerId: string, membershipId: string) =>
@@ -600,31 +744,152 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           t.idempotencyKey === input.idempotencyKey,
       );
       if (clash) return null;
-      const record: TransactionRecord = {
-        ...input,
-        description: input.description ?? null,
-        createdAt: createdNow(),
-        recurringSeriesId: input.recurringSeriesId ?? null,
-        occurrenceMonth: input.occurrenceMonth ?? null,
-        installmentPurchaseId: null,
-        installmentNumber: null,
-        installmentCount: null,
-        splitMode: input.splitMode ?? null,
-      };
+      const { ownership, ...rest } = input;
+      const record: TransactionRecord = guarded(
+        null,
+        {
+          ...rest,
+          description: input.description ?? null,
+          createdAt: createdNow(),
+          recurringSeriesId: input.recurringSeriesId ?? null,
+          occurrenceMonth: input.occurrenceMonth ?? null,
+          installmentPurchaseId: null,
+          installmentNumber: null,
+          installmentCount: null,
+          ...ownershipValues(ownership),
+          confirmationStatus: null,
+          confirmationAnsweredAt: null,
+          confirmationRevision: 0,
+          ownerEnded: false,
+        },
+        false,
+      );
       store.transactions.push(record);
-      return record;
+      return { ...record };
     },
-    // U6: stands for the column privilege on split_mode (active members only).
-    async setSplitMode(transactionId, splitMode) {
+    // U3: stands for the column privilege on ownership and the named membership.
+    async setOwnership(transactionId, choice) {
       const found = visibleTransaction(transactionId);
       if (!found) return null;
-      found.splitMode = splitMode;
+      writeGuarded(found, ownershipValues(choice), []);
       return withCount(found);
+    },
+    // Stands for app.answer_expense_confirmation (contract 12): the named person, active, answers
+    // a pending row at its revision, with its series or purchase and their group (BR5.2).
+    async answer(kind, id, answer, revision) {
+      if (!["transaction", "series", "purchase"].includes(kind)) throw ledgerRefusal("22023");
+      if (answer !== "confirmed" && answer !== "refused") throw ledgerRefusal("22023");
+      const row: OwnedRow | undefined =
+        kind === "transaction"
+          ? store.transactions.find((t) => t.transactionId === id)
+          : kind === "series"
+            ? store.series.find((s) => s.seriesId === id)
+            : store.purchases.find((p) => p.purchaseId === id);
+      const owner = row?.ownerMembershipId ?? null;
+      const named = store.memberships.find((m) => m.id === owner);
+      if (!row || !named || named.status !== "active" || named.personId !== personId) {
+        throw ledgerRefusal("42501");
+      }
+      if (row.confirmationStatus !== "pending") throw ledgerRefusal("40001", "answered");
+      if (row.confirmationRevision !== revision) throw ledgerRefusal("40001", "stale");
+      const seriesId =
+        kind === "series"
+          ? id
+          : kind === "transaction"
+            ? (row as TransactionRecord).recurringSeriesId
+            : null;
+      const purchaseId =
+        kind === "purchase"
+          ? id
+          : kind === "transaction"
+            ? (row as TransactionRecord).installmentPurchaseId
+            : null;
+      const waits = (r: OwnedRow) =>
+        r.ownership === "member" &&
+        r.ownerMembershipId === owner &&
+        r.confirmationStatus === "pending";
+      const at = store.now().toISOString();
+      const group: OwnedRow[] = [
+        ...store.series.filter((s) => s.seriesId === seriesId),
+        ...store.purchases.filter((p) => p.purchaseId === purchaseId),
+        ...store.transactions.filter(
+          (t) =>
+            (kind === "transaction" && t.transactionId === id) ||
+            (seriesId !== null && t.recurringSeriesId === seriesId) ||
+            (purchaseId !== null && t.installmentPurchaseId === purchaseId),
+        ),
+      ].filter(waits);
+      for (const r of group)
+        Object.assign(r, { confirmationStatus: answer, confirmationAnsweredAt: at });
+      return group.length;
+    },
+    async listMyPending() {
+      return myList(
+        (t, mine) => t.confirmationStatus === "pending" && mine.has(t.ownerMembershipId ?? ""),
+      );
+    },
+    async listMyRefused() {
+      return myList(
+        (t, mine) => t.confirmationStatus === "refused" && mine.has(t.authorMembershipId),
+      );
+    },
+    // Summed by organizer, month, category and rule, as the query (NFR1.23).
+    async shareInputs(fromDate, toDate) {
+      const sums = new Map<string, ShareInputRow>();
+      for (const m of myActiveMemberships()) {
+        const kind = store.organizers.find((o) => o.id === m.organizerId)?.kind ?? "personal";
+        for (const t of store.transactions) {
+          if (t.organizerId !== m.organizerId || t.kind !== "expense") continue;
+          if (t.occurredOn < fromDate || t.occurredOn >= toDate) continue;
+          const row: ShareInputRow = {
+            organizerId: m.organizerId,
+            organizerKind: kind,
+            month: t.occurredOn.slice(0, 7),
+            categoryId: t.categoryId,
+            amountCents: t.amountCents,
+            rule: shareRule({ ...t, organizerKind: kind, viewerMembershipId: m.id }),
+          };
+          const key = [row.organizerId, row.month, row.categoryId, row.rule].join("|");
+          const sum = sums.get(key);
+          if (sum) sum.amountCents += row.amountCents;
+          else sums.set(key, row);
+        }
+      }
+      return [...sums.values()].sort((a, b) =>
+        [a.organizerId, a.month, a.categoryId, a.rule]
+          .join("|")
+          .localeCompare([b.organizerId, b.month, b.categoryId, b.rule].join("|")),
+      );
+    },
+    // Stands for app.refuse_pending_on_exit (BR6.1): only an ended membership; its pending rows
+    // and its "member confirmed" series become refused. (Only the database can tell the
+    // transaction the end happened in, and the mark is cleared by the IncomeSplit stand-in that
+    // runs first: the integration tests cover both.)
+    async refusePendingOnExit(membershipId) {
+      const target = store.memberships.find((m) => m.id === membershipId);
+      if (!target || target.status !== "ended") throw refused();
+      const at = store.now().toISOString();
+      const rows: OwnedRow[] = [
+        ...store.series.filter(
+          (s) =>
+            s.ownerMembershipId === membershipId &&
+            (s.confirmationStatus === "pending" || s.confirmationStatus === "confirmed"),
+        ),
+        ...store.purchases.filter(
+          (p) => p.ownerMembershipId === membershipId && p.confirmationStatus === "pending",
+        ),
+        ...store.transactions.filter(
+          (t) => t.ownerMembershipId === membershipId && t.confirmationStatus === "pending",
+        ),
+      ];
+      for (const r of rows)
+        Object.assign(r, { confirmationStatus: "refused", confirmationAnsweredAt: at });
+      return rows.length;
     },
     async sumSplitExpenses(input) {
       if (!isMember(input.organizerId)) return 0;
       return store.transactions
-        .filter((t) => inPeriod(t, input) && t.kind === "expense" && t.splitMode === "split")
+        .filter((t) => inPeriod(t, input) && t.kind === "expense" && t.ownership === "split")
         .reduce((total, t) => total + t.amountCents, 0);
     },
     async findByIdempotencyKey(authorMembershipId, key) {
@@ -643,7 +908,15 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     async update(transactionId, changes) {
       const found = visibleTransaction(transactionId);
       if (!found) return null;
-      Object.assign(found, withoutUndefined(changes));
+      const { ownership, ...rest } = changes;
+      writeGuarded(
+        found,
+        {
+          ...withoutUndefined(rest),
+          ...(ownership !== undefined ? ownershipValues(ownership) : {}),
+        },
+        ["amountCents", "occurredOn"],
+      );
       return withCount(found);
     },
     async delete(transactionId) {
@@ -654,7 +927,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     },
     async sumByKind(input) {
       const rows = isMember(input.organizerId)
-        ? store.transactions.filter((t) => inPeriod(t, input))
+        ? store.transactions.filter((t) => inPeriod(t, input) && counted(t))
         : [];
       return { expenseCents: rows.reduce((total, t) => total + t.amountCents, 0) };
     },
@@ -662,7 +935,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const totals = new Map<string, number>();
       if (isMember(input.organizerId)) {
         for (const t of store.transactions) {
-          if (inPeriod(t, input) && t.kind === "expense") {
+          if (inPeriod(t, input) && t.kind === "expense" && counted(t)) {
             totals.set(t.categoryId, (totals.get(t.categoryId) ?? 0) + t.amountCents);
           }
         }
@@ -675,7 +948,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const byMonth = new Map<string, { expenseCents: number }>();
       if (isMember(input.organizerId)) {
         for (const t of store.transactions) {
-          if (!inPeriod(t, input)) continue;
+          if (!inPeriod(t, input) || !counted(t)) continue;
           const month = t.occurredOn.slice(0, 7);
           const entry = byMonth.get(month) ?? { expenseCents: 0 };
           entry.expenseCents += t.amountCents;
@@ -716,7 +989,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const totals = new Map<string, { expenseCents: number }>();
       for (const t of store.transactions) {
         if (!organizerIds.includes(t.organizerId) || !isMember(t.organizerId)) continue;
-        if (t.occurredOn < fromDate || t.occurredOn >= toDate) continue;
+        if (t.occurredOn < fromDate || t.occurredOn >= toDate || !counted(t)) continue;
         const entry = totals.get(t.organizerId) ?? { expenseCents: 0 };
         entry.expenseCents += t.amountCents;
         totals.set(t.organizerId, entry);
@@ -769,15 +1042,23 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           s.idempotencyKey === input.idempotencyKey,
       );
       if (clash) return null;
-      const record: RecurringSeriesRecord = {
-        ...input,
-        endMonth: null,
-        lastMaterializedMonth: input.startMonth,
-        createdAt: createdNow(),
-        splitMode: input.splitMode ?? null,
-      };
+      const { ownership, ...rest } = input;
+      const record: RecurringSeriesRecord = guarded(
+        null,
+        {
+          ...rest,
+          endMonth: null,
+          lastMaterializedMonth: input.startMonth,
+          createdAt: createdNow(),
+          ...ownershipValues(ownership),
+          confirmationStatus: null,
+          confirmationAnsweredAt: null,
+          confirmationRevision: 0,
+        },
+        false,
+      );
       store.series.push(record);
-      return record;
+      return { ...record };
     },
     async findByIdempotencyKey(authorMembershipId, key) {
       return (
@@ -802,12 +1083,37 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     },
     async update(seriesId, values) {
       const found = visibleSeries(seriesId);
-      if (found) Object.assign(found, withoutUndefined(values));
-      return found !== undefined;
+      if (!found) return false;
+      const { ownership, ...rest } = values;
+      writeGuarded(
+        found,
+        {
+          ...withoutUndefined(rest),
+          ...(ownership !== undefined ? ownershipValues(ownership) : {}),
+        },
+        SERIES_REOPEN,
+      );
+      return true;
+    },
+    async setOwnership(seriesId, choice) {
+      const found = visibleSeries(seriesId);
+      if (!found) return false;
+      writeGuarded(found, ownershipValues(choice), []);
+      return true;
+    },
+    async setOccurrencesOwnershipFrom(seriesId, month, choice) {
+      const changed = store.transactions.filter(
+        (t) =>
+          t.recurringSeriesId === seriesId &&
+          (t.occurrenceMonth ?? "") >= month &&
+          isMember(t.organizerId),
+      );
+      for (const t of changed) writeGuarded(t, ownershipValues(choice), []);
+      return changed.length;
     },
     async end(seriesId, month) {
       const found = visibleSeries(seriesId);
-      if (found) found.endMonth = month;
+      if (found) writeGuarded(found, { endMonth: month }, SERIES_REOPEN);
       return found !== undefined;
     },
     async deleteOccurrencesFrom(seriesId, month) {
@@ -828,13 +1134,17 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           isMember(t.organizerId),
       );
       for (const t of changed) {
-        Object.assign(t, {
-          amountCents: values.amountCents,
-          categoryId: values.categoryId,
-          description: values.description,
-          occurredOn: occurrenceDate(t.occurrenceMonth!, values.dayOfMonth),
-          ...(values.splitMode !== undefined ? { splitMode: values.splitMode } : {}),
-        });
+        writeGuarded(
+          t,
+          {
+            amountCents: values.amountCents,
+            categoryId: values.categoryId,
+            description: values.description,
+            occurredOn: occurrenceDate(t.occurrenceMonth!, values.dayOfMonth),
+            ...(values.ownership !== undefined ? ownershipValues(values.ownership) : {}),
+          },
+          ["amountCents", "occurredOn"],
+        );
       }
       return changed.length;
     },
@@ -849,6 +1159,13 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       return store.series.some(
         (s) =>
           s.organizerId === organizerId && isMember(organizerId) && s.lastMaterializedMonth < month,
+      );
+    },
+    async organizersWithSeriesBehind(organizerIds, month) {
+      return organizerIds.filter(
+        (id) =>
+          isMember(id) &&
+          store.series.some((s) => s.organizerId === id && s.lastMaterializedMonth < month),
       );
     },
     // Stands for app.ensure_series_month: active members only, the series' author, never beyond
@@ -882,7 +1199,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
             installmentPurchaseId: null,
             installmentNumber: null,
             installmentCount: null,
-            splitMode: s.splitMode,
+            // U3 (BR5.1): the restricted copy keeps the series' decision.
+            ...copiedOwnership(s),
+            ownerEnded: false,
           });
           written += 1;
         }
@@ -916,13 +1235,21 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           p.idempotencyKey === input.idempotencyKey,
       );
       if (clash) return null;
-      const record: InstallmentPurchaseRecord = {
-        ...input,
-        createdAt: createdNow(),
-        splitMode: input.splitMode ?? null,
-      };
+      const { ownership, ...rest } = input;
+      const record: InstallmentPurchaseRecord = guarded(
+        null,
+        {
+          ...rest,
+          createdAt: createdNow(),
+          ...ownershipValues(ownership),
+          confirmationStatus: null,
+          confirmationAnsweredAt: null,
+          confirmationRevision: 0,
+        },
+        false,
+      );
       store.purchases.push(record);
-      return record;
+      return { ...record };
     },
     async findByIdempotencyKey(authorMembershipId, key) {
       return (
@@ -960,20 +1287,25 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         );
         if (!card || card.closingDay !== changes.card.closingDayUsed) throw refused();
       }
-      const { card, ...rest } = changes;
-      Object.assign(
+      const { card, ownership, ...rest } = changes;
+      writeGuarded(
         found,
-        withoutUndefined(rest),
-        card ? { cardId: card.cardId, closingDayUsed: card.closingDayUsed } : {},
+        {
+          ...withoutUndefined(rest),
+          ...(card ? { cardId: card.cardId, closingDayUsed: card.closingDayUsed } : {}),
+          ...(ownership !== undefined ? ownershipValues(ownership) : {}),
+        },
+        PURCHASE_REOPEN,
       );
       return true;
     },
-    async setSplitMode(purchaseId, splitMode) {
+    // U3 (BR5.3): the purchase and its installments, which keep their ids, each by the trigger.
+    async setOwnership(purchaseId, choice) {
       const found = visiblePurchase(purchaseId);
       if (!found) return false;
-      found.splitMode = splitMode;
+      writeGuarded(found, ownershipValues(choice), []);
       for (const t of store.transactions) {
-        if (t.installmentPurchaseId === purchaseId) t.splitMode = splitMode;
+        if (t.installmentPurchaseId === purchaseId) writeGuarded(t, ownershipValues(choice), []);
       }
       return true;
     },
@@ -1014,7 +1346,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           installmentPurchaseId: purchaseId,
           installmentNumber: installment.number,
           installmentCount: null,
-          splitMode: purchase.splitMode,
+          // U3 (BR5.1): the restricted copy keeps the purchase's decision.
+          ...copiedOwnership(purchase),
+          ownerEnded: false,
         });
       }
       return schedule.length;
@@ -1563,7 +1897,8 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
           t.occurredOn >= fromDate &&
           t.occurredOn < toDate &&
           t.kind === "expense" &&
-          t.splitMode === "split",
+          // Intent 261206, U3 (BR7.1): private.split_expense_total counts only Dividida.
+          t.ownership === "split",
       )
       .reduce((total, t) => total + t.amountCents, 0);
   };
@@ -1616,7 +1951,7 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
     const months = [
       ...new Set(
         store.transactions
-          .filter((t) => t.organizerId === organizerId && t.splitMode === "split")
+          .filter((t) => t.organizerId === organizerId && t.ownership === "split")
           .map((t) => t.occurredOn.slice(0, 7)),
       ),
     ]

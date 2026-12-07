@@ -20,15 +20,16 @@ import {
 } from "../support/income-split";
 import { resetAuthAttempts } from "../support/organizers";
 
-// US5.3–US5.5, AC3.4.2 (F2, F3, F5, BR20.7, BR20.8, BR20.10): "Dividida / Individual" in the quick
-// record and in the list, the month while someone is missing, and the exact shares in cents. Since
+// US5.3–US5.5, AC3.4.2 (F2, F3, F5, BR20.7, BR20.8, BR20.10): "Dividida / Individual" (since
+// intent 261206 U3, "De quem é": Dividida, Só minha, Só de [nome]) in the quick record and in the
+// list, the month while someone is missing, and the exact shares in cents. Since
 // intent 261206 (U1) the income comes from each person's profile (BR2.1), and changing it only
 // moves the months from the change on (BR1.6, AC1.1.4).
 test.beforeEach(async () => {
   await resetAuthAttempts();
 });
 
-test("marca a despesa como individual, mostra quem falta e depois as cotas (AC5.3.1, AC5.3.2, AC5.4.1, AC5.5.1, AC5.5.2, AC3.4.2)", async ({
+test("marca a despesa como só minha, mostra quem falta e depois as cotas (AC5.3.1, AC5.3.2, AC5.4.1, AC5.5.1, AC5.5.2, AC3.4.2)", async ({
   page,
   browser,
 }) => {
@@ -39,35 +40,37 @@ test("marca a despesa como individual, mostra quem falta e depois as cotas (AC5.
   await addExpense(casa, ana!.account.email, {
     amountCents: 200_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
     description: "Aluguel",
   });
   await addExpense(casa, rafa!.account.email, {
     amountCents: 120_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
     description: "Mercado do mês",
   });
   await page.reload();
   await expect(page.getByTestId("organizer-name")).toHaveText("Casa");
 
-  // AC5.3.1: "Dividida" comes checked in the quick record of Casa; Ana chooses "Individual".
+  // AC5.3.1: "Dividida" comes checked in the quick record of Casa; Ana chooses "Só minha" (intent
+  // 261206 U3: "De quem é" replaced "Dividida / Individual").
   await openQuickAdd(page);
   await page.getByTestId("amount-input").fill("500");
   await page.getByTestId("category-chip-Mercado").click();
   await openMoreOptions(page);
-  await expect(page.getByTestId("split-mode-split")).toBeChecked();
-  await page.getByTestId("split-mode-individual").check();
+  await expect(page.getByTestId("ownership-split")).toBeChecked();
+  await page.getByTestId("ownership-author").check();
   await page.getByTestId("record-description").fill("Presente da Ana");
   await recordAndWait(page);
 
-  // AC3.4.2: each expense shows its mark in the list.
+  // AC3.4.2 (U3 BR7.3): "Só minha" shows "Só de Ana" in the list; Dividida, the usual case, has no
+  // mark.
   await expect(
     page.getByTestId("transaction-row").filter({ hasText: "Presente da Ana" }),
-  ).toContainText("individual");
-  await expect(page.getByTestId("transaction-row").filter({ hasText: "Aluguel" })).toContainText(
-    "dividida",
-  );
+  ).toContainText("Só de Ana");
+  await expect(
+    page.getByTestId("transaction-row").filter({ hasText: "Aluguel" }),
+  ).not.toContainText("Só de");
 
   // AC5.5.1: Rafa has no source in the month: who is missing, in text, and no share. AC5.3.2:
   // the individual expense is not in the split total.
@@ -109,7 +112,7 @@ test("cotas exatas no centavo, e mudar a renda no perfil não mexe no mês anter
     await addExpense(casa, rafa!.account.email, {
       amountCents: 10_001,
       occurredOn,
-      splitMode: "split",
+      ownership: "split",
     });
   }
 

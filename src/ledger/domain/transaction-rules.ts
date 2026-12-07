@@ -16,31 +16,8 @@ import { fail, ok, validation } from "@/shared-kernel/result";
 /** Intent 261206, U1 (BR4.1): organizers hold only expenses. */
 export type TransactionKind = "expense";
 
-/** U6 (BR20.7): an expense of a shared organizer is "dividida" or "individual". */
-export type SplitMode = "split" | "individual";
-
-/**
- * U6, BR20.7, FR8.4: the mark of a transaction. An expense of a shared organizer is "split" by
- * default and its author may choose "individual"; incomes and Pessoal have no mark, and asking
- * for one there is refused. The quick record shows the choice only with 2 or more active members
- * (BR20.1), but the default applies in every shared organizer, so the expenses written while a
- * shared organizer had one member count as split once someone joins (as the migration did with
- * the expenses written before U6).
- */
-export function resolveSplitMode(input: {
-  kind: TransactionKind;
-  organizerKind: "personal" | "shared";
-  requested?: unknown;
-}): Result<SplitMode | null> {
-  const asked = input.requested ?? null;
-  if (input.kind !== "expense" || input.organizerKind !== "shared") {
-    return asked === null ? ok(null) : validation("splitMode", "splitMode.notAllowed");
-  }
-  if (asked === null) return ok("split");
-  return asked === "split" || asked === "individual"
-    ? ok(asked)
-    : validation("splitMode", "splitMode.invalid");
-}
+// Intent 261206, U3: the split mark of U6 (resolveSplitMode) gave way to "de quem é", in
+// ownership.ts (resolveOwnership).
 
 /** Page size of the month list (BR4.8, NFR1.4). */
 export const MONTH_PAGE_SIZE = 50;

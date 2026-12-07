@@ -6,11 +6,14 @@ import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import {
-  changeSplitModeAction,
+  changeOwnershipAction,
+  confirmExpenseAction,
+  decideRefusedAction,
   deletePurchaseAction,
   deleteTransactionAction,
   editPurchaseAction,
   editTransactionAction,
+  refuseExpenseAction,
 } from "../../ledger-actions";
 import { EditScreen } from "./EditScreen";
 
@@ -34,7 +37,10 @@ export default async function EditTransactionPage({ params }: { params: Promise<
       today={civilDateInSaoPaulo(new Date())}
       editAction={editTransactionAction}
       editPurchaseAction={editPurchaseAction}
-      splitModeAction={changeSplitModeAction}
+      ownershipAction={changeOwnershipAction}
+      confirmAction={confirmExpenseAction}
+      refuseAction={refuseExpenseAction}
+      decideRefusedAction={decideRefusedAction}
       deleteAction={deleteTransactionAction}
       deletePurchaseAction={deletePurchaseAction}
     />

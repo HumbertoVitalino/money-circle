@@ -1,7 +1,8 @@
 // Registry of the UI extension points (contract 8). Each Unit adds its own entries in its own
 // file and lists it here; U1 registers the "Lançamentos" tab and the profile's name and email.
-// U6 adds the "Divisão" tab, the "split-mode" form section and the "split" mark. U7 adds the
-// profile items "Tema", "Privacidade e dados", "Sair" and "Excluir minha conta".
+// U6 adds the "Divisão" tab, the "ownership" form section and the "de quem é" marks (the
+// "split-mode" section and the "split" mark until intent 261206 U3). U7 adds the profile items
+// "Tema", "Privacidade e dados", "Sair" and "Excluir minha conta".
 import type {
   OrganizerTabV1,
   ProfileItemV1,

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { applyAppServerPassword } from "../../../scripts/local-env.mjs";
 import { adminSql, appServerSql, asPerson, expectDbError, SQLSTATE, type Sql } from "../support/db";
 import {
-  arrangeExpense,
+  arrangeLegacyExpense,
   arrangeSplitCasa,
   giveConsent,
   type SplitCasa,
@@ -122,8 +122,8 @@ beforeAll(async () => {
               values (${casa.organizerId}, 'income', 12_345, ${incomeCategory}, ${`${past}-20`},
                       ${beto.membershipId}, ${randomUUID()})`;
   expenseIds = [
-    await arrangeExpense(admin, casa, { month: past, amountCents: 10_000 }),
-    await arrangeExpense(admin, casa, {
+    await arrangeLegacyExpense(admin, casa, { month: past, amountCents: 10_000 }),
+    await arrangeLegacyExpense(admin, casa, {
       month,
       amountCents: 2_500,
       splitMode: "individual",

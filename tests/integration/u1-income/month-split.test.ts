@@ -56,7 +56,7 @@ describe("complete (AC1.2.1, BR2.4)", () => {
     await arrangeExpense(admin, casa, {
       month,
       amountCents: 99_999,
-      splitMode: "individual",
+      ownership: "author",
       day: 1,
     });
 
@@ -126,7 +126,7 @@ describe("no split (BR2.3)", () => {
     await arrangeExpense(admin, casa, {
       month,
       amountCents: 5_000,
-      splitMode: "individual",
+      ownership: "author",
       day: 1,
     });
     const answer = await split();

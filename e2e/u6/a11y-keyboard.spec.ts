@@ -12,8 +12,9 @@ import {
 import { resetAuthAttempts } from "../support/organizers";
 
 // NFR8.6: no WCAG 2.1 AA violation in the Divisão (T8) with the consent request, the visibility
-// choice and the withdrawal confirmation; accepting the consent and marking an expense as
-// individual with the keyboard only. Keyboard use is checked on a desktop browser, as in U1–U5.
+// choice and the withdrawal confirmation; accepting the consent and marking an expense as "Só
+// minha" (intent 261206 U3, in place of "Individual") with the keyboard only. Keyboard use is
+// checked on a desktop browser, as in U1–U5.
 // Since intent 261206 (U1) the income comes from the profile, so there is no income dialog here.
 test.use({ ...devices["Desktop Chrome"] });
 
@@ -55,7 +56,7 @@ test("Divisão, consentimento e confirmação sem violação AA (NFR8.6)", async
   await addExpense(casa, rafa!.account.email, {
     amountCents: 320_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
   });
 
   await openSplit(page);
@@ -75,7 +76,7 @@ test("Divisão, consentimento e confirmação sem violação AA (NFR8.6)", async
   await rafa!.close();
 });
 
-test("aceita o consentimento e marca uma despesa como individual só com o teclado (NFR8.6)", async ({
+test("aceita o consentimento e marca uma despesa como só minha só com o teclado (NFR8.6)", async ({
   page,
   browser,
 }) => {
@@ -99,8 +100,8 @@ test("aceita o consentimento e marca uma despesa como individual só com o tecla
   await expect(page.getByTestId("split-visibility-amount")).toBeChecked();
   await expect(page.getByTestId("toast")).toHaveText("Preferência salva.");
 
-  // The expense marked "Individual" in "Mais opções" (T4): the radio group is one Tab stop and
-  // the arrows choose inside it.
+  // The expense marked "Só minha" in "Mais opções" (T4): the radio group "De quem é" is one Tab
+  // stop and the arrows choose inside it.
   await page.goto("/inicio");
   await expect(page.getByTestId("fab-add")).toBeVisible();
   await tabUntil(page, "fab-add");
@@ -112,11 +113,11 @@ test("aceita o consentimento e marca uma despesa como individual só com o tecla
   await page.keyboard.press("Space");
   await tabUntil(page, "more-options");
   await page.keyboard.press("Enter");
-  await tabUntil(page, "split-mode-split");
-  await page.keyboard.press("ArrowLeft");
-  await expect(page.getByTestId("split-mode-individual")).toBeChecked();
+  await tabUntil(page, "ownership-split");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("ownership-author")).toBeChecked();
   await tabUntil(page, "record-button");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");
-  await expect(page.getByTestId("transaction-row").first()).toContainText("individual");
+  await expect(page.getByTestId("transaction-row").first()).toContainText("Só de Ana");
 });

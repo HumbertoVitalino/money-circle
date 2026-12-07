@@ -3,12 +3,24 @@
 // caller's own active membership). U4 adds the description, the date and the kind, the reads by
 // id, the changes, the sums and the export, and the marks "recorrente" and "n/N" (BR14.8). U5
 // adds the first and last month of the export and the totals per organizer (BR19.7, BR19.8). U6
-// adds the split mark, written and read with each row, and the month's sum of split expenses
-// (BR20.7, BR20.8).
+// adds the month's sum of split expenses (BR20.7, BR20.8).
+// Intent 261206, U3: "de quem é" replaces the split mark. Each row is written with `ownership`
+// and the named membership, never with the confirmation, which the database decides (BR3.6), and
+// read with the five columns and whether the named membership has ended (BR6.3). New: the change
+// of owner, the answer through app.answer_expense_confirmation, the two lists of NFR1.22, the
+// share inputs of BR7.4 and the refusal at the exit (BR6.1). The totals leave out pending and
+// refused (BR7.2) and the split sum counts only "split" (BR7.1). The writes that the database may
+// refuse run in a savepoint and their SQLSTATE is translated (NFR7.14, ledger-errors.ts).
 import { and, asc, count, eq, gte, inArray, lt, type SQL, sql } from "drizzle-orm";
-import type { SplitMode } from "@/ledger/domain/transaction-rules";
+import type {
+  ConfirmationAnswer,
+  ConfirmationStatus,
+  Ownership,
+  OwnershipChoice,
+} from "@/ledger/domain/ownership-kinds";
 import type { PersonTx } from "@/platform/db/person-transaction";
-import { installmentPurchase, transaction } from "@/platform/db/schema";
+import { installmentPurchase, membership, transaction } from "@/platform/db/schema";
+import { refusalsTranslated } from "./ledger-errors";
 
 /** Intent 261206, U1 (BR4.1): organizers hold only expenses; the column stays for the category key. */
 export type TransactionKind = "expense";
@@ -32,8 +44,14 @@ export interface TransactionRecord {
   installmentPurchaseId: string | null;
   installmentNumber: number | null;
   installmentCount: number | null;
-  /** U6 (BR20.7): "split" or "individual" on an expense of a shared organizer; else null. */
-  splitMode: SplitMode | null;
+  /** U3 (entities.md, Ownership): all null in Pessoal. */
+  ownership: Ownership | null;
+  ownerMembershipId: string | null;
+  confirmationStatus: ConfirmationStatus | null;
+  confirmationAnsweredAt: string | null;
+  confirmationRevision: number;
+  /** U3 (BR6.3): the named membership has ended. */
+  ownerEnded: boolean;
 }
 
 export interface NewTransaction {
@@ -50,8 +68,8 @@ export interface NewTransaction {
   /** U4: the first occurrence of a new series (BR15.1). */
   recurringSeriesId?: string | null;
   occurrenceMonth?: string | null;
-  /** U6 (BR20.7). */
-  splitMode?: SplitMode | null;
+  /** U3 (BR1.1): null in Pessoal. */
+  ownership?: OwnershipChoice | null;
 }
 
 /** The fields any active member may change (BR14.5, security-design.md). */
@@ -60,9 +78,25 @@ export interface TransactionChanges {
   categoryId: string;
   occurredOn: string;
   description: string | null;
-  /** U6 (BR20.7): changed only when given. */
-  splitMode?: SplitMode | null;
+  /** U3: changed only when given. */
+  ownership?: OwnershipChoice;
 }
+
+/** U3 (contract 12): the row a confirmation answers. */
+export type AnswerKind = "transaction" | "series" | "purchase";
+
+/** U3 (BR7.4, contract 2 ShareInputV2): never a description nor another member's data. */
+export interface ShareInputRow {
+  organizerId: string;
+  organizerKind: "personal" | "shared";
+  month: string;
+  categoryId: string;
+  amountCents: number;
+  rule: "full" | "split" | "zero";
+}
+
+/** U3 (NFR1.22): the most a list of pending or refused expenses holds. */
+export const PENDING_LIST_LIMIT = 100;
 
 /** Position after which the next page starts (the last row of the previous page). */
 export interface ListPosition {
@@ -98,10 +132,34 @@ export interface TransactionRepository {
   update(transactionId: string, changes: TransactionChanges): Promise<TransactionRecord | null>;
   /** U4. True when a visible row was deleted. */
   delete(transactionId: string): Promise<boolean>;
-  /** U6 (BR20.7): changes only the mark; null when no row was visible to change. */
-  setSplitMode(transactionId: string, splitMode: SplitMode): Promise<TransactionRecord | null>;
   /**
-   * U6 (BR20.8, FR8.5): the sum of the expenses marked "split" of the period, through
+   * U3 (BR1.1 to BR1.6, BR4.1): changes only "de quem é"; null when no row was visible to change.
+   * Raises LedgerRefusedError when the database refuses the named membership.
+   */
+  setOwnership(transactionId: string, choice: OwnershipChoice): Promise<TransactionRecord | null>;
+  /**
+   * U3 (BR2.3, BR2.4, BR5.2): app.answer_expense_confirmation; answers how many rows changed.
+   * Raises LedgerRefusedError (NOT_FOUND, VALIDATION or CONFLICT).
+   */
+  answer(
+    kind: AnswerKind,
+    id: string,
+    answer: ConfirmationAnswer,
+    revision: number,
+  ): Promise<number>;
+  /**
+   * U3 (BR7.5, NFR1.22): the expenses that wait for the caller in the organizers where she is
+   * active, one per series or purchase, most recent first, at most 100.
+   */
+  listMyPending(): Promise<TransactionRecord[]>;
+  /** U3 (BR7.5, NFR1.22): the refused expenses the caller launched, the same way. */
+  listMyRefused(): Promise<TransactionRecord[]>;
+  /** U3 (BR7.4): the caller's share inputs of every organizer where she is active, by month. */
+  shareInputs(fromDate: string, toDate: string): Promise<ShareInputRow[]>;
+  /** U3 (BR6.1): app.refuse_pending_on_exit, in the transaction of the exit. */
+  refusePendingOnExit(membershipId: string): Promise<number>;
+  /**
+   * U6 (BR20.8, FR8.5): the sum of the "split" expenses of the period (U3, BR7.1), through
    * transaction_organizer_list_idx.
    */
   sumSplitExpenses(input: PeriodInput): Promise<number>;
@@ -175,14 +233,24 @@ const ownColumns = {
   occurrenceMonth: transaction.occurrenceMonth,
   installmentPurchaseId: transaction.installmentPurchaseId,
   installmentNumber: transaction.installmentNumber,
-  splitMode: transaction.splitMode,
+  ownership: transaction.ownership,
+  ownerMembershipId: transaction.ownerMembershipId,
+  confirmationStatus: transaction.confirmationStatus,
+  confirmationAnsweredAt: transaction.confirmationAnsweredAt,
+  confirmationRevision: transaction.confirmationRevision,
 };
 
 /** The row's own columns plus the purchase's count, for the "n/N" mark (BR14.8). */
 const columns = { ...ownColumns, installmentCount: installmentPurchase.installmentCount };
 
+/**
+ * U3 (BR7.2, FR4.3): what the totals count: every expense except "Só de [nome]" pending or
+ * refused.
+ */
+const counted = sql`(${transaction.confirmationStatus} is null or ${transaction.confirmationStatus} = 'confirmed')`;
+
 const amountSum = (kind: TransactionKind) =>
-  sql<number>`coalesce(sum(${transaction.amountCents}) filter (where ${transaction.kind} = ${kind}), 0)`.mapWith(
+  sql<number>`coalesce(sum(${transaction.amountCents}) filter (where ${transaction.kind} = ${kind} and ${counted}), 0)`.mapWith(
     Number,
   );
 
@@ -193,13 +261,14 @@ function selectWithMarks(tx: PersonTx) {
     .leftJoin(installmentPurchase, eq(installmentPurchase.id, transaction.installmentPurchaseId));
 }
 
-type OwnRow = Omit<TransactionRecord, "installmentCount">;
+type OwnRow = Omit<TransactionRecord, "installmentCount" | "ownerEnded">;
+type CountedRow = Omit<TransactionRecord, "ownerEnded">;
 
 /**
  * The "n/N" count of the installments of a page, read by primary key after the page, so the
  * month list itself stays a query of the transaction table alone (NFR1.14).
  */
-async function withInstallmentCounts(tx: PersonTx, rows: OwnRow[]): Promise<TransactionRecord[]> {
+async function withInstallmentCounts(tx: PersonTx, rows: OwnRow[]): Promise<CountedRow[]> {
   const ids = [
     ...new Set(rows.map((r) => r.installmentPurchaseId).filter((id): id is string => id !== null)),
   ];
@@ -219,31 +288,65 @@ async function withInstallmentCounts(tx: PersonTx, rows: OwnRow[]): Promise<Tran
   }));
 }
 
+/**
+ * U3 (BR6.3, BR7.3; NFR1.19): whether the named membership of each row has ended, read by
+ * primary key after the rows, like the "n/N" count, so the month list stays a query of the
+ * transaction table alone.
+ */
+async function withOwnerStatus(tx: PersonTx, rows: CountedRow[]): Promise<TransactionRecord[]> {
+  const ids = [
+    ...new Set(rows.map((r) => r.ownerMembershipId).filter((id): id is string => id !== null)),
+  ];
+  const ended = new Set<string>();
+  if (ids.length > 0) {
+    const found = await tx
+      .select({ id: membership.id, status: membership.status })
+      .from(membership)
+      .where(inArray(membership.id, ids));
+    for (const row of found) if (row.status === "ended") ended.add(row.id);
+  }
+  return rows.map((row) => ({
+    ...row,
+    ownerEnded: row.ownerMembershipId !== null && ended.has(row.ownerMembershipId),
+  }));
+}
+
+/** U3: the columns of a write; the confirmation is never sent (BR2.6). */
+function ownershipValues(choice: OwnershipChoice | null) {
+  return {
+    ownership: choice?.ownership ?? null,
+    ownerMembershipId: choice?.ownership === "member" ? choice.ownerMembershipId : null,
+  };
+}
+
 export function createTransactionRepository(tx: PersonTx): TransactionRepository {
   const repository: TransactionRepository = {
     async insertIdempotent(input) {
-      const rows = await tx
-        .insert(transaction)
-        .values({
-          id: input.transactionId,
-          organizerId: input.organizerId,
-          kind: input.kind,
-          amountCents: input.amountCents,
-          categoryId: input.categoryId,
-          occurredOn: input.occurredOn,
-          description: input.description ?? null,
-          authorMembershipId: input.authorMembershipId,
-          idempotencyKey: input.idempotencyKey,
-          recurringSeriesId: input.recurringSeriesId ?? null,
-          occurrenceMonth: input.occurrenceMonth ?? null,
-          splitMode: input.splitMode ?? null,
-        })
-        .onConflictDoNothing({
-          target: [transaction.authorMembershipId, transaction.idempotencyKey],
-        })
-        .returning(ownColumns);
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .insert(transaction)
+          .values({
+            id: input.transactionId,
+            organizerId: input.organizerId,
+            kind: input.kind,
+            amountCents: input.amountCents,
+            categoryId: input.categoryId,
+            occurredOn: input.occurredOn,
+            description: input.description ?? null,
+            authorMembershipId: input.authorMembershipId,
+            idempotencyKey: input.idempotencyKey,
+            recurringSeriesId: input.recurringSeriesId ?? null,
+            occurrenceMonth: input.occurrenceMonth ?? null,
+            ...ownershipValues(input.ownership ?? null),
+          })
+          .onConflictDoNothing({
+            target: [transaction.authorMembershipId, transaction.idempotencyKey],
+          })
+          .returning(ownColumns),
+      );
       const row = rows[0];
-      return row ? { ...row, installmentCount: null } : null;
+      // The trigger accepted the named membership, so it is active (BR1.3).
+      return row ? { ...row, installmentCount: null, ownerEnded: false } : null;
     },
 
     async findByIdempotencyKey(authorMembershipId, idempotencyKey) {
@@ -255,38 +358,88 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
           ),
         )
         .limit(1);
-      return rows[0] ?? null;
+      return (await withOwnerStatus(tx, rows))[0] ?? null;
     },
 
     async findById(transactionId) {
       const rows = await selectWithMarks(tx).where(eq(transaction.id, transactionId)).limit(1);
-      return rows[0] ?? null;
+      return (await withOwnerStatus(tx, rows))[0] ?? null;
     },
 
     async update(transactionId, changes) {
-      const rows = await tx
-        .update(transaction)
-        .set({
-          amountCents: changes.amountCents,
-          categoryId: changes.categoryId,
-          occurredOn: changes.occurredOn,
-          description: changes.description,
-          ...(changes.splitMode !== undefined ? { splitMode: changes.splitMode } : {}),
-        })
-        .where(eq(transaction.id, transactionId))
-        .returning({ transactionId: transaction.id });
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .update(transaction)
+          .set({
+            amountCents: changes.amountCents,
+            categoryId: changes.categoryId,
+            occurredOn: changes.occurredOn,
+            description: changes.description,
+            ...(changes.ownership !== undefined ? ownershipValues(changes.ownership) : {}),
+          })
+          .where(eq(transaction.id, transactionId))
+          .returning({ transactionId: transaction.id }),
+      );
       if (rows.length === 0) return null;
       return repository.findById(transactionId);
     },
 
-    async setSplitMode(transactionId, splitMode) {
-      const rows = await tx
-        .update(transaction)
-        .set({ splitMode })
-        .where(eq(transaction.id, transactionId))
-        .returning({ transactionId: transaction.id });
+    async setOwnership(transactionId, choice) {
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp
+          .update(transaction)
+          .set(ownershipValues(choice))
+          .where(eq(transaction.id, transactionId))
+          .returning({ transactionId: transaction.id }),
+      );
       if (rows.length === 0) return null;
       return repository.findById(transactionId);
+    },
+
+    async answer(kind, id, answer, revision) {
+      const rows = await refusalsTranslated(tx, (sp) =>
+        sp.execute<{ count: number }>(
+          sql`select app.answer_expense_confirmation(${kind}, ${id}::uuid, ${answer}, ${revision}::integer) as count`,
+        ),
+      );
+      return Number(rows[0]?.count ?? 0);
+    },
+
+    async listMyPending() {
+      const rows = await tx.execute<RawListRow>(buildMyListQuery("pending"));
+      return withOwnerStatus(tx, rows.map(fromRawListRow));
+    },
+
+    async listMyRefused() {
+      const rows = await tx.execute<RawListRow>(buildMyListQuery("refused"));
+      return withOwnerStatus(tx, rows.map(fromRawListRow));
+    },
+
+    async shareInputs(fromDate, toDate) {
+      const rows = await tx.execute<{
+        organizer_id: string;
+        organizer_kind: "personal" | "shared";
+        month: string;
+        category_id: string;
+        amount_cents: number;
+        rule: ShareInputRow["rule"];
+      }>(buildShareInputsQuery(fromDate, toDate));
+      return rows.map((row) => ({
+        organizerId: row.organizer_id,
+        organizerKind: row.organizer_kind,
+        month: row.month,
+        categoryId: row.category_id,
+        amountCents: Number(row.amount_cents),
+        rule: row.rule,
+      }));
+    },
+
+    async refusePendingOnExit(membershipId) {
+      // Not translated: any failure undoes the whole exit (NFR3.18).
+      const rows = await tx.execute<{ count: number }>(
+        sql`select app.refuse_pending_on_exit(${membershipId}::uuid) as count`,
+      );
+      return Number(rows[0]?.count ?? 0);
     },
 
     async sumSplitExpenses(input) {
@@ -303,7 +456,10 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
     },
 
     async listBetween(input) {
-      return withInstallmentCounts(tx, await buildListBetweenQuery(tx, input));
+      return withOwnerStatus(
+        tx,
+        await withInstallmentCounts(tx, await buildListBetweenQuery(tx, input)),
+      );
     },
 
     async countByCategory(input) {
@@ -331,7 +487,7 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
           totalCents: sql<number>`sum(${transaction.amountCents})`.mapWith(Number),
         })
         .from(transaction)
-        .where(and(inPeriod(input), eq(transaction.kind, "expense")))
+        .where(and(inPeriod(input), eq(transaction.kind, "expense"), counted))
         .groupBy(transaction.categoryId)
         .orderBy(sql`sum(${transaction.amountCents}) desc`, asc(transaction.categoryId));
     },
@@ -342,7 +498,7 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
 
     async listForExport({ organizerIds, fromDate, toDate }) {
       if (organizerIds.length === 0) return [];
-      return selectWithMarks(tx)
+      const rows = await selectWithMarks(tx)
         .where(
           and(
             inArray(transaction.organizerId, organizerIds),
@@ -356,6 +512,7 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
           asc(transaction.createdAt),
           asc(transaction.id),
         );
+      return withOwnerStatus(tx, rows);
     },
 
     async findMonthRange(organizerIds) {
@@ -458,8 +615,127 @@ export function buildSplitExpensesQuery(tx: PersonTx, input: PeriodInput) {
     })
     .from(transaction)
     .where(
-      and(inPeriod(input), eq(transaction.kind, "expense"), eq(transaction.splitMode, "split")),
+      and(inPeriod(input), eq(transaction.kind, "expense"), eq(transaction.ownership, "split")),
     );
+}
+
+/** A row of the lists of NFR1.22, as the raw query answers it. */
+interface RawListRow extends Record<string, unknown> {
+  id: string;
+  organizer_id: string;
+  amount_cents: number;
+  category_id: string;
+  occurred_on: string;
+  description: string | null;
+  author_membership_id: string;
+  idempotency_key: string | null;
+  created_at: string;
+  recurring_series_id: string | null;
+  occurrence_month: string | null;
+  installment_purchase_id: string | null;
+  installment_number: number | null;
+  installment_count: number | null;
+  ownership: Ownership | null;
+  owner_membership_id: string | null;
+  confirmation_status: ConfirmationStatus | null;
+  confirmation_answered_at: string | null;
+  confirmation_revision: number;
+}
+
+function fromRawListRow(row: RawListRow): CountedRow {
+  return {
+    transactionId: row.id,
+    organizerId: row.organizer_id,
+    kind: "expense",
+    amountCents: Number(row.amount_cents),
+    categoryId: row.category_id,
+    occurredOn: row.occurred_on,
+    description: row.description,
+    authorMembershipId: row.author_membership_id,
+    idempotencyKey: row.idempotency_key,
+    createdAt: row.created_at,
+    recurringSeriesId: row.recurring_series_id,
+    occurrenceMonth: row.occurrence_month,
+    installmentPurchaseId: row.installment_purchase_id,
+    installmentNumber: row.installment_number,
+    installmentCount: row.installment_count,
+    ownership: row.ownership,
+    ownerMembershipId: row.owner_membership_id,
+    confirmationStatus: row.confirmation_status,
+    confirmationAnsweredAt: row.confirmation_answered_at,
+    confirmationRevision: Number(row.confirmation_revision),
+  };
+}
+
+/**
+ * U3 (BR7.5; NFR1.22, NFR1.28): the pending expenses named for the caller's active memberships,
+ * or the refused ones she launched, read through the partial indexes of NFR1.31
+ * (`transaction_pending_owner_idx`, `transaction_refused_author_idx`). A series or a purchase is
+ * one group (BR5.2): it shows once, by its oldest row in the situation. Most recent first, at
+ * most 100. Exported for the EXPLAIN test.
+ */
+export function buildMyListQuery(status: "pending" | "refused"): SQL {
+  const byWhom =
+    status === "pending" ? sql.raw("t.owner_membership_id") : sql.raw("t.author_membership_id");
+  return sql`
+    select g.* from (
+      select distinct on (coalesce(t.installment_purchase_id, t.recurring_series_id, t.id))
+             t.id, t.organizer_id, t.amount_cents, t.category_id,
+             to_char(t.occurred_on, 'YYYY-MM-DD') as occurred_on, t.description,
+             t.author_membership_id, t.idempotency_key, t.created_at::text as created_at,
+             t.recurring_series_id, t.occurrence_month, t.installment_purchase_id,
+             t.installment_number, p.installment_count, t.ownership, t.owner_membership_id,
+             t.confirmation_status, t.confirmation_answered_at::text as confirmation_answered_at,
+             t.confirmation_revision
+      from app.transaction t
+      left join app.installment_purchase p on p.id = t.installment_purchase_id
+      where t.confirmation_status = ${status}
+        and t.ownership = 'member'
+        and ${byWhom} in (
+          select m.id from app.membership m
+          where m.person_id = (select auth.uid()) and m.status = 'active'
+        )
+      order by coalesce(t.installment_purchase_id, t.recurring_series_id, t.id),
+               t.occurred_on, t.id
+    ) as g
+    order by g.occurred_on desc, g.id desc
+    limit ${PENDING_LIST_LIMIT}`;
+}
+
+/**
+ * U3 (BR7.4; NFR1.23, contract 2): the caller's share inputs in [fromDate, toDate), for each
+ * organizer where she is active, read through transaction_organizer_list_idx. The rule is the
+ * `case` of BR7.4 (equivalence test with shareRule): full in Pessoal, for her own "Só minha" and
+ * for "Só de [ela]" confirmed; split for Dividida; zero otherwise. The amounts are summed by
+ * organizer, month, category and rule in the database (integer cents), so 12 months of 10
+ * organizers come back in a few hundred rows instead of one row per expense (NFR1.23: the
+ * per-expense rows took more than 400 ms with the volume of Q1). Never a description, an author
+ * nor an id. Exported for the EXPLAIN test.
+ */
+export function buildShareInputsQuery(fromDate: string, toDate: string): SQL {
+  return sql`
+    select m.organizer_id, o.kind as organizer_kind,
+           to_char(t.occurred_on, 'YYYY-MM') as month, t.category_id,
+           sum(t.amount_cents)::bigint as amount_cents,
+           case
+             when o.kind = 'personal' then 'full'
+             when t.ownership = 'split' then 'split'
+             when t.ownership = 'author' and t.author_membership_id = m.id then 'full'
+             when t.ownership = 'member' and t.owner_membership_id = m.id
+                  and t.confirmation_status = 'confirmed' then 'full'
+             else 'zero'
+           end as rule
+    from app.membership m
+    join app.organizer o on o.id = m.organizer_id
+    join app.transaction t
+      on t.organizer_id = m.organizer_id
+     and t.occurred_on >= ${fromDate}::date
+     and t.occurred_on < ${toDate}::date
+    where m.person_id = (select auth.uid())
+      and m.status = 'active'
+      and t.kind = 'expense'
+    group by m.organizer_id, o.kind, 3, t.category_id, 6
+    order by m.organizer_id, 3, t.category_id, 6`;
 }
 
 /** The totals per month, in one grouped query (NFR1.15); exported for the EXPLAIN test. */

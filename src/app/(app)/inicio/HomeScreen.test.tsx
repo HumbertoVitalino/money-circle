@@ -29,6 +29,24 @@ function item(id: number, occurredOn: string, amountCents = 5000): TransactionIt
   };
 }
 
+/** Intent 261206, U3: a row of Ana named for the viewer Rafa. */
+function ownershipOf(
+  ownership: "split" | "member",
+  status: "pending" | null,
+): NonNullable<TransactionItem["ownership"]> {
+  return {
+    ownership,
+    authorMembershipId: "m-ana",
+    ownerMembershipId: ownership === "member" ? "m-rafa" : null,
+    confirmationStatus: status,
+    confirmationRevision: 0,
+    ownerEnded: false,
+    authorName: "Ana",
+    ownerName: ownership === "member" ? "Rafa" : null,
+    viewerMembershipId: "m-rafa",
+  };
+}
+
 function data(items: TransactionItem[], nextCursor: string | null = null): HomeData {
   return {
     person: { personId: "p", displayName: "Ana", verifiedEmail: "ana@exemplo.com" },
@@ -251,9 +269,12 @@ describe("HomeScreen (T3/T5, F5)", () => {
     expect(rows[1]).toHaveTextContent("3/10");
   });
 
-  it("U6: shows the Divisão tab and the split mark inside a shared organizer, with no pending-income band (intent 261206 U1)", () => {
+  it("U6: shows the Divisão tab and the ownership mark inside a shared organizer, with no pending-income band (intent 261206 U1, U3 BR7.3)", () => {
     const shared: HomeData = {
-      ...data([{ ...item(1, "2026-11-28"), splitMode: "individual" }]),
+      ...data([
+        { ...item(1, "2026-11-28"), ownership: ownershipOf("member", "pending") },
+        { ...item(2, "2026-11-28"), ownership: ownershipOf("split", null) },
+      ]),
       organizer: { organizerId: ORGANIZER, name: "Casa", kind: "shared", activeMemberCount: 2 },
     };
     render(
@@ -267,7 +288,10 @@ describe("HomeScreen (T3/T5, F5)", () => {
     // The income per membership is gone, and the band about it with it (F11).
     expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
     expect(screen.getByTestId("tab-split")).toHaveAttribute("href", "/divisao");
-    expect(screen.getAllByTestId("transaction-row")[0]).toHaveTextContent("individual");
+    const rows = screen.getAllByTestId("transaction-row");
+    expect(rows[0]).toHaveTextContent("aguardando sua confirmação");
+    // Dividida has no mark (BR7.3).
+    expect(rows[1]).not.toHaveTextContent("dividida");
   });
 
   it("U6: shows no Divisão tab in Pessoal", () => {

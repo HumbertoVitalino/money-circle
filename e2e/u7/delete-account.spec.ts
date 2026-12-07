@@ -29,12 +29,12 @@ test("excluir a conta com um organizador compartilhado", async ({ page, browser 
   await addExpense(casa, betoEmail, {
     amountCents: 120_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
   });
   await addExpense(casa, anaEmail, {
     amountCents: 45_000,
     occurredOn: `${month}-01`,
-    splitMode: "split",
+    ownership: "split",
   });
 
   // Ana's totals of Casa before the deletion.

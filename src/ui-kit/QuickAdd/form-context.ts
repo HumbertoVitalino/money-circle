@@ -1,5 +1,6 @@
 // What the sections of "Mais opções" (contract 8, TransactionFormSectionV1) receive as `ctx` from
 // the quick record (T4) and from the edit screen (T6). Typed by U4, which owns these sections.
+import type { OwnershipChoice, OwnershipOption } from "@/ledger/domain/ownership";
 
 export interface QuickAddCard {
   cardId: string;
@@ -25,9 +26,13 @@ export interface RecordFormContext {
   preview: string | null;
   /** BR17.5: opens the card sheet on top of the form. */
   addCard: () => void;
-  /** U6 (BR20.7): read by the "split-mode" section, owned by U6 (SplitFormContext). */
-  splitMode: "split" | "individual";
-  setSplitMode: (mode: "split" | "individual") => void;
+  /**
+   * Intent 261206, U3: read by the "ownership" section (OwnershipFormContext), which replaces the
+   * "split-mode" section of U6.
+   */
+  ownershipOptions: readonly OwnershipOption[];
+  ownership: OwnershipChoice;
+  setOwnership: (choice: OwnershipChoice) => void;
 }
 
 export function isRecordFormContext(value: unknown): value is RecordFormContext {
