@@ -1,51 +1,91 @@
-# Dependências — money-circle
+# Dependências
 
-## Dependências diretas
+## Dependências externas de produção
 
-| Pacote | Faixa declarada | Resolvida | Tipo | Licença | Fonte |
-|---|---|---|---|---|---|
-| `shadcn` | `^4.23.1` | 4.23.1 | devDependency | MIT | `package.json:3`, `package-lock.json:2577` |
+As versões estão em `technology-stack.md`; aqui fica o papel de cada uma e o ponto do código em que entra.
 
-Não há `dependencies` de execução. O `package.json` não declara `name`, `version`, `private`, `scripts` nem `engines`.
+| Pacote | Entra por | Observação |
+| --- | --- | --- |
+| next | toda a camada `src/app`, `src/proxy.ts`, `next.config.ts` | a versão 16 renomeou `middleware` para `proxy` |
+| react, react-dom | `src/app`, `src/ui-kit` | componentes de cliente marcados com `"use client"` |
+| drizzle-orm | `src/platform/db/schema.ts`, `client.ts`, repositórios | só os repositórios e os dois caminhos tocam o banco |
+| postgres | `src/platform/db/client.ts` | ESLint proíbe importar fora de `person-transaction.ts` e `server-call.ts` |
+| @supabase/ssr, @supabase/supabase-js | `src/platform/auth/*`, fluxos de `src/app/(auth)` e `src/app/auth` | o navegador não fala com o Supabase |
+| zod | handlers de `src/app`, `src/income-split/infrastructure/split-repository.ts` | validação de entrada e da resposta jsonb |
+| nodemailer | `src/organizers/infrastructure/invitation-mailer.ts`, `src/app/api/saude/email` | SMTP com tempo limite de envio |
+| radix-ui, lucide-react, tailwindcss, tw-animate-css, class-variance-authority, cn | `src/ui-kit`, `src/components/ui`, `src/lib/utils.ts` | apresentação |
 
-## Dependências transitivas
+A CI roda `npm audit --omit=dev --audit-level=high`: vulnerabilidade alta ou crítica em dependência de produção bloqueia o merge.
 
-O lockfile (`lockfileVersion: 3`) registra 227 entradas `node_modules/*`, todas puxadas pelo `shadcn` e marcadas `"dev": true`. Dependências diretas do `shadcn` com versão resolvida conferida:
+## Dependências de plataforma
 
-| Pacote | Versão resolvida | Para que o CLI usa |
-|---|---|---|
-| `@babel/core` | 7.29.13 | Transformar código de componentes |
-| `ts-morph` | 28.0.0 | Editar arquivos TypeScript do projeto |
-| `zod` | 4.6.7 | Validar o registro e a configuração |
-| `commander` | 14.0.3 | Linha de comando |
-| `execa` | 9.6.1 | Executar instaladores de pacotes |
-| `postcss` | 8.5.33 | Editar CSS (`globals.css`) |
-| `@dotenvx/dotenvx` | 1.75.1 | Ler variáveis de ambiente |
-| `@modelcontextprotocol/server` | 2.4.0 | Servidor MCP (`shadcn mcp`) |
-| `@shadcn/registry` | 0.2.2 | Cliente do registro de componentes |
-| `undici` | 7.30.2 | Cliente HTTP |
+- **Supabase Auth**: `auth.users` (só `app.user_profile` pode referenciá-la; a migração U7 confere isso no catálogo), `auth.sessions` (sessão viva conferida em cada transação), `auth.identities`. Configuração versionada em `supabase/config.jsonc` e aplicada nos ambientes por `scripts/apply-auth-config.mjs`.
+- **Funções do Postgres do Supabase**: `auth.uid()` lê os claims locais da transação; `pg_cron` no schema `extensions`.
+- **Vercel**: região `gru1`; variáveis de ambiente por ambiente (Preview e Production).
+- **Brevo**: SMTP com cota diária; convites limitados a 100 por dia na aplicação inteira (`private.take_invite_quota`).
 
-O CLI exige Node `>=20.18.1`. A árvore transitiva só existe na máquina de desenvolvimento; nada dela vai para um build de produção, porque não há build.
+## Dependências internas entre módulos
 
-## Dependências não gerenciadas pelo npm
+```mermaid
+flowchart LR
+  App["src/app"] --> Server["src/app/_server"]
+  Server --> Account
+  Server --> Organizers
+  Server --> Categories
+  Server --> Ledger
+  Server --> IncomeSplit["income-split"]
+  Server --> Overview["monthly-overview"]
+  Ledger --> Organizers
+  Ledger --> Categories
+  Ledger --> Account
+  Categories --> Organizers
+  IncomeSplit --> Organizers
+  IncomeSplit --> Ledger
+  Overview --> Ledger
+  Overview --> Categories
+  Overview --> Organizers
+  Organizers --> Ledger
+  Account --> Platform
+  Organizers --> Platform
+  Categories --> Platform
+  Ledger --> Platform
+  IncomeSplit --> Platform
+  Platform --> SK["shared-kernel"]
+  App --> UiKit["ui-kit"]
+  UiKit --> SK
+```
 
-| Dependência | Onde | Fixação | Risco |
-|---|---|---|---|
-| `shadcn@latest` via `npx` | `.mcp.json:5-7` | Nenhuma (`latest`) | Cada sessão pode baixar uma versão diferente da do `package.json`; risco de cadeia de suprimentos e de comportamento divergente |
-| Google Fonts (Fraunces, Inter) | `<link>` nas prévias; `@import` no trecho de `design-system/Orçabeto/README.md:71` | URL sem versão | Dependência de CDN externo; envio do IP do visitante ao Google (LGPD) se usado na aplicação |
+Texto alternativo: `src/app` chama a composição `_server`, que monta Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview. Ledger depende das portas de Organizers, Categories e Account; Categories depende de Organizers; IncomeSplit depende de Organizers e Ledger; MonthlyOverview depende de Ledger, Categories e Organizers; Organizers usa a contagem de lançamentos do Ledger. Todos usam Platform, que usa o SharedKernel; a UI usa o UiKit.
 
-## Dependências internas
+Regras de dependência observadas:
 
-Não há pacotes internos nem workspaces. As relações internas são entre arquivos do design system:
+- Um módulo importa de outro **apenas** o contrato (`contracts/*.v1.ts`) ou, no caso de portas parciais da primeira entrega, o tipo `*PortU1` de `application/*-port.ts`; nunca o repositório ou a tabela do outro.
+- `src/platform/events/registry.ts` é o único ponto que importa reações (`on-*.ts`) e repositórios de vários módulos, para montar as assinaturas.
+- `src/app/_server/income-split-deps.ts` importa `Services` só como tipo, para que as composições de U6 e da Início não se importem em tempo de execução.
+- A única leitura cruzada de tabelas é feita pelas políticas RLS e pelas funções restritas no banco (por exemplo, `app.is_active_member` lê `membership`; `app.month_split` lê `membership`, `monthly_income`, `income_sharing_settings` e, por `private.split_expense_total`, `transaction`).
+- Não há dependência circular entre módulos de domínio em tempo de execução: Organizers ↔ Ledger se resolve porque Organizers recebe só `countOrganizerTransactions` por injeção e Ledger recebe `OrganizersPortV1` por injeção.
 
-| De | Para | Natureza |
-|---|---|---|
-| `tokens.css` | `tokens.json` | Gerado a partir dele (sem script no repositório) |
-| `components/*/preview.html` | `tokens.css` | Consomem as variáveis CSS (injetadas pela ferramenta de prévia, sem `<link>`) |
-| `api/**/*.md` | `manifest.json`, READMEs | Gerados pela ferramenta de design system |
-| `manifest.json` | `assets/Logos/*.svg`, READMEs dos componentes | Lista e armazena |
-| `Orçabeto.zip` | `design-system/Orçabeto/` | Cópia integral |
+## Dependências de dados (chaves estrangeiras relevantes)
 
-## Dependências previstas (não instaladas)
+| Tabela | Aponta para | Como |
+| --- | --- | --- |
+| `user_profile` | `auth.users` | `person_id` (única referência a `auth.users`) |
+| `card`, `policy_acceptance` | `user_profile` | `person_id` |
+| `organizer` | `user_profile` | `personal_owner_id` (só no pessoal, único) |
+| `membership` | `organizer`, `user_profile` | `organizer_id`; `person_id` zerado ao terminar |
+| `invitation` | `membership` | `(organizer_id, invited_by_membership_id)` composta |
+| `category` | `organizer` | `organizer_id` |
+| `transaction`, `recurring_series`, `installment_purchase` | `category`, `membership` | `(organizer_id, category_id, kind)` e `(organizer_id, author_membership_id)` compostas |
+| `transaction` | `recurring_series`, `installment_purchase` | `(organizer_id, recurring_series_id)` e `(organizer_id, installment_purchase_id)` compostas |
+| `installment_purchase` | `card` | `card_id`, `on delete set null` |
+| `monthly_income`, `income_sharing_settings` | `membership` | `(organizer_id, membership_id)` composta |
+| `split_snapshot` | `membership` | `(organizer_id, reason_membership_id)` composta |
+| `split_snapshot_share` | `split_snapshot`, `membership` | `snapshot_id`, `membership_id` |
 
-Segundo a pessoa e o design system: TypeScript, Supabase, Vercel, Tailwind CSS v4, componentes shadcn/ui (e seus primitivos), lucide, Sonner e, possivelmente, Next.js. Nenhuma está no `package.json`.
+As chaves de categoria em `transaction`, `recurring_series` e `installment_purchase` são `deferrable initially immediate`, para que a limpeza de `OrganizerDeleted` apague as categorias antes dos lançamentos.
+
+## Ordem exigida entre reações (contrato de eventos)
+
+- `OrganizerDeleted`: Categories (U2) → Ledger (U4) → IncomeSplit (U6), publicado enquanto quem chama ainda é dono ativo e **antes** de apagar vínculos e organizador (as rendas e cotas congeladas apontam para os vínculos).
+- `AccountDeleted`: Organizers (U3) → cartões ("Ledger (U4)"); Organizers marca `app.account_deleting = on` na transação, o que libera `delete_sole_organizer_on_account_deletion`, o esvaziamento de `installment_purchase.card_id` e `delete_my_account`.
+- `MembershipEnded`: só IncomeSplit (U6), na mesma transação em que `app.end_membership` encerrou o vínculo (`ended_at = now()`).

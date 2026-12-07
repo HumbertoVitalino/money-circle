@@ -1,74 +1,110 @@
-# Estrutura do Código — money-circle
+# Estrutura do código
 
-## Árvore do projeto
-
-Fora da instalação do AI-DLC (`.claude/`, `aidlc/`) e das pastas ignoradas (`node_modules/`, `.git/`), o repositório tem 29 arquivos (23 deles em `design-system/Orçabeto/`):
+## Árvore principal
 
 ```text
 ./
-├── README.md                     documentação do projeto (inglês)
-├── .gitignore                    bloco do AI-DLC + "node_modules/"
-├── .mcp.json                     servidor MCP "shadcn"
-├── package.json                  devDependency: shadcn ^4.23.1
-├── package-lock.json             lockfile v3, 227 entradas node_modules/*
-├── Orçabeto.zip                  cópia compactada de design-system/Orçabeto/ (23 arquivos)
-└── design-system/
-    └── Orçabeto/
-        ├── README.md             guia da identidade visual (pt-BR)
-        ├── manifest.json         manifesto v3: componentes, grupos de assets, armazenamento
-        ├── tokens.json           fonte dos tokens (cor, tipo, espaço, raio, sombra)
-        ├── tokens.css            variáveis CSS geradas + classes de tipografia
-        ├── api/                  documentação gerada ("do not edit")
-        │   ├── tokens.md
-        │   ├── assets/Logos.md
-        │   └── components/{BalanceCard,Button,QuickAdd,TransactionRow}.md
-        ├── assets/Logos/
-        │   ├── README.md
-        │   ├── orcabeto-mark.svg
-        │   ├── orcabeto-mark-dark.svg
-        │   └── orcabeto-mark-mono.svg
-        └── components/
-            ├── BalanceCard/{README.md,preview.html}
-            ├── Button/{README.md,preview.html}
-            ├── QuickAdd/{README.md,preview.html}
-            ├── TransactionRow/{README.md,preview.html}
-            └── Cover/preview.html
+├── src/
+│   ├── proxy.ts                 # proxy do Next.js 16: correlação, origem, sessão, aceite
+│   ├── platform/                # infraestrutura transversal
+│   │   ├── db/                  # schema.ts, client.ts, person-transaction.ts, server-call.ts, errors.ts
+│   │   ├── events/              # bus.ts, events.v1.ts, registry.ts, catalog.asyncapi.yaml
+│   │   ├── auth/                # identity.ts, cookies.ts, supabase-server.ts, next-cookies.ts
+│   │   ├── http/                # origin.ts, security-headers.ts
+│   │   ├── rate-limit/          # limiter.ts, keys.ts
+│   │   └── log/                 # logger.ts, observe.ts
+│   ├── shared-kernel/           # money.ts, month-ref.ts, result.ts, format-brl.ts, amount-input.ts, contracts/result.v1.ts
+│   ├── account/                 # domain/, application/, infrastructure/, contracts/, legal/
+│   ├── organizers/              # domain/, application/, infrastructure/, contracts/
+│   ├── categories/              # domain/, application/, infrastructure/, contracts/
+│   ├── ledger/                  # domain/, application/, infrastructure/, contracts/
+│   ├── income-split/            # domain/, application/, infrastructure/
+│   ├── monthly-overview/        # domain/, application/, contracts/
+│   ├── app/                     # App Router
+│   │   ├── _server/             # composição por requisição (casos de uso sobre a transação)
+│   │   ├── (app)/               # telas autenticadas: inicio, resumo, divisao, membros, lancamentos/[id], perfil/*
+│   │   ├── (auth)/              # entrar, criar-conta, recuperar-senha
+│   │   ├── auth/                # confirmar, google, recuperar, sair (route handlers)
+│   │   ├── convite/, antes-de-comecar/, nova-senha/
+│   │   ├── api/saude/           # saúde geral, configuração e email
+│   │   └── termos-de-uso/, politica-de-privacidade/
+│   ├── ui-kit/                  # componentes, tokens.css, contracts/extension-points.v1.ts, registrations/u1..u7.ts
+│   ├── components/ui/, lib/     # gerados pelo shadcn/ui
+│   └── testing/                 # dublês em memória e harnesses (só testes)
+├── supabase/
+│   ├── migrations/              # *_uN_*.sql (geradas) + *_uN_*_security.sql (à mão) + meta/
+│   ├── config.jsonc             # stack local (Postgres 17, Auth, mail catcher)
+│   └── templates/               # emails de confirmação e recuperação
+├── tests/                       # integração (Vitest, Supabase local): u1..u7 e support/
+├── e2e/                         # Playwright: u1..u7, support/ e homologacao/
+├── scripts/                     # local-env, verify, auth config, backup, ops:redelete, seed-demo
+├── docs/operacao/               # ambientes, backup, liberação, observabilidade, segredos, volta atrás
+├── design-system/Orçabeto/      # protótipo do design system (tokens, previews)
+└── .github/                     # ci.yml, deliver.yml, auth-config.yml, modelo de PR
 ```
 
-Não existem `src/`, `app/`, `lib/`, `test/`, `supabase/`, `public/` nem arquivos `.ts`/`.tsx`/`.js` escritos pela pessoa.
+## Organização por módulo de domínio
+
+Cada módulo segue o mesmo esqueleto (organização por funcionalidade, não por camada global):
+
+| Pasta | Classificação | Papel |
+| --- | --- | --- |
+| `domain/` | Service/UseCase puro e Model | Regras como funções puras que devolvem `Result`; sem I/O. |
+| `application/` | Service/UseCase | Casos de uso que recebem dependências injetadas (repositórios, portas, `now`, `publish`) e rodam dentro de uma transação da pessoa. Inclui as reações a eventos (`on-*.ts`) e a implementação da porta do módulo (`*-port.ts`). |
+| `infrastructure/` | Repository/DAO | Repositórios Drizzle criados sobre `PersonTx` (`createXRepository(tx)`), SQL cru quando os privilégios por coluna exigem listar só as colunas permitidas, e chamadas às funções restritas. |
+| `contracts/` | Model (contrato) | Interfaces `*PortV1` versionadas, consumidas pelos outros módulos. |
+
+Tamanho aproximado (linhas sem testes) e testes de unidade por módulo:
+
+| Módulo | Linhas | Arquivos de teste |
+| --- | --- | --- |
+| `src/app` | 10.117 | 32 |
+| `src/ui-kit` | 3.608 | 17 |
+| `src/ledger` | 2.673 | 12 |
+| `src/platform` | 2.261 | 12 |
+| `src/testing` | 1.846 | 0 (é suporte) |
+| `src/organizers` | 1.591 | 8 |
+| `src/account` | 1.535 | 19 |
+| `src/income-split` | 901 | 6 |
+| `src/categories` | 638 | 5 |
+| `src/monthly-overview` | 623 | 8 |
+| `src/shared-kernel` | 378 | 6 |
 
 ## Classificação dos arquivos
 
-| Categoria | Arquivos | Observação |
-|---|---|---|
-| Model/Entity | nenhum | Não há modelos de dados, DTOs ou schemas |
-| Controller/Handler | nenhum | Não há rotas nem handlers |
-| Service/UseCase | nenhum | Não há lógica de negócio |
-| Repository/DAO | nenhum | Não há acesso a dados |
-| Config | `package.json`, `package-lock.json`, `.mcp.json`, `.gitignore`, `design-system/Orçabeto/manifest.json` | Configuração de ferramental e do design system |
-| Design tokens (dados de estilo) | `design-system/Orçabeto/tokens.json`, `design-system/Orçabeto/tokens.css` | `tokens.json` é a fonte; `tokens.css` é saída gerada |
-| UI / prévias estáticas | `design-system/Orçabeto/components/*/preview.html` | HTML + CSS inline que consomem as variáveis de `tokens.css`; sem JavaScript |
-| Assets | `design-system/Orçabeto/assets/Logos/*.svg` | Símbolo em três versões, 64×64 |
-| Documentação | `README.md`, `design-system/Orçabeto/README.md`, `components/*/README.md`, `assets/Logos/README.md` | Escrita para pessoas |
-| Documentação gerada | `design-system/Orçabeto/api/**/*.md` | Cabeçalho `@generated by the Design System type on every save and build — do not edit` |
-| Arquivo binário | `Orçabeto.zip` | Duplicata da pasta do design system |
-| Test | nenhum | |
+| Categoria | Onde |
+| --- | --- |
+| Model/Entity | `src/platform/db/schema.ts` (todas as tabelas do schema `app`), tipos de registro nos repositórios, `src/*/contracts/*.v1.ts`, `src/platform/events/events.v1.ts` |
+| Controller/Handler | `src/app/**/actions.ts` e `*-actions.ts` (Server Actions finas), `src/app/**/*-handlers.ts` (validação zod, origem, `observe`, mapeamento de `Result`), `src/app/**/route.ts` |
+| Service/UseCase | `src/*/application/*.ts`, `src/*/domain/*.ts`, `src/app/_server/*-use-cases.ts` (composição) |
+| Repository/DAO | `src/*/infrastructure/*-repository.ts`, `src/ledger/infrastructure/ledger-cleanup.ts`, `src/income-split/infrastructure/split-repository.ts` |
+| Utility/Helper | `src/shared-kernel/*`, `src/app/(app)/messages.ts` (textos pt-BR), `src/ui-kit/TransactionRow/group-by-day.ts`, `src/ui-kit/BalanceCard/balance-text.ts` |
+| Configuration | arquivos da raiz, `supabase/config.jsonc`, `src/platform/http/security-headers.ts`, `src/ui-kit/extension-registry.ts` |
+| Middleware | `src/proxy.ts`, `src/platform/log/observe.ts`, `src/platform/http/origin.ts`, `src/platform/rate-limit/` |
+| Test | `src/**/*.test.ts(x)`, `tests/integration/**`, `e2e/**`, `scripts/*.test.mjs`, `src/testing/**`, `src/platform/db/testing/fake-postgres.ts` |
+| Migration | `supabase/migrations/*.sql` e `meta/*.json` |
+| Static/Asset | `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/account/legal/**/*.md`, `supabase/templates/*.html`, `design-system/**` |
 
-## Padrões observados
+## Padrões de código recorrentes
 
-- **Fonte única de tokens com saída gerada**: `tokens.json` (tokens com `value` por tema e `usage` em português) → `tokens.css` (variáveis com o `usage` como comentário). Referências entre tokens usam chaves (`"{foreground}"`, `"{primary}"`) no JSON e `var(--foreground)` no CSS.
-- **Duas camadas de cor**: paleta de marca fixa (`emerald-*`, `gold-*`, `ivory-100`, `ink-900`) e camada semântica com os nomes do shadcn (`background`, `primary`, `muted`, `chart-1..5` etc.), mais `income`, `expense` e `gold-ink`.
-- **Tema por atributo**: `:root, [data-theme="light"]` para o claro e `[data-theme="dark"]` para o escuro em `tokens.css`.
-- **Componente = README + prévia**: cada padrão de produto tem um README com regras de uso e composição sobre primitivos do shadcn, e um `preview.html` com um comentário `@dsCard` (grupo, altura, subtítulo) lido pela ferramenta de design system.
-- **Prévias sem `<link>` para `tokens.css`**: os `preview.html` usam `var(--...)` sem importar `tokens.css`; o ambiente de prévia da ferramenta injeta os tokens.
-- **Convenções de nomes**: pastas de componentes em PascalCase (`BalanceCard`), arquivos de asset em kebab-case (`orcabeto-mark-dark.svg`), tokens em kebab-case (`gold-ink`, `amount-xl`), namespace `Orcabeto` sem cedilha no `manifest.json` (`Orcabeto.QuickAdd`).
-- **Idioma**: conteúdo do design system em português do Brasil; `README.md` da raiz em inglês.
+- **`Result<T>`** (contrato 7) em todo o domínio: `ok(value)` ou `fail(code, reason, fields?)`, com `reason` como chave estável e sem dado pessoal. Exceções ficam para defeitos (dependência faltando, resposta inesperada do banco).
+- **Injeção de dependências por objeto** (`deps`), inclusive `now` e `newId`, o que permite testes de unidade sobre os dublês em memória.
+- **Composição por requisição** em `src/app/_server`: `servicesFor(tx, personId)` cria repositórios e portas sobre a mesma transação; `splitDepsFor` acrescenta os do IncomeSplit.
+- **Server Action fina → handler testável**: a ação só junta `requestMeta`, cookies e identidade; o handler faz o resto e é testado sem Next.js.
+- **Observabilidade padronizada**: `observe(route, …)` registra uma linha de log sem dados pessoais e a métrica `private.record_metric` depois da resposta; `reportCount` para contagens (meses garantidos, meses congelados).
+- **Pontos de extensão por unidade**: abas (`OrganizerTabV1` com `visibleWhen`), itens do Perfil (`ProfileItemV1`), seções do formulário (`TransactionFormSectionV1`) e marcas (`TransactionMarkV1`) em `src/ui-kit/registrations/uN.ts`, agregados em `extension-registry.ts`.
+- **Rastreabilidade em comentário**: cabeçalho de cada arquivo cita a unidade e as regras (BR, FR, NFR, ADR) que implementa.
+- **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
 
-## Arquivos gerados ou mantidos por ferramenta
+## Arquivos centrais para a intenção 261206-account-income-evolution
 
-| Arquivo | Gerador declarado | Como tratar |
-|---|---|---|
-| `design-system/Orçabeto/tokens.css` | "generated from tokens.json" | Editar `tokens.json` e regenerar |
-| `design-system/Orçabeto/api/**` | "Design System type" | Não editar à mão |
-| `package-lock.json` | npm | Mantido pelo npm |
-| `.mcp.json` | provavelmente `shadcn mcp init` (formato idêntico ao que ele grava) | Pode ser editado para fixar a versão |
+| Assunto | Arquivos |
+| --- | --- |
+| Renda e divisão | `src/income-split/**`, `src/app/_server/income-split-*.ts`, `src/app/(app)/split-*.ts`, `src/app/(app)/divisao/**`, `src/ui-kit/IncomeDialog/`, `src/ui-kit/SplitPanel/`, `src/ui-kit/PendingIncomeBanner/`, `supabase/migrations/20261203200843_u6_income_split.sql`, `supabase/migrations/20261203200900_u6_income_split_security.sql` |
+| Marca de divisão | `src/ledger/domain/transaction-rules.ts` (`resolveSplitMode`), `src/ledger/application/change-split-mode.ts`, `src/ui-kit/SplitMode/SplitModeSection.tsx`, `src/ui-kit/registrations/u6.ts` |
+| Cartões e parcelas | `src/account/domain/card.ts`, `src/account/application/manage-cards.ts`, `src/account/infrastructure/card-repository.ts`, `src/ledger/domain/installment-rules.ts`, `src/ledger/infrastructure/installment-purchase-repository.ts`, `src/app/(app)/perfil/cartoes/**`, `src/ui-kit/CardDialog/`, `supabase/migrations/20261203025700_u4_ledger_security.sql` |
+| Recorrentes | `src/ledger/domain/recurring-rules.ts`, `src/ledger/application/manage-recurring.ts`, `src/ledger/infrastructure/recurring-series-repository.ts`, `src/app/(app)/perfil/recorrentes/**` |
+| Organizadores e vínculos | `src/organizers/**`, `supabase/migrations/20261129205800_u3_organizers_security.sql` |
+| Início, abas e seletor | `src/app/(app)/inicio/**`, `src/app/_server/overview-use-cases.ts`, `src/app/_server/use-cases.ts`, `src/ui-kit/OrganizerTabs/`, `src/ui-kit/OrganizerSwitcher/`, `src/app/(app)/SwitchArea.tsx`, `src/ui-kit/BalanceCard/` |
+| Perfil | `src/app/(app)/perfil/page.tsx`, `src/ui-kit/registrations/*.ts` (`ProfileItemV1`) |
+| RLS e funções | `supabase/migrations/*_security.sql` |

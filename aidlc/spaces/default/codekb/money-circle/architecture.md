@@ -1,127 +1,263 @@
-# Arquitetura — money-circle
+# Arquitetura
 
 ## Architecture Analysis
 
 ### System Overview
 
-O repositório ainda não tem um sistema em execução. Não há servidor, front-end, banco de dados, funções serverless nem infraestrutura como código. O que existe são dois blocos estáticos e um de ferramental:
-
-1. **Design system Orçabeto** (`design-system/Orçabeto/`): tokens de design (`tokens.json` como fonte, `tokens.css` como saída), quatro padrões de produto documentados (`Button`, `BalanceCard`, `QuickAdd`, `TransactionRow`) mais uma capa (`Cover`), três versões do símbolo (SVG), um `manifest.json` e documentação gerada em `api/`.
-2. **Ferramental shadcn**: `package.json`/`package-lock.json` instalam o CLI `shadcn` 4.23.1 como devDependency, e `.mcp.json` registra o servidor MCP `shadcn` para os assistentes de IA da pessoa.
-3. **Cópia compactada** do design system (`Orçabeto.zip`) e o `README.md` do projeto.
-
-A arquitetura de aplicação pretendida (Node.js + TypeScript, Supabase, Vercel, segundo a pessoa; shadcn/ui + Tailwind v4 e possivelmente Next.js, segundo o design system) ainda não tem nenhuma evidência no código.
+Aplicação web Next.js 16 (App Router) publicada na Vercel (funções em `gru1`), com banco PostgreSQL 17 e Auth gerenciados pelo Supabase (`sa-east-1`). Todo o código de servidor roda nas funções da Vercel: páginas renderizadas no servidor, Server Actions e alguns route handlers. O navegador nunca fala com o Supabase diretamente; não há variável `NEXT_PUBLIC_*`. O servidor se conecta ao banco pelo pooler em modo transação como o papel de login `app_server`, que não tem privilégio próprio em tabela nenhuma e só pode assumir `authenticated` dentro de uma transação.
 
 ### Architectural Style
 
-**Nenhum estilo de execução ainda (repositório pré-aplicação).** As evidências: não há `src/`, `app/`, `pages/`, `api/` de servidor, `tsconfig.json`, `next.config.*`, `vercel.json`, `supabase/` ou `Dockerfile`; o `package.json` não tem `scripts` nem dependências de execução. O design system é um pacote de **arquivos estáticos orientado a tokens**: uma fonte de verdade (`tokens.json`) gera as variáveis CSS (`tokens.css`), e os componentes são especificações em Markdown com prévias HTML, sem código de componente (`api/components/*.md`: "this system ships no `components/bundle.js`").
+**Monólito modular em camadas, orientado a domínio**, com evidências:
+
+- Módulos de domínio em `src/<modulo>/` com `domain/` (funções puras), `application/` (casos de uso), `infrastructure/` (repositórios Drizzle sobre a transação da pessoa) e `contracts/` (portas `*-port.v1.ts` versionadas). Um módulo só lê e escreve as próprias tabelas; os outros falam com ele pela porta.
+- Comunicação assíncrona lógica por **eventos de domínio em processo** (`src/platform/events/bus.ts`), entregues na **mesma transação** de quem publica, em ordem fixa por canal, com o contrato copiado em AsyncAPI (`catalog.asyncapi.yaml`).
+- **Segurança no banco** como fronteira principal: RLS ligada e forçada em toda tabela, privilégios por coluna, e "caminhos restritos" (funções `app.*` SECURITY DEFINER com `search_path` vazio que conferem o chamador por conta própria).
+- **Dois caminhos ao banco**, impostos por regra de ESLint: `withPersonTransaction` (com a pessoa) e `withServerCall` (sem pessoa, só funções `private.*` de uma lista fechada).
+- **Pontos de extensão de UI** (contrato 8): cada unidade registra abas do organizador, itens do Perfil, seções do formulário e marcas da linha em `src/ui-kit/registrations/uN.ts`.
 
 ### Component Relationships
 
 ```mermaid
-flowchart LR
-    subgraph DS["design-system/Orçabeto"]
-        TJ["tokens.json"] -->|gera| TC["tokens.css"]
-        MF["manifest.json"]
-        RD["README.md do design system"]
-        subgraph COMP["components/"]
-            BTN["Button"]
-            BAL["BalanceCard"]
-            QA["QuickAdd"]
-            TR["TransactionRow"]
-            CV["Cover"]
-        end
-        LG["assets/Logos (3 SVG)"]
-        API["api/ (docs geradas)"]
-    end
-    TC -->|variáveis CSS| COMP
-    MF -->|lista| BTN
-    MF -->|lista| BAL
-    MF -->|lista| QA
-    MF -->|lista| TR
-    MF -->|lista| LG
-    MF -->|gera| API
-    RD -->|trecho para globals.css| APP["Aplicação futura (shadcn/ui + Tailwind v4)"]
-    TC -.->|tokens a portar| APP
-    COMP -.->|especificações a implementar| APP
-    LG -.->|símbolo| APP
-    ZIP["Orçabeto.zip"] -.->|cópia de| DS
-    PKG["package.json"] -->|devDependency| CLI["shadcn CLI 4.23.1"]
-    MCP[".mcp.json"] -->|"npx shadcn@latest mcp"| SRV["servidor MCP shadcn"]
-    CLI -.->|init e add de componentes| APP
-    SRV -.->|consulta ao registro| APP
+flowchart TD
+  Browser["Navegador"] --> Proxy["src/proxy.ts"]
+  Proxy --> Pages["Paginas e Server Actions src/app"]
+  Pages --> Handlers["Handlers *-handlers.ts"]
+  Handlers --> Server["Composicao src/app/_server"]
+  Server --> PT["withPersonTransaction"]
+  Proxy --> Auth["Supabase Auth"]
+  Pages --> Auth
+  Server --> Account["Account"]
+  Server --> Organizers["Organizers"]
+  Server --> Categories["Categories"]
+  Server --> Ledger["Ledger"]
+  Server --> IncomeSplit["IncomeSplit"]
+  Server --> Overview["MonthlyOverview"]
+  IncomeSplit -->|OrganizersPortV1| Organizers
+  IncomeSplit -->|LedgerPortV1.ensureMonth| Ledger
+  Ledger -->|OrganizersPortV1| Organizers
+  Ledger -->|CategoriesPortV1| Categories
+  Ledger -->|AccountPortV1 cartao| Account
+  Overview -->|LedgerPortV1| Ledger
+  Overview -->|CategoriesPortV1| Categories
+  Categories -->|OrganizersPortV1| Organizers
+  Account --> Bus["Barramento de eventos"]
+  Organizers --> Bus
+  Bus --> Organizers
+  Bus --> Categories
+  Bus --> Ledger
+  Bus --> IncomeSplit
+  Bus --> Account
+  PT --> DB["PostgreSQL app e private"]
+  Limiter["Limitador e metricas"] --> SC["withServerCall"]
+  SC --> DB
+  Pages --> UiKit["UiKit e registro de extensoes"]
 ```
 
-Texto alternativo: dentro de `design-system/Orçabeto`, `tokens.json` gera `tokens.css`, cujas variáveis CSS são usadas pelas prévias dos componentes `Button`, `BalanceCard`, `QuickAdd`, `TransactionRow` e `Cover`. O `manifest.json` lista os quatro primeiros componentes e o grupo de logos, e a pasta `api/` é gerada a partir dele. O README do design system traz o trecho a colar no `globals.css` da aplicação futura (shadcn/ui + Tailwind v4), que também deve portar os tokens, implementar as especificações dos componentes e usar o símbolo. `Orçabeto.zip` é uma cópia da pasta. Fora do design system, `package.json` instala o CLI do shadcn 4.23.1 e `.mcp.json` sobe o servidor MCP do shadcn com `npx shadcn@latest mcp`; os dois servirão para iniciar a aplicação e adicionar componentes. Linhas tracejadas são relações planejadas, ainda não implementadas.
+Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão, aceite) e chega às páginas e Server Actions de `src/app`. As ações chamam handlers, que validam a entrada com zod e chamam a composição de `src/app/_server`. A composição abre a transação da pessoa e monta repositórios e portas de Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview sobre ela. IncomeSplit usa Organizers e o `ensureMonth` do Ledger; Ledger usa Organizers, Categories e o dia de fechamento do cartão do Account; MonthlyOverview lê só Ledger e Categories, nunca IncomeSplit. Account e Organizers publicam eventos; o barramento entrega a Organizers, Categories, Ledger, IncomeSplit e Account. O limitador e as métricas usam o caminho sem pessoa. As páginas desenham com o UiKit e o registro de extensões.
 
 ### Data Flow
 
-Não há fluxo de dados em execução. O único fluxo existente é de **build de design**, manual ou feito pela ferramenta que gerou o design system: `tokens.json` → `tokens.css` (comentário "generated from tokens.json" em `tokens.css:1`) e `manifest.json` + READMEs → `api/*.md` (cabeçalho `@generated by the Design System type`). Nenhum script do repositório executa essas gerações.
-
-O fluxo de dados de negócio que o design system antecipa (ainda não implementado): a pessoa digita valor e categoria no `QuickAdd` → o lançamento é salvo no organizador → `TransactionRow` lista o lançamento com autor e data → `BalanceCard` mostra os totais do mês "já calculados" pelo consumidor (`components/BalanceCard/README.md:9`), o que indica que os agregados vêm do back-end ou de uma camada de dados, não do componente.
+1. **Requisição**: o `proxy` gera o id de correlação, recusa escrita de outra origem (403), valida e renova a sessão, aplica a inatividade de 30 dias pelo cookie assinado `session_meta` e manda para "Antes de começar" quem não aceitou as versões atuais dos textos legais.
+2. **Ação**: a Server Action monta `requestMeta`, cookies e identidade (`getIdentity` valida o token do Supabase e exige `session_id`); o handler confere a origem, valida com zod e chama o caso de uso dentro de `observe` (log sem dados pessoais e métrica depois da resposta).
+3. **Transação da pessoa**: `withPersonTransaction` abre `BEGIN`, aplica `role = authenticated` e os `request.jwt.claims` (sub, session_id) só na transação e confere a sessão viva em `auth.sessions` no mesmo comando (`private.assert_live_session`). Toda leitura e escrita passa pela RLS com `auth.uid()`.
+4. **Regras**: o domínio decide em funções puras; o que precisa ser atômico ou ler dados de outros membros vai para funções SQL restritas (`app.ensure_series_month`, `app.write_installments`, `app.month_split`, `app.freeze_split_on_exit`, `app.end_membership`, `app.delete_my_account` e outras).
+5. **Eventos**: o publicador chama `eventBus.publish(tx, evento)`; os assinantes rodam em sequência na mesma transação; qualquer falha desfaz tudo.
+6. **Resposta**: `Result` (`ok` ou `NOT_FOUND`/`FORBIDDEN`/`VALIDATION`/`CONFLICT`) vira `ActionResult` com mensagem em pt-BR; a sessão revogada vira `SESSION_ENDED` e limpa os cookies.
 
 ### Key Design Decisions
 
-| Decisão (no design system) | Evidência | Implicação para a aplicação |
-|---|---|---|
-| UI baseada em shadcn/ui com Tailwind v4 e variáveis CSS | `README.md:5`, `:66-112` | Iniciar com `npx shadcn@latest init` (base color neutral) e substituir as variáveis do `globals.css` |
-| Tokens semânticos do shadcn + três tokens próprios (`income`, `expense`, `gold-ink`) | `tokens.json`, `tokens.css` | Mapear no `@theme inline` para usar `text-income`, `text-gold-ink` etc. |
-| Tema claro e escuro | `tokens.css:2`, `:39` | Escolher um mecanismo de tema: `[data-theme="dark"]` (tokens.css) ou `.dark` (trecho do README) |
-| Fontes Fraunces (display) e Inter (interface e valores) | `README.md:43-54` | Carregar com `next/font/google` se Next.js for adotado; evitar o `@import` do Google Fonts |
-| Componentes são especificações, não código | `api/components/*.md` | Os quatro padrões precisam ser implementados do zero sobre os primitivos do shadcn |
-| Totais do `BalanceCard` chegam prontos | `components/BalanceCard/README.md:9` | Cálculo de saldo, entradas e saídas fica na camada de dados/serviço |
-| Autor visível só em organizadores compartilhados | `components/TransactionRow/README.md:6` | O modelo de dados precisa distinguir organizador pessoal de compartilhado e guardar o autor do lançamento |
+- **Centavos inteiros** em `integer` (lançamento, renda) e `bigint` (somas do mês congelado); proporções em centésimos de ponto percentual (6000 = 60,0%); resto distribuído centavo a centavo da maior renda para a menor, empate pelo `reported_at` mais antigo.
+- **Isolamento por RLS em três chaves**: por organizador (`app.is_active_member(organizer_id)`), por pessoa (`person_id = auth.uid()`: `user_profile`, `card`, `policy_acceptance`) e por vínculo próprio ativo (`monthly_income`, `income_sharing_settings`).
+- **Renda nunca exposta** (ADR-005): a RLS só deixa a pessoa ler a própria renda; `app.month_split` é o único leitor das rendas do organizador e só devolve o valor de quem escolheu `amount`.
+- **Ocorrências e parcelas escritas pelo banco**, copiando o autor da série ou da compra, nunca um autor enviado pelo cliente; chaves únicas por (série, mês) e (compra, número) garantem idempotência.
+- **Idempotência do registro** por `(author_membership_id, idempotency_key)` com `INSERT … ON CONFLICT DO NOTHING` e comparação do que a chave já escreveu.
+- **Meses como texto `YYYY-MM`** no fuso de São Paulo.
+- **Vínculo encerrado sem dados pessoais**: `end_membership` zera `person_id`, `display_name` e `last_used_at`; a renda do vínculo é apagada depois do congelamento.
+- **Exclusão de conta tudo ou nada** numa única transação, com `AccountDeleted` encadeando `OrganizerDeleted` e `MembershipEnded` e marcando `app.account_deleting` para liberar os caminhos de limpeza.
+- **Publicação só pelo GitHub Actions** (`deliver.yml`): migração antes do deploy, deploy por CLI com `--environment` explícito, conferência depois.
 
 ### Improvement Opportunities
 
-- Decidir e registrar (ADR no Application Design) a arquitetura de aplicação, já que o código não oferece nenhuma restrição: framework web, acesso ao Supabase (cliente direto com RLS ou camada de API), hospedagem na Vercel e região dos dados (LGPD).
-- Unificar o mecanismo de tema escuro e os nomes de tokens entre `tokens.css` e o trecho do README antes de portar para o `globals.css` (detalhes em `code-quality-assessment.md`).
-- Tratar `tokens.json` como fonte única e gerar `tokens.css` por script versionado, ou declarar o design system como somente leitura e copiar os valores uma vez.
-- Eliminar a duplicata `Orçabeto.zip` ou mantê-la fora do Git.
+- Concentrar regras duplicadas em TS e SQL (divisão proporcional, parcelas) ou gerar os testes de equivalência a partir de uma tabela de casos única.
+- Reduzir o custo dos dublês em memória (`src/testing/in-memory.ts`) com mais testes de integração contra o Supabase local nas áreas de SQL pesado.
+- Separar a composição `servicesFor` por área, para não montar todos os repositórios em cada transação.
+- Tratar o `split_mode` como domínio de valores único (tipo, check, zod, UI) antes de acrescentar novos modos.
+- Introduzir uma leitura agregada por pessoa (vários organizadores) como porta própria, em vez de a Início depender sempre do "último organizador usado".
 
 ## Interaction Diagrams
 
-Nenhuma transação de negócio está implementada; não há componentes em execução entre os quais desenhar chamadas. Os dois diagramas abaixo mostram (1) a interação de ferramental que já existe e (2) a transação central **especificada** pelo design system, para orientar o design. O segundo não descreve código existente.
-
-### 1. Ferramental existente: assistente de IA consultando o registro do shadcn
+### 1. Registrar um lançamento (registro rápido)
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Pessoa desenvolvedora
-    participant AI as Assistente de IA (cliente MCP)
-    participant MCP as Servidor MCP shadcn (npx shadcn@latest mcp)
-    participant Reg as Registro shadcn
-    participant Repo as Repositório money-circle
-    Dev->>AI: Pede para adicionar um componente (ex. Card)
-    AI->>MCP: Chama ferramenta do registro
-    MCP->>Reg: Busca o componente
-    Reg-->>MCP: Código e dependências
-    MCP-->>AI: Resultado
-    AI->>Repo: Sugere ou executa shadcn add (CLI 4.23.1 do package.json)
+  participant UI as HomeScreen e QuickAdd
+  participant SA as recordTransactionAction
+  participant H as handleRecordTransaction
+  participant UC as recordTransactionFor
+  participant PT as withPersonTransaction
+  participant L as recordTransaction Ledger
+  participant O as OrganizersPort
+  participant C as CategoriesPort
+  participant DB as PostgreSQL com RLS
+  UI->>SA: valor, categoria, chave de idempotencia, opcoes
+  SA->>H: entrada e identidade
+  H->>H: confere origem e valida com zod
+  H->>UC: observe ledger.record
+  UC->>PT: abre transacao da pessoa
+  PT->>DB: set_config role e claims, assert_live_session
+  UC->>L: recordTransaction
+  L->>O: requireActiveMembership
+  O->>DB: le membership ativa
+  L->>C: validateForTransaction
+  L->>L: valida valor, data, descricao, split_mode
+  alt parcelado
+    L->>DB: insere installment_purchase e chama app.write_installments
+  else recorrente
+    L->>DB: insere recurring_series e a primeira ocorrencia
+  else simples
+    L->>DB: INSERT transaction ON CONFLICT DO NOTHING
+  end
+  L->>O: setLastUsedOrganizer
+  PT->>DB: COMMIT
+  UC-->>UI: item da lista e toast com Desfazer
 ```
 
-Texto alternativo: a pessoa pede ao assistente de IA um componente; o assistente, como cliente MCP, chama o servidor MCP do shadcn iniciado por `npx shadcn@latest mcp` (definido em `.mcp.json`), que busca o componente no registro do shadcn e devolve código e dependências; o assistente então sugere ou executa `shadcn add` no repositório usando o CLI instalado pelo `package.json`. Hoje ainda não há `components.json` nem aplicação para receber o componente.
+Texto alternativo: a tela envia a entrada à Server Action; o handler confere a origem e valida; o caso de uso abre a transação da pessoa (papel, claims e sessão viva num comando). O Ledger exige vínculo ativo, valida a categoria pela porta de Categories e as regras do lançamento, e escreve: compra parcelada (o banco escreve as parcelas), série recorrente (com a primeira ocorrência) ou lançamento simples idempotente. Marca o organizador como último usado e confirma a transação; a tela mostra o item e o toast com "Desfazer".
 
-### 2. Transação especificada (não implementada): registrar um gasto com o QuickAdd
+### 2. Abrir a Divisão de um mês
 
 ```mermaid
 sequenceDiagram
-    participant U as Pessoa usuária
-    participant FAB as Botão flutuante (radius-full)
-    participant QA as QuickAdd (Drawer ou Dialog)
-    participant Data as Camada de dados (a definir)
-    participant TR as Lista de TransactionRow
-    participant BC as BalanceCard
-    U->>FAB: Toca em registrar
-    FAB->>QA: Abre com foco no valor (inputMode decimal)
-    U->>QA: Digita o valor e escolhe a categoria
-    Note over QA: Padrões: Saída, data de hoje, último organizador
-    U->>QA: Registrar
-    QA->>Data: Salva o lançamento (valor, tipo, categoria, data, organizador, autor)
-    Data-->>QA: Confirmação
-    QA-->>U: Fecha e mostra o toast "Gasto registrado." com Desfazer
-    Data-->>TR: Novo lançamento na lista
-    Data-->>BC: Totais do mês recalculados
+  participant P as divisao/page.tsx
+  participant UC as loadSplitPage
+  participant PT as withPersonTransaction
+  participant S as loadSplitMonth IncomeSplit
+  participant O as OrganizersPort
+  participant LG as LedgerPort
+  participant DB as PostgreSQL
+  P->>UC: identidade e mes
+  UC->>PT: transacao da pessoa
+  UC->>O: getLastUsedOrganizer e listMyOrganizers
+  UC->>S: loadSplitMonth
+  S->>O: requireActiveMembership e listActiveMembers
+  Note over S: so organizador compartilhado com 2 ou mais membros
+  S->>LG: ensureMonth
+  LG->>DB: app.ensure_series_month
+  S->>DB: le a propria renda do mes e do anterior via RLS
+  S->>DB: le a propria preferencia via RLS
+  S->>DB: app.month_split
+  DB-->>S: status, total dividido, membros com proporcao e cota
+  S->>O: getMembershipLabels para ex-membros
+  S-->>P: SplitView sem renda escondida
 ```
 
-Texto alternativo: a pessoa toca no botão flutuante, que abre o `QuickAdd` num `Drawer` (mobile) ou `Dialog` (desktop) com o foco no campo de valor e teclado numérico; ela digita o valor e escolhe a categoria, com tipo Saída, data de hoje e o último organizador como padrões; ao tocar em Registrar, o lançamento é salvo por uma camada de dados ainda não definida, o `QuickAdd` fecha e mostra o toast "Gasto registrado." com a ação Desfazer, a lista de `TransactionRow` passa a mostrar o lançamento e o `BalanceCard` recebe os totais recalculados. Fonte: `components/QuickAdd/README.md`, `components/BalanceCard/README.md`, `components/TransactionRow/README.md`.
+Texto alternativo: a página carrega o organizador atual e a lista; o IncomeSplit exige vínculo ativo num organizador compartilhado com dois ou mais membros, garante o mês (o banco escreve ocorrências pendentes), lê a renda própria do mês e do mês anterior (para sugerir) e a preferência própria, e chama `app.month_split`, que devolve o estado, o total dos gastos divididos e, por membro, se informou, a proporção, a cota e a renda só de quem escolheu mostrar. Os nomes de ex-membros vêm de `getMembershipLabels`.
+
+### 3. Informar a renda do mês
+
+```mermaid
+sequenceDiagram
+  participant D as IncomeDialog
+  participant SA as saveIncomeAction
+  participant M as saveIncome IncomeSplit
+  participant DB as PostgreSQL
+  D->>SA: organizador, mes, centavos, visibilidade, consentimento
+  SA->>M: dentro da transacao da pessoa
+  M->>M: requireSplit, valida valor e mes nao futuro
+  M->>DB: split_snapshot do mes existe
+  alt mes congelado
+    M-->>D: VALIDATION income.frozen
+  else aberto
+    M->>DB: le income_sharing_settings do proprio vinculo
+    alt primeira renda sem consentimento marcado
+      M-->>D: VALIDATION income.consentRequired
+    else
+      M->>DB: cria ou atualiza income_sharing_settings
+      M->>DB: upsert monthly_income por membership e mes
+      Note over DB: gatilho recusa mes congelado
+    end
+  end
+  SA-->>D: ok e revalida /divisao e /inicio
+```
+
+Texto alternativo: o diálogo envia a renda; o caso de uso exige a divisão disponível, valida valor e mês (nunca futuro), recusa mês congelado, exige o consentimento na primeira renda (criando a preferência) ou ajusta a visibilidade, e faz o upsert em `monthly_income` por vínculo e mês. Um gatilho no banco também recusa escrever em mês congelado. Em sucesso, a Divisão e a Início são revalidadas.
+
+### 4. Sair de um organizador compartilhado (congelamento)
+
+```mermaid
+sequenceDiagram
+  participant UI as MembersScreen
+  participant A as leaveOrganizerAction
+  participant OR as leaveOrganizer Organizers
+  participant DB as PostgreSQL
+  participant B as Barramento
+  participant IS as onMembershipEnded IncomeSplit
+  UI->>A: organizador
+  A->>OR: transacao da pessoa
+  OR->>DB: app.end_membership com reason left
+  Note over DB: status ended, person_id e nome zerados
+  OR->>B: publica MembershipEnded
+  B->>IS: assinante IncomeSplit U6
+  IS->>DB: app.freeze_split_on_exit
+  DB->>DB: trava rendas, congela meses fechados em split_snapshot e shares
+  DB->>DB: apaga monthly_income e income_sharing_settings do vinculo
+  OR->>OR: volta ao Pessoal como ultimo usado
+  A-->>UI: redireciona
+```
+
+Texto alternativo: a saída chama `app.end_membership`, que encerra o vínculo e zera a pessoa e o nome; em seguida `MembershipEnded` é publicado e o IncomeSplit chama `app.freeze_split_on_exit`, que aceita só vínculo encerrado nesta mesma transação, trava as rendas do organizador, congela os meses em que todos informaram renda (snapshot e cotas, sem valor de renda) e só então apaga a renda e a preferência do vínculo. A pessoa volta para o Pessoal.
+
+### 5. Excluir a conta
+
+```mermaid
+sequenceDiagram
+  participant UI as Perfil DeleteAccountItem
+  participant DA as deleteAccount Account
+  participant DB as PostgreSQL
+  participant B as Barramento
+  participant OG as Organizers U3
+  participant LC as Cartoes Ledger U4
+  participant CT as Categories U2
+  participant LE as Ledger U4
+  participant IS as IncomeSplit U6
+  UI->>DA: confirmacao EXCLUIR
+  DA->>DB: app.lock_my_account
+  DA->>B: AccountDeleted
+  B->>OG: onAccountDeleted marca app.account_deleting
+  loop cada vinculo ativo
+    alt unico participante
+      OG->>B: OrganizerDeleted
+      B->>CT: apaga categorias
+      B->>LE: apaga lancamentos, series e compras
+      B->>IS: apaga rendas, preferencias e congelados
+      OG->>DB: app.delete_sole_organizer_on_account_deletion
+    else ha outros membros
+      OG->>DB: transfer_ownership_on_exit se dono
+      OG->>DB: app.end_membership account-deleted
+      OG->>B: MembershipEnded
+      B->>IS: app.freeze_split_on_exit
+    end
+  end
+  OG->>DB: app.delete_my_pending_invitations
+  B->>LC: app.delete_my_cards_on_account_deletion
+  DA->>DB: app.delete_my_account
+  Note over DB: aceites, perfil, registro de exclusao e auth.users
+```
+
+Texto alternativo: depois da confirmação, a conta é travada; `AccountDeleted` faz o Organizers marcar a exclusão e, para cada vínculo ativo, ou apagar o organizador em que a pessoa é a única participante (publicando `OrganizerDeleted`, que limpa categorias, lançamentos e dados de renda nessa ordem), ou passar a posse e encerrar o vínculo (publicando `MembershipEnded`, que congela a divisão). Depois os convites pendentes e os cartões são apagados, e `app.delete_my_account` remove aceites, perfil e a pessoa do Auth, deixando só o identificador no registro de exclusões por 35 dias.
+
+### 6. Início com saldo e renda pendente
+
+```mermaid
+flowchart LR
+  A["inicio/page.tsx"] --> B["loadHomeFor"]
+  B --> C["getLastUsedOrganizer"]
+  C --> D["ensureMonth e lista paginada"]
+  C --> E["readMonthSummary saldo do organizador"]
+  C --> F["pendingIncomeOf faixa da renda"]
+  B --> G["listMyOrganizers para o seletor"]
+  G --> H["getMonthBalances saldos no seletor"]
+```
+
+Texto alternativo: a Início resolve o último organizador usado e, nele, garante o mês, carrega a primeira página de lançamentos, o saldo do mês (entradas menos gastos dos lançamentos) e a faixa de renda pendente (só em compartilhado com 2 ou mais membros). O seletor lista os organizadores da pessoa e pede os saldos de todos numa consulta agrupada.

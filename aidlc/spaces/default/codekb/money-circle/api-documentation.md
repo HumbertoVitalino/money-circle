@@ -1,50 +1,145 @@
-# Documentação de APIs — money-circle
+# Documentação de APIs
 
-## APIs externas (HTTP, GraphQL, gRPC)
+O sistema não expõe API REST pública. As superfícies são: Server Actions e route handlers do Next.js (consumidos só pelas próprias telas), portas internas entre módulos, eventos de domínio em processo, funções SQL restritas e pontos de extensão de UI.
 
-**Nenhuma.** O repositório não tem servidor, rotas, handlers, funções serverless, schemas OpenAPI/GraphQL nem definições de banco. Não há endpoints a documentar.
+## 1. Server Actions (Next.js)
 
-## APIs internas (bibliotecas, módulos)
+Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, aceite das versões atuais) e por `assertSameOrigin`/`isSameOrigin` no handler. A entrada é validada com zod no handler; a saída é `ActionResult<T>` (`{ ok: true, value }` ou `{ ok: false, kind, reason?, message, correlationId? }`, com `kind` entre `validation`, `not_found`, `conflict`, `unauthenticated`, `forbidden`, `rate_limited`, `unexpected`). Sessão revogada devolve `SESSION_ENDED`; aceite pendente devolve `ACCEPTANCE_PENDING`.
 
-**Nenhuma.** Não há código TypeScript ou JavaScript escrito pela pessoa, portanto não há funções, classes ou módulos exportados. Os stubs gerados em `design-system/Orçabeto/api/components/*.md` confirmam que o design system "ships no `components/bundle.js`" e "no `components/index.d.ts`": os componentes não têm props tipadas, só documentação.
+| Arquivo | Ações | Caso de uso |
+| --- | --- | --- |
+| `src/app/(app)/actions.ts` | `recordTransactionAction`, `loadMoreTransactionsAction`, `retryActivationAction` | registrar lançamento; próxima página do mês (cursor opaco); repetir ativação |
+| `src/app/(app)/ledger-actions.ts` | `undoTransactionAction`, `editTransactionAction`, `changeSplitModeAction`, `editPurchaseAction`, `deleteTransactionAction`, `deletePurchaseAction`, `endSeriesAction`, `recordOptionsAction` | desfazer (10 s no servidor), editar (só este mês ou este e os próximos), mudar a marca, editar compra parcelada, excluir, encerrar série, opções do registro (categorias ordenadas, cartões) |
+| `src/app/(app)/organizer-actions.ts` | `createOrganizerAction`, `switchOrganizerAction`, `deleteOrganizerAction`, `leaveOrganizerAction`, `removeMemberAction`, `inviteAction`, `resendInvitationAction`, `cancelInvitationAction` | organizadores, membros e convites |
+| `src/app/(app)/overview-actions.ts` | `monthOverviewAction`, `switcherBalancesAction` | resumo do mês; saldos do seletor |
+| `src/app/(app)/split-actions.ts` | `splitMonthAction`, `saveIncomeAction`, `chooseVisibilityAction`, `withdrawConsentAction` | Divisão do mês; renda; visibilidade; parar de usar a renda (revalidam `/divisao` e `/inicio`) |
+| `src/app/(app)/perfil/account-actions.ts` | `signOutAction`, `setThemeAction`, `deleteAccountAction` | sair, tema, excluir conta |
+| `src/app/(app)/perfil/cartoes/actions.ts` | `createCardAction`, `updateCardAction`, `archiveCardAction`, `restoreCardAction` | cartões da pessoa |
+| `src/app/(app)/perfil/categorias/actions.ts` | `createCategoryAction`, `renameCategoryAction`, `archiveCategoryAction`, `restoreCategoryAction` | categorias do organizador atual |
+| `src/app/(auth)/actions.ts` | `signUp`, `signIn`, `resendConfirmation` | conta e acesso (com limitador) |
+| `src/app/(auth)/recuperar-senha/actions.ts` | `requestRecovery` | link de recuperação |
+| `src/app/auth/recuperar/actions.ts` | `continueRecovery` | validar o link de recuperação |
+| `src/app/nova-senha/actions.ts` | `savePassword` | nova senha |
+| `src/app/convite/actions.ts` | `acceptInvitationAction` | aceitar convite |
+| `src/app/antes-de-comecar/actions.ts` | `acceptPolicyAction`, `giveUpSignupAction` | aceite de política e termos; desistir do cadastro |
 
-## Integrações externas
+Exemplos de contrato (entrada):
 
-| Integração | Onde | Tipo | Observação |
-|---|---|---|---|
-| Registro do shadcn | `.mcp.json` (`npx shadcn@latest mcp`) e CLI `shadcn` 4.23.1 | Ferramenta de desenvolvimento | Usada por assistentes de IA e pela pessoa para adicionar componentes; não faz parte do produto |
-| Google Fonts | `<link>` em cada `components/*/preview.html` e `@import` no trecho de `design-system/Orçabeto/README.md:71` | CDN de fontes | Só nas prévias e no trecho sugerido; o README recomenda `next/font/google` em projetos Next.js |
+```ts
+// recordTransactionAction (handleRecordTransaction, zod)
+{ organizerId: uuid; amountCents: int; categoryId: uuid; idempotencyKey: uuid;
+  kind?: "expense" | "income"; occurredOn?: "YYYY-MM-DD"; description?: string | null;
+  recurring?: boolean; installments?: { cardId: uuid; count: int } | null;
+  splitMode?: "split" | "individual" | null }
 
-Nenhuma integração com Supabase, Vercel, provedores de autenticação (Google), email ou bancos existe no código.
+// saveIncomeAction
+{ organizerId: string; month: "YYYY-MM"; amountCents: number;
+  visibility?: "proportion" | "amount"; acceptConsent?: boolean }
+// → { month, amountCents, visibility }
+```
 
-## Contratos de design (não executáveis)
+## 2. Route handlers HTTP
 
-Os únicos contratos que a aplicação futura terá de respeitar estão no design system.
+| Método e caminho | Arquivo | Propósito |
+| --- | --- | --- |
+| `GET /api/saude` | `src/app/api/saude/route.ts` | saúde: banco alcançável e migrado (`private.health`) |
+| `GET /api/saude/config` | `src/app/api/saude/config/route.ts` | conferência da configuração obrigatória (sem valores) |
+| `GET /api/saude/email` | `src/app/api/saude/email/route.ts` | saúde do SMTP, exige o cabeçalho `x-health-check-token` |
+| `GET /auth/confirmar` | `src/app/auth/confirmar/route.ts` | confirmação do email do cadastro |
+| `GET /auth/confirmar/convite/[codigo]` | `src/app/auth/confirmar/convite/[codigo]/route.ts` | confirmação de cadastro vinda de um convite |
+| `POST /auth/google` | `src/app/auth/google/route.ts` | inicia o login com Google (formulário) |
+| `GET /auth/google/retorno` | `src/app/auth/google/retorno/route.ts` | retorno do Google |
+| `GET /auth/sair` | `src/app/auth/sair/route.ts` | encerra a sessão |
+| `GET /convite/[codigo]` | `src/app/convite/[codigo]/route.ts` | abre um link de convite (limitado por endereço) |
+| `POST /perfil/exportar` | `src/app/(app)/perfil/exportar/route.ts` | CSV dos lançamentos dos organizadores da pessoa (nunca renda) |
 
-### Variáveis CSS (`design-system/Orçabeto/tokens.css`)
+## 3. Páginas
 
-| Grupo | Variáveis |
-|---|---|
-| Semântica shadcn | `--background`, `--foreground`, `--card`, `--card-foreground`, `--popover`, `--popover-foreground`, `--primary`, `--primary-foreground`, `--secondary`, `--secondary-foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--destructive`, `--border`, `--input`, `--ring`, `--chart-1` a `--chart-5` |
-| Próprias do produto | `--income`, `--expense`, `--gold-ink` |
-| Marca (fixas) | `--emerald-900`, `--emerald-700`, `--emerald-400`, `--emerald-100`, `--gold-500`, `--gold-300`, `--ivory-100`, `--ink-900` |
-| Espaço | `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6`, `--space-8`, `--space-12` |
-| Raio | `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-full` |
-| Sombra | `--shadow-card` |
-| Tipografia | `--font-display`, `--font-sans`, `--font-mono`, `--text-display-xl`, `--text-display-lg`, `--text-display-md`, `--text-title`, `--text-body`, `--text-label`, `--text-caption`, `--text-amount-xl`, `--text-amount` e as classes `.display-xl`, `.display-lg`, `.display-md`, `.title`, `.body`, `.label`, `.caption`, `.amount-xl`, `.amount` |
-| Tema | claro em `:root, [data-theme="light"]`; escuro em `[data-theme="dark"]` |
+`/` (redireciona para `/inicio`), `/inicio`, `/resumo`, `/divisao`, `/membros`, `/lancamentos/[id]`, `/perfil`, `/perfil/cartoes`, `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador recebem o mês por `?mes=YYYY-MM`.
 
-O trecho para `globals.css` no README do design system usa `.dark` em vez de `[data-theme="dark"]` e define `--gold`, que não existe em `tokens.css` (ver `code-quality-assessment.md`).
+## 4. Portas internas entre módulos (contratos versionados)
 
-### Entradas documentadas dos componentes
+| Contrato | Dono | Operações |
+| --- | --- | --- |
+| `OrganizersPortV1` (`src/organizers/contracts/organizers-port.v1.ts`) | Organizers | `requireActiveMembership` (NOT_FOUND para não membro), `listMyOrganizers`, `getLastUsedOrganizer`, `setLastUsedOrganizer`, `listActiveMembers`, `getMembershipLabels` |
+| `LedgerPortV1` (`src/ledger/contracts/ledger-port.v1.ts`) | Ledger | `ensureMonth`, `listMonthTransactions` (50 por página, cursor), `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listTransactionsForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange`, `getMonthTotalsByOrganizer` |
+| `CategoriesPortV1` (`src/categories/contracts/categories-port.v1.ts`) | Categories | `validateForTransaction`, `getCategoryNames`, `orderForQuickRecord` |
+| `AccountPortV1` (`src/account/contracts/account-port.v1.ts`) | Account | `getCurrentPerson`, `listMyCards` (só os da pessoa), `getCardClosingDay` |
+| `MonthlyOverviewPortV1` (`src/monthly-overview/contracts/monthly-overview-port.v1.ts`) | MonthlyOverview | `getMonthBalances(organizerIds, month)` (ignora organizadores sem vínculo ativo) |
+| `Result` (`src/shared-kernel/contracts/result.v1.ts`) | SharedKernel | códigos `NOT_FOUND`, `FORBIDDEN`, `VALIDATION`, `CONFLICT`; `reason` estável; `fields` para validação |
 
-| Componente | Entradas que o consumidor fornece | Fonte |
-|---|---|---|
-| `BalanceCard` | nome do organizador, membros, totais do mês já calculados, meta opcional | `components/BalanceCard/README.md:9` |
-| `TransactionRow` | categoria (ícone + nome), descrição, data, autor, valor com sinal | `components/TransactionRow/README.md:9` |
-| `QuickAdd` | sem lista formal; campos: valor, tipo (Saída/Entrada), categoria, data (padrão hoje), organizador (padrão o último usado), descrição opcional | `components/QuickAdd/README.md` |
-| `Button` | variantes `primary`, `secondary`, `outline`, `ghost`, `gold`, `destructive` | `components/Button/README.md` |
+`TransactionViewV1` (linha da lista) traz `splitMode: "split" | "individual" | null`, `recurring` e `installment: { number, count } | null`.
 
-### Formatação de valores
+O IncomeSplit **não tem porta pública**: só as telas da Divisão e a faixa da Início o usam, por `src/app/_server/income-split-deps.ts`. O MonthlyOverview nunca lê o IncomeSplit (ADR-005).
 
-`Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })`, com sinal explícito: `+ R$` para entradas e `− R$` (U+2212) para saídas (`design-system/Orçabeto/README.md:28`, `components/TransactionRow/README.md:7`).
+## 5. Eventos de domínio (contrato 5)
+
+Envelope: `eventId` (UUID), `type`, `version: 1`, `occurredAt` (ISO 8601). Só identificadores, nunca nome, email ou valor. Entrega em processo, na transação de quem publica, em sequência; falha de qualquer assinante desfaz tudo; profundidade máxima de encadeamento 8.
+
+| Evento | Canal | Publicado por | Assinantes, na ordem |
+| --- | --- | --- | --- |
+| `AccountActivated { personId }` | `account.activated.v1` | Account (ativação) | Organizers (U1): cria o "Pessoal" |
+| `OrganizerCreated { organizerId, kind }` | `organizers.organizer-created.v1` | Organizers | Categories (U1): categorias padrão |
+| `AccountDeleted { personId }` | `account.deleted.v1` | Account (exclusão) | Organizers (U3); "Ledger (U4)": apaga os cartões da pessoa |
+| `MembershipEnded { organizerId, membershipId, reason }` | `organizers.membership-ended.v1` | Organizers (sair, remover, exclusão de conta) | IncomeSplit (U6): congela e apaga a renda do vínculo |
+| `OrganizerDeleted { organizerId, reason }` | `organizers.organizer-deleted.v1` | Organizers | Categories (U2), Ledger (U4), IncomeSplit (U6) |
+
+## 6. Funções SQL restritas
+
+Todas `SECURITY DEFINER` com `search_path = ''`; conferem o chamador sozinhas (o dono ignora a RLS); recusa levanta erro (`42501`, `22023`, `55000`, `P0401`) e desfaz a transação.
+
+**`app.*` para `authenticated` (dentro da transação da pessoa):**
+
+| Função | Propósito |
+| --- | --- |
+| `app.is_active_member(organizer_id)` | base das políticas por organizador |
+| `app.create_shared_organizer(name)` | cria organizador compartilhado com a pessoa como dona |
+| `app.is_member_email(organizer_id, email)` | só sim/não, para convite |
+| `app.accept_invitation(token_hash)` | aceita convite; `accepted`, `already_member`, `other_email`, `expired`, `not_found` |
+| `app.end_membership(membership_id, reason)` | `left`, `removed`, `account-deleted`; zera pessoa e nome |
+| `app.transfer_ownership_on_exit(organizer_id)` | passa a posse ao membro mais antigo |
+| `app.delete_organizer(organizer_id)` | dono apaga compartilhado (convites, vínculos, organizador) |
+| `app.delete_sole_organizer_on_account_deletion(organizer_id)` | só com `app.account_deleting = on` |
+| `app.delete_my_pending_invitations()` | convites ao email da pessoa |
+| `app.ensure_series_month(organizer_id, month)` | escreve ocorrências faltantes (até 12 meses à frente), copiando autor e `split_mode` |
+| `app.write_installments(purchase_id)` | reescreve as 2 a 24 parcelas, copiando autor e `split_mode` |
+| `app.delete_organizer_ledger(organizer_id)`, `app.delete_organizer_categories(organizer_id)` | limpezas de `OrganizerDeleted` |
+| `app.delete_my_cards_on_account_deletion()` | cartões na exclusão de conta |
+| `app.month_split(organizer_id, month)` | divisão do mês em jsonb; único leitor das rendas dos outros |
+| `app.freeze_split_on_exit(membership_id, reason)` | congela meses fechados e apaga renda e preferência do vínculo |
+| `app.withdraw_income_consent(organizer_id)` | "Parar de usar minha renda" |
+| `app.delete_organizer_income_split(organizer_id)` | limpeza de renda de `OrganizerDeleted` |
+| `app.lock_my_account()`, `app.delete_my_account()`, `app.delete_my_unactivated_account()` | exclusão de conta |
+
+**Para `app_server` (caminho sem pessoa, `withServerCall`, lista fechada):** `private.check_attempt`, `private.is_blocked`, `private.record_failure`, `private.health`, `private.record_metric`, `private.invitation_preview`, `private.take_invite_quota`, `private.assert_live_session`, `app.mark_recovery_link_used`, `app.recovery_link_was_used`.
+
+**Sem papel cliente:** `private.split_expense_total` (só chamada por `month_split` e `freeze_split_on_exit`), `private.auth_users_references`, e as tarefas do pg_cron `private.revoke_idle_sessions`, `private.cleanup_unactivated_users`, `private.purge_deletion_log`, `private.purge_recovery_link_use`.
+
+**Gatilhos:** `membership_copy_display_name`, `installment_purchase_card_change` (`app.check_purchase_card_change`, SECURITY INVOKER), `monthly_income_frozen_month` (`app.refuse_income_in_frozen_month`).
+
+Resposta de `app.month_split` (validada com zod em `split-repository.ts`):
+
+```json
+{ "status": "missing | no-split | complete", "month": "2026-12", "splitTotalCents": 120000,
+  "members": [ { "membershipId": "…", "reported": true, "amountCents": null,
+                 "proportionBasisPoints": 6000, "shareCents": 72000 } ] }
+```
+
+Mês congelado acrescenta `status: "frozen"`, `frozenAt`, `reason`, `reasonMembershipId`.
+
+## 7. Pontos de extensão de UI (contrato 8)
+
+| Contrato | Registros atuais |
+| --- | --- |
+| `OrganizerTabV1 { id, label, order, href?, visibleWhen({organizerKind, activeMemberCount}) }` | Lançamentos (10, `/inicio`), Resumo (20, `/resumo`), Divisão (30, `/divisao`, só compartilhado com 2+), Membros (40, `/membros`, só compartilhado) |
+| `ProfileItemV1 { id, label, order, href, destructive? }` | Nome e email (10), Exportar meus dados (20), Cartões (30), Categorias (40), Lançamentos recorrentes (50), Tema (60), Privacidade e dados (70), Sair (80), Excluir minha conta (90) |
+| `TransactionFormSectionV1 { id, order, visibleWhen({organizerKind, activeMemberCount, mode}), Component }` | description (10), recurring (20, criar), installments (30, criar), split-mode (40, compartilhado com 2+) |
+| `TransactionMarkV1 { id, render(tx) }` | recorrente, n/N, dividida/individual |
+| `OrganizerSwitcherBalanceSlotV1 { getBalances(ids) }` | preenchido pelo U5 |
+
+## 8. Integrações externas
+
+- **Supabase Auth** (`@supabase/ssr`): validação do token por chave pública (ou `getClaims`), cookies HTTP-only, confirmação por email, Google OAuth, recuperação de senha.
+- **Supabase Management API** (só scripts e `deliver.yml`): conferência e aplicação da configuração do Auth.
+- **SMTP Brevo** (`nodemailer`): convites (remetente `contato@orcabeto.com.br`) e emails do Auth.
+- **Vercel CLI** (só `deliver.yml`): `pull`, `build`, `deploy --environment`.
