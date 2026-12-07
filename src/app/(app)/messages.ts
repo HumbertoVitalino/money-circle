@@ -9,8 +9,10 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "transaction.idempotencyConflict":
     "Este registro já foi feito com outros dados. Abra o registro de novo.",
   input: "Confira os dados e tente de novo.",
-  // U4 (rules.md BR14.x–BR17.x).
-  "kind.invalid": "Escolha Saída ou Entrada",
+  // U4 (rules.md BR14.x–BR17.x). Intent 261206, U1 (BR4.1, AC1.5.2): organizers hold only
+  // expenses; the income is the person's, in Perfil > Rendimentos.
+  "kind.invalid": "Registre um gasto",
+  "kind.expenseOnly": "Aqui você registra só gastos. Sua renda fica em Perfil > Rendimentos.",
   "date.invalid": "Escolha uma data",
   "date.tooFar": "Escolha uma data até 12 meses à frente",
   "date.recurringTooOld": "Um recorrente começa no máximo 12 meses atrás",
@@ -34,15 +36,14 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "splitMode.invalid": "Escolha Dividida ou Individual",
 };
 
-// pt-BR texts of the Divisão (rules.md BR20.x of U6). Never an income, a proportion or a share.
+// pt-BR texts of the Divisão (rules.md BR20.x of U6; intent 261206 U1: the income comes from the
+// profile, so the Divisão only takes the consent and the visibility). Never an income, a
+// proportion or a share.
 export const SPLIT_MESSAGES: Record<string, string> = {
-  "income.zero": "Informe uma renda maior que zero",
-  "income.max": "O valor máximo é R$ 9.999.999,99",
-  "income.invalid": "Informe uma renda maior que zero",
   "income.futureMonth": "Escolha um mês até o atual",
-  "income.consentRequired": "Marque a concordância para salvar",
   "income.visibility": "Escolha quem vê o valor",
-  "income.frozen": "Esta divisão foi guardada e não muda mais",
+  "income.consentRequired":
+    "Aceite usar sua renda nesta Divisão antes de escolher quem vê o valor.",
   "month.invalid": "Escolha um mês",
   "split.unavailable": "A divisão existe só em organizadores com 2 ou mais membros.",
   "organizer.not_found": "Não encontrado.",
@@ -54,18 +55,13 @@ export function splitMessage(reason: string): string {
 }
 
 export const SPLIT_TOASTS = {
-  incomeSaved: "Renda salva.",
+  consentGiven: "Sua renda do perfil passa a contar nesta Divisão.",
   visibilitySaved: "Preferência salva.",
   consentWithdrawn: "Sua renda não é mais usada neste organizador.",
 } as const;
 
 /** U4 (BR14.7): the failure of a send; what was typed stays. */
 export const SAVE_FAILED = "Não foi possível salvar. Seu lançamento continua aqui.";
-
-/** U4 (BR14.1): the toast of the quick record, with "Desfazer". */
-export function recordedMessage(kind: "expense" | "income"): string {
-  return kind === "income" ? "Receita registrada." : "Gasto registrado.";
-}
 
 export const LEDGER_TOASTS = {
   undone: "Registro desfeito.",
@@ -114,6 +110,30 @@ export const APP_MESSAGES = {
 export function recordMessage(reason: string): string {
   return RECORD_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
 }
+
+// pt-BR texts of Perfil > Rendimentos (intent 261206, U1: rules.md BR1.1–BR1.8, R3 of the refined
+// mockups). Never a value nor a source name in a message.
+export const INCOME_SOURCE_MESSAGES: Record<string, string> = {
+  "incomeSource.name": "Informe um nome de até 60 caracteres",
+  "incomeSource.amount": "Informe um valor entre R$ 0,01 e R$ 9.999.999,99",
+  "incomeSource.startMonth": "Escolha um mês entre janeiro de 2000 e o mês atual",
+  "incomeSource.limit": "Você chegou ao limite de 20 fontes. Encerre ou exclua uma antes.",
+  "incomeSource.endMonth": "Escolha um mês depois do início da fonte",
+  "incomeSource.ended": "Esta fonte já foi encerrada. Para um valor novo, adicione outra fonte.",
+  "incomeSource.not_found": "Esta fonte não existe mais.",
+  input: "Confira os dados e tente de novo.",
+};
+
+export function incomeSourceMessage(reason: string): string {
+  return INCOME_SOURCE_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
+}
+
+export const INCOME_SOURCE_TOASTS = {
+  created: "Fonte adicionada.",
+  changed: "Valor alterado a partir deste mês.",
+  ended: "Fonte encerrada.",
+  deleted: "Fonte excluída.",
+} as const;
 
 // pt-BR texts of the categories (rules.md BR6.x).
 export const CATEGORY_MESSAGES: Record<string, string> = {

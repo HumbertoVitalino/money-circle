@@ -17,7 +17,7 @@ export function previousMonth(): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
-/** A shared organizer "Casa" of the person with that email, with three categories. */
+/** A shared organizer "Casa" of the person with that email, with two expense categories. */
 export async function secondOrganizer(email: string, name = "Casa"): Promise<string> {
   return withAdmin(async (sql) => {
     const [person] = await sql<{ id: string; display_name: string }[]>`
@@ -29,8 +29,7 @@ export async function secondOrganizer(email: string, name = "Casa"): Promise<str
               values (${organizerId}, ${person.id}, ${person.display_name}, 'owner', 'active')`;
     await sql`insert into app.category (organizer_id, name, kind, is_default, sort_order)
               values (${organizerId}, 'Moradia', 'expense', true, 0),
-                     (${organizerId}, 'Mercado', 'expense', true, 1),
-                     (${organizerId}, 'Salário', 'income', true, 0)`;
+                     (${organizerId}, 'Mercado', 'expense', true, 1)`;
     return organizerId;
   });
 }

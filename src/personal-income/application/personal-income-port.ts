@@ -1,0 +1,177 @@
+// PersonalIncome application: PersonalIncomePortV1 (contract 1 of intent 261206, U1), bound to
+// the person of the transaction. The composition (src/app/_server/personal-income-use-cases.ts)
+// opens withPersonTransaction and builds the port over that `tx`; the unit tests build it over
+// the in-memory repository. Every operation answers only the caller's own sources (ADR-016,
+// BR5.1): a source of another person is NOT_FOUND, the same answer as a missing one.
+//
+// The writes take the per-person lock before reading what they check (BR2.8), so two creations
+// at the same time never pass the limit of 20 open sources together (BR1.4).
+import type { MonthRef } from "@/ledger/contracts/ledger-port.v2";
+import type {
+  IncomeSourceV1,
+  MonthIncomeV1,
+  PersonalIncomePortV1,
+} from "@/personal-income/contracts/personal-income-port.v1";
+import {
+  amountInForce,
+  checkChangeable,
+  checkSourceLimit,
+  endMonthFor,
+  type IncomeSource,
+  type IncomeSourceAmount,
+  monthIncome,
+  sourceNotFound,
+  validateSourceAmount,
+  validateSourceName,
+  validateStartMonth,
+} from "@/personal-income/domain/income-source";
+import type { IncomeSourceRepository } from "@/personal-income/infrastructure/income-source-repository";
+import type { Result } from "@/shared-kernel/contracts/result.v1";
+import { isMonthRef, monthDistance, monthOf, monthRange } from "@/shared-kernel/month-ref";
+import { isUuid, ok, validation } from "@/shared-kernel/result";
+
+/** The longest range of getMonthlyIncomeTotals: 10 years of months, as the Ledger's. */
+export const MAX_INCOME_RANGE_MONTHS = 120;
+
+export interface PersonalIncomeDeps {
+  sources: IncomeSourceRepository;
+  now?: () => Date;
+}
+
+/**
+ * The amount shown for a source: the one in force in the current month; for a source that has
+ * not started yet or already ended, the one in force in its last month that counts.
+ */
+function currentDefaultOf(
+  source: IncomeSource,
+  amounts: readonly IncomeSourceAmount[],
+  currentMonth: MonthRef,
+): number {
+  const inForce = amountInForce(source, amounts, currentMonth);
+  if (inForce !== null) return inForce;
+  const last = source.endMonth ?? source.startMonth;
+  return amountInForce(source, amounts, last) ?? 0;
+}
+
+function viewOf(
+  source: IncomeSource,
+  amounts: readonly IncomeSourceAmount[],
+  currentMonth: MonthRef,
+): IncomeSourceV1 {
+  return {
+    sourceId: source.sourceId,
+    name: source.name,
+    startMonth: source.startMonth,
+    endMonth: source.endMonth,
+    currentDefaultCents: currentDefaultOf(source, amounts, currentMonth),
+  };
+}
+
+export function createPersonalIncomePort(deps: PersonalIncomeDeps): PersonalIncomePortV1 {
+  const { sources } = deps;
+  const currentMonth = () => monthOf((deps.now ?? (() => new Date()))());
+
+  /** The person's source after a write, as the port shows it. */
+  async function readView(sourceId: string): Promise<Result<IncomeSourceV1>> {
+    const all = await sources.listMine();
+    const source = all.sources.find((s) => s.sourceId === sourceId);
+    return source ? ok(viewOf(source, all.amounts, currentMonth())) : sourceNotFound();
+  }
+
+  return {
+    async listMySources() {
+      const all = await sources.listMine();
+      const month = currentMonth();
+      return ok(all.sources.map((s) => viewOf(s, all.amounts, month)));
+    },
+
+    /** F1, BR1.1–BR1.4: the source and its first amount row, from the start month. */
+    async createSource(input) {
+      const name = validateSourceName(input.name);
+      if (!name.ok) return name;
+      const amount = validateSourceAmount(input.defaultCents);
+      if (!amount.ok) return amount;
+      const month = currentMonth();
+      const startMonth = validateStartMonth(input.startMonth, month);
+      if (!startMonth.ok) return startMonth;
+      await sources.lockMine();
+      const limit = checkSourceLimit(await sources.countOpen(month));
+      if (!limit.ok) return limit;
+      const created = await sources.create({
+        name: name.value,
+        startMonth: startMonth.value,
+        amountCents: amount.value,
+      });
+      return ok({ ...created, currentDefaultCents: amount.value });
+    },
+
+    /** F2, BR1.6: the new default from the current month on; one row per source and month. */
+    async changeSourceDefault(sourceId, defaultCents) {
+      if (!isUuid(sourceId)) return sourceNotFound();
+      const amount = validateSourceAmount(defaultCents);
+      if (!amount.ok) return amount;
+      await sources.lockMine();
+      const source = await sources.findMine(sourceId);
+      if (!source) return sourceNotFound();
+      const month = currentMonth();
+      const changeable = checkChangeable(source, month);
+      if (!changeable.ok) return changeable;
+      // A source starting after the current month changes from its own start.
+      const fromMonth = source.startMonth > month ? source.startMonth : month;
+      if (!(await sources.setAmount(sourceId, fromMonth, amount.value))) return sourceNotFound();
+      return readView(sourceId);
+    },
+
+    /** F3, BR1.7: counts until the month before `fromMonth`; ending again moves the end. */
+    async endSource(sourceId, fromMonth) {
+      if (!isUuid(sourceId)) return sourceNotFound();
+      await sources.lockMine();
+      const source = await sources.findMine(sourceId);
+      if (!source) return sourceNotFound();
+      const endMonth = endMonthFor(source, fromMonth);
+      if (!endMonth.ok) return endMonth;
+      if (!(await sources.setEnd(sourceId, endMonth.value))) return sourceNotFound();
+      return ok(undefined);
+    },
+
+    /** F4, BR1.8: the source and all its amounts; frozen months keep what they stored. */
+    async deleteSource(sourceId) {
+      if (!isUuid(sourceId)) return sourceNotFound();
+      return (await sources.delete(sourceId)) ? ok(undefined) : sourceNotFound();
+    },
+
+    /** F5, BR1.5, BR1.9: the sources in force in the month and their sum; U1 has no one-off. */
+    async getMonthIncome(month): Promise<Result<MonthIncomeV1>> {
+      if (!isMonthRef(month)) return validation("month", "month.invalid");
+      const all = await sources.listMine();
+      const income = monthIncome(all.sources, all.amounts, month);
+      return ok({
+        month,
+        sources: income.lines.map((line) => ({
+          ...line,
+          adjustedCents: null,
+          effectiveCents: line.defaultCents,
+        })),
+        oneOffs: [],
+        splitIncomeCents: income.totalCents,
+        totalIncomeCents: income.totalCents,
+      });
+    },
+
+    /** BR1.9: one entry per month in [from, to], zero when no source is in force. */
+    async getMonthlyIncomeTotals(from, to) {
+      if (!isMonthRef(from) || !isMonthRef(to)) return validation("month", "month.invalid");
+      const distance = monthDistance(from, to);
+      if (distance < 0) return validation("month", "range.inverted");
+      if (distance >= MAX_INCOME_RANGE_MONTHS) return validation("month", "range.tooLong");
+      const totals = await sources.monthTotals(from, to);
+      const byMonth = new Map(totals.map((t) => [t.month, t.totalCents]));
+      return ok(
+        monthRange(from, to).map((month) => ({
+          month,
+          totalIncomeCents: byMonth.get(month) ?? 0,
+        })),
+      );
+    },
+  };
+}

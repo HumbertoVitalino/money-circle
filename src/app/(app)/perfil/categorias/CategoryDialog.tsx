@@ -1,12 +1,12 @@
 "use client";
 
-// The name dialog of the categories screen (T10, F2, F3): a new category with its kind, or a
-// new name for one. Validation shows when leaving the field and is tied to it; a failure keeps
+// The name dialog of the categories screen (T10, F2, F3): a new category, or a new name for one.
+// Since intent 261206 (U1: BR4.1, AC1.5.1) every category is an expense category, so there is no
+// type to choose. Validation shows when leaving the field and is tied to it; a failure keeps
 // what was typed (NFR9.7), and the button stays disabled while sending.
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import type { CategoryItem } from "@/categories/application/manage-categories";
-import type { TransactionKind } from "@/categories/contracts/categories-port.v1";
 import { validateCategoryName } from "@/categories/domain/category-name";
 import { Button } from "@/ui-kit/Button/Button";
 import { TextField } from "@/ui-kit/TextField/TextField";
@@ -17,19 +17,12 @@ export interface CategoryDialogProps {
   title: string;
   /** Present when renaming: the field starts with the current name. */
   initialName?: string;
-  /** Asked only for a new category: the kind of a category never changes. */
-  chooseKind: boolean;
-  save: (input: { name: string; kind: TransactionKind }) => Promise<ActionResult<CategoryItem>>;
+  save: (input: { name: string }) => Promise<ActionResult<CategoryItem>>;
   onSaved: (category: CategoryItem) => void;
   onClose: () => void;
   /** Gives the focus back to the button that opened the dialog (NFR8.2). */
   returnFocus: () => void;
 }
-
-const KINDS: readonly { value: TransactionKind; label: string }[] = [
-  { value: "expense", label: "Despesa" },
-  { value: "income", label: "Receita" },
-];
 
 function problemOf(name: string): string | undefined {
   const result = validateCategoryName(name);
@@ -57,16 +50,8 @@ export function CategoryDialog(props: CategoryDialogProps) {
   );
 }
 
-function CategoryForm({
-  title,
-  initialName = "",
-  chooseKind,
-  save,
-  onSaved,
-  onClose,
-}: CategoryDialogProps) {
+function CategoryForm({ title, initialName = "", save, onSaved, onClose }: CategoryDialogProps) {
   const [name, setName] = useState(initialName);
-  const [kind, setKind] = useState<TransactionKind>("expense");
   const [error, setError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
 
@@ -80,7 +65,7 @@ function CategoryForm({
     setSaving(true);
     setError(undefined);
     try {
-      const result = await save({ name, kind });
+      const result = await save({ name });
       if (result.ok) {
         onSaved(result.value);
         onClose();
@@ -123,26 +108,6 @@ function CategoryForm({
           if (problem) setError(problem);
         }}
       />
-
-      {chooseKind ? (
-        <fieldset className="flex gap-6">
-          <legend className="mb-2 text-[13px] leading-[18px] font-medium">Tipo</legend>
-          {KINDS.map((option) => (
-            <label key={option.value} className="inline-flex items-center gap-2 text-[15px]">
-              <input
-                type="radio"
-                name="category-kind"
-                value={option.value}
-                checked={kind === option.value}
-                onChange={() => setKind(option.value)}
-                data-testid={`category-kind-${option.value}`}
-                className="size-4 accent-(--primary)"
-              />
-              {option.label}
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
 
       <div className="flex flex-col gap-2">
         <Button type="submit" block disabled={saving} data-testid="category-save">

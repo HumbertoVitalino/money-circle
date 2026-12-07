@@ -64,15 +64,15 @@ describe("references inside the same organizer", () => {
     );
   });
 
-  it("refuses a category of another kind", async () => {
+  it("refuses an income transaction: organizers hold only expenses (intent 261206 BR4.1)", async () => {
     await expectDbError(
       insertTransaction({
         organizerId: spaceA.organizerId,
-        categoryId: spaceA.incomeCategoryId,
+        categoryId: spaceA.expenseCategoryId,
         membershipId: spaceA.membershipId,
-        kind: "expense",
+        kind: "income",
       }),
-      SQLSTATE.foreignKeyViolation,
+      SQLSTATE.checkViolation,
     );
   });
 });

@@ -23,7 +23,7 @@ export interface LedgerWorld {
   /** Moves the clock the use cases and the database stand-ins share. */
   setNow: (iso: string) => void;
   depsFor: (personId: string) => ReturnType<typeof buildDeps>;
-  category: (organizerId: string, name: string, kind?: "expense" | "income") => string;
+  category: (organizerId: string, name: string, kind?: "expense") => string;
   membershipOf: (organizerId: string, personId: string) => string;
 }
 
@@ -73,7 +73,6 @@ export async function createLedgerWorld(now = "2026-11-20T15:00:00.000Z"): Promi
   await inMemoryRepositories(store, ANA).categories.insertDefaults(casa, [
     { name: "Moradia", kind: "expense", sortOrder: 0 },
     { name: "Mercado", kind: "expense", sortOrder: 1 },
-    { name: "Salário", kind: "income", sortOrder: 0 },
   ]);
   store.memberships.push({
     id: crypto.randomUUID(),

@@ -23,8 +23,10 @@ const LATER_APP_TABLES = [
   "recurring_series",
   "installment_purchase",
   "card",
-  "monthly_income",
   "income_sharing_settings",
+  // Intent 261206, U1: tests/integration/u1-income/rls.test.ts.
+  "income_source",
+  "income_source_amount",
   // U7: tests/integration/u7/rls.test.ts.
   "policy_acceptance",
 ] as const;
@@ -246,7 +248,7 @@ describe("person B against person A's data", () => {
     });
     const names = await admin`select name from app.category
                               where organizer_id = ${spaceA.organizerId} order by name`;
-    expect(names.map((row) => row.name)).toEqual(["Alimentação", "Salário"]);
+    expect(names.map((row) => row.name)).toEqual(["Alimentação"]);
   });
 
   // U4 lets a member change and delete transactions (BR14.5, BR14.6); A's stay untouched.

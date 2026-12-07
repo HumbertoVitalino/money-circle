@@ -22,9 +22,10 @@ import { categoryMessage } from "../../messages";
 // Bounds what reaches the domain, which checks the 40 characters of a name (BR6.1).
 const name = z.string().max(1_000);
 const target = z.object({ organizerId: z.uuid(), categoryId: z.uuid() });
+// Intent 261206, U1 (BR4.1): only expense categories; "income" is refused at the boundary.
 const createInput = z.object({
   organizerId: z.uuid(),
-  kind: z.enum(["expense", "income"]),
+  kind: z.literal("expense"),
   name,
 });
 const renameInput = target.extend({ name });

@@ -3,7 +3,7 @@
 // The ids come from the browser: only the ones listMyOrganizers answers are read, so another
 // person's organizer is silently left out before any read (NFR3.23); the totals of all of them
 // come from one grouped query of the Ledger (NFR10.13).
-import type { LedgerPortV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { LedgerPortV2 } from "@/ledger/contracts/ledger-port.v2";
 import type { MonthlyOverviewPortV1 } from "@/monthly-overview/contracts/monthly-overview-port.v1";
 import type { OrganizersPortV1 } from "@/organizers/contracts/organizers-port.v1";
 import { isMonthRef } from "@/shared-kernel/month-ref";
@@ -12,7 +12,7 @@ import { balanceOf } from "./month-overview";
 
 export interface MonthlyOverviewPortDeps {
   organizers: Pick<OrganizersPortV1, "listMyOrganizers">;
-  ledger: Pick<LedgerPortV1, "getMonthTotalsByOrganizer">;
+  ledger: Pick<LedgerPortV2, "getMonthTotalsByOrganizer">;
 }
 
 export function createMonthlyOverviewPort(deps: MonthlyOverviewPortDeps): MonthlyOverviewPortV1 {

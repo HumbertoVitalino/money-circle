@@ -7,7 +7,8 @@ import {
   splitProportionally,
 } from "./money";
 
-// BR20.8, NFR5.4, NFR9.25: the proportional split of the SharedKernel, exact in integer cents.
+// BR2.4 (intent 261206, U1), NFR3.2: the proportional split of the SharedKernel, exact in integer
+// cents; ties of equal incomes go to the earliest consent, then to the smallest membership id.
 
 const at = (second: number) => `2026-11-01T10:00:${String(second).padStart(2, "0")}.000000Z`;
 
@@ -15,7 +16,7 @@ function incomes(...values: number[]): ProportionalInput[] {
   return values.map((incomeCents, index) => ({
     id: `m${index}`,
     incomeCents,
-    reportedAt: at(index),
+    consentAcceptedAt: at(index),
   }));
 }
 
@@ -46,18 +47,32 @@ describe("splitProportionally (BR20.8)", () => {
     expect(shares.map((s) => s.proportionBasisPoints)).toEqual([3_000, 7_000]);
   });
 
-  it("with equal incomes, the centavo goes to whoever reported first (AC FR8.5b)", () => {
-    const later = { id: "a", incomeCents: 500_000, reportedAt: at(9) };
-    const earlier = { id: "b", incomeCents: 500_000, reportedAt: at(1) };
+  it("with equal incomes, the centavo goes to the earliest consent (BR2.4)", () => {
+    const later = { id: "a", incomeCents: 500_000, consentAcceptedAt: at(9) };
+    const earlier = { id: "b", incomeCents: 500_000, consentAcceptedAt: at(1) };
     expect(splitProportionally(10_001, [later, earlier]).map((s) => s.shareCents)).toEqual([
       5_000, 5_001,
     ]);
-    // Same instant: the id decides, so the result never changes between runs.
+    // Same consent instant: the smallest membership id decides, so the result never changes.
     const same = [
-      { id: "z", incomeCents: 1, reportedAt: at(0) },
-      { id: "y", incomeCents: 1, reportedAt: at(0) },
+      { id: "z", incomeCents: 1, consentAcceptedAt: at(0) },
+      { id: "y", incomeCents: 1, consentAcceptedAt: at(0) },
     ];
     expect(splitProportionally(1, same).map((s) => s.shareCents)).toEqual([0, 1]);
+  });
+
+  it("gives several leftover centavos one by one, by income, consent and id (BR2.4)", () => {
+    // 4167/1666/4167 bp of the integration scenario: R$ 0,02 over three members, two tied.
+    const members = [
+      { id: "c", incomeCents: 500_000, consentAcceptedAt: at(5) },
+      { id: "b", incomeCents: 200_000, consentAcceptedAt: at(1) },
+      { id: "a", incomeCents: 500_000, consentAcceptedAt: at(5) },
+    ];
+    expect(splitProportionally(2, members).map((s) => s.shareCents)).toEqual([1, 0, 1]);
+    expect(splitProportionally(5, members).map((s) => s.shareCents)).toEqual([2, 0, 3]);
+    expect(splitProportionally(0, members).map((s) => s.proportionBasisPoints)).toEqual([
+      4_167, 1_666, 4_167,
+    ]);
   });
 
   it("gives zero shares and still 100% of proportions when nothing is split", () => {
@@ -94,7 +109,7 @@ describe("splitProportionally (BR20.8)", () => {
         id: `m${index}`,
         // Few distinct values, so ties happen often.
         incomeCents: 1 + next(3) * (1 + next(MAX_TRANSACTION_CENTS - 1)),
-        reportedAt: at(next(59)),
+        consentAcceptedAt: at(next(59)),
       }));
       const total = next(2) === 0 ? 0 : next(50_000_000_000);
       const shares = splitProportionally(total, list);
@@ -109,7 +124,11 @@ describe("splitProportionally (BR20.8)", () => {
       const rank = [...list].sort(
         (a, b) =>
           b.incomeCents - a.incomeCents ||
-          (a.reportedAt < b.reportedAt ? -1 : a.reportedAt > b.reportedAt ? 1 : 0) ||
+          (a.consentAcceptedAt < b.consentAcceptedAt
+            ? -1
+            : a.consentAcceptedAt > b.consentAcceptedAt
+              ? 1
+              : 0) ||
           (a.id < b.id ? -1 : 1),
       );
       const extras = rank.map((i) => got[list.indexOf(i)]);

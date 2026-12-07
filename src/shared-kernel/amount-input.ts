@@ -33,6 +33,13 @@ export function normalizeAmountInput(raw: string): string {
   return `${withThousands(reais === "" ? "0" : reais)},${centavos}`;
 }
 
+/** The field's text for integer cents: 600000 → "6.000,00", 5 → "0,05" (integer arithmetic). */
+export function formatAmountInput(cents: number): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError("Amounts are integer cents");
+  const centavos = cents % 100;
+  return normalizeAmountInput(`${(cents - centavos) / 100},${String(centavos).padStart(2, "0")}`);
+}
+
 /** Integer cents of the typed amount: "50" → 5000, "12,345" → 1234, "" → 0. */
 export function parseAmountInput(raw: string): number {
   const { reais, centavos } = splitAmount(raw);

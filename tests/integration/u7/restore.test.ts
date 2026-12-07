@@ -96,7 +96,7 @@ beforeAll(async () => {
   casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
   ana = casa.members[0]!;
   const past = shiftMonth(await currentMonth(admin), -1);
-  await arrangeIncomes(appServer, casa, [{ month: past, amounts: [300_000, 200_000] }]);
+  await arrangeIncomes(appServer, casa, past, [300_000, 200_000]);
   await arrangeExpense(admin, casa, { month: past, amountCents: 90_000 });
   totalsBefore = await sharedTotals(admin, casa.organizerId);
 

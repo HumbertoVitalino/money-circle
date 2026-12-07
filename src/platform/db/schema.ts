@@ -151,6 +151,79 @@ export const card = appSchema.table(
   ],
 );
 
+// --- PersonalIncome (intent 261206, U1) --------------------------------------------------
+//
+// The person's own income (ADR-016): sources with a default amount by month. The Row Level
+// Security (only the person herself, NFR2.1), the column privileges and the internal
+// app.person_month_incomes, the only cross-person reader used by the Divisão (NFR2.2), are in
+// the hand-written part of the u1_income_profile migration. Months are stored as the first day of
+// the month (America/Sao_Paulo civil months); amounts are integer cents (NFR3.1).
+
+/**
+ * IncomeSource (entities.md, BR1.1, BR1.3, BR1.7): one income source of the person, counted every
+ * month from `start_month` to `end_month` (the last month it counts; empty while open). The person
+ * reference does not cascade: the AccountDeleted reaction deletes the sources before the profile
+ * (BR5.4), and a source left over makes the deletion fail whole (BR5.5).
+ */
+export const incomeSource = appSchema.table(
+  "income_source",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    name: text("name").notNull(),
+    startMonth: date("start_month", { mode: "string" }).notNull(),
+    endMonth: date("end_month", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // BR1.1: 1 to 60 characters, trimmed by the application.
+    check(
+      "income_source_name_length",
+      sql`char_length(${t.name}) between 1 and 60 and ${t.name} = btrim(${t.name})`,
+    ),
+    // BR1.3: the first day of a month, from 2000-01 (the upper bound, the current month, is
+    // checked by the insert policy, because it depends on the moment of the write).
+    check(
+      "income_source_start_month_valid",
+      sql`${t.startMonth} >= date '2000-01-01' and extract(day from ${t.startMonth}) = 1`,
+    ),
+    // BR1.7: the last month it counts, never before the start.
+    check(
+      "income_source_end_month_valid",
+      sql`${t.endMonth} is null or (${t.endMonth} >= ${t.startMonth} and extract(day from ${t.endMonth}) = 1)`,
+    ),
+    // The sources of a person (NFR1.6).
+    index("income_source_person_idx").on(t.personId),
+  ],
+);
+
+/**
+ * IncomeSourceAmount (entities.md, BR1.2, BR1.5, BR1.6): the default amount of a source from a
+ * month on. The amount of a month is the row with the largest `from_month` not after it. One row
+ * per source and month: changing twice in the same month replaces the row (NFR3.6). The primary
+ * key serves the lookup of the amount in force (NFR1.6).
+ */
+export const incomeSourceAmount = appSchema.table(
+  "income_source_amount",
+  {
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => incomeSource.id, { onDelete: "cascade" }),
+    fromMonth: date("from_month", { mode: "string" }).notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "income_source_amount_pkey", columns: [t.sourceId, t.fromMonth] }),
+    check(
+      "income_source_amount_cents_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check("income_source_amount_from_month_valid", sql`extract(day from ${t.fromMonth}) = 1`),
+  ],
+);
+
 // --- Organizers --------------------------------------------------------------------------
 
 /**
@@ -280,7 +353,13 @@ export const invitation = appSchema.table(
 export const NORMALIZED_NAME_FROM = "áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ";
 export const NORMALIZED_NAME_TO = "aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN";
 
-/** Category (entities.md). */
+/**
+ * Intent 261206, U1 (BR4.1, NFR2.6): organizers hold only expenses. `kind` stays as a column,
+ * part of the composite category key of the transactions, and accepts only `expense`.
+ */
+const KINDS = ["expense"] as const;
+
+/** Category (entities.md). Only expense categories since intent 261206, U1 (BR4.1). */
 export const category = appSchema.table(
   "category",
   {
@@ -289,13 +368,13 @@ export const category = appSchema.table(
       .notNull()
       .references(() => organizer.id),
     name: text("name").notNull(),
-    kind: text("kind", { enum: ["expense", "income"] }).notNull(),
+    kind: text("kind", { enum: KINDS }).notNull(),
     isDefault: boolean("is_default").notNull().default(false),
     sortOrder: integer("sort_order").notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (t) => [
-    check("category_kind_valid", sql`${t.kind} in ('expense', 'income')`),
+    check("category_kind_valid", sql`${t.kind} = 'expense'`),
     check("category_name_length", sql`char_length(${t.name}) between 1 and 40`),
     check("category_sort_order_non_negative", sql`${t.sortOrder} >= 0`),
     // Unique name per organizer and kind, ignoring case and accents (BR3.1, entities.md).
@@ -335,7 +414,7 @@ export const recurringSeries = appSchema.table(
     organizerId: uuid("organizer_id")
       .notNull()
       .references(() => organizer.id),
-    kind: text("kind", { enum: ["expense", "income"] }).notNull(),
+    kind: text("kind", { enum: KINDS }).notNull(),
     amountCents: integer("amount_cents").notNull(),
     categoryId: uuid("category_id").notNull(),
     description: text("description"),
@@ -356,7 +435,7 @@ export const recurringSeries = appSchema.table(
     splitMode: text("split_mode", { enum: SPLIT_MODES }),
   },
   (t) => [
-    check("recurring_series_kind_valid", sql`${t.kind} in ('expense', 'income')`),
+    check("recurring_series_kind_valid", sql`${t.kind} = 'expense'`),
     check(
       "recurring_series_split_mode_valid",
       sql`${t.splitMode} is null or (${t.splitMode} in ('split', 'individual') and ${t.kind} = 'expense')`,
@@ -478,7 +557,7 @@ export const transaction = appSchema.table(
     organizerId: uuid("organizer_id")
       .notNull()
       .references(() => organizer.id),
-    kind: text("kind", { enum: ["expense", "income"] }).notNull(),
+    kind: text("kind", { enum: KINDS }).notNull(),
     amountCents: integer("amount_cents").notNull(),
     categoryId: uuid("category_id").notNull(),
     occurredOn: date("occurred_on", { mode: "string" }).notNull(),
@@ -543,7 +622,7 @@ export const transaction = appSchema.table(
     unique("transaction_series_month_key").on(t.recurringSeriesId, t.occurrenceMonth),
     // One row per installment number of a purchase (BR17.6).
     unique("transaction_purchase_number_key").on(t.installmentPurchaseId, t.installmentNumber),
-    check("transaction_kind_valid", sql`${t.kind} in ('expense', 'income')`),
+    check("transaction_kind_valid", sql`${t.kind} = 'expense'`),
     check(
       "transaction_amount_cents_range",
       sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
@@ -585,55 +664,16 @@ export const transaction = appSchema.table(
 
 // --- IncomeSplit (U6) --------------------------------------------------------------------
 //
-// The Row Level Security, the column privileges, the frozen-month trigger and the restricted
-// functions (app.month_split, app.freeze_split_on_exit, app.withdraw_income_consent,
-// app.delete_organizer_income_split, private.split_expense_total) are in the hand-written
-// u6_income_split_security migration. Incomes never leave the database for another member:
-// the only reader of the organizer's incomes is app.month_split (ADR-005, BR20.12).
+// The Row Level Security, the column privileges and the restricted functions (app.month_split,
+// app.freeze_split_on_exit, app.withdraw_income_consent, app.delete_organizer_income_split,
+// private.split_expense_total) are in the hand-written migrations (u6_income_split_security,
+// changed by u1_income_profile of intent 261206). Since that intent the split reads the profile
+// income of PersonalIncome through app.person_month_incomes, only inside those functions: the
+// income of another member never leaves the database unless she chose to show its month total
+// (ADR-016, BR2.5).
 
 /** The split mark of BR20.7. */
 export type SplitModeValue = (typeof SPLIT_MODES)[number];
-
-/**
- * MonthlyIncome (entities.md): the income of a member in one month of a shared organizer, in
- * integer cents (BR20.3, NFR5.4). One per membership and month; `reported_at` breaks the ties of
- * the leftover cents (BR20.8) and is never written by the person (column privileges).
- */
-export const monthlyIncome = appSchema.table(
-  "monthly_income",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    organizerId: uuid("organizer_id")
-      .notNull()
-      .references(() => organizer.id),
-    membershipId: uuid("membership_id").notNull(),
-    month: text("month").notNull(),
-    amountCents: integer("amount_cents").notNull(),
-    reportedAt: timestamp("reported_at", { withTimezone: true, precision: 6, mode: "string" })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 6, mode: "string" })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    check("monthly_income_month_format", sql`${t.month} ~ ${MONTH_FORMAT}`),
-    check(
-      "monthly_income_amount_cents_range",
-      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
-    ),
-    // The membership belongs to the same organizer (entities.md).
-    foreignKey({
-      name: "monthly_income_membership_same_organizer_fk",
-      columns: [t.organizerId, t.membershipId],
-      foreignColumns: [membership.organizerId, membership.id],
-    }),
-    // One per membership and month; the target of the upsert (NFR9.27, NFR10.14).
-    unique("monthly_income_membership_month_key").on(t.membershipId, t.month),
-    // The incomes of an organizer in a month, read only by app.month_split (NFR10.14).
-    index("monthly_income_organizer_month_idx").on(t.organizerId, t.month),
-  ],
-);
 
 /**
  * IncomeSharingSettings (entities.md): who sees the value of the member's income and the

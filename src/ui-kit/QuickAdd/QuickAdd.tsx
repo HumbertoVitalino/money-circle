@@ -1,8 +1,10 @@
 "use client";
 
 // QuickAdd, the quick record (T4). The minimal path of U1 stays three actions: type the amount
-// (in focus), tap a category, tap "Registrar" (F4, BR4.2–BR4.7, NFR2.1, NFR2.4). U4 adds, in the
-// focus order of the mockup: "Saída" / "Entrada" (BR14.1), the line "Hoje · Casa" that opens the
+// (in focus), tap a category, tap "Registrar" (F4, BR4.2–BR4.7, NFR2.1, NFR2.4). Since intent
+// 261206 (U1: BR4.1, AC1.5.1) it records only expenses, with the expense categories: the income is
+// the person's, in Perfil > Rendimentos, and there is no "Saída" / "Entrada" choice. U4 adds, in
+// the focus order of the mockup: the line "Hoje · Casa" that opens the
 // date and the organizer (BR14.2), and "Mais opções", collapsed by default, with the sections of
 // contract 8 (description, "Repetir todo mês", "Parcelar no cartão" with its preview and the card
 // sheet on top, BR14.3, BR15.1, BR17.1–BR17.5). The idempotency key is generated when the window
@@ -36,7 +38,6 @@ export interface QuickAddInput {
   categoryId: string;
   idempotencyKey: string;
   /** U4: sent only when they leave the defaults of the minimal path. */
-  kind?: "expense" | "income";
   occurredOn?: string;
   description?: string | null;
   recurring?: boolean;
@@ -62,20 +63,16 @@ export interface QuickAddProps<T> {
   organizerName: string;
   categories: QuickAddCategory[];
   record: (input: QuickAddInput) => Promise<QuickAddResult<T>>;
-  onRecorded: (value: T, info: { kind: "expense" | "income"; organizerId: string }) => void;
+  onRecorded: (value: T, info: { organizerId: string }) => void;
   newKey?: () => string;
   /** Where the focus goes back when the window closes: the (+) button (interaction-spec). */
   returnFocusTo?: RefObject<HTMLElement | null>;
   /** U4: today in São Paulo; with it the chosen date is sent (BR14.2). */
   today?: string;
-  /** U4: the income categories of the current organizer, the most used first (BR14.1). */
-  incomeCategories?: QuickAddCategory[];
   /** U4: the organizers the person can choose in "Hoje · Casa" (BR14.2). */
   organizers?: QuickAddOrganizer[];
-  /** U4: the categories of another organizer. */
-  loadOptions?: (
-    organizerId: string,
-  ) => Promise<{ expense: QuickAddCategory[]; income: QuickAddCategory[] } | null>;
+  /** U4: the expense categories of another organizer. */
+  loadOptions?: (organizerId: string) => Promise<{ expense: QuickAddCategory[] } | null>;
   /** U4: the person's active cards (BR17.1). */
   cards?: QuickAddCard[];
   /** U4: the card sheet on top (BR17.5). */
@@ -172,13 +169,8 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const chipsRef = useRef<HTMLDivElement>(null);
   const { focusChip, handleChipKeys } = useChipKeys(chipsRef);
 
-  // U4 state.
-  const [kind, setKind] = useState<"expense" | "income">("expense");
-  // The order is the one of the opening and does not change while it stays open (F6).
-  const [lists, setLists] = useState({
-    expense: props.categories,
-    income: props.incomeCategories ?? [],
-  });
+  // U4 state. The order is the one of the opening and does not change while it stays open (F6).
+  const [ordered, setOrdered] = useState(props.categories);
   const [organizerId, setOrganizerId] = useState(props.organizerId);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [date, setDate] = useState(today ?? "");
@@ -197,11 +189,10 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const [splitMode, setSplitMode] = useState<"split" | "individual">("split");
 
   const organizer = organizers.find((o) => o.organizerId === organizerId);
-  const ordered = lists[kind];
   const visible = showAll ? ordered : ordered.slice(0, QUICK_RECORD_VISIBLE);
   const hidden = ordered.length - QUICK_RECORD_VISIBLE;
   const tooLarge = amountCents > MAX_CENTS;
-  const needsCard = installments && kind === "expense" && cardId === null;
+  const needsCard = installments && cardId === null;
   const canRecord =
     amountCents > 0 && !tooLarge && categoryId !== null && !saving && !loadingOptions && !needsCard;
   const hint =
@@ -220,14 +211,6 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     });
   }, [installments, card, previewOf, amountCents, installmentCount, tooLarge, date, today]);
 
-  function chooseKind(next: "expense" | "income") {
-    if (next === kind) return;
-    setKind(next);
-    setCategoryId(null);
-    setShowAll(false);
-    if (next === "income") setInstallmentsState(false);
-  }
-
   async function chooseOrganizer(next: string) {
     if (next === organizerId || !loadOptions) return;
     setOrganizerId(next);
@@ -237,7 +220,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     setError(null);
     try {
       const options = await loadOptions(next);
-      if (options) setLists(options);
+      if (options) setOrdered(options.expense);
       else setError(SAVE_FAILED);
     } catch {
       setError("Não foi possível carregar as categorias. Tente de novo.");
@@ -248,7 +231,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
 
   const ctx: RecordFormContext = {
     mode: "create",
-    kind,
+    kind: "expense",
     description,
     setDescription,
     recurring,
@@ -283,14 +266,13 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   function inputOf(): QuickAddInput | null {
     if (!canRecord || categoryId === null) return null;
     const input: QuickAddInput = { organizerId, amountCents, categoryId, idempotencyKey };
-    if (kind === "income") input.kind = "income";
     if (today) input.occurredOn = date || today;
     if (description.trim()) input.description = description.trim();
     if (recurring) input.recurring = true;
-    if (installments && kind === "expense" && cardId) {
+    if (installments && cardId) {
       input.installments = { cardId, count: installmentCount };
     }
-    if (splitShown && kind === "expense" && splitMode === "individual") {
+    if (splitShown && splitMode === "individual") {
       input.splitMode = "individual";
     }
     return input;
@@ -305,7 +287,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     try {
       const result = await record(input);
       if (result.ok) {
-        onRecorded(result.value, { kind, organizerId });
+        onRecorded(result.value, { organizerId });
         onOpenChange(false);
         return;
       }
@@ -333,7 +315,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       }}
       className="flex flex-col gap-6"
     >
-      <Dialog.Title className="text-lg leading-[26px] font-semibold">Novo lançamento</Dialog.Title>
+      <Dialog.Title className="text-lg leading-[26px] font-semibold">Novo gasto</Dialog.Title>
 
       <AmountField
         value={amountText}
@@ -345,34 +327,6 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
         describedBy={hint ? "amount-hint" : undefined}
         invalid={tooLarge}
       />
-
-      <div className="flex gap-2" role="radiogroup" aria-label="Tipo">
-        {(
-          [
-            ["expense", "Saída"],
-            ["income", "Entrada"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={kind === value}
-            data-testid={`kind-${value}`}
-            disabled={value === "income" && !props.incomeCategories}
-            onClick={() => chooseKind(value)}
-            className={cn(
-              "rounded-sm px-3 py-1.5 text-[13px] font-medium",
-              kind === value
-                ? "bg-primary text-primary-foreground"
-                : "border border-input text-foreground hover:bg-accent",
-              value === "income" && !props.incomeCategories && "hidden",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
 
       <div
         ref={chipsRef}

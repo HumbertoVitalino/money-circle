@@ -4,14 +4,28 @@ import {
   frozenIncomeText,
   frozenText,
   joinNames,
+  KEEP_RECORDING_TEXT,
+  missingItemText,
+  missingReasonOf,
   missingText,
   monthName,
   monthSplitStatus,
-  pastMonthWarning,
-  pendingBannerText,
+  noProfileIncomeText,
 } from "./month-split";
 
-describe("state of the month (BR20.10)", () => {
+describe("what a member is missing (BR2.2, intent 261206 U1)", () => {
+  it("is ready with income above zero and the consent", () => {
+    expect(missingReasonOf({ incomeCents: 1, hasConsent: true })).toBeNull();
+  });
+
+  it("misses the income first, then the consent", () => {
+    expect(missingReasonOf({ incomeCents: 0, hasConsent: true })).toBe("no-income");
+    expect(missingReasonOf({ incomeCents: 0, hasConsent: false })).toBe("no-income");
+    expect(missingReasonOf({ incomeCents: 500_000, hasConsent: false })).toBe("no-consent");
+  });
+});
+
+describe("state of the month (BR2.3)", () => {
   it("is the first state that applies: frozen, missing, no split, complete", () => {
     expect(monthSplitStatus({ frozen: true, missingCount: 2, splitTotalCents: 0 })).toBe("frozen");
     expect(monthSplitStatus({ frozen: false, missingCount: 1, splitTotalCents: 500 })).toBe(
@@ -26,20 +40,25 @@ describe("state of the month (BR20.10)", () => {
   });
 });
 
-describe("texts of the month (BR20.9, BR20.10, AC5.2.2, AC5.5.1)", () => {
-  it("names the month and everyone missing", () => {
+describe("texts of the month (BR2.3, AC1.2.2, AC1.2.3)", () => {
+  it("names the month and, in text, who is missing what", () => {
     expect(monthName("2026-12")).toBe("dezembro");
     expect(monthName("2026-03")).toBe("março");
     expect(joinNames([])).toBe("");
     expect(joinNames(["Ana", "Beto", "Caio"])).toBe("Ana, Beto e Caio");
-    expect(missingText("2026-12", ["Ana"])).toBe("Falta a renda de dezembro de Ana");
-    expect(missingText("2026-12", ["Ana", "Beto"])).toBe("Falta a renda de dezembro de Ana e Beto");
-    expect(pendingBannerText("2026-12", ["Ana"])).toBe(
-      "Ana ainda não informou a renda de dezembro",
+    expect(missingItemText("Ana", "no-income", "2026-12")).toBe("a renda de Ana em dezembro");
+    expect(missingItemText("Ana", "no-consent", "2026-12")).toBe("o consentimento de Ana");
+    expect(missingText("2026-12", [{ name: "Ana", reason: "no-income" }])).toBe(
+      "Falta a renda de Ana em dezembro.",
     );
-    expect(pendingBannerText("2026-12", ["Ana", "Beto"])).toBe(
-      "Ana e Beto ainda não informaram a renda de dezembro",
-    );
+    expect(
+      missingText("2026-12", [
+        { name: "Ana", reason: "no-income" },
+        { name: "Beto", reason: "no-consent" },
+      ]),
+    ).toBe("Falta a renda de Ana em dezembro e o consentimento de Beto.");
+    expect(KEEP_RECORDING_TEXT).toBe("Os gastos continuam sendo registrados.");
+    expect(noProfileIncomeText("2026-12")).toBe("Você ainda não tem renda no perfil para dezembro");
   });
 
   it("says why the month was frozen, never naming an ex-member", () => {
@@ -56,23 +75,6 @@ describe("texts of the month (BR20.9, BR20.10, AC5.2.2, AC5.5.1)", () => {
     expect(frozenIncomeText("left", "ex-membro")).toBe(
       "Esta divisão foi guardada quando um membro saiu e não muda mais",
     );
-  });
-});
-
-describe("past month warning (BR20.11, AC5.6.1)", () => {
-  const base = { month: "2026-10", currentMonth: "2026-12", status: "complete" as const };
-
-  it("warns before changing the income of a past month already computed", () => {
-    expect(pastMonthWarning({ ...base, changing: true })).toBe("As cotas de outubro vão mudar");
-    expect(pastMonthWarning({ ...base, status: "no-split", changing: true })).toBe(
-      "As cotas de outubro vão mudar",
-    );
-  });
-
-  it("does not warn in the current month, while someone is missing, or when nothing changes", () => {
-    expect(pastMonthWarning({ ...base, month: "2026-12", changing: true })).toBeNull();
-    expect(pastMonthWarning({ ...base, status: "missing", changing: true })).toBeNull();
-    expect(pastMonthWarning({ ...base, changing: false })).toBeNull();
   });
 });
 

@@ -100,7 +100,7 @@ describe("activatePerson (BR1.8)", () => {
     );
   });
 
-  it("creates the personal space and the 15 default categories once through the event chain", async () => {
+  it("creates the personal space and the 10 default expense categories once through the event chain", async () => {
     const store = createInMemoryStore();
     await activateInMemory(store, identity);
     await activateInMemory(store, identity);
@@ -111,7 +111,7 @@ describe("activatePerson (BR1.8)", () => {
       personalOwnerId: PERSON,
     });
     expect(store.memberships).toHaveLength(1);
-    expect(store.categories).toHaveLength(15);
+    expect(store.categories).toHaveLength(10);
   });
 });
 

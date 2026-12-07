@@ -5,7 +5,7 @@ import { handleRecordTransaction } from "@/app/(app)/app-handlers";
 import { handleChangeSplitMode } from "@/app/(app)/ledger-handlers";
 import {
   handleChooseVisibility,
-  handleSaveIncome,
+  handleGiveConsent,
   handleSplitMonth,
   handleWithdrawConsent,
 } from "@/app/(app)/split-handlers";
@@ -16,13 +16,15 @@ import type { Identity } from "@/platform/auth/identity";
 import { closeDatabase } from "@/platform/db/client";
 import { proxy } from "@/proxy";
 import { adminSql, appServerSql } from "../support/db";
-import { arrangeSplitCasa, type SplitMember } from "../support/income-split";
+import { addSource, arrangeSplitCasa, type SplitMember } from "../support/income-split";
 import { currentMonth, shiftMonth } from "../support/ledger";
 
 // NFR7.13, NFR7.14, NFR14.7, BR20.12: the U6 server side against the local Supabase: another
-// origin and a missing session in each new action, an invalid input, every answer of the Divisão
-// and of the list searched for the hidden income with 2 and 3 members, and the logs and metrics
-// with only the codes, never an income, a proportion, a share or a name.
+// origin and a missing session in each action of the Divisão, an invalid input, every answer of
+// the Divisão and of the list searched for the hidden income with 2 and 3 members, and the logs
+// and metrics with only the codes, never an income, a proportion, a share or a name. Since intent
+// 261206 (U1) the income is the person's profile income and the Divisão only takes the consent
+// (split.consent); income.save is gone.
 const admin = adminSql();
 const appServer = appServerSql();
 const ORIGIN = process.env.APP_ORIGIN ?? "http://localhost:3000";
@@ -59,22 +61,30 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-/** Casa where the first member hides her income HIDDEN and every member reported `month`. */
+/**
+ * Casa where the first member hides her profile income HIDDEN ("só a proporção") and every other
+ * member shows hers; everyone gave the consent through the action.
+ */
 async function casaWithHiddenIncome(names: string[]) {
   const casa = await arrangeSplitCasa(appServer, admin, names);
   const month = await currentMonth(admin);
   for (const [index, member] of casa.members.entries()) {
-    const saved = await handleSaveIncome(
-      {
-        organizerId: casa.organizerId,
-        month,
-        amountCents: index === 0 ? HIDDEN : 300_000 + index,
-        visibility: index === 0 ? "proportion" : "amount",
-        acceptConsent: true,
-      },
+    await addSource(appServer, member, {
+      startMonth: month,
+      amountCents: index === 0 ? HIDDEN : 300_000 + index,
+    });
+    const consent = await handleGiveConsent(
+      { organizerId: casa.organizerId },
       deps(identityOf(member)),
     );
-    if (!saved.ok) throw new Error(`setup failed: ${saved.message}`);
+    if (!consent.ok) throw new Error(`setup failed: ${consent.message}`);
+    if (index > 0) {
+      const shown = await handleChooseVisibility(
+        { organizerId: casa.organizerId, visibility: "amount" },
+        deps(identityOf(member)),
+      );
+      if (!shown.ok) throw new Error(`setup failed: ${shown.message}`);
+    }
     await switchOrganizerFor(member.person, { organizerId: casa.organizerId });
   }
   return { casa, month };
@@ -92,10 +102,7 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
     const month = await currentMonth(admin);
     for (const origin of ["https://evil.example", null]) {
       const actions = [
-        handleSaveIncome(
-          { organizerId: casa.organizerId, month, amountCents: 100, acceptConsent: true },
-          deps(ana, origin),
-        ),
+        handleGiveConsent({ organizerId: casa.organizerId }, deps(ana, origin)),
         handleChooseVisibility(
           { organizerId: casa.organizerId, visibility: "amount" },
           deps(ana, origin),
@@ -112,7 +119,7 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
       }
     }
     expect(
-      await admin`select 1 from app.monthly_income where organizer_id = ${casa.organizerId}`,
+      await admin`select 1 from app.income_sharing_settings where organizer_id = ${casa.organizerId}`,
     ).toHaveLength(0);
     const response = await proxy(
       new NextRequest(`${ORIGIN}/divisao`, {
@@ -127,48 +134,42 @@ describe("another origin, a missing session and an invalid input (NFR14.7)", () 
     const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
     const ana = identityOf(casa.members[0]!);
     const month = await currentMonth(admin);
-    expect(
-      await handleSaveIncome(
-        { organizerId: casa.organizerId, month, amountCents: 100 },
-        deps(null),
-      ),
-    ).toMatchObject({ ok: false, kind: "unauthenticated" });
-    for (const input of [
-      { organizerId: casa.organizerId, month, amountCents: 1.5 },
-      { organizerId: casa.organizerId, month: "2026-13", amountCents: 100 },
-      { organizerId: "Casa", month, amountCents: 100 },
-      { organizerId: casa.organizerId, month, amountCents: 100, visibility: "everyone" },
-    ]) {
-      expect(await handleSaveIncome(input, deps(ana))).toMatchObject({
+    expect(await handleGiveConsent({ organizerId: casa.organizerId }, deps(null))).toMatchObject({
+      ok: false,
+      kind: "unauthenticated",
+    });
+    for (const input of [{}, { organizerId: "Casa" }]) {
+      expect(await handleGiveConsent(input, deps(ana))).toMatchObject({
         ok: false,
         kind: "validation",
         reason: "input",
       });
     }
+    for (const input of [
+      { organizerId: casa.organizerId, visibility: "everyone" },
+      { organizerId: casa.organizerId, month: "2026-13" },
+    ]) {
+      const answer =
+        "visibility" in input
+          ? await handleChooseVisibility(input, deps(ana))
+          : await handleSplitMonth(input, deps(ana));
+      expect(answer).toMatchObject({ ok: false, kind: "validation", reason: "input" });
+    }
     expect(
-      await handleSaveIncome(
-        { organizerId: casa.organizerId, month, amountCents: 0, acceptConsent: true },
-        deps(ana),
-      ),
-    ).toMatchObject({ ok: false, kind: "validation", message: "Informe uma renda maior que zero" });
-    expect(
-      await handleSaveIncome({ organizerId: casa.organizerId, month, amountCents: 100 }, deps(ana)),
-    ).toMatchObject({
-      ok: false,
-      kind: "validation",
-      message: "Marque a concordância para salvar",
-    });
-    expect(
-      await handleSaveIncome(
-        {
-          organizerId: casa.organizerId,
-          month: shiftMonth(month, 1),
-          amountCents: 100,
-          acceptConsent: true,
-        },
+      await handleSplitMonth(
+        { organizerId: casa.organizerId, month: shiftMonth(month, 1) },
         deps(ana),
       ),
     ).toMatchObject({ ok: false, kind: "validation", reason: "income.futureMonth" });
+    // The consent once: giving it again creates nothing.
+    expect(await handleGiveConsent({ organizerId: casa.organizerId }, deps(ana))).toEqual({
+      ok: true,
+      value: { created: true },
+    });
+    expect(await handleGiveConsent({ organizerId: casa.organizerId }, deps(ana))).toEqual({
+      ok: true,
+      value: { created: false },
+    });
   });
 });
 
@@ -248,7 +249,7 @@ describe("logs and metrics without data (NFR7.14, NFR13.13)", () => {
     const logged = lines.filter((line) => line.startsWith("{"));
     const routes = logged.map((line) => (JSON.parse(line) as { route: string }).route);
     for (const code of [
-      "income.save",
+      "split.consent",
       "split.view",
       "income.visibility",
       "income.consent_withdraw",
@@ -268,8 +269,9 @@ describe("logs and metrics without data (NFR7.14, NFR13.13)", () => {
       select distinct route, outcome from private.request_metric
       where route like 'split.%' or route like 'income.%'`;
     expect(metrics.map((m) => m.route)).toEqual(
-      expect.arrayContaining(["split.view", "income.save", "income.visibility"]),
+      expect.arrayContaining(["split.view", "split.consent", "income.visibility"]),
     );
+    expect(metrics.map((m) => m.route)).not.toContain("income.save");
     for (const metric of metrics) expect(metric.route).toMatch(/^(split|income)\.[a-z_]+$/);
   });
 
@@ -280,27 +282,38 @@ describe("logs and metrics without data (NFR7.14, NFR13.13)", () => {
   });
 });
 
-/** The query of docs/operacao/observabilidade.md (BR20.14), run by the migration owner. */
+/**
+ * The query of docs/operacao/observabilidade.md (BR20.14), run by the migration owner. Since
+ * intent 261206 (U1) a member is ready in a month with the consent and a profile source in force
+ * in that month (every amount is above zero).
+ */
 const SUCCESS_METRIC_QUERY = `
 with members as (
   select organizer_id, count(*) as active
   from app.membership where status = 'active' group by organizer_id
-), reported as (
-  select i.organizer_id, i.month, count(*) as incomes
-  from app.monthly_income i
-  join app.membership m on m.id = i.membership_id and m.status = 'active'
-  group by i.organizer_id, i.month
 ), totals as (
   select t.organizer_id, to_char(t.occurred_on, 'YYYY-MM') as month, sum(t.amount_cents) as split
   from app.transaction t
   where t.kind = 'expense' and t.split_mode = 'split'
   group by t.organizer_id, to_char(t.occurred_on, 'YYYY-MM')
+), ready as (
+  select t.organizer_id, t.month, count(*) as ready
+  from totals t
+  join app.membership m on m.organizer_id = t.organizer_id and m.status = 'active'
+  join app.income_sharing_settings st on st.membership_id = m.id
+  where exists (
+    select 1 from app.income_source s
+    where s.person_id = m.person_id
+      and s.start_month <= to_date(t.month || '-01', 'YYYY-MM-DD')
+      and (s.end_month is null or s.end_month >= to_date(t.month || '-01', 'YYYY-MM-DD'))
+  )
+  group by t.organizer_id, t.month
 ), closed as (
   select s.organizer_id, s.month from app.split_snapshot s
   union
   select r.organizer_id, r.month
-  from reported r
-  join members mb on mb.organizer_id = r.organizer_id and mb.active >= 2 and r.incomes = mb.active
+  from ready r
+  join members mb on mb.organizer_id = r.organizer_id and mb.active >= 2 and r.ready = mb.active
   join totals t on t.organizer_id = r.organizer_id and t.month = r.month and t.split > 0
 )
 select count(distinct c.organizer_id)::int as organizers

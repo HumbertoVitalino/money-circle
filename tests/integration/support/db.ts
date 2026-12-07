@@ -184,21 +184,19 @@ export interface PersonalSpace {
   organizerId: string;
   membershipId: string;
   expenseCategoryId: string;
-  incomeCategoryId: string;
   transactionId: string;
 }
 
 /**
  * Arranges the personal space of a person exactly as the activation does: with her own
- * identity, under RLS (profile, organizer, owner membership, one category of each kind and one
- * transaction).
+ * identity, under RLS (profile, organizer, owner membership, one expense category and one
+ * transaction). Since intent 261206 (U1, BR4.1) organizers hold only expenses.
  */
 export async function arrangePersonalSpace(sql: Sql, person: TestPerson): Promise<PersonalSpace> {
   const space: PersonalSpace = {
     organizerId: randomUUID(),
     membershipId: randomUUID(),
     expenseCategoryId: randomUUID(),
-    incomeCategoryId: randomUUID(),
     transactionId: randomUUID(),
   };
   await asPerson(sql, person.id, async (tx) => {
@@ -209,8 +207,7 @@ export async function arrangePersonalSpace(sql: Sql, person: TestPerson): Promis
     await tx`insert into app.membership (id, organizer_id, person_id, role, status)
              values (${space.membershipId}, ${space.organizerId}, ${person.id}, 'owner', 'active')`;
     await tx`insert into app.category (id, organizer_id, name, kind, is_default, sort_order)
-             values (${space.expenseCategoryId}, ${space.organizerId}, 'Alimentação', 'expense', true, 0),
-                    (${space.incomeCategoryId}, ${space.organizerId}, 'Salário', 'income', true, 10)`;
+             values (${space.expenseCategoryId}, ${space.organizerId}, 'Alimentação', 'expense', true, 0)`;
     await tx`insert into app.transaction (id, organizer_id, kind, amount_cents, category_id, occurred_on,
                                           author_membership_id, idempotency_key)
              values (${space.transactionId}, ${space.organizerId}, 'expense', 5000, ${space.expenseCategoryId},

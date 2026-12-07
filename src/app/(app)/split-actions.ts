@@ -1,8 +1,8 @@
 "use server";
 
-// Server Actions of the Divisão (U6). Thin wrappers over split-handlers.ts with the request facts
-// and the validated identity of the session cookies. The month, the amount and the ids travel in
-// the body of the action, never in a log or an address other than "?mes=" (NFR7.14).
+// Server Actions of the Divisão (U6; intent 261206 U1). Thin wrappers over split-handlers.ts with
+// the request facts and the validated identity of the session cookies. The month and the ids
+// travel in the body of the action, never in a log or an address other than "?mes=" (NFR7.14).
 import { revalidatePath } from "next/cache";
 import { requestMeta } from "@/app/_server/request";
 import type { SplitView } from "@/income-split/application/read-split";
@@ -12,7 +12,7 @@ import { nextCookieJar } from "@/platform/auth/next-cookies";
 import type { ActionResult } from "./app-handlers";
 import {
   handleChooseVisibility,
-  handleSaveIncome,
+  handleGiveConsent,
   handleSplitMonth,
   handleWithdrawConsent,
 } from "./split-handlers";
@@ -22,12 +22,9 @@ async function deps() {
   return { meta, jar, identity: await getIdentity(jar) };
 }
 
-/** The home's pending-income band and the Divisão must not show the old state. */
+/** The Divisão must not show the old state. */
 function changed<T>(result: ActionResult<T>): ActionResult<T> {
-  if (result.ok) {
-    revalidatePath("/divisao");
-    revalidatePath("/inicio");
-  }
+  if (result.ok) revalidatePath("/divisao");
   return result;
 }
 
@@ -38,14 +35,10 @@ export async function splitMonthAction(input: {
   return handleSplitMonth(input, await deps());
 }
 
-export async function saveIncomeAction(input: {
+export async function giveConsentAction(input: {
   organizerId: string;
-  month: string;
-  amountCents: number;
-  visibility?: IncomeVisibility;
-  acceptConsent?: boolean;
-}): Promise<ActionResult<{ month: string; amountCents: number; visibility: IncomeVisibility }>> {
-  return changed(await handleSaveIncome(input, await deps()));
+}): Promise<ActionResult<{ created: boolean }>> {
+  return changed(await handleGiveConsent(input, await deps()));
 }
 
 export async function chooseVisibilityAction(input: {

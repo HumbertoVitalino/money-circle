@@ -12,7 +12,7 @@ import { isUuid, notFound, ok, validation } from "@/shared-kernel/result";
 
 export interface RecurringItem {
   seriesId: string;
-  kind: "expense" | "income";
+  kind: "expense";
   amountCents: number;
   categoryName: string;
   description: string | null;

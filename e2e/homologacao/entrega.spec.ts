@@ -29,6 +29,11 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   await expect(page.getByTestId("transaction-row").first()).toContainText("Alimentação");
   await expect(page.getByTestId("day-label").first()).toHaveText("Hoje");
 
+  // Intent 261206 (U1): Perfil > Rendimentos opens with its section. Read only: the fixed
+  // account's sources are not touched (Q1 of the infrastructure design).
+  await page.goto("/perfil/rendimentos");
+  await expect(page.getByTestId("income-sources-title")).toHaveText("Como você recebe");
+
   // The session cookie lets Lighthouse measure the home of the same account (NFR1.1).
   const cookie = (await context.cookies())
     .filter((c) => c.name.startsWith("sb-"))

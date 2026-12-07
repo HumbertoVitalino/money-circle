@@ -4,8 +4,10 @@
 // - readMonthSummary: the BalanceCard (BR19.1, BR19.2, NFR1.17).
 // - readMonthOverview: the summary of T7, with the totals, the bars by category and the last 6
 //   months read together after each month of the window is ensured (BR19.3–BR19.5, NFR1.18).
+// Intent 261206, U1: organizers hold only expenses (LedgerPortV2), so the month has no income
+// path; until U4 brings the person's balance, the balance of an organizer is minus its expenses.
 import type { CategoriesPortV1 } from "@/categories/contracts/categories-port.v1";
-import type { LedgerPortV1, MonthTotalsV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { LedgerPortV2, MonthTotalsV2 } from "@/ledger/contracts/ledger-port.v2";
 import {
   type CategoryShare,
   categoryShares,
@@ -25,9 +27,8 @@ import { ok, validation } from "@/shared-kernel/result";
 export interface MonthSummary {
   organizerId: string;
   month: string;
-  incomeCents: number;
   expenseCents: number;
-  /** incomeCents − expenseCents; may be negative. */
+  /** − expenseCents (no income in organizers since intent 261206, U1); zero or negative. */
   balanceCents: number;
 }
 
@@ -41,20 +42,20 @@ export interface MonthOverview {
 }
 
 export interface MonthSummaryDeps {
-  ledger: Pick<LedgerPortV1, "getMonthTotals">;
+  ledger: Pick<LedgerPortV2, "getMonthTotals">;
 }
 
 export interface MonthOverviewDeps {
   ledger: Pick<
-    LedgerPortV1,
+    LedgerPortV2,
     "ensureMonth" | "getMonthTotals" | "getMonthExpensesByCategory" | "getMonthlyTotals"
   >;
   categories: Pick<CategoriesPortV1, "getCategoryNames" | "orderForQuickRecord">;
 }
 
 /** BR19.1: the balance in integer cents, refusing any value outside the safe integer range. */
-export function balanceOf(totals: MonthTotalsV1): number {
-  return Money.ofCents(totals.incomeCents).subtract(Money.ofCents(totals.expenseCents)).cents;
+export function balanceOf(totals: MonthTotalsV2): number {
+  return Money.ofCents(0).subtract(Money.ofCents(totals.expenseCents)).cents;
 }
 
 /** BR19.1: the month's totals (the port ensures the month first) and its balance. */
@@ -68,7 +69,6 @@ export async function readMonthSummary(
   return ok({
     organizerId,
     month,
-    incomeCents: totals.value.incomeCents,
     expenseCents: totals.value.expenseCents,
     balanceCents: balanceOf(totals.value),
   });

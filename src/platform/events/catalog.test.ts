@@ -110,9 +110,14 @@ describe("event catalog (contract 5)", () => {
     ]);
   });
 
-  it("delivers AccountDeleted to Organizers (U3), then to the Ledger (U4), and states the order of OrganizerDeleted", () => {
+  it("delivers AccountDeleted to Organizers (U3), then to the Ledger (U4), then to PersonalIncome (U1), and states the order of OrganizerDeleted", () => {
     expect(UNITS_WITH_SUBSCRIBERS).toContain("U3");
-    expect(eventBus.subscribersOf("AccountDeleted")).toEqual(["Organizers (U3)", "Ledger (U4)"]);
+    // Intent 261206 (BR5.4, ADR-018, NFR3.4): Organizers always before PersonalIncome.
+    expect(eventBus.subscribersOf("AccountDeleted")).toEqual([
+      "Organizers (U3)",
+      "Ledger (U4)",
+      "PersonalIncome (U1)",
+    ]);
     const text = readFileSync(new URL("./catalog.asyncapi.yaml", import.meta.url), "utf8");
     expect(text).toContain(
       "x-order: publica antes de apagar convites, participações e o organizador, com a dona ainda ativa",
@@ -123,6 +128,7 @@ describe("event catalog (contract 5)", () => {
     expect(catalog.get("AccountDeleted")?.subscribers.map((s) => s.name)).toEqual([
       "Organizers (U3)",
       "Ledger (U4)",
+      "PersonalIncome (U1)",
     ]);
     expect(catalog.get("AccountActivated")?.subscribers).toEqual([
       { name: "Organizers (U1)", unit: "U1" },

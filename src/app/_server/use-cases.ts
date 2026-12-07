@@ -2,8 +2,9 @@
 // person's transaction (path 1), builds the repositories and ports over that `tx` and runs the
 // use case; events are delivered in the same transaction. U4 adds the series, purchases and
 // cards, and "garantir o mês" before the month list (BR14.8, F4). U5 adds the month chosen in
-// the navigation and the BalanceCard of the home (F1, F3). U6 adds the split mark of each row and
-// the pending-income band of the home (BR20.7, BR20.10).
+// the navigation and the BalanceCard of the home (F1, F3). U6 adds the split mark of each row.
+// Intent 261206, U1: organizers hold only expenses (LedgerPortV2, BR4.1); the income categories
+// and the pending-income band of the home are gone (the income lives in the profile).
 import { createAccountPort } from "@/account/application/account-port";
 import { activatePerson, type ActivationIdentity } from "@/account/application/activate-person";
 import type { CardV1, CurrentPersonV1 } from "@/account/contracts/account-port.v1";
@@ -20,7 +21,7 @@ import {
   recordTransaction,
   type RecordTransactionInput,
 } from "@/ledger/application/record-transaction";
-import type { TransactionViewV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
 import { MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
 import { createRecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
@@ -40,7 +41,6 @@ import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { monthOf } from "@/shared-kernel/month-ref";
 import { notFound, ok } from "@/shared-kernel/result";
-import { pendingIncomeOf } from "./income-split-deps";
 import { orderByUse } from "./quick-record-categories";
 
 export function servicesFor(tx: PersonTx, personId: string, correlationId?: string) {
@@ -112,10 +112,9 @@ export function activateSignedInPerson(
   );
 }
 
-/** One row of the month list as the screens show it (BR4.11). */
+/** One row of the month list as the screens show it (BR4.11); always an expense (BR4.1). */
 export interface TransactionItem {
   transactionId: string;
-  kind: "expense" | "income";
   amountCents: number;
   occurredOn: string;
   categoryName: string;
@@ -126,7 +125,7 @@ export interface TransactionItem {
   /** U4 (BR14.8): what the marks "recorrente" and "n/N" are made of. */
   recurring?: boolean;
   installment?: { number: number; count: number } | null;
-  /** U6 (BR20.7): the mark "dividida" or "individual"; null on incomes and in Pessoal. */
+  /** U6 (BR20.7): the mark "dividida" or "individual"; null in Pessoal. */
   splitMode?: "split" | "individual" | null;
 }
 
@@ -139,7 +138,7 @@ export interface TransactionPage {
 export async function authorsOf(
   services: Services,
   organizerId: string,
-  views: TransactionViewV1[],
+  views: ExpenseViewV2[],
 ): Promise<Map<string, string> | null> {
   if (views.length === 0) return null;
   const membership = await services.organizers.requireActiveMembership(organizerId);
@@ -153,7 +152,7 @@ export async function authorsOf(
 export async function toItems(
   services: Services,
   organizerId: string,
-  views: TransactionViewV1[],
+  views: ExpenseViewV2[],
 ): Promise<TransactionItem[]> {
   const ids = [...new Set(views.map((v) => v.categoryId))];
   const names = await services.categories.getCategoryNames(organizerId, ids);
@@ -161,7 +160,6 @@ export async function toItems(
   const authors = await authorsOf(services, organizerId, views);
   return views.map((v) => ({
     transactionId: v.transactionId,
-    kind: v.kind,
     amountCents: v.amountCents,
     occurredOn: v.occurredOn,
     categoryName: byId.get(v.categoryId) ?? "",
@@ -182,16 +180,12 @@ export interface HomeData {
   page: TransactionPage;
   /** U3: the organizers of the switcher, Pessoal first (BR9.2), read with the page (NFR1.8). */
   organizers?: OrganizerSummaryV1[];
-  /** U4: income categories for "Entrada", the most used first (BR14.1). */
-  incomeCategories?: CategoryNameV1[];
   /** U4: the person's active cards, for "Parcelar no cartão" (BR17.1). */
   cards?: CardV1[];
   /** U5: the BalanceCard of the month, read in the same transaction (F1, BR19.1, NFR1.17). */
   balance?: MonthSummary;
   /** U5: the current month of São Paulo, where the month navigation stops (BR19.6). */
   currentMonth?: string;
-  /** U6 (F4, BR20.10): "Ana ainda não informou a renda de dezembro", or null. */
-  pendingIncome?: string | null;
 }
 
 /**
@@ -212,17 +206,7 @@ export async function loadHome(
     { personId, sessionId, organizerId, kind: "expense", categories: home.value.categories },
     { correlationId: options.correlationId },
   );
-  const incomeCategories = await orderByUse(
-    {
-      personId,
-      sessionId,
-      organizerId,
-      kind: "income",
-      categories: home.value.incomeCategories ?? [],
-    },
-    { correlationId: options.correlationId },
-  );
-  return ok({ ...home.value, categories, incomeCategories });
+  return ok({ ...home.value, categories });
 }
 
 /**
@@ -252,10 +236,9 @@ function readHome(
     const month = options.month ?? currentMonth;
     const ensured = await services.ledger.ensureMonth(organizer.organizerId, month);
     if (!ensured.ok) return ensured;
-    const [categories, incomeCategories, list, cards, balance] = [
+    const [categories, list, cards, balance] = [
       await services.categories.orderForQuickRecord(organizer.organizerId, "expense", []),
-      await services.categories.orderForQuickRecord(organizer.organizerId, "income", []),
-      await services.ledger.listMonthTransactions(organizer.organizerId, month, {
+      await services.ledger.listMonthExpenses(organizer.organizerId, month, {
         limit: MONTH_PAGE_SIZE,
       }),
       await services.account.listMyCards(),
@@ -264,17 +247,13 @@ function readHome(
     if (!categories.ok) return categories;
     if (!list.ok) return list;
     const items = await toItems(services, organizer.organizerId, list.value.items);
-    // U6 (F4): the band for the current month, only with 2 or more members of a shared organizer.
-    const pendingIncome = await pendingIncomeOf(tx, services, organizer, now);
     return ok({
       person: person.value,
       organizer,
       month,
       currentMonth,
-      pendingIncome,
       ...(balance.ok ? { balance: balance.value } : {}),
       categories: categories.value,
-      incomeCategories: incomeCategories.ok ? incomeCategories.value : [],
       cards: cards.ok ? cards.value : [],
       page: { items, nextCursor: list.value.nextCursor },
       organizers: organizers.ok ? organizers.value : [organizer],
@@ -289,7 +268,7 @@ export function loadMoreTransactions(
 ): Promise<Result<TransactionPage>> {
   return withPersonTransaction(session, async (tx) => {
     const services = servicesFor(tx, session.personId);
-    const list = await services.ledger.listMonthTransactions(input.organizerId, input.month, {
+    const list = await services.ledger.listMonthExpenses(input.organizerId, input.month, {
       cursor: input.cursor,
       limit: MONTH_PAGE_SIZE,
     });
@@ -300,7 +279,7 @@ export function loadMoreTransactions(
 }
 
 /**
- * F4 of U1, F1 of U4: records an expense or an income, a series or an installment purchase, in
+ * F4 of U1, F1 of U4: records an expense (never an income, BR4.1), a series or an installment purchase, in
  * one transaction, and returns the row for the list (the transaction, the series' first
  * occurrence or the purchase's first installment).
  */

@@ -15,18 +15,18 @@ async function openSummary(page: Page) {
   await expect(page.getByTestId("summary")).toBeVisible();
 }
 
-test("o início mostra o saldo, as entradas e as saídas do mês (AC3.1.1)", async ({ page }) => {
+test("o início mostra o saldo e as saídas do mês (AC3.1.1)", async ({ page }) => {
   const account = await confirmedAccount("Ana");
   await signIn(page, account);
   const day = `${currentMonth()}-01`;
   await addTransactions(account.email, "Pessoal", [
-    { kind: "income", amountCents: 500_000, category: "Salário", occurredOn: day },
     { amountCents: 376_544, category: "Moradia", occurredOn: day },
   ]);
   await page.reload();
+  // Intent 261206 (U1): an organizer holds only expenses, so there is no "Entradas" here.
   const card = page.getByRole("region", { name: /^Resumo de / });
-  await expect(card.getByTestId("balance-amount")).toContainText("R$ 1.234,56");
-  await expect(card.getByTestId("balance-income")).toHaveText("+ R$ 5.000,00");
+  await expect(card.getByTestId("balance-amount")).toContainText("− R$ 3.765,44");
+  await expect(card.getByTestId("balance-income")).toHaveCount(0);
   await expect(card.getByTestId("balance-expense")).toHaveText("− R$ 3.765,44");
 });
 
@@ -99,19 +99,18 @@ test("os últimos 6 meses com a tabela, e só um mês sem erro (AC3.3.1, AC3.3.2
     account.email,
     "Pessoal",
     Array.from({ length: 6 }, (_, i) => ({
-      kind: "income" as const,
       amountCents: 100_000 * (i + 1),
-      category: "Salário",
+      category: "Mercado",
       occurredOn: `${monthFromNow(-5 + i)}-10`,
     })),
   );
   await page.goto("/resumo");
-  await expect(page.getByTestId("monthly-bar-income")).toHaveCount(6);
+  await expect(page.getByTestId("monthly-bar-expense")).toHaveCount(6);
   await page.getByTestId("monthly-table-toggle").click();
   const rows = page.getByTestId("monthly-table-row");
   await expect(rows).toHaveCount(6);
-  await expect(rows.last()).toContainText("+ R$ 6.000,00");
-  await expect(rows.first()).toContainText("+ R$ 1.000,00");
+  await expect(rows.last()).toContainText("− R$ 6.000,00");
+  await expect(rows.first()).toContainText("− R$ 1.000,00");
 });
 
 test("com a rede cortada o Resumo avisa e 'Tentar de novo' carrega (NFR9.22)", async ({ page }) => {

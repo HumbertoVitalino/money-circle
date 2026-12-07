@@ -8,12 +8,11 @@ import { createMonthlyOverviewPort } from "./monthly-overview-port";
 async function world() {
   const w = await createLedgerWorld("2026-11-20T15:00:00.000Z");
   const record = async (organizerId: string, category: string, extra: Record<string, unknown>) => {
-    const kind = (extra.kind as "expense" | "income" | undefined) ?? "expense";
     const result = await recordTransaction(
       {
         organizerId,
         amountCents: 10_000,
-        categoryId: w.category(organizerId, category, kind),
+        categoryId: w.category(organizerId, category),
         idempotencyKey: randomUUID(),
         ...extra,
       },
@@ -30,15 +29,14 @@ function portFor(w: LedgerWorld, personId: string) {
 }
 
 describe("getMonthBalances (BR19.7)", () => {
-  it("answers the balance of the month of Pessoal and Casa, negative included (AC4.4.1)", async () => {
+  it("answers the balance of the month of Pessoal and Casa: minus the expenses (AC4.4.1; intent 261206 BR4.1)", async () => {
     const { w, record } = await world();
-    await record(w.pessoal, "Salário", { kind: "income", amountCents: 500_000 });
     await record(w.pessoal, "Mercado", { amountCents: 120_000 });
     await record(w.casa, "Moradia", { amountCents: 210_000 });
     expect(await portFor(w, ANA).getMonthBalances([w.pessoal, w.casa], "2026-11")).toEqual({
       ok: true,
       value: [
-        { organizerId: w.pessoal, balanceCents: 380_000 },
+        { organizerId: w.pessoal, balanceCents: -120_000 },
         { organizerId: w.casa, balanceCents: -210_000 },
       ],
     });

@@ -9,27 +9,24 @@ import {
   DAVI,
   type SplitWorld,
 } from "@/testing/income-split-harness";
-import { saveIncome } from "./manage-income";
-import { loadPendingIncome, loadSplitMonth } from "./read-split";
+import { chooseVisibility, giveConsent } from "./manage-income";
+import { loadSplitMonth } from "./read-split";
 
-async function report(
+// Intent 261206, U1 (F7; BR2.1–BR2.5, AC1.2.1–AC1.2.4): the Divisão of a month with the
+// members' profile incomes, over the in-memory stand-in of app.month_split.
+
+/** The person's profile income from `startMonth`, her consent and, when asked, "o valor". */
+async function ready(
   w: SplitWorld,
   personId: string,
-  month: string,
+  startMonth: string,
   amountCents: number,
-  visibility?: "proportion" | "amount",
+  visibility?: "amount",
 ) {
-  const saved = await saveIncome(
-    {
-      organizerId: w.casa,
-      month,
-      amountCents,
-      acceptConsent: true,
-      ...(visibility ? { visibility } : {}),
-    },
-    w.splitDeps(personId),
-  );
-  if (!saved.ok) throw new Error(`setup failed: ${saved.error.reason}`);
+  w.addSource(personId, { startMonth, amountCents });
+  await giveConsent({ organizerId: w.casa }, w.splitDeps(personId));
+  if (visibility)
+    await chooseVisibility({ organizerId: w.casa, visibility }, w.splitDeps(personId));
 }
 
 async function expense(
@@ -57,86 +54,87 @@ describe("loadSplitMonth: who sees the Divisão (BR20.1, FR6.8)", () => {
     const w = await createSplitWorld();
     expect(
       await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(BETO)),
-    ).toMatchObject({
-      error: { code: "NOT_FOUND" },
-    });
+    ).toMatchObject({ error: { code: "NOT_FOUND" } });
     expect(
       await loadSplitMonth({ organizerId: w.pessoal, month: "2026-11" }, w.splitDeps(ANA)),
-    ).toMatchObject({
-      error: { code: "FORBIDDEN", reason: "split.unavailable" },
-    });
+    ).toMatchObject({ error: { code: "FORBIDDEN", reason: "split.unavailable" } });
     expect(
       await loadSplitMonth({ organizerId: w.solo, month: "2026-11" }, w.splitDeps(BETO)),
-    ).toMatchObject({
-      error: { code: "FORBIDDEN", reason: "split.unavailable" },
-    });
+    ).toMatchObject({ error: { code: "FORBIDDEN", reason: "split.unavailable" } });
   });
 
   it("refuses a malformed or future month", async () => {
     const w = await createSplitWorld();
     expect(
       await loadSplitMonth({ organizerId: w.casa, month: "2026-13" }, w.splitDeps(ANA)),
-    ).toMatchObject({
-      error: { reason: "month.invalid" },
-    });
+    ).toMatchObject({ error: { reason: "month.invalid" } });
     expect(
       await loadSplitMonth({ organizerId: w.casa, month: "2026-12" }, w.splitDeps(ANA)),
-    ).toMatchObject({
-      error: { reason: "income.futureMonth" },
-    });
+    ).toMatchObject({ error: { reason: "income.futureMonth" } });
   });
 });
 
-describe("loadSplitMonth: the states of the month (BR20.10)", () => {
-  it("missing: says who is missing and shows no share; suggests the previous month (AC5.5.1, AC5.2.1)", async () => {
+describe("loadSplitMonth: the states of the month (BR2.3)", () => {
+  it("waiting: says in text who misses the income or the consent, and shows no share (AC1.2.2, AC1.2.3)", async () => {
     const w = await createSplitWorld();
-    await report(w, ANA, "2026-11", 600_000);
-    await report(w, CAIO, "2026-10", 400_000);
+    await ready(w, ANA, "2026-11", 600_000);
+    w.addSource(CAIO, { startMonth: "2026-11", amountCents: 400_000 });
+    await expense(w, 10_000, "2026-11-05");
     const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(CAIO));
     expect(view.ok).toBe(true);
     if (!view.ok) return;
     expect(view.value).toMatchObject({
       status: "missing",
-      missingText: "Falta a renda de novembro de Caio",
+      missingText: "Falta o consentimento de Caio.",
+      keepRecordingText: "Os gastos continuam sendo registrados.",
       frozenText: null,
       activeMemberCount: 2,
     });
-    expect(view.value.members.map((m) => [m.label, m.reported, m.shareCents])).toEqual([
-      ["Ana", true, null],
-      ["Caio", false, null],
+    expect(
+      view.value.members.map((m) => [m.label, m.ready, m.missingReason, m.shareCents]),
+    ).toEqual([
+      ["Ana", true, null, null],
+      ["Caio", false, "no-consent", null],
     ]);
-    // Caio reported October: November opens with it, to confirm or change (BR20.4).
     expect(view.value.me).toMatchObject({
-      incomeCents: null,
-      suggestedCents: 400_000,
-      suggested: true,
-      hasConsent: true,
+      incomeCents: 400_000,
+      hasConsent: false,
       deductionWarning: true,
-      changeWarning: null,
-    });
-    const ana = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(ANA));
-    expect(ana.ok && ana.value.me).toMatchObject({
-      incomeCents: 600_000,
-      suggestedCents: 600_000,
-      suggested: false,
+      noIncomeText: null,
     });
   });
 
-  it("complete: 60% / R$ 1.920,00 and 40% / R$ 1.280,00 without the hidden income (AC5.4.1, AC5.1.2)", async () => {
+  it("waiting for an income: the member without a source in force sees the profile hint (F6)", async () => {
     const w = await createSplitWorld();
-    await report(w, ANA, "2026-11", 600_000);
-    await report(w, CAIO, "2026-11", 400_000, "amount");
+    await ready(w, ANA, "2026-11", 600_000);
+    await giveConsent({ organizerId: w.casa }, w.splitDeps(CAIO));
+    const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(CAIO));
+    expect(view.ok && view.value).toMatchObject({
+      status: "missing",
+      missingText: "Falta a renda de Caio em novembro.",
+      me: { incomeCents: 0, noIncomeText: "Você ainda não tem renda no perfil para novembro" },
+    });
+  });
+
+  it("complete: 60% / R$ 1.920,00 and 40% / R$ 1.280,00, never the hidden income (AC1.2.1, AC1.2.4)", async () => {
+    const w = await createSplitWorld();
+    await ready(w, ANA, "2026-10", 600_000);
+    await ready(w, CAIO, "2026-11", 400_000, "amount");
     await expense(w, 320_000, "2026-11-05");
     await expense(w, 99_000, "2026-11-06", "individual");
     const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(CAIO));
     expect(view.ok).toBe(true);
     if (!view.ok) return;
-    expect(view.value.status).toBe("complete");
-    expect(view.value.splitTotalCents).toBe(320_000);
+    expect(view.value).toMatchObject({
+      status: "complete",
+      splitTotalCents: 320_000,
+      missingText: null,
+      keepRecordingText: null,
+    });
     expect(
       view.value.members.map((m) => [
         m.label,
-        m.amountCents,
+        m.incomeCents,
         m.proportionBasisPoints,
         m.shareCents,
       ]),
@@ -144,30 +142,27 @@ describe("loadSplitMonth: the states of the month (BR20.10)", () => {
       ["Ana", null, 6_000, 192_000],
       ["Caio", 400_000, 4_000, 128_000],
     ]);
-    expect(JSON.stringify(view.value)).not.toContain("600000");
+    expect(JSON.stringify(view.value)).not.toMatch(/\b600000\b/);
     // Ana sees Caio's income, because he chose to show it, and her own.
     const ana = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(ANA));
-    expect(ana.ok && ana.value.members.map((m) => m.amountCents)).toEqual([600_000, 400_000]);
+    expect(ana.ok && ana.value.members.map((m) => m.incomeCents)).toEqual([600_000, 400_000]);
   });
 
-  it("no-split: proportions and no share when nothing is split; the past month warns before a change", async () => {
+  it("no-split: proportions and no share when nothing is split", async () => {
     const w = await createSplitWorld("2026-12-10T15:00:00.000Z");
-    await report(w, ANA, "2026-10", 300_000);
-    await report(w, CAIO, "2026-10", 300_000);
+    await ready(w, ANA, "2026-10", 300_000);
+    await ready(w, CAIO, "2026-10", 300_000);
     const view = await loadSplitMonth({ organizerId: w.casa, month: "2026-10" }, w.splitDeps(ANA));
-    expect(view.ok && view.value).toMatchObject({
-      status: "no-split",
-      me: { changeWarning: "As cotas de outubro vão mudar", suggested: false },
-    });
+    expect(view.ok && view.value.status).toBe("no-split");
     expect(view.ok && view.value.members.map((m) => m.shareCents)).toEqual([null, null]);
     expect(view.ok && view.value.members.map((m) => m.proportionBasisPoints)).toEqual([
       5_000, 5_000,
     ]);
   });
 
-  it("frozen: the stored shares, the ex-member without a name and why it no longer changes (BR20.9, BR20.11)", async () => {
+  it("frozen: the stored shares, the ex-member without a name and why it no longer changes (BR2.6)", async () => {
     const w = await createSplitWorld("2026-11-20T15:00:00.000Z", { withDavi: true });
-    for (const person of [ANA, CAIO, DAVI]) await report(w, person, "2026-10", 300_000);
+    for (const person of [ANA, CAIO, DAVI]) await ready(w, person, "2026-10", 300_000);
     await expense(w, 30_001, "2026-10-05");
     const caio = w.endMembership(w.casa, CAIO);
     await w.splitDeps(ANA).split.freezeOnExit(caio, "left");
@@ -183,39 +178,15 @@ describe("loadSplitMonth: the states of the month (BR20.10)", () => {
     });
     expect(view.value.members.map((m) => m.label).sort()).toEqual(["Ana", "Davi", "ex-membro"]);
     expect(view.value.members.reduce((sum, m) => sum + (m.shareCents ?? 0), 0)).toBe(30_001);
-    // The open month uses today's members only (Q2).
+    // A change of the profile income does not change a frozen month.
+    w.addSource(DAVI, { startMonth: "2026-10", amountCents: 900_000, name: "Bico" });
+    const again = await loadSplitMonth(
+      { organizerId: w.casa, month: "2026-10" },
+      w.splitDeps(DAVI),
+    );
+    expect(again.ok && again.value.members).toEqual(view.value.members);
+    // The open month uses today's members only.
     const open = await loadSplitMonth({ organizerId: w.casa, month: "2026-11" }, w.splitDeps(DAVI));
     expect(open.ok && open.value.members.map((m) => m.label)).toEqual(["Ana", "Davi"]);
-  });
-});
-
-describe("loadPendingIncome (F4, BR20.10, AC5.2.2)", () => {
-  it("tells every member who has not reported the current month", async () => {
-    const w = await createSplitWorld();
-    await report(w, ANA, "2026-11", 600_000);
-    expect(await loadPendingIncome({ organizerId: w.casa }, w.splitDeps(ANA))).toEqual({
-      ok: true,
-      value: "Caio ainda não informou a renda de novembro",
-    });
-    await report(w, CAIO, "2026-11", 400_000);
-    expect(await loadPendingIncome({ organizerId: w.casa }, w.splitDeps(CAIO))).toEqual({
-      ok: true,
-      value: null,
-    });
-  });
-
-  it("shows nothing in Pessoal or with 1 member, and NOT_FOUND to a non-member", async () => {
-    const w = await createSplitWorld();
-    expect(await loadPendingIncome({ organizerId: w.pessoal }, w.splitDeps(ANA))).toEqual({
-      ok: true,
-      value: null,
-    });
-    expect(await loadPendingIncome({ organizerId: w.solo }, w.splitDeps(BETO))).toEqual({
-      ok: true,
-      value: null,
-    });
-    expect(await loadPendingIncome({ organizerId: w.casa }, w.splitDeps(BETO))).toMatchObject({
-      error: { code: "NOT_FOUND" },
-    });
   });
 });

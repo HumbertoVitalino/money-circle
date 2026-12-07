@@ -13,7 +13,8 @@ import {
 } from "@/shared-kernel/month-ref";
 import { fail, ok, validation } from "@/shared-kernel/result";
 
-export type TransactionKind = "expense" | "income";
+/** Intent 261206, U1 (BR4.1): organizers hold only expenses. */
+export type TransactionKind = "expense";
 
 /** U6 (BR20.7): an expense of a shared organizer is "dividida" or "individual". */
 export type SplitMode = "split" | "individual";
@@ -53,9 +54,13 @@ export const UNDO_WINDOW_MS = 10_000;
 /** BR14.2: how far ahead a typed date goes, and how far back a recurring transaction starts. */
 export const DATE_WINDOW_MONTHS = 12;
 
-/** BR14.1: "Saída" (expense) or "Entrada" (income). */
+/**
+ * BR4.1, BR4.2, AC1.5.2 (intent 261206, U1): only "Saída" (expense). An income is refused with
+ * VALIDATION before it reaches the database, whose check also refuses it.
+ */
 export function validateKind(kind: unknown): Result<TransactionKind> {
-  return kind === "expense" || kind === "income" ? ok(kind) : validation("kind", "kind.invalid");
+  if (kind === "expense") return ok(kind);
+  return validation("kind", kind === "income" ? "kind.expenseOnly" : "kind.invalid");
 }
 
 /** The same day `months` months away, on the last day of shorter months. */

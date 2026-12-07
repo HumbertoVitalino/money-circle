@@ -77,9 +77,8 @@ export async function createCategory(
 ): Promise<Result<CategoryItem>> {
   const membership = await deps.organizers.requireActiveMembership(input.organizerId);
   if (!membership.ok) return membership;
-  if (input.kind !== "expense" && input.kind !== "income") {
-    return validation("kind", "category.kindInvalid");
-  }
+  // BR4.1 (intent 261206, U1): only expense categories; an income one is refused.
+  if ((input.kind as unknown) !== "expense") return validation("kind", "category.kindInvalid");
   const name = validateCategoryName(input.name);
   if (!name.ok) return name;
 

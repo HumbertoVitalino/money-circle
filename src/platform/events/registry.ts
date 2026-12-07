@@ -17,6 +17,8 @@ import { onAccountDeleted } from "@/organizers/application/on-account-deleted";
 import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
+import { onAccountDeleted as deleteIncomeOnAccountDeleted } from "@/personal-income/application/on-account-deleted";
+import { createIncomeSourceRepository } from "@/personal-income/infrastructure/income-source-repository";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import { createEventBus, subscribe, type EventBus, type Subscription } from "./bus";
@@ -47,7 +49,7 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
         publish,
       }),
   ),
-  // OrganizerCreated → creates the default expense and income categories (FR3.1, BR3.1).
+  // OrganizerCreated → creates the default expense categories (FR3.1; intent 261206 BR4.1).
   subscribe<PersonTx, "OrganizerCreated">("OrganizerCreated", "Categories (U1)", (event, { tx }) =>
     onOrganizerCreated(event, { categories: createCategoryRepository(tx) }),
   ),
@@ -69,6 +71,12 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Ledger (U4)", (event, { tx }) =>
     deleteCardsOnAccountDeleted(event, { cards: createCardRepository(tx) }),
   ),
+  // AccountDeleted → deletes the person's income sources and amounts (intent 261206, U1; BR5.4).
+  // Always after Organizers: every MembershipEnded froze its split while the sources still
+  // existed (ADR-018, NFR3.4).
+  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "PersonalIncome (U1)", (event, { tx }) =>
+    deleteIncomeOnAccountDeleted(event, { sources: createIncomeSourceRepository(tx) }),
+  ),
   // OrganizerDeleted → deletes the categories of the organizer (BR8.3). Publish it while the
   // caller is still an active owner, before deleting the memberships and the organizer.
   subscribe<PersonTx, "OrganizerDeleted">("OrganizerDeleted", "Categories (U2)", (event, { tx }) =>
@@ -78,12 +86,12 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   subscribe<PersonTx, "OrganizerDeleted">("OrganizerDeleted", "Ledger (U4)", (event, { tx }) =>
     deleteLedgerOnOrganizerDeleted(event, { cleanup: createLedgerCleanup(tx) }),
   ),
-  // OrganizerDeleted → last, deletes its incomes, preferences and frozen months (BR20.13).
+  // OrganizerDeleted → last, deletes its consents, preferences and frozen months (BR20.13).
   subscribe<PersonTx, "OrganizerDeleted">("OrganizerDeleted", "IncomeSplit (U6)", (event, { tx }) =>
     deleteIncomeSplitOnOrganizerDeleted(event, { split: createSplitRepository(tx) }),
   ),
-  // MembershipEnded → freezes the closed months, then deletes the membership's incomes and
-  // preference, in the transaction that ended it (BR20.9, BR20.13).
+  // MembershipEnded → freezes the closed ready months with the profile incomes, then deletes the
+  // membership's consent and preference, in the transaction that ended it (BR2.7).
   subscribe<PersonTx, "MembershipEnded">("MembershipEnded", "IncomeSplit (U6)", (event, { tx }) =>
     freezeSplitOnMembershipEnded(event, {
       split: createSplitRepository(tx),

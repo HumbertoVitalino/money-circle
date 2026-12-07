@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { type SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -10,6 +9,7 @@ import {
 import { closeDatabase } from "@/platform/db/client";
 import { type PersonTx, withPersonTransaction } from "@/platform/db/person-transaction";
 import { adminSql, appServerSql, type Sql } from "../support/db";
+import { explainOf } from "../support/explain";
 import { arrangeNamedPerson, arrangeShared, type NamedPerson } from "../support/organizers";
 
 // BR19.7, BR19.8, NFR1.19, NFR1.20, NFR10.12, NFR10.13: the two U5 reads of the transaction
@@ -24,27 +24,23 @@ let casa: string;
 let viagem: string;
 let vazio: string;
 
-async function expenseCategory(
-  sqlAdmin: Sql,
-  organizerId: string,
-  kind: "expense" | "income" = "expense",
-): Promise<string> {
+async function expenseCategory(sqlAdmin: Sql, organizerId: string): Promise<string> {
   const id = randomUUID();
-  const name = kind === "expense" ? "Moradia" : "Salário";
   await sqlAdmin`insert into app.category (id, organizer_id, name, kind, is_default, sort_order)
-                 values (${id}, ${organizerId}, ${name}, ${kind}, true, 0)`;
+                 values (${id}, ${organizerId}, 'Moradia', 'expense', true, 0)`;
   return id;
 }
 
+// Intent 261206 (BR4.1): organizers hold only expenses.
 async function insertRow(
   organizerId: string,
   membershipId: string,
   categoryId: string,
-  row: { kind: "expense" | "income"; amountCents: number; occurredOn: string },
+  row: { amountCents: number; occurredOn: string },
 ) {
   await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                            occurred_on, author_membership_id, idempotency_key)
-              values (${organizerId}, ${row.kind}, ${row.amountCents}, ${categoryId},
+              values (${organizerId}, 'expense', ${row.amountCents}, ${categoryId},
                       ${row.occurredOn}, ${membershipId}, ${randomUUID()})`;
 }
 
@@ -62,18 +58,14 @@ beforeAll(async () => {
   const casaCategory = await expenseCategory(admin, casa);
   const viagemCategory = await expenseCategory(admin, viagem);
   await insertRow(casa, casaOrganizer.ownerMembershipId, casaCategory, {
-    kind: "expense",
     amountCents: 200_000,
     occurredOn: "2021-01-10",
   });
-  const casaIncome = await expenseCategory(admin, casa, "income");
-  await insertRow(casa, casaOrganizer.ownerMembershipId, casaIncome, {
-    kind: "income",
+  await insertRow(casa, casaOrganizer.ownerMembershipId, casaCategory, {
     amountCents: 50_000,
     occurredOn: "2021-01-31",
   });
   await insertRow(viagem, viagemOrganizer.ownerMembershipId, viagemCategory, {
-    kind: "expense",
     amountCents: 1,
     occurredOn: "2027-06-01",
   });
@@ -109,7 +101,7 @@ describe("findMonthRange (BR19.8, NFR10.12)", () => {
 });
 
 describe("sumByOrganizer (BR19.7, NFR10.13)", () => {
-  it("sums income and expense per organizer of the period, leaving out the ones without rows", async () => {
+  it("sums the expenses per organizer of the period, leaving out the ones without rows", async () => {
     const sums = await as(ana, (tx) =>
       createTransactionRepository(tx).sumByOrganizer(
         [ana.space.organizerId, casa, viagem, vazio],
@@ -117,7 +109,7 @@ describe("sumByOrganizer (BR19.7, NFR10.13)", () => {
         "2021-02-01",
       ),
     );
-    expect(sums).toEqual([{ organizerId: casa, incomeCents: 50_000, expenseCents: 200_000 }]);
+    expect(sums).toEqual([{ organizerId: casa, expenseCents: 250_000 }]);
   });
 
   it("answers an empty list for no organizer and nothing to a non-member", async () => {
@@ -209,12 +201,3 @@ describe("volume: 10.000 transactions in 3 organizers over 10 years", () => {
     for (const plan of Object.values(plans)) expect(plan).not.toContain('"Seq Scan"');
   });
 });
-
-/** EXPLAIN of a query with its parameters inlined (test-only, trusted values). */
-function explainOf(query: { sql: string; params: unknown[] }): SQL {
-  const text = query.sql.replace(/\$(\d+)/g, (_, index: string) => {
-    const value = query.params[Number(index) - 1];
-    return typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`;
-  });
-  return sql.raw(`explain (format json) ${text}`);
-}

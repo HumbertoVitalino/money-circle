@@ -20,7 +20,6 @@ test("baixa o CSV com os dois organizadores, sem renda e sem fórmula (AC6.1.1�
   const day = `${currentMonth()}-02`;
   await addTransactions(account.email, "Pessoal", [
     { amountCents: 4_590, category: "Alimentação", occurredOn: day, description: "=SOMA(1)" },
-    { kind: "income", amountCents: 123_456, category: "Salário", occurredOn: day },
   ]);
   await addTransactions(account.email, "Casa", [
     { amountCents: 210_000, category: "Moradia", occurredOn: day, description: "Aluguel; casa" },
@@ -39,7 +38,6 @@ test("baixa o CSV com os dois organizadores, sem renda e sem fórmula (AC6.1.1�
     "Data;Organizador;Tipo;Categoria;Valor;Descrição;Quem registrou",
     `${date};Casa;Saída;Moradia;-2100,00;"Aluguel; casa";Rafa`,
     `${date};Pessoal;Saída;Alimentação;-45,90;'=SOMA(1);Rafa`,
-    `${date};Pessoal;Entrada;Salário;1234,56;;Rafa`,
     "",
   ]);
   expect(lines[0]!.toLowerCase()).not.toMatch(/renda|propor|cota/);

@@ -18,14 +18,14 @@ describe("the 6 months of the summary (BR19.5)", () => {
     expect(sixMonthWindow("2026-02")).toEqual({ from: "2025-09", to: "2026-02" });
   });
 
-  it("leaves out the months without any transaction, oldest first (AC3.3.2)", () => {
+  it("leaves out the months without any expense, oldest first (AC3.3.2; intent 261206 BR4.1)", () => {
     const points = monthlyPoints([
-      { month: "2026-11", incomeCents: 0, expenseCents: 100 },
-      { month: "2026-07", incomeCents: 0, expenseCents: 0 },
-      { month: "2026-06", incomeCents: 500, expenseCents: 0 },
+      { month: "2026-11", expenseCents: 100 },
+      { month: "2026-07", expenseCents: 0 },
+      { month: "2026-06", expenseCents: 500 },
     ]);
     expect(points.map((p) => p.month)).toEqual(["2026-06", "2026-11"]);
-    expect(monthlyPoints([{ month: "2026-07", incomeCents: 0, expenseCents: 0 }])).toEqual([]);
+    expect(monthlyPoints([{ month: "2026-07", expenseCents: 0 }])).toEqual([]);
   });
 });
 

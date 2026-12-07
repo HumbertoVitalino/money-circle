@@ -1,7 +1,13 @@
 // node --test scripts/check-auth-config.test.mjs — with a simulated Management API response.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CHECKED_FIELDS, divergentFields, expectedRedirects, main } from "./check-auth-config.mjs";
+import {
+  CHECKED_FIELDS,
+  divergentFields,
+  expectedRedirects,
+  exposesAppSchema,
+  main,
+} from "./check-auth-config.mjs";
 
 const ORIGIN = "https://orcabeto.example";
 const SECRET = "segredo-que-nunca-aparece";
@@ -23,14 +29,38 @@ function goodConfig() {
   };
 }
 
-function fakeFetch(body, status = 200) {
+/** The Data API configuration of a hosted project, without the `app` schema. */
+const DATA_API = { db_schema: "public,graphql_public", max_rows: 1000 };
+
+/** Answers the Auth configuration with `body` and the Data API one with `dataApi`. */
+function fakeFetch(body, status = 200, dataApi = DATA_API) {
   const calls = [];
   const impl = async (url, init) => {
     calls.push({ url, init });
-    return { ok: status >= 200 && status < 300, status, json: async () => body };
+    const answer = url.endsWith("/postgrest") ? dataApi : body;
+    return { ok: status >= 200 && status < 300, status, json: async () => answer };
   };
   return { impl, calls };
 }
+
+describe("exposesAppSchema (intent 261206, NFR2.4)", () => {
+  it("accepts the schemas a hosted project serves by default", () => {
+    assert.equal(exposesAppSchema(DATA_API), false);
+    assert.equal(exposesAppSchema({ db_schema: "public, storage, graphql_public" }), false);
+    assert.equal(exposesAppSchema({ db_schema: "application" }), false);
+  });
+
+  it("refuses a list that names app, with spaces, quotes or another case", () => {
+    for (const db_schema of ["public,app", " app ,public", 'public,"app"', "APP"]) {
+      assert.equal(exposesAppSchema({ db_schema }), true);
+    }
+  });
+
+  it("treats a missing answer as not exposing anything", () => {
+    assert.equal(exposesAppSchema(null), false);
+    assert.equal(exposesAppSchema({}), false);
+  });
+});
 
 describe("divergentFields", () => {
   it("accepts the expected configuration", () => {
@@ -112,6 +142,25 @@ describe("main", () => {
     assert.deepEqual(lines, ["ok"]);
     assert.equal(calls[0].url, "https://api.supabase.com/v1/projects/abcdefgh/config/auth");
     assert.equal(calls[0].init.headers.Authorization, "Bearer token");
+    assert.equal(calls[1].url, "https://api.supabase.com/v1/projects/abcdefgh/postgrest");
+    assert.equal(calls[1].init.headers.Authorization, "Bearer token");
+  });
+
+  it("fails when the Data API exposes the app schema, saying only that (NFR2.4)", async () => {
+    const lines = [];
+    const { impl } = fakeFetch(goodConfig(), 200, { db_schema: "public,app", jwt_secret: SECRET });
+    assert.equal(await main({ env, fetchImpl: impl, log: (line) => lines.push(line) }), 1);
+    assert.deepEqual(lines, ["A API de dados expõe o esquema app"]);
+  });
+
+  it("names both problems when the Auth diverges and the app schema is exposed", async () => {
+    const lines = [];
+    const { impl } = fakeFetch({ ...goodConfig(), jwt_exp: 3600 }, 200, { db_schema: "app" });
+    assert.equal(await main({ env, fetchImpl: impl, log: (line) => lines.push(line) }), 1);
+    assert.deepEqual(lines, [
+      "Configuração do Auth diverge em: jwt_exp",
+      "A API de dados expõe o esquema app",
+    ]);
   });
 
   it("prints only the divergent field names, never a value", async () => {

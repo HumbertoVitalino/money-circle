@@ -60,19 +60,18 @@ describe("editTransaction (T6, BR14.5)", () => {
         occurredOn: "2026-03-01",
         description: "Compra do mês",
         authorMembershipId: tx.authorMembershipId,
-        kind: "expense",
       },
     });
   });
 
-  it("refuses a category of another kind, a date too far and a non-member", async () => {
+  it("refuses a category of another organizer, a date too far and a non-member", async () => {
     const { w, record } = await world();
     const tx = await record();
     const base = {
       organizerId: w.casa,
       transactionId: tx.transactionId,
       amountCents: 100,
-      categoryId: w.category(w.casa, "Salário", "income"),
+      categoryId: w.category(w.pessoal, "Mercado"),
       occurredOn: "2026-03-01",
       description: null,
     };

@@ -1,6 +1,7 @@
-// Categories domain: the default list of every organizer, in this order (BR3.1, Q1).
+// Categories domain: the default list of every organizer, in this order (BR3.1, Q1). Since
+// intent 261206 (U1, BR4.1, BR4.2) organizers hold only expenses: no income category is created.
 
-export type CategoryKind = "expense" | "income";
+export type CategoryKind = "expense";
 
 export interface DefaultCategory {
   name: string;
@@ -21,13 +22,10 @@ const EXPENSE = [
   "Outras",
 ] as const;
 
-const INCOME = ["Salário", "Freelance", "Rendimentos", "Presentes", "Outras"] as const;
-
-/** 10 expense and 5 income categories; sortOrder follows the list within each kind. */
-export const DEFAULT_CATEGORIES: readonly DefaultCategory[] = Object.freeze([
-  ...EXPENSE.map((name, index) => ({ name, kind: "expense" as const, sortOrder: index })),
-  ...INCOME.map((name, index) => ({ name, kind: "income" as const, sortOrder: index })),
-]);
+/** The 10 expense categories; sortOrder follows the list. */
+export const DEFAULT_CATEGORIES: readonly DefaultCategory[] = Object.freeze(
+  EXPENSE.map((name, index) => ({ name, kind: "expense" as const, sortOrder: index })),
+);
 
 /** How many categories the quick record shows before "Mais" (BR4.7). */
 export const QUICK_RECORD_VISIBLE = 5;

@@ -19,7 +19,6 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
       <TransactionRow
         categoryName="Moradia"
         amountCents={210_000}
-        kind="expense"
         dateLabel="01/11"
         marks={["recorrente"]}
       />,
@@ -35,7 +34,6 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
       <TransactionRow
         categoryName="Mercado"
         amountCents={32_000}
-        kind="expense"
         dateLabel="01/11"
         marks={transactionMarks({
           recurring: false,
@@ -56,7 +54,6 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
         categoryName="Casa"
         description="Geladeira"
         amountCents={15_000}
-        kind="expense"
         dateLabel="Hoje"
         author="Rafa"
         marks={["1/10"]}
@@ -71,7 +68,6 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
       <TransactionRow
         categoryName="Mercado"
         amountCents={5000}
-        kind="expense"
         dateLabel="Hoje"
         href="/lancamentos/abc"
       />,
@@ -87,56 +83,41 @@ describe("TransactionRow of U4 (T5, BR14.8)", () => {
   });
 });
 
-describe("TransactionRow (BR4.11)", () => {
+describe("TransactionRow (BR4.11; intent 261206 U1: expenses only)", () => {
   it("shows the category, the date and the expense with the minus sign U+2212", () => {
-    render(
-      <TransactionRow
-        categoryName="Alimentação"
-        amountCents={5000}
-        kind="expense"
-        dateLabel="Hoje"
-      />,
-    );
+    render(<TransactionRow categoryName="Alimentação" amountCents={5000} dateLabel="Hoje" />);
     expect(screen.getByText("Alimentação")).toBeInTheDocument();
     expect(screen.getByText("Hoje")).toBeInTheDocument();
-    expect(screen.getByTestId("transaction-amount").textContent).toBe("− R$ 50,00");
+    expect(screen.getByTestId("transaction-amount").textContent).toMatch(/^− R\$\s50,00$/);
     expect(screen.getByTestId("transaction-amount")).toHaveClass("text-expense");
   });
 
   it("reads the amount with words, never relying on the colour", () => {
-    render(
-      <TransactionRow
-        categoryName="Mercado"
-        amountCents={31240}
-        kind="expense"
-        dateLabel="Ontem"
-      />,
-    );
+    render(<TransactionRow categoryName="Mercado" amountCents={31240} dateLabel="Ontem" />);
     expect(screen.getByRole("group")).toHaveAccessibleName(
       "Mercado, menos 312 reais e 40 centavos, Ontem",
     );
   });
 
-  it("shows an income with the plus sign and the author only when given", () => {
+  it("shows the author only when given, and never a plus sign", () => {
     render(
       <TransactionRow
-        categoryName="Salário"
+        categoryName="Moradia"
         amountCents={100}
-        kind="income"
         dateLabel="01/11"
         author="Ana"
         marks={["recorrente"]}
       />,
     );
-    expect(screen.getByTestId("transaction-amount").textContent).toBe("+ R$ 1,00");
+    expect(screen.getByTestId("transaction-amount").textContent).toMatch(/^− R\$\s1,00$/);
     expect(screen.getByText("01/11 · Ana · recorrente")).toBeInTheDocument();
     expect(screen.getByRole("group")).toHaveAccessibleName(
-      "Salário, mais 1 real, 01/11, Ana, recorrente",
+      "Moradia, menos 1 real, 01/11, Ana, recorrente",
     );
   });
 
   it("does not show an author in the personal space", () => {
-    render(<TransactionRow categoryName="Lazer" amountCents={1} kind="expense" dateLabel="Hoje" />);
+    render(<TransactionRow categoryName="Lazer" amountCents={1} dateLabel="Hoje" />);
     expect(screen.getByRole("group")).toHaveAccessibleName(
       "Lazer, menos 0 reais e 1 centavo, Hoje",
     );

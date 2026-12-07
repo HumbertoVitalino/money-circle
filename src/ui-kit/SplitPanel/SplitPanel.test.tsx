@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { PendingIncomeBanner } from "@/ui-kit/PendingIncomeBanner/PendingIncomeBanner";
+import { SplitConsent, type SplitConsentProps } from "./SplitConsent";
 import { SplitPanel, type SplitPanelMember, type SplitPanelProps } from "./SplitPanel";
 
 vi.mock("next/link", () => ({
@@ -12,32 +13,35 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-// F2, BR20.8–BR20.10, BR20.12, NFR8.6: the four states of the month and the pending band.
+// R8 of intent 261206 U1 (F6–F8; BR2.3, BR2.5, BR3.1, BR3.2; AC1.2.1–AC1.2.5): the states of the
+// month from the profile income, and the member's own consent and visibility.
 
 const ana: SplitPanelMember = {
   membershipId: "m-ana",
   label: "Ana",
   isMe: false,
-  reported: true,
-  amountCents: null,
+  ready: true,
+  missingReason: null,
+  incomeCents: null,
   proportionBasisPoints: 6_000,
-  shareCents: 192_000,
+  shareCents: 60_000,
 };
 const rafa: SplitPanelMember = {
   membershipId: "m-rafa",
   label: "Rafa Lima",
   isMe: true,
-  reported: true,
-  amountCents: 400_000,
+  ready: true,
+  missingReason: null,
+  incomeCents: 400_000,
   proportionBasisPoints: 4_000,
-  shareCents: 128_000,
+  shareCents: 40_000,
 };
 
 function setup(overrides: Partial<SplitPanelProps>) {
   render(
     <SplitPanel
       status="complete"
-      splitTotalCents={320_000}
+      splitTotalCents={100_000}
       members={[ana, rafa]}
       missingText={null}
       frozenText={null}
@@ -46,31 +50,54 @@ function setup(overrides: Partial<SplitPanelProps>) {
   );
 }
 
-describe("SplitPanel (T8)", () => {
-  it("complete: one row per member with income, proportion and share; the hidden one as 'informada' (AC5.4.1, AC5.1.2)", () => {
+describe("SplitPanel (R8)", () => {
+  it("computed: '60% R$ 600,00' per member, the hidden income as 'informada' (AC1.2.1, AC1.2.4)", () => {
     setup({});
     const rows = screen.getAllByTestId("split-member");
     expect(within(rows[0]!).getByTestId("split-member-income")).toHaveTextContent(
       "Renda: informada",
     );
     expect(within(rows[0]!).getByTestId("split-member-proportion")).toHaveTextContent("60,0%");
-    expect(within(rows[0]!).getByTestId("split-member-share")).toHaveTextContent("R$ 1.920,00");
+    expect(within(rows[0]!).getByTestId("split-member-share")).toHaveTextContent("R$ 600,00");
     expect(within(rows[1]!).getByTestId("split-member-name")).toHaveTextContent("Rafa Lima (você)");
-    expect(within(rows[1]!).getByTestId("split-member-income")).toHaveTextContent("R$ 4.000,00");
-    expect(screen.getByTestId("split-total")).toHaveTextContent("R$ 3.200,00");
+    expect(within(rows[1]!).getByTestId("split-member-income")).toHaveTextContent(
+      "Renda: R$ 4.000,00",
+    );
+    expect(screen.getByTestId("split-total")).toHaveTextContent("R$ 1.000,00");
+    expect(screen.queryByTestId("split-keep-recording")).not.toBeInTheDocument();
   });
 
-  it("missing: says who is missing in text and shows no share nor proportion (AC5.5.1)", () => {
+  it("waiting: who is missing what, in text, that expenses go on, and no share (AC1.2.2, AC1.2.3)", () => {
     setup({
       status: "missing",
       members: [
-        { ...ana, reported: false, proportionBasisPoints: null, shareCents: null },
-        { ...rafa, proportionBasisPoints: null, shareCents: null },
+        {
+          ...ana,
+          ready: false,
+          missingReason: "no-income",
+          proportionBasisPoints: null,
+          shareCents: null,
+        },
+        {
+          ...rafa,
+          ready: false,
+          missingReason: "no-consent",
+          proportionBasisPoints: null,
+          shareCents: null,
+        },
       ],
-      missingText: "Falta a renda de dezembro de Ana",
+      missingText: "Falta a renda de Ana em dezembro e o consentimento de Rafa Lima.",
+      keepRecordingText: "Os gastos continuam sendo registrados.",
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Falta a renda de dezembro de Ana");
-    expect(screen.getAllByTestId("split-member-income")[0]).toHaveTextContent("Renda: falta");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Falta a renda de Ana em dezembro e o consentimento de Rafa Lima.",
+    );
+    expect(screen.getByTestId("split-keep-recording")).toHaveTextContent(
+      "Os gastos continuam sendo registrados.",
+    );
+    const incomes = screen.getAllByTestId("split-member-income");
+    expect(incomes[0]).toHaveTextContent("falta a renda");
+    expect(incomes[1]).toHaveTextContent("falta o consentimento");
     expect(screen.queryByTestId("split-member-share")).not.toBeInTheDocument();
     expect(screen.queryByTestId("split-member-proportion")).not.toBeInTheDocument();
   });
@@ -91,30 +118,85 @@ describe("SplitPanel (T8)", () => {
     expect(screen.queryByTestId("split-member-share")).not.toBeInTheDocument();
   });
 
-  it("frozen: the stored shares with why, the ex-member without a name and no income (BR20.9)", () => {
+  it("frozen: the stored shares with why, the ex-member without a name and no income (BR2.6)", () => {
     setup({
       status: "frozen",
       members: [{ ...ana, label: "ex-membro" }, rafa],
       frozenText: "Divisão guardada quando um membro saiu",
+      keepRecordingText: "Os gastos continuam sendo registrados.",
     });
     expect(screen.getByRole("note")).toHaveTextContent("Divisão guardada quando um membro saiu");
     expect(screen.getAllByTestId("split-member-name")[0]).toHaveTextContent("ex-membro");
     expect(screen.queryByTestId("split-member-income")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("split-keep-recording")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("split-member-share")).toHaveLength(2);
     expect(screen.getByTestId("split-panel")).toHaveAttribute("data-status", "frozen");
   });
 });
 
-describe("PendingIncomeBanner (F4, AC5.2.2)", () => {
-  it("announces who is missing, with a link to the Divisão, and shows nothing without text", () => {
-    const { rerender } = render(
-      <PendingIncomeBanner text="Ana ainda não informou a renda de dezembro" href="/divisao" />,
+function consent(overrides: Partial<SplitConsentProps> = {}) {
+  const props: SplitConsentProps = {
+    organizerName: "Casa",
+    hasConsent: false,
+    visibility: "proportion",
+    deductionWarning: false,
+    noIncomeText: null,
+    onAccept: vi.fn(async () => null),
+    onChooseVisibility: vi.fn(async () => null),
+    ...overrides,
+  };
+  render(<SplitConsent {...props} />);
+  return props;
+}
+
+describe("SplitConsent (F6, F8; BR3.1, BR3.2)", () => {
+  it("asks for the consent with the exact new text and accepts it (AC1.2.5)", async () => {
+    const props = consent();
+    expect(screen.getByTestId("split-consent-text")).toHaveTextContent(
+      "Para dividir os gastos da Casa pela renda, a Divisão usa a renda que você informa no seu perfil. Você escolhe se os outros membros veem o valor ou só a proporção.",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Ana ainda não informou a renda de dezembro",
+    expect(screen.queryByTestId("split-visibility-amount")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("split-consent-accept"));
+    expect(props.onAccept).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a refusal in text and lets the person try again", async () => {
+    const onAccept = vi
+      .fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce("Não foi possível concluir o pedido.")
+      .mockResolvedValueOnce(null);
+    consent({ onAccept });
+    await userEvent.click(screen.getByTestId("split-consent-accept"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível concluir o pedido.",
     );
-    expect(screen.getByTestId("pending-income-link")).toHaveAttribute("href", "/divisao");
-    rerender(<PendingIncomeBanner text={null} />);
-    expect(screen.queryByTestId("pending-income")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("split-consent-accept"));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(onAccept).toHaveBeenCalledTimes(2);
+  });
+
+  it("without a source in the month, says so with the way to Perfil > Rendimentos (F6)", () => {
+    consent({ noIncomeText: "Você ainda não tem renda no perfil para dezembro" });
+    expect(screen.getByTestId("split-no-income")).toHaveTextContent(
+      "Você ainda não tem renda no perfil para dezembro.",
+    );
+    expect(screen.getByTestId("split-income-link")).toHaveAttribute("href", "/perfil/rendimentos");
+  });
+
+  it("with the consent, offers the visibility as radio buttons with the 2-member warning (F8)", async () => {
+    const props = consent({ hasConsent: true, deductionWarning: true });
+    expect(screen.queryByTestId("split-consent-accept")).not.toBeInTheDocument();
+    expect(screen.getByTestId("split-visibility-proportion")).toBeChecked();
+    const group = screen.getByRole("group", { name: "Quem vê o valor da sua renda" });
+    expect(group).toHaveAccessibleDescription(
+      "Com 2 pessoas, a outra pode calcular sua renda a partir da proporção.",
+    );
+    await userEvent.click(screen.getByTestId("split-visibility-amount"));
+    expect(props.onChooseVisibility).toHaveBeenCalledWith("amount");
+  });
+
+  it("shows no 2-member warning with 3 or more members", () => {
+    consent({ hasConsent: true, deductionWarning: false });
+    expect(screen.queryByTestId("split-deduction-warning")).not.toBeInTheDocument();
   });
 });

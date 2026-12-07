@@ -1,10 +1,11 @@
 // IncomeSplit infrastructure: the restricted paths of the database (security-design.md,
 // "Caminhos restritos"), called inside the person's transaction. Each function checks the caller
 // by itself; a refusal raises an error that rolls the whole transaction back.
-// - app.month_split: the only reader of the organizer's incomes. It answers proportions,
-//   "reported" or not, shares and the income only of the members who chose to show it; the hidden
-//   income never leaves the database (ADR-005, BR20.12, NFR3.28). Its answer is parsed here, at
-//   the boundary, and anything unexpected is a defect.
+// - app.month_split: with app.freeze_split_on_exit, the only reader of the members' profile
+//   incomes (intent 261206, U1; contract 11). It answers proportions, ready or not with what is
+//   missing, shares and the month total only of the members who chose to show it; the hidden
+//   income never leaves the database (ADR-016, BR2.5). Its answer is parsed here, at the
+//   boundary, and anything unexpected is a defect.
 // - app.freeze_split_on_exit, app.withdraw_income_consent, app.delete_organizer_income_split: the
 //   freeze, the consent withdrawal and the OrganizerDeleted cleanup (BR20.6, BR20.9, BR20.13).
 // The frozen months are also read directly, under RLS, by the active members.
@@ -19,7 +20,8 @@ const cents = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const memberLine = z.object({
   membershipId: z.uuid(),
   reported: z.boolean(),
-  amountCents: cents.nullable().optional(),
+  missingReason: z.enum(["no-income", "no-consent"]).nullable().optional(),
+  incomeCents: cents.nullable().optional(),
   proportionBasisPoints: z.number().int().min(0).max(10_000).nullable().optional(),
   shareCents: cents.nullable().optional(),
 });
@@ -44,12 +46,17 @@ const monthSplitAnswer = z.discriminatedUnion("status", [
   }),
 ]);
 
-/** One member's line of the month, as the database answers it. */
+/** BR2.2: what a member who is not ready is missing. */
+export type MissingReason = "no-income" | "no-consent";
+
+/** One member's line of the month, as the database answers it (contract 11). */
 export interface MemberSplitLine {
   membershipId: string;
+  /** Ready: income above zero in the month and the consent (BR2.2). */
   reported: boolean;
-  /** Only when the member chose to show it ("o valor"); never the hidden income. */
-  amountCents: number | null;
+  missingReason: MissingReason | null;
+  /** The month total, only when the member chose to show it ("o valor"); never a source. */
+  incomeCents: number | null;
   proportionBasisPoints: number | null;
   shareCents: number | null;
 }
@@ -90,7 +97,8 @@ export function parseMonthSplit(value: unknown): MonthSplitAnswer {
     members: answer.members.map((m) => ({
       membershipId: m.membershipId,
       reported: m.reported,
-      amountCents: m.amountCents ?? null,
+      missingReason: m.missingReason ?? null,
+      incomeCents: m.incomeCents ?? null,
       proportionBasisPoints: m.proportionBasisPoints ?? null,
       shareCents: m.shareCents ?? null,
     })),

@@ -4,7 +4,7 @@
 // again by the database with the purchase's author (BR17.6, BR15.9). Type and organizer never
 // change. Each save runs in one person transaction (NFR9.18). U6: the split mark changes with the
 // save, for this transaction, the series from this month on, or the whole purchase (BR20.7).
-import type { TransactionViewV1 } from "@/ledger/contracts/ledger-port.v1";
+import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
 import {
   firstInstallmentMonth,
   installmentSchedule,
@@ -24,7 +24,7 @@ import type { TransactionRecord } from "@/ledger/infrastructure/transaction-repo
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { isUuid, notFound, ok, validation } from "@/shared-kernel/result";
-import { type LedgerDeps, required, toTransactionView } from "./record-transaction";
+import { type LedgerDeps, required, toExpenseView } from "./record-transaction";
 
 export interface PurchaseSummary {
   purchaseId: string;
@@ -43,7 +43,7 @@ export interface PurchaseSummary {
 }
 
 export type EditableTransaction = {
-  transaction: TransactionViewV1;
+  transaction: ExpenseViewV2;
   /** When it was written ("Registrado por Ana em 27/11"). */
   createdAt: string;
 } & (
@@ -118,7 +118,7 @@ export async function loadForEdit(
   const found = await findVisible(deps, input.organizerId, input.transactionId);
   if (!found.ok) return found;
   const record = found.value;
-  const base = { transaction: toTransactionView(record), createdAt: record.createdAt };
+  const base = { transaction: toExpenseView(record), createdAt: record.createdAt };
   if (record.installmentPurchaseId) {
     const purchase = await required(deps.purchases, "the purchase repository").findById(
       record.installmentPurchaseId,
@@ -159,7 +159,7 @@ export interface EditTransactionInput {
 export async function editTransaction(
   input: EditTransactionInput,
   deps: EditDeps,
-): Promise<Result<TransactionViewV1>> {
+): Promise<Result<ExpenseViewV2>> {
   const found = await findVisible(deps, input.organizerId, input.transactionId);
   if (!found.ok) return found;
   const record = found.value;
@@ -203,7 +203,7 @@ export async function editTransaction(
   }
 
   const updated = await deps.transactions.update(record.transactionId, changes);
-  if (updated) return ok(toTransactionView(updated));
+  if (updated) return ok(toExpenseView(updated));
   // NFR9.18: the series and its occurrences were already written in this transaction; an
   // expected-error result would commit them half done, so throw to roll the whole edit back.
   if (seriesWritten) throw new ForwardEditInterruptedError();

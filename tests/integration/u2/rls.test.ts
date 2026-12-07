@@ -25,7 +25,6 @@ let caio: TestPerson;
 let space: PersonalSpace;
 
 const otherExpenseId = randomUUID();
-const otherIncomeId = randomUUID();
 const petId = randomUUID();
 
 beforeAll(async () => {
@@ -38,7 +37,6 @@ beforeAll(async () => {
   await asPerson(appServer, ana.id, async (tx) => {
     await tx`insert into app.category (id, organizer_id, name, kind, is_default, sort_order)
              values (${otherExpenseId}, ${space.organizerId}, 'Outras', 'expense', true, 9),
-                    (${otherIncomeId}, ${space.organizerId}, 'Outras', 'income', true, 14),
                     (${petId}, ${space.organizerId}, 'Pet', 'expense', false, 10)`;
   });
   await admin`insert into app.membership (organizer_id, person_id, role, status)
@@ -124,21 +122,18 @@ describe("an active member (NFR3.9, NFR3.10)", () => {
     );
   });
 
-  it("changes neither the name nor the archiving of the default Outras of each kind", async () => {
+  it("changes neither the name nor the archiving of the default Outras", async () => {
     await asPerson(appServer, ana.id, async (tx) => {
-      for (const id of [otherExpenseId, otherIncomeId]) {
-        const renamed = await tx`update app.category set name = 'Diversos' where id = ${id}`;
-        const archived = await tx`update app.category set archived_at = now() where id = ${id}`;
-        expect(renamed.count).toBe(0);
-        expect(archived.count).toBe(0);
-      }
+      const renamed =
+        await tx`update app.category set name = 'Diversos' where id = ${otherExpenseId}`;
+      const archived =
+        await tx`update app.category set archived_at = now() where id = ${otherExpenseId}`;
+      expect(renamed.count).toBe(0);
+      expect(archived.count).toBe(0);
     });
     const rows = await admin`select name, archived_at from app.category
-                             where id in (${otherExpenseId}, ${otherIncomeId})`;
-    expect(rows).toEqual([
-      { name: "Outras", archived_at: null },
-      { name: "Outras", archived_at: null },
-    ]);
+                             where id = ${otherExpenseId}`;
+    expect(rows).toEqual([{ name: "Outras", archived_at: null }]);
   });
 
   it("renames, archives and restores, as owner or as member (FR3.2)", async () => {

@@ -44,12 +44,13 @@ describe("reaction to OrganizerDeleted (BR8.3, NFR9.10)", () => {
     await publishAs(ANA);
     await publishAs(ANA);
     expect(count(organizerId)).toBe(0);
-    expect(store.categories).toHaveLength(15);
+    // Intent 261206 (BR4.1): 10 expense categories per organizer, no income ones.
+    expect(store.categories).toHaveLength(10);
   });
 
   it("lets a refusal of the database reach the publisher", async () => {
     const { publishAs, count, organizerId } = await setup();
     await expect(publishAs(BETO)).rejects.toMatchObject({ code: "42501" });
-    expect(count(organizerId)).toBe(15);
+    expect(count(organizerId)).toBe(10);
   });
 });

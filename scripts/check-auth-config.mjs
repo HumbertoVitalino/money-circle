@@ -3,6 +3,8 @@
 // fields of a closed list with what the environment must have. The response is never printed
 // nor written; secret fields (SMTP password, Google secret) are never read, not even to compare.
 // The output is "ok" or the names of the fields that diverge.
+// Intent 261206, U1 (NFR2.4): it also reads GET /v1/projects/<ref>/postgrest and refuses a Data
+// API that exposes the `app` schema, where the income sources live; only the schema list is read.
 //
 //   SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… APP_ORIGIN=https://… node scripts/check-auth-config.mjs
 import { pathToFileURL } from "node:url";
@@ -78,6 +80,28 @@ export async function fetchAuthConfig({ token, projectRef, fetchImpl = fetch }) 
   return response.json();
 }
 
+/** The schema the application keeps private: never served by the Data API (NFR2.4). */
+export const PRIVATE_SCHEMA = "app";
+
+/** True when the Data API configuration lists the `app` schema. Reads only `db_schema`. */
+export function exposesAppSchema(dataApi) {
+  const schemas = dataApi && typeof dataApi === "object" ? dataApi.db_schema : undefined;
+  return String(schemas ?? "")
+    .split(",")
+    .map((schema) => schema.trim().replace(/^"|"$/g, "").toLowerCase())
+    .includes(PRIVATE_SCHEMA);
+}
+
+/** Fetches the Data API configuration; as above, only the HTTP status goes to an error. */
+export async function fetchDataApiConfig({ token, projectRef, fetchImpl = fetch }) {
+  const response = await fetchImpl(
+    `https://api.supabase.com/v1/projects/${encodeURIComponent(projectRef)}/postgrest`,
+    { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } },
+  );
+  if (!response.ok) throw new Error(`API de gerenciamento respondeu HTTP ${response.status}`);
+  return response.json();
+}
+
 export async function main({ env = process.env, fetchImpl = fetch, log = console.log } = {}) {
   for (const name of ["SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF", "APP_ORIGIN"]) {
     if (!env[name]) {
@@ -91,11 +115,18 @@ export async function main({ env = process.env, fetchImpl = fetch, log = console
     fetchImpl,
   });
   const divergent = divergentFields(config, env.APP_ORIGIN);
-  if (divergent.length === 0) {
+  const dataApi = await fetchDataApiConfig({
+    token: env.SUPABASE_ACCESS_TOKEN,
+    projectRef: env.SUPABASE_PROJECT_REF,
+    fetchImpl,
+  });
+  const exposed = exposesAppSchema(dataApi);
+  if (divergent.length === 0 && !exposed) {
     log("ok");
     return 0;
   }
-  log(`Configuração do Auth diverge em: ${divergent.join(", ")}`);
+  if (divergent.length > 0) log(`Configuração do Auth diverge em: ${divergent.join(", ")}`);
+  if (exposed) log(`A API de dados expõe o esquema ${PRIVATE_SCHEMA}`);
   return 1;
 }
 

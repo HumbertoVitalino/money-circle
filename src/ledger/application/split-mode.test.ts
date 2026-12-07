@@ -38,13 +38,11 @@ describe("recording (BR20.7, AC5.3.1)", () => {
     });
   });
 
-  it("incomes and Pessoal have no mark, and asking for one there is refused", async () => {
+  it("Pessoal has no mark, and asking for one there is refused; an income is refused (intent 261206)", async () => {
     const w = await createLedgerWorld();
-    const salary = { kind: "income" as const, categoryId: w.category(w.casa, "Salário", "income") };
-    expect(await record(w, salary)).toMatchObject({ ok: true, value: { splitMode: null } });
-    expect(await record(w, { ...salary, splitMode: "split" })).toMatchObject({
-      error: { reason: "splitMode.notAllowed" },
-    });
+    expect(
+      await record(w, { kind: "income" as unknown as "expense", splitMode: "split" }),
+    ).toMatchObject({ error: { reason: "kind.expenseOnly" } });
     expect(await record(w, { organizerId: w.pessoal })).toMatchObject({
       ok: true,
       value: { splitMode: null },
@@ -172,25 +170,15 @@ describe("changeSplitMode, the mark alone (transaction.split_mode)", () => {
     ).toEqual(["individual", "individual", "individual"]);
   });
 
-  it("refuses Pessoal, an income, a missing mark and answers NOT_FOUND to a non-member", async () => {
+  it("refuses Pessoal, a missing mark and answers NOT_FOUND to a non-member", async () => {
     const w = await createLedgerWorld();
     const personal = await record(w, { organizerId: w.pessoal });
-    const income = await record(w, {
-      kind: "income",
-      categoryId: w.category(w.casa, "Salário", "income"),
-    });
     const expense = await record(w, {});
-    if (!personal.ok || !income.ok || !expense.ok) throw new Error("setup");
+    if (!personal.ok || !expense.ok) throw new Error("setup");
     const deps = w.depsFor(ANA).deps;
     expect(
       await changeSplitMode(
         { organizerId: w.pessoal, transactionId: personal.value.transactionId, splitMode: "split" },
-        deps,
-      ),
-    ).toMatchObject({ error: { reason: "splitMode.notAllowed" } });
-    expect(
-      await changeSplitMode(
-        { organizerId: w.casa, transactionId: income.value.transactionId, splitMode: "split" },
         deps,
       ),
     ).toMatchObject({ error: { reason: "splitMode.notAllowed" } });

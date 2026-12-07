@@ -43,12 +43,6 @@ async function arrange(page: Page, name: string) {
   await addTransactions(account.email, "Pessoal", [
     { amountCents: 200_000, category: "Moradia", occurredOn: `${currentMonth()}-01` },
     { amountCents: 50_000, category: "Mercado", occurredOn: `${currentMonth()}-02` },
-    {
-      kind: "income",
-      amountCents: 400_000,
-      category: "Salário",
-      occurredOn: `${currentMonth()}-03`,
-    },
     { amountCents: 30_000, category: "Lazer", occurredOn: `${monthFromNow(-1)}-10` },
   ]);
   await page.reload();

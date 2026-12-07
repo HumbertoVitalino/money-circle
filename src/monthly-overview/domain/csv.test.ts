@@ -16,7 +16,6 @@ function row(overrides: Partial<ExportRow> = {}): ExportRow {
   return {
     occurredOn: "2026-11-30",
     organizerName: "Casa",
-    kind: "expense",
     categoryName: "Moradia",
     amountCents: 15_000,
     description: "Aluguel",
@@ -27,17 +26,16 @@ function row(overrides: Partial<ExportRow> = {}): ExportRow {
 
 describe("the file (BR19.10)", () => {
   it("has the byte order mark, the header without income, ';' and '\\r\\n' after every line", () => {
-    const file = buildCsv([
-      row(),
-      row({ kind: "income", amountCents: 123_456, description: null }),
-    ]);
+    const file = buildCsv([row(), row({ amountCents: 123_456, description: null })]);
     expect(file.startsWith("﻿")).toBe(true);
+    // Intent 261206, U1 (BR4.1): every row is a "Saída"; no "Entrada" is ever written.
     expect(file.slice(1).split("\r\n")).toEqual([
       "Data;Organizador;Tipo;Categoria;Valor;Descrição;Quem registrou",
       "30/11/2026;Casa;Saída;Moradia;-150,00;Aluguel;Ana",
-      "30/11/2026;Casa;Entrada;Moradia;1234,56;;Ana",
+      "30/11/2026;Casa;Saída;Moradia;-1234,56;;Ana",
       "",
     ]);
+    expect(file).not.toContain("Entrada");
   });
 
   it("has only the header when there is no transaction", () => {
@@ -67,16 +65,15 @@ describe("the file (BR19.10)", () => {
 
 describe("amounts from integer cents (NFR5.3)", () => {
   it("writes 1 centavo, the largest amount and an expense with a hyphen-minus", () => {
-    expect(formatCsvAmount(1, "expense")).toBe("-0,01");
-    expect(formatCsvAmount(1, "income")).toBe("0,01");
-    expect(formatCsvAmount(999_999_999, "income")).toBe("9999999,99");
-    expect(formatCsvAmount(999_999_999, "expense")).toBe("-9999999,99");
-    expect(formatCsvAmount(100, "expense")).toBe("-1,00");
+    expect(formatCsvAmount(1)).toBe("-0,01");
+    expect(formatCsvAmount(999_999_999)).toBe("-9999999,99");
+    expect(formatCsvAmount(100)).toBe("-1,00");
+    expect(formatCsvAmount(0)).toBe("0,00");
   });
 
   it("refuses a fractional or negative amount", () => {
-    expect(() => formatCsvAmount(1.5, "expense")).toThrow(RangeError);
-    expect(() => formatCsvAmount(-1, "income")).toThrow(RangeError);
+    expect(() => formatCsvAmount(1.5)).toThrow(RangeError);
+    expect(() => formatCsvAmount(-1)).toThrow(RangeError);
   });
 
   it("writes the date as dd/mm/aaaa", () => {

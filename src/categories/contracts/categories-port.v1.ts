@@ -3,7 +3,8 @@ import type { Result } from "@/shared-kernel/contracts/result.v1";
 import type { OrganizerId } from "@/organizers/contracts/organizers-port.v1";
 
 export type CategoryId = string; // UUID
-export type TransactionKind = "expense" | "income";
+/** Intent 261206, U1 (BR4.1): only expense categories exist. */
+export type TransactionKind = "expense";
 
 export interface CategoryNameV1 {
   categoryId: CategoryId;
@@ -29,7 +30,7 @@ export interface CategoriesPortV1 {
     organizerId: OrganizerId,
     categoryIds: CategoryId[],
   ): Promise<Result<CategoryNameV1[]>>;
-  /** U2. The 5 most used first, then the rest in default order (FR3.4). The usage counts come from LedgerPortV1.getCategoryUsage. */
+  /** U2. The 5 most used first, then the rest in default order (FR3.4). The usage counts come from LedgerPortV2.getCategoryUsage. */
   orderForQuickRecord(
     organizerId: OrganizerId,
     kind: TransactionKind,

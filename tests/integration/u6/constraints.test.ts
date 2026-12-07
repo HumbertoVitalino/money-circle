@@ -4,8 +4,10 @@ import { adminSql, appServerSql, expectDbError, SQLSTATE } from "../support/db";
 import { arrangeSplitCasa, type SplitCasa, type SplitMember } from "../support/income-split";
 import { currentMonth } from "../support/ledger";
 
-// entities.md, BR20.3, BR20.7, NFR5.4: the restrictions of the U6 tables and of split_mode,
-// checked by the migration owner (they hold whatever path writes the rows).
+// entities.md, BR20.7, NFR5.4: the restrictions of the U6 tables and of split_mode, checked by
+// the migration owner (they hold whatever path writes the rows). Since intent 261206 (U1) the
+// per-membership income table is gone: the profile sources have their own constraint tests
+// (tests/integration/u1-income/migration.test.ts and rls.test.ts).
 const admin = adminSql();
 const appServer = appServerSql();
 
@@ -19,30 +21,6 @@ beforeAll(async () => {
   other = await arrangeSplitCasa(appServer, admin, ["Olga", "Paulo"]);
   ana = casa.members[0]!;
   month = await currentMonth(admin);
-});
-
-const income = (input: { membershipId?: string; month?: string; amount?: number }) =>
-  admin`insert into app.monthly_income (organizer_id, membership_id, month, amount_cents)
-        values (${casa.organizerId}, ${input.membershipId ?? ana.membershipId},
-                ${input.month ?? month}, ${input.amount ?? 100_000})`;
-
-describe("monthly_income", () => {
-  it("accepts 1 to 999.999.999 cents and refuses zero and more than the maximum (BR20.3)", async () => {
-    await expectDbError(income({ amount: 0 }), SQLSTATE.checkViolation);
-    await expectDbError(income({ amount: 1_000_000_000 }), SQLSTATE.checkViolation);
-    await income({ month: "2020-01", amount: 1 });
-    await income({ month: "2020-02", amount: 999_999_999 });
-  });
-
-  it("refuses a malformed month, a second income of the same month and another organizer's member", async () => {
-    await expectDbError(income({ month: "2026-13" }), SQLSTATE.checkViolation);
-    await income({ month: "2021-05" });
-    await expectDbError(income({ month: "2021-05" }), SQLSTATE.uniqueViolation);
-    await expectDbError(
-      income({ membershipId: other.members[0]!.membershipId }),
-      SQLSTATE.foreignKeyViolation,
-    );
-  });
 });
 
 describe("income_sharing_settings", () => {
@@ -103,20 +81,17 @@ describe("split_mode (BR20.7)", () => {
           values (${casa.organizerId}, ${kind}, 100, ${categoryId}, current_date,
                   ${ana.membershipId}, ${randomUUID()}, ${splitMode})`;
 
-  it("only split or individual, and only on an expense", async () => {
-    const [income] = await admin<{ id: string }[]>`
-      insert into app.category (organizer_id, name, kind, is_default, sort_order)
-      values (${casa.organizerId}, 'Salário', 'income', true, 0) returning id`;
+  it("only split or individual, on an expense; an income is refused (intent 261206 BR4.1)", async () => {
     await expectDbError(tx("expense", "half", casa.categoryId), SQLSTATE.checkViolation);
-    await expectDbError(tx("income", "split", income!.id), SQLSTATE.checkViolation);
-    await tx("income", null, income!.id);
+    await expectDbError(tx("income", "split", casa.categoryId), SQLSTATE.checkViolation);
+    await expectDbError(tx("income", null, casa.categoryId), SQLSTATE.checkViolation);
     await tx("expense", "individual", casa.categoryId);
     await tx("expense", null, casa.categoryId);
     await expectDbError(
       admin`insert into app.recurring_series (organizer_id, kind, amount_cents, category_id,
                                               day_of_month, start_month, last_materialized_month,
                                               author_membership_id, split_mode)
-            values (${casa.organizerId}, 'income', 100, ${income!.id}, 1, ${month}, ${month},
+            values (${casa.organizerId}, 'income', 100, ${casa.categoryId}, 1, ${month}, ${month},
                     ${ana.membershipId}, 'split')`,
       SQLSTATE.checkViolation,
     );

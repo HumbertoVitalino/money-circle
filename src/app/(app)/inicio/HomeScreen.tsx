@@ -2,13 +2,13 @@
 
 // Home of the organizer (T3/T5): the organizer switcher (U3) and Perfil at the top, the tabs
 // ("Lançamentos", and "Membros" in shared organizers), the month list and the floating (+) that
-// opens the quick record (T4). U4: the full quick record (Entrada, date and organizer, Mais
-// opções, cards) and the toast "Gasto registrado." / "Receita registrada." with "Desfazer" for
-// 5 s (BR14.1, BR14.4); each row opens the edit screen (T6). U5: the BalanceCard of the month on
-// top (F1, BR19.1) and the month navigation shared with the summary, "?mes=YYYY-MM" (F3, BR19.6).
-// The quick record code is loaded after the first paint, outside the first-render path
-// (performance-design NFR1.1, NFR1.2). U6: the pending-income band of the current month and the
-// marks "dividida" / "individual" where the split exists (F4, BR20.7, BR20.10).
+// opens the quick record (T4). U4: the full quick record (date and organizer, Mais opções, cards)
+// and the toast "Gasto registrado." with "Desfazer" for 5 s (BR14.1, BR14.4); each row opens the
+// edit screen (T6). U5: the BalanceCard of the month on top (F1, BR19.1) and the month navigation
+// shared with the summary, "?mes=YYYY-MM" (F3, BR19.6). The quick record code is loaded after the
+// first paint, outside the first-render path (performance-design NFR1.1, NFR1.2). U6: the marks
+// "dividida" / "individual" where the split exists (BR20.7). Intent 261206 (U1: BR4.1, F11):
+// expenses only, and the pending-income band is gone with the income per membership.
 import { Plus, User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -23,7 +23,6 @@ import { Button } from "@/ui-kit/Button/Button";
 import type { CardDraft } from "@/ui-kit/CardDialog/CardDialog";
 import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
-import { PendingIncomeBanner } from "@/ui-kit/PendingIncomeBanner/PendingIncomeBanner";
 import type {
   QuickAddCard,
   QuickAddInput,
@@ -33,7 +32,7 @@ import type {
 import { hasSplit } from "@/ui-kit/registrations/u6";
 import { Toast, type ToastAction } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
-import { APP_MESSAGES, LEDGER_TOASTS, recordedMessage } from "../messages";
+import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
 import { TransactionList } from "./TransactionList";
 
 const loadQuickAdd = () => import("@/ui-kit/QuickAdd/QuickAdd");
@@ -147,7 +146,7 @@ export function HomeScreen({
       if (!result.ok) return null;
       const pick = (list: RecordOptions["expense"]) =>
         list.map((c) => ({ categoryId: c.categoryId, name: c.name }));
-      return { expense: pick(result.value.expense), income: pick(result.value.income) };
+      return { expense: pick(result.value.expense) };
     },
     [recordOptionsAction],
   );
@@ -229,8 +228,6 @@ export function HomeScreen({
       />
 
       <main className="flex-1">
-        {/* U6 (F4, BR20.10): who has not reported the current month's income. */}
-        <PendingIncomeBanner text={data.pendingIncome ?? null} href="/divisao" />
         <MonthNav
           month={data.month}
           currentMonth={currentMonth}
@@ -241,7 +238,6 @@ export function HomeScreen({
         {data.balance ? (
           <BalanceCard
             month={data.month}
-            incomeCents={data.balance.incomeCents}
             expenseCents={data.balance.expenseCents}
             balanceCents={data.balance.balanceCents}
           />
@@ -278,10 +274,6 @@ export function HomeScreen({
         organizerId={data.organizer.organizerId}
         organizerName={data.organizer.name}
         categories={data.categories.map((c) => ({ categoryId: c.categoryId, name: c.name }))}
-        incomeCategories={data.incomeCategories?.map((c) => ({
-          categoryId: c.categoryId,
-          name: c.name,
-        }))}
         organizers={data.organizers}
         cards={data.cards}
         today={today}
@@ -298,9 +290,9 @@ export function HomeScreen({
           ) {
             setItems((current) => [item, ...current]);
           }
-          setToast(recordedMessage(info.kind));
+          setToast(APP_MESSAGES.recorded);
           setRecorded({
-            message: recordedMessage(info.kind),
+            message: APP_MESSAGES.recorded,
             organizerId: info.organizerId,
             transactionId: item.transactionId,
           });

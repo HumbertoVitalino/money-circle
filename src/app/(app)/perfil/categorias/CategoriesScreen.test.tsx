@@ -31,8 +31,6 @@ const CATEGORIES = [
   category("Alimentação"),
   category("Lazer", { archived: true }),
   category("Outras", { fixed: true }),
-  category("Salário", { kind: "income" }),
-  category("Outras", { kind: "income", fixed: true }),
 ];
 
 const ok = (value: CategoryItem): ActionResult<CategoryItem> => ({ ok: true, value });
@@ -42,7 +40,7 @@ function setup(overrides: Partial<CategoriesScreenProps> = {}) {
     organizerId: ORGANIZER,
     organizerName: "Pessoal",
     categories: CATEGORIES,
-    createAction: vi.fn(async ({ name, kind }) => ok(category(name, { kind }))),
+    createAction: vi.fn(async ({ name }) => ok(category(name))),
     renameAction: vi.fn(async ({ name, categoryId }) => ok(category(name, { categoryId }))),
     archiveAction: vi.fn(async () => ok(category("Alimentação", { archived: true }))),
     restoreAction: vi.fn(async () => ok(category("Lazer"))),
@@ -53,16 +51,15 @@ function setup(overrides: Partial<CategoriesScreenProps> = {}) {
 }
 
 const actionsOf = (name: string) => screen.queryByRole("button", { name: `Ações de ${name}` });
-const section = (kind: "expense" | "income") =>
-  within(screen.getByTestId(`categories-section-${kind}`));
+const section = (kind: "expense") => within(screen.getByTestId(`categories-section-${kind}`));
 
 describe("CategoriesScreen (T10)", () => {
-  it("shows both sections, no actions on Outras and the archived ones collapsed (F1)", async () => {
+  it("shows only Despesas, no actions on Outras and the archived ones collapsed (F1; intent 261206 U1)", async () => {
     const { user } = setup();
     expect(screen.getByRole("heading", { name: "Despesas" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Receitas" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Receitas" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("categories-section-income")).not.toBeInTheDocument();
     expect(actionsOf("Alimentação")).toBeInTheDocument();
-    expect(actionsOf("Salário")).toBeInTheDocument();
     expect(actionsOf("Outras")).not.toBeInTheDocument();
     expect(screen.queryByText("Lazer")).not.toBeInTheDocument();
 
@@ -75,27 +72,28 @@ describe("CategoriesScreen (T10)", () => {
     expect(screen.getByRole("button", { name: "Restaurar Lazer" })).toBeInTheDocument();
   });
 
-  it("creates a category with its kind, disabled while sending, and returns the focus", async () => {
+  it("creates an expense category with no type to choose, disabled while sending, and returns the focus", async () => {
     let resolve: (value: ActionResult<CategoryItem>) => void = () => {};
     const createAction = vi.fn(() => new Promise<ActionResult<CategoryItem>>((r) => (resolve = r)));
     const { user } = setup({ createAction });
     await user.click(screen.getByTestId("new-category-button"));
     expect(screen.getByRole("dialog", { name: "Nova categoria" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Receita")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("category-kind-income")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Nome"), "Aluguéis");
-    await user.click(screen.getByLabelText("Receita"));
     await user.click(screen.getByTestId("category-save"));
 
     expect(screen.getByTestId("category-save")).toBeDisabled();
     expect(screen.getByTestId("category-save")).toHaveTextContent("Salvando…");
     expect(createAction).toHaveBeenCalledWith({
       organizerId: ORGANIZER,
-      kind: "income",
+      kind: "expense",
       name: "Aluguéis",
     });
-    resolve(ok(category("Aluguéis", { kind: "income" })));
+    resolve(ok(category("Aluguéis")));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(section("income").getByText("Aluguéis")).toBeInTheDocument();
+    expect(section("expense").getByText("Aluguéis")).toBeInTheDocument();
     expect(screen.getByTestId("toast")).toHaveTextContent("Categoria criada.");
     expect(screen.getByTestId("new-category-button")).toHaveFocus();
   });

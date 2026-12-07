@@ -3,7 +3,7 @@
 // (contract 8). `balanceCents` may be negative; the screens show it with "−", never by color only.
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import type { OrganizerId } from "@/organizers/contracts/organizers-port.v1";
-import type { MonthRef } from "@/ledger/contracts/ledger-port.v1";
+import type { MonthRef } from "@/ledger/contracts/ledger-port.v2";
 
 export interface MonthlyOverviewPortV1 {
   /** Only organizers where the caller is an active member; others are silently left out. */

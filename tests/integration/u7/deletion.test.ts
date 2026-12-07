@@ -10,9 +10,11 @@ import { userProfile } from "@/platform/db/schema";
 import { eventBus } from "@/platform/events/registry";
 import { adminSql, appServerSql, liveSession, type Sql } from "../support/db";
 import {
+  addSource,
   arrangeExpense,
   arrangeIncomes,
   arrangeSplitCasa,
+  backdateOrganizer,
   leftoversOf,
   type SplitCasa,
 } from "../support/income-split";
@@ -41,15 +43,16 @@ afterAll(async () => {
 });
 
 /**
- * Ana owns "Casa" with Beto (incomes, a split expense, a purchase on Ana's card), is alone in
- * "Viagem", has her Pessoal, an acceptance, and a pending invitation to her email elsewhere.
+ * Ana owns "Casa" with Beto (consents and profile income sources, a split expense, a purchase on
+ * Ana's card), is alone in "Viagem", has her Pessoal, an acceptance, and a pending invitation to
+ * her email elsewhere.
  */
 async function arrangeAccount() {
   const casa = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto"]);
   const [ana, beto] = casa.members as [SplitCasa["members"][0], SplitCasa["members"][0]];
   const month = await currentMonth(admin);
   const past = shiftMonth(month, -1);
-  await arrangeIncomes(appServer, casa, [{ month: past, amounts: [300_000, 200_000] }]);
+  await arrangeIncomes(appServer, casa, past, [300_000, 200_000]);
   await arrangeExpense(admin, casa, { month: past, amountCents: 90_000 });
   const cardId = await arrangeCard(appServer, ana.person, { closingDay: 5 });
   const purchaseId = await arrangePurchase(appServer, ana.person, {
@@ -122,8 +125,15 @@ describe("account deletion (F8; BR21.17–BR21.19)", () => {
     const [owner] = await admin`select id from app.membership
                                 where organizer_id = ${a.casa.organizerId} and role = 'owner' and status = 'active'`;
     expect(owner?.id).toBe(a.beto.membershipId);
-    // Her incomes and preference in Casa are deleted; the purchase stays without the card.
-    expect(await leftoversOf(admin, a.ana.membershipId)).toEqual({ incomes: 0, settings: 0 });
+    // Her preference in Casa and her income sources are deleted (intent 261206 BR5.4); the
+    // purchase stays without the card.
+    expect(await leftoversOf(admin, a.ana.membershipId, a.ana.person.id)).toEqual({
+      settings: 0,
+      sources: 0,
+    });
+    expect(await leftoversOf(admin, a.beto.membershipId, a.beto.person.id)).toMatchObject({
+      sources: 1,
+    });
     const [purchase] =
       await admin`select card_id from app.installment_purchase where id = ${a.purchaseId}`;
     expect(purchase).toEqual({ card_id: null });
@@ -193,7 +203,10 @@ describe("account deletion (F8; BR21.17–BR21.19)", () => {
     expect(
       await admin`select 1 from app.organizer where id = ${a.viagem.organizerId}`,
     ).toHaveLength(1);
-    expect(await leftoversOf(admin, a.ana.membershipId)).toEqual({ incomes: 1, settings: 1 });
+    expect(await leftoversOf(admin, a.ana.membershipId, a.ana.person.id)).toEqual({
+      settings: 1,
+      sources: 1,
+    });
     expect(await sharedTotals(admin, a.casa.organizerId)).toEqual(totalsBefore);
   });
 
@@ -238,34 +251,39 @@ describe("volume (NFR1.26)", () => {
                        ${ana.space.membershipId}, gen_random_uuid()
                 from generate_series(1, 10000) as g`;
 
-    // 5 shared organizers owned by her, each with one partner, both reporting income in the 24
-    // closed months, and split expenses: her exit freezes the 24 months of each one.
+    // 5 shared organizers owned by her, created 24 months ago, each with one partner; both gave
+    // the consent and have a profile income source from the first of the 24 closed months
+    // (intent 261206: the income belongs to the person), and split expenses in every one of them:
+    // her exit freezes the 24 months of each one.
+    await addSource(appServer, ana, { startMonth: months[0]!, amountCents: 500_000 });
     const sharedIds: string[] = [];
     for (let index = 0; index < 5; index++) {
       const shared = await arrangeShared(appServer, ana, `Casa ${index}`);
       sharedIds.push(shared.organizerId);
+      await backdateOrganizer(admin, shared.organizerId, months[0]!);
       const partner = await arrangeNamedPerson(appServer, admin, `p${index}`, `Membro ${index}`);
       const partnerMembershipId = await arrangeMember(admin, shared.organizerId, partner);
+      await addSource(appServer, partner, {
+        startMonth: months[0]!,
+        amountCents: 100_000 + index * 50_000,
+      });
       const categoryId = randomUUID();
       await admin`insert into app.category (id, organizer_id, name, kind, is_default, sort_order)
                   values (${categoryId}, ${shared.organizerId}, 'Moradia', 'expense', true, 0)`;
       const ids = [shared.ownerMembershipId, partnerMembershipId];
       await admin`insert into app.income_sharing_settings (membership_id, organizer_id)
                   select unnest(${ids}::uuid[]), ${shared.organizerId}`;
-      await admin`insert into app.monthly_income (organizer_id, membership_id, month, amount_cents)
-                  select ${shared.organizerId}, m.id, mo.month, 100000 + (random() * 900000)::int
-                  from unnest(${ids}::uuid[]) as m(id), unnest(${months}::text[]) as mo(month)`;
       await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                                occurred_on, author_membership_id, idempotency_key,
                                                split_mode)
                   select ${shared.organizerId}, 'expense', 1 + (random() * 50000)::int, ${categoryId},
-                         (${`${months[0]}-01`}::date + (g % 720)),
+                         (${`${months[0]}-10`}::date + make_interval(months => g % 24))::date,
                          (${ids}::uuid[])[1 + g % 2], gen_random_uuid(),
                          'split'
                   from generate_series(0, 199) as g`;
     }
     await admin.unsafe("vacuum analyze app.transaction");
-    await admin.unsafe("vacuum analyze app.monthly_income");
+    await admin.unsafe("vacuum analyze app.income_source_amount");
 
     const started = performance.now();
     const result = await deleteAccountFor(ana, { confirmation: "EXCLUIR" });

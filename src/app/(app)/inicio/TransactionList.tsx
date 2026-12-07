@@ -64,7 +64,6 @@ export function TransactionList({
                 key={item.transactionId}
                 categoryName={item.categoryName}
                 amountCents={item.amountCents}
-                kind={item.kind}
                 dateLabel={group.label}
                 author={item.author}
                 description={item.description}

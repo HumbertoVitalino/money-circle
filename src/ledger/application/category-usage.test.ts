@@ -51,29 +51,25 @@ async function setup() {
 }
 
 describe("getCategoryUsage (BR7.2)", () => {
-  it("counts the caller's own records over the whole history, by kind", async () => {
+  it("counts the caller's own expense records over the whole history (intent 261206: no kind)", async () => {
     const { organizerId, ledgerFor, add } = await setup();
     add(MARKET);
     add(MARKET, undefined, "2020-01-31");
     add(PET);
     add(PET, randomUUID()); // another member's
-    expect(await ledgerFor(ANA).getCategoryUsage(organizerId, "expense")).toEqual({
+    expect(await ledgerFor(ANA).getCategoryUsage(organizerId)).toEqual({
       ok: true,
       value: [
         { categoryId: MARKET, uses: 2 },
         { categoryId: PET, uses: 1 },
       ],
     });
-    expect(await ledgerFor(ANA).getCategoryUsage(organizerId, "income")).toEqual({
-      ok: true,
-      value: [],
-    });
   });
 
   it("answers NOT_FOUND to a non-member (BR8.1)", async () => {
     const { organizerId, ledgerFor, add } = await setup();
     add(MARKET);
-    expect(await ledgerFor(BETO).getCategoryUsage(organizerId, "expense")).toEqual({
+    expect(await ledgerFor(BETO).getCategoryUsage(organizerId)).toEqual({
       ok: false,
       error: { code: "NOT_FOUND", reason: "organizer.not_found" },
     });

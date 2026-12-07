@@ -1,15 +1,15 @@
-// Ledger application: LedgerPortV1 (contract 3), bound to the caller.
-// U1: listMonthTransactions, most recent first, 50 per page, by opaque cursor (BR4.8, NFR1.4),
-//     with the marks "recorrente" and "n/N" since U4 (BR14.8).
-// U2: getCategoryUsage, the caller's own uses of each category (BR7.2).
-// U3: countOrganizerTransactions, for the delete confirmation (BR12.1).
-// U4: ensureMonth, the month totals, the totals per category and per month, the export and the
-//     split expenses (BR14.9, BR15.6, BR15.8). Every read of a period ensures its month first.
-// U5: the first and last month of the export and the totals of many organizers in one grouped
-//     query, each checking the caller's active membership of every id (BR19.7, BR19.8).
-// U6: getSplitExpensesTotal sums the expenses marked "split" (BR20.7, BR20.8); the list carries
-//     the mark in TransactionViewV1.splitMode.
-import type { LedgerPortV1, MonthTotalsV1 } from "@/ledger/contracts/ledger-port.v1";
+// Ledger application: LedgerPortV2 (contract 2 of intent 261206), bound to the caller. The V2 is
+// the V1 of the first delivery without incomes (U1): `kind` left the views, the totals carry only
+// expenses and getCategoryUsage has no kind.
+// listMonthExpenses: most recent first, 50 per page, by opaque cursor (BR4.8, NFR1.4), with the
+//   marks "recorrente" and "n/N" (BR14.8) and the split mark (BR20.7).
+// getCategoryUsage: the caller's own uses of each category (BR7.2).
+// countOrganizerTransactions: for the delete confirmation (BR12.1).
+// ensureMonth, the month totals, the totals per category and per month, the export and the split
+//   expenses (BR14.9, BR15.6, BR15.8, BR20.8). Every read of a period ensures its month first.
+// The first and last month of the export and the totals of many organizers in one grouped query,
+//   each checking the caller's active membership of every id (BR19.7, BR19.8).
+import type { LedgerPortV2, MonthTotalsV2 } from "@/ledger/contracts/ledger-port.v2";
 import { decodeCursor, encodeCursor, MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import type { RecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
 import type { TransactionRepository } from "@/ledger/infrastructure/transaction-repository";
@@ -24,10 +24,10 @@ import {
   monthRange,
 } from "@/shared-kernel/month-ref";
 import { notFound, ok, validation } from "@/shared-kernel/result";
-import { toTransactionView } from "./record-transaction";
+import { toExpenseView } from "./record-transaction";
 
-export type LedgerPortU2 = Pick<LedgerPortV1, "listMonthTransactions" | "getCategoryUsage">;
-export type LedgerPortU3 = LedgerPortU2 & Pick<LedgerPortV1, "countOrganizerTransactions">;
+export type LedgerPortU2 = Pick<LedgerPortV2, "listMonthExpenses" | "getCategoryUsage">;
+export type LedgerPortU3 = LedgerPortU2 & Pick<LedgerPortV2, "countOrganizerTransactions">;
 
 /** The longest range of getMonthlyTotals and of the export: 10 years of months. */
 export const MAX_RANGE_MONTHS = 120;
@@ -46,7 +46,7 @@ export interface LedgerPortDeps {
   onEnsured?: (written: number, durationMs: number) => void;
 }
 
-export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV1 {
+export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV2 {
   const now = deps.now ?? (() => new Date());
 
   async function member(organizerId: string): Promise<Result<void>> {
@@ -85,19 +85,18 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV1 {
       return ok({ count: await deps.transactions.countOrganizerTransactions(organizerId) });
     },
 
-    async getCategoryUsage(organizerId, kind) {
+    async getCategoryUsage(organizerId) {
       const membership = await deps.organizers.requireActiveMembership(organizerId);
       if (!membership.ok) return membership;
       return ok(
         await deps.transactions.countByCategory({
           organizerId,
           authorMembershipId: membership.value.membershipId,
-          kind,
         }),
       );
     },
 
-    async listMonthTransactions(organizerId, month, page) {
+    async listMonthExpenses(organizerId, month, page) {
       const allowed = await member(organizerId);
       if (!allowed.ok) return allowed;
       if (!isMonthRef(month)) return validation("month", "month.invalid");
@@ -127,7 +126,7 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV1 {
               transactionId: last.transactionId,
             })
           : null;
-      return ok({ items: items.map(toTransactionView), nextCursor });
+      return ok({ items: items.map(toExpenseView), nextCursor });
     },
 
     async getMonthTotals(organizerId, month) {
@@ -155,18 +154,18 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV1 {
       if (!range.ok) return range;
       await ensure(organizerId, to);
       const sums = await deps.transactions.sumByMonth({ organizerId, ...range.value });
-      const byMonth = new Map<string, MonthTotalsV1>(
-        sums.map((s) => [s.month, { incomeCents: s.incomeCents, expenseCents: s.expenseCents }]),
+      const byMonth = new Map<string, MonthTotalsV2>(
+        sums.map((s) => [s.month, { expenseCents: s.expenseCents }]),
       );
       return ok(
         monthRange(from, to).map((month) => ({
           month,
-          ...(byMonth.get(month) ?? { incomeCents: 0, expenseCents: 0 }),
+          ...(byMonth.get(month) ?? { expenseCents: 0 }),
         })),
       );
     },
 
-    async listTransactionsForExport(organizerIds, from, to) {
+    async listExpensesForExport(organizerIds, from, to) {
       const ids = [...new Set(organizerIds)];
       for (const organizerId of ids) {
         const allowed = await member(organizerId);
@@ -178,7 +177,7 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV1 {
       const current = monthOf(now());
       for (const organizerId of ids) await ensure(organizerId, current);
       const rows = await deps.transactions.listForExport({ organizerIds: ids, ...range.value });
-      return ok(rows.map(toTransactionView));
+      return ok(rows.map(toExpenseView));
     },
 
     async getSplitExpensesTotal(organizerId, month) {
@@ -217,14 +216,10 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV1 {
       const sums = await deps.transactions.sumByOrganizer(ids, fromDate, toDate);
       const byOrganizer = new Map(sums.map((s) => [s.organizerId, s]));
       return ok(
-        ids.map((organizerId) => {
-          const found = byOrganizer.get(organizerId);
-          return {
-            organizerId,
-            incomeCents: found?.incomeCents ?? 0,
-            expenseCents: found?.expenseCents ?? 0,
-          };
-        }),
+        ids.map((organizerId) => ({
+          organizerId,
+          expenseCents: byOrganizer.get(organizerId)?.expenseCents ?? 0,
+        })),
       );
     },
   };

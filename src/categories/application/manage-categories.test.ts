@@ -65,7 +65,7 @@ describe("create (F2)", () => {
 
   it("refuses a repeated name ignoring case and accents, and says when it is archived", async () => {
     const { ana, organizerId, store } = await setup();
-    const create = (name: string, kind: "expense" | "income" = "expense") =>
+    const create = (name: string, kind: "expense" = "expense") =>
       createCategory({ organizerId, kind, name }, ana);
     expect(await create("alimentacao")).toEqual(conflict("category.duplicate"));
     await create("Pet");
@@ -73,12 +73,13 @@ describe("create (F2)", () => {
     await archiveCategory({ organizerId, categoryId: pet.categoryId }, ana);
     expect(await create("PET")).toEqual(conflict("category.duplicateArchived"));
     expect(pet.archivedAt).not.toBeNull();
-    // The same name in the other kind is another category.
-    expect(await create("Pet", "income")).toMatchObject({ ok: true });
     expect(await create("   ")).toMatchObject({ error: { reason: "category.nameRequired" } });
-    expect(await create("x", "other" as "income")).toMatchObject({
-      error: { code: "VALIDATION", reason: "category.kindInvalid" },
-    });
+    // Intent 261206, U1 (BR4.1): an income category, or any other kind, is refused.
+    for (const kind of ["income", "other"]) {
+      expect(await create("x", kind as "expense")).toMatchObject({
+        error: { code: "VALIDATION", reason: "category.kindInvalid" },
+      });
+    }
   });
 
   it("answers CONFLICT when another request takes the name meanwhile (NFR9.9)", async () => {
@@ -160,18 +161,13 @@ describe("archive and restore (F4, F5)", () => {
         fields: [{ field: "categoryId", reason: "category.fixed" }],
       },
     };
-    for (const kind of ["expense", "income"]) {
-      const input = { organizerId, categoryId: stored("Outras", kind).categoryId };
-      expect(await renameCategory({ ...input, name: "Diversos" }, ana)).toEqual(fixed);
-      expect(await archiveCategory(input, ana)).toEqual(fixed);
-      expect(await restoreCategory(input, ana)).toEqual(fixed);
-      expect(stored("Outras", kind).archivedAt).toBeNull();
-    }
+    const input = { organizerId, categoryId: stored("Outras").categoryId };
+    expect(await renameCategory({ ...input, name: "Diversos" }, ana)).toEqual(fixed);
+    expect(await archiveCategory(input, ana)).toEqual(fixed);
+    expect(await restoreCategory(input, ana)).toEqual(fixed);
+    expect(stored("Outras").archivedAt).toBeNull();
     const listed = await listCategories(organizerId, ana);
-    expect(listed.ok && listed.value.filter((c) => c.fixed).map((c) => c.name)).toEqual([
-      "Outras",
-      "Outras",
-    ]);
+    expect(listed.ok && listed.value.filter((c) => c.fixed).map((c) => c.name)).toEqual(["Outras"]);
   });
 });
 

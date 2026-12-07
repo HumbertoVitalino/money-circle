@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIncomeRepository } from "@/income-split/infrastructure/income-repository";
 import { createSharingSettingsRepository } from "@/income-split/infrastructure/sharing-settings-repository";
 import { createSplitRepository } from "@/income-split/infrastructure/split-repository";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
 import { createRecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
 import { createTransactionRepository } from "@/ledger/infrastructure/transaction-repository";
+import { createIncomeSourceRepository } from "@/personal-income/infrastructure/income-source-repository";
 import { closeDatabase } from "@/platform/db/client";
 import { type PersonTx, withPersonTransaction } from "@/platform/db/person-transaction";
 import { monthBounds } from "@/shared-kernel/month-ref";
@@ -21,9 +21,10 @@ import {
 } from "../support/income-split";
 import { arrangeCard, currentMonth, monthsBetween, shiftMonth } from "../support/ledger";
 
-// NFR9.27, NFR1.21, NFR1.22, NFR10.14 and BR20.7: the U6 repositories and the Ledger's split mark
-// against the local Supabase, with the volumes of the NFR design inserted in bulk by the
-// migration owner and VACUUM ANALYZE before measuring.
+// NFR9.27, NFR1.21, NFR10.14 and BR20.7: the U6 repositories and the Ledger's split mark against
+// the local Supabase, with the volumes of the NFR design inserted in bulk by the migration owner
+// and VACUUM ANALYZE before measuring. The write of an income (NFR1.22) became the write of a
+// profile source, measured in tests/integration/u1-income/performance.test.ts (intent 261206).
 const admin = adminSql();
 const appServer = appServerSql();
 
@@ -50,49 +51,18 @@ function p95(samples: number[]): number {
   return sorted[Math.ceil(sorted.length * 0.95) - 1]!;
 }
 
-describe("income and preference repositories (NFR9.27, BR20.4, BR20.5)", () => {
-  it("saving the same month twice keeps one row with the last amount and the first report", async () => {
-    await as(ana, (tx) =>
-      createSharingSettingsRepository(tx).create({
-        membershipId: ana.membershipId,
-        organizerId: casa.organizerId,
-        visibility: "proportion",
-      }),
-    );
-    const first = await as(ana, (tx) =>
-      createIncomeRepository(tx).save({
-        organizerId: casa.organizerId,
-        membershipId: ana.membershipId,
-        month,
-        amountCents: 600_000,
-      }),
-    );
-    const second = await as(ana, (tx) =>
-      createIncomeRepository(tx).save({
-        organizerId: casa.organizerId,
-        membershipId: ana.membershipId,
-        month,
-        amountCents: 650_000,
-      }),
-    );
-    expect(second).toMatchObject({ incomeId: first.incomeId, amountCents: 650_000 });
-    expect(second.reportedAt).toBe(first.reportedAt);
-    const own = await as(ana, (tx) =>
-      createIncomeRepository(tx).findOwn(ana.membershipId, [shiftMonth(month, -1), month]),
-    );
-    expect(own.map((i) => [i.month, i.amountCents])).toEqual([[month, 650_000]]);
-  });
-
-  it("reads, changes and keeps the own preference; creating again changes nothing", async () => {
+// Since intent 261206 (U1) the income is the person's profile income: its repository has its own
+// tests (tests/integration/u1-income/repositories.test.ts); here the preference of the organizer.
+describe("preference repository (NFR9.27, BR20.5; intent 261206 BR3.1, BR3.2)", () => {
+  it("reads, changes and keeps the own preference; giving the consent again changes nothing", async () => {
     const repo = (tx: PersonTx) => createSharingSettingsRepository(tx);
+    const consent = () =>
+      as(ana, (tx) =>
+        repo(tx).giveConsent({ membershipId: ana.membershipId, organizerId: casa.organizerId }),
+      );
+    expect(await consent()).toBe(true);
     expect(await as(ana, (tx) => repo(tx).updateVisibility(ana.membershipId, "amount"))).toBe(true);
-    await as(ana, (tx) =>
-      repo(tx).create({
-        membershipId: ana.membershipId,
-        organizerId: casa.organizerId,
-        visibility: "proportion",
-      }),
-    );
+    expect(await consent()).toBe(false);
     const own = await as(ana, (tx) => repo(tx).findOwn(ana.membershipId));
     expect(own).toMatchObject({ visibility: "amount", organizerId: casa.organizerId });
     expect(own?.consentAcceptedAt).toBeInstanceOf(Date);
@@ -179,7 +149,6 @@ describe("the Ledger's split mark (BR20.7)", () => {
       amountCents: 2_000,
       splitMode: "individual",
     });
-    await arrangeExpense(admin, other, { month: past, amountCents: 4_000, kind: "income" });
     await arrangeExpense(admin, other, { month, amountCents: 8_000 });
     const total = await as(other.members[1]!, (tx) =>
       createTransactionRepository(tx).sumSplitExpenses({
@@ -196,21 +165,22 @@ describe("the database and the SharedKernel split alike (performance-design.md)"
     const trio = await arrangeSplitCasa(appServer, admin, ["Ana", "Beto", "Caio"]);
     const past = shiftMonth(month, -1);
     const amounts = [333_333, 333_333, 123_457];
-    await arrangeIncomes(appServer, trio, [{ month: past, amounts }]);
+    await arrangeIncomes(appServer, trio, past, amounts);
     await arrangeExpense(admin, trio, { month: past, amountCents: 100_003 });
     const answer = await as(trio.members[0]!, (tx) =>
       createSplitRepository(tx).monthSplit(trio.organizerId, past),
     );
-    const reported = await admin<{ membership_id: string; reported_at: string }[]>`
-      select membership_id, to_char(reported_at at time zone 'UTC',
-                                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as reported_at
-      from app.monthly_income where organizer_id = ${trio.organizerId} and month = ${past}`;
+    const consents = await admin<{ membership_id: string; consent_accepted_at: string }[]>`
+      select membership_id, to_char(consent_accepted_at at time zone 'UTC',
+                                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as consent_accepted_at
+      from app.income_sharing_settings where organizer_id = ${trio.organizerId}`;
     const expected = splitProportionally(
       100_003,
       trio.members.map((m, index) => ({
         id: m.membershipId,
         incomeCents: amounts[index]!,
-        reportedAt: reported.find((r) => r.membership_id === m.membershipId)!.reported_at,
+        consentAcceptedAt: consents.find((r) => r.membership_id === m.membershipId)!
+          .consent_accepted_at,
       })),
     );
     expect(answer.status).toBe("complete");
@@ -235,13 +205,23 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
       Array.from({ length: 10 }, (_, i) => `Pessoa ${i}`),
     );
     const ids = big.members.map((m) => m.membershipId);
+    const people = big.members.map((m) => m.person.id);
     const months = fiveYears();
     await admin`insert into app.income_sharing_settings (membership_id, organizer_id)
                 select unnest(${ids}::uuid[]), ${big.organizerId}`;
-    // 5 years of incomes of the 10 members.
-    await admin`insert into app.monthly_income (organizer_id, membership_id, month, amount_cents)
-                select ${big.organizerId}, m.id, mo.month, 100000 + (random() * 900000)::int
-                from unnest(${ids}::uuid[]) as m(id), unnest(${months}::text[]) as mo(month)`;
+    // Intent 261206: two profile sources of each of the 10 members since 5 years ago, with a
+    // change of the amount every year.
+    await admin`
+      with s as (
+        insert into app.income_source (person_id, name, start_month)
+        select p.id, 'Fonte ' || g, ${`${months[0]}-01`}::date
+        from unnest(${people}::uuid[]) as p(id), generate_series(1, 2) as g
+        returning id, start_month
+      )
+      insert into app.income_source_amount (source_id, from_month, amount_cents)
+      select s.id, (s.start_month + make_interval(years => y))::date,
+             100000 + (random() * 900000)::int
+      from s, generate_series(0, 4) as y`;
     // 10.000 transactions in the organizer, mostly split expenses.
     await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id,
                                              occurred_on, author_membership_id, idempotency_key,
@@ -250,21 +230,8 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
                        current_date - (g % 1800), ${ids[0]!}, gen_random_uuid(),
                        case when g % 5 = 0 then 'individual' else 'split' end
                 from generate_series(1, 10000) as g`;
-    // Other organizers in the table, as in production: ended members' incomes of 40 organizers.
-    await admin`
-      with o as (
-        insert into app.organizer (name, kind)
-        select 'Outro ' || g, 'shared' from generate_series(1, 40) as g
-        returning id
-      ), m as (
-        insert into app.membership (organizer_id, role, status, ended_at)
-        select o.id, 'member', 'ended', now() from o, generate_series(1, 10)
-        returning id, organizer_id
-      )
-      insert into app.monthly_income (organizer_id, membership_id, month, amount_cents)
-      select m.organizer_id, m.id, mo.month, 100000
-      from m, unnest(${months}::text[]) as mo(month)`;
-    await admin.unsafe("vacuum analyze app.monthly_income");
+    await admin.unsafe("vacuum analyze app.income_source");
+    await admin.unsafe("vacuum analyze app.income_source_amount");
     await admin.unsafe("vacuum analyze app.income_sharing_settings");
     await admin.unsafe("vacuum analyze app.transaction");
   });
@@ -279,10 +246,7 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
         if (await series.hasSeriesBehind(big.organizerId, month)) {
           await series.ensureMonth(big.organizerId, month);
         }
-        await createIncomeRepository(tx).findOwn(reader.membershipId, [
-          shiftMonth(month, -1),
-          month,
-        ]);
+        await createIncomeSourceRepository(tx).monthTotals(month, month);
         await createSharingSettingsRepository(tx).findOwn(reader.membershipId);
         return createSplitRepository(tx).monthSplit(big.organizerId, month);
       });
@@ -293,33 +257,9 @@ describe("volume (NFR1.21, NFR1.22, NFR10.14)", () => {
     expect(p95(samples)).toBeLessThan(400);
   });
 
-  it("saves an income in up to 300 ms (NFR1.22)", async () => {
-    const writer = big.members[5]!;
-    const samples: number[] = [];
-    for (let i = 0; i < 20; i += 1) {
-      const started = performance.now();
-      await as(writer, (tx) =>
-        createIncomeRepository(tx).save({
-          organizerId: big.organizerId,
-          membershipId: writer.membershipId,
-          month,
-          amountCents: 500_000 + i,
-        }),
-      );
-      samples.push(performance.now() - started);
-    }
-    expect(p95(samples)).toBeLessThan(300);
-  });
-
-  it("reads the incomes and the split total by their indexes (NFR10.14)", async () => {
+  it("reads the split total by its index (NFR10.14)", async () => {
     const explain = async (text: string, params: unknown[]) =>
       JSON.stringify(await admin.unsafe(`explain (format json) ${text}`, params as never[]));
-    const incomes = await explain(
-      `select i.membership_id, i.amount_cents from app.monthly_income i
-       where i.organizer_id = $1 and i.month = $2`,
-      [big.organizerId, month],
-    );
-    expect(incomes).toContain("monthly_income_organizer_month_idx");
     const total = await explain(
       `select coalesce(sum(t.amount_cents), 0) from app.transaction t
        where t.organizer_id = $1 and t.occurred_on >= $2::date and t.occurred_on < $3::date

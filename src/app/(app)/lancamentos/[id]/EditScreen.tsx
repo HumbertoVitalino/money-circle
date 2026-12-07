@@ -127,9 +127,9 @@ export function EditScreen(props: EditScreenProps) {
   const [description, setDescription] = useState(initial.description);
   const [count, setCount] = useState(initial.count);
   const [cardId, setCardId] = useState("");
-  // U6 (BR20.7): "Dividida / Individual", only on an expense where the split exists.
+  // U6 (BR20.7): "Dividida / Individual", only where the split exists (every line is an expense
+  // since intent 261206, U1).
   const splitShown =
-    tx.kind === "expense" &&
     tx.splitMode !== null &&
     hasSplit({ organizerKind: organizer.kind, activeMemberCount: organizer.activeMemberCount });
   const initialSplit: SplitMode = tx.splitMode ?? "split";
@@ -302,8 +302,9 @@ export function EditScreen(props: EditScreenProps) {
           </section>
         ) : null}
 
+        {/* Intent 261206, U1 (AC1.5.2): a gasto, with no way to turn it into an entrada. */}
         <p className="text-[13px] font-medium" data-testid="edit-kind">
-          {tx.kind === "income" ? "Entrada" : "Saída"} · {organizer.name}
+          Gasto · {organizer.name}
         </p>
 
         <AmountField

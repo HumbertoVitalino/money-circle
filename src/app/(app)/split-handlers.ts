@@ -1,14 +1,14 @@
-// The Divisão, server side (U6): another month, the income, the visibility and the consent
-// withdrawal. Each one checks the origin and the session first (the proxy already checks the
-// origin, NFR14.2, NFR14.7), validates its input with a schema at the boundary and is logged and
-// measured with its own code (split.view, income.save, income.visibility,
-// income.consent_withdraw), never with an income, a proportion, a share, a name or an id
-// (NFR7.14, NFR13.13). Amounts are integer cents.
+// The Divisão, server side (U6; intent 261206 U1): another month, the consent, the visibility and
+// the consent withdrawal. The income itself is recorded in Perfil > Rendimentos. Each one checks
+// the origin and the session first (the proxy already checks the origin, NFR14.2, NFR14.7),
+// validates its input with a schema at the boundary and is logged and measured with its own code
+// (split.view, split.consent, income.visibility, income.consent_withdraw), never with an income,
+// a proportion, a share, a name or an id (NFR7.14, NFR13.13; intent 261206 NFR7.3).
 import { z } from "zod";
 import {
   chooseVisibilityFor,
+  giveConsentFor,
   loadSplitMonthFor,
-  saveIncomeFor,
   SPLIT_ROUTES,
   withdrawConsentFor,
 } from "@/app/_server/income-split-use-cases";
@@ -23,12 +23,6 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const visibility = z.enum(["proportion", "amount"]);
 const organizer = z.object({ organizerId: z.uuid() });
 const monthInput = organizer.extend({ month });
-const incomeInput = organizer.extend({
-  month,
-  amountCents: z.number().int(),
-  visibility: visibility.optional(),
-  acceptConsent: z.boolean().optional(),
-});
 const visibilityInput = organizer.extend({ visibility });
 
 const invalidInput = {
@@ -66,15 +60,14 @@ export const handleSplitMonth = handle<z.infer<typeof monthInput>, SplitView>(
   (session, input, correlationId) => loadSplitMonthFor(session, input, { correlationId }),
 );
 
-/** F1: "Salvar" of the income dialog (BR20.3, BR20.6, NFR9.27). */
-export const handleSaveIncome = handle<
-  z.infer<typeof incomeInput>,
-  { month: string; amountCents: number; visibility: IncomeVisibility }
->(SPLIT_ROUTES.save, incomeInput, (session, input, correlationId) =>
-  saveIncomeFor(session, input, { correlationId }),
+/** F6, BR3.1: "Usar minha renda nesta Divisão" (the consent, with "só a proporção"). */
+export const handleGiveConsent = handle<z.infer<typeof organizer>, { created: boolean }>(
+  SPLIT_ROUTES.consent,
+  organizer,
+  (session, input, correlationId) => giveConsentFor(session, input, { correlationId }),
 );
 
-/** BR20.5: "Só a proporção" or "O valor". */
+/** F8, BR3.2: "Só a proporção" or "O valor". */
 export const handleChooseVisibility = handle<
   z.infer<typeof visibilityInput>,
   { visibility: IncomeVisibility }

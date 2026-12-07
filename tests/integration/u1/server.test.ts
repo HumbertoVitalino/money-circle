@@ -157,7 +157,8 @@ describe("confirmation link (R-08, AC1.1.1, AC1.5.1)", () => {
       name: "Pessoal",
       kind: "personal",
       owners: 1,
-      categories: 15,
+      // Intent 261206 (BR4.1): the 10 expense categories, no income ones.
+      categories: 10,
     });
   });
 
@@ -272,7 +273,7 @@ describe("recordTransaction (F4, AC4.8.1, AC4.8.3)", () => {
     );
     expect(result).toMatchObject({
       ok: true,
-      value: { amountCents: 5000, categoryName: "Alimentação", kind: "expense" },
+      value: { amountCents: 5000, categoryName: "Alimentação" },
     });
     await vi.waitFor(async () => {
       const metrics =
@@ -405,7 +406,7 @@ describe("activation is all or nothing (NFR9.3)", () => {
       select (select count(*)::int from app.organizer where personal_owner_id = ${person.id}) as organizers,
              (select count(*)::int from app.category c join app.organizer o on o.id = c.organizer_id
                where o.personal_owner_id = ${person.id}) as categories`;
-    expect(counts).toEqual({ organizers: 1, categories: 15 });
+    expect(counts).toEqual({ organizers: 1, categories: 10 });
   });
 });
 

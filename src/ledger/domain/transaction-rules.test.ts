@@ -13,10 +13,18 @@ import {
 } from "./transaction-rules";
 
 describe("BR14.1 kind", () => {
-  it("accepts Saída and Entrada only", () => {
+  it("accepts only Saída; an income is refused with VALIDATION (BR4.1, AC1.5.2)", () => {
     expect(validateKind("expense")).toEqual({ ok: true, value: "expense" });
-    expect(validateKind("income")).toEqual({ ok: true, value: "income" });
+    expect(validateKind("income")).toEqual({
+      ok: false,
+      error: {
+        code: "VALIDATION",
+        reason: "kind.expenseOnly",
+        fields: [{ field: "kind", reason: "kind.expenseOnly" }],
+      },
+    });
     expect(validateKind("transfer")).toMatchObject({ error: { reason: "kind.invalid" } });
+    expect(validateKind(undefined)).toMatchObject({ error: { code: "VALIDATION" } });
   });
 });
 
@@ -131,14 +139,12 @@ describe("BR4.6 idempotency comparison", () => {
     expect(isSameRecord(base, { ...base })).toBe(true);
   });
 
-  it.each([
-    { amountCents: 5001 },
-    { categoryId: "d" },
-    { organizerId: "p" },
-    { kind: "income" as const },
-  ])("is a different record when %j changes", (change) => {
-    expect(isSameRecord(base, { ...base, ...change })).toBe(false);
-  });
+  it.each([{ amountCents: 5001 }, { categoryId: "d" }, { organizerId: "p" }])(
+    "is a different record when %j changes",
+    (change) => {
+      expect(isSameRecord(base, { ...base, ...change })).toBe(false);
+    },
+  );
 });
 
 describe("month list cursor", () => {

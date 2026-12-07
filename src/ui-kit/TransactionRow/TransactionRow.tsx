@@ -1,8 +1,9 @@
 // One line of the month list (BR4.11, TransactionRow of the design system): category icon,
-// the description or the category name, metadata and the amount with an explicit sign (− U+2212
-// for expenses, never red; + for incomes). The author is shown only in shared organizers. U4: the
-// marks "recorrente" and "n/N" in the metadata (BR14.8), the description as the main text with the
-// category in the metadata (interaction-spec), and the whole line as a link to the edit screen.
+// the description or the category name, metadata and the amount with an explicit sign (− U+2212,
+// never red). Since intent 261206 (U1: BR4.1) every line is an expense: an organizer holds no
+// income. The author is shown only in shared organizers. U4: the marks "recorrente" and "n/N" in
+// the metadata (BR14.8), the description as the main text with the category in the metadata
+// (interaction-spec), and the whole line as a link to the edit screen.
 import Link from "next/link";
 import { formatBRL, formatSignedBRL } from "@/shared-kernel/format-brl";
 import { cn } from "@/lib/utils";
@@ -11,7 +12,6 @@ import { CategoryIcon } from "./category-icon";
 export interface TransactionRowProps {
   categoryName: string;
   amountCents: number;
-  kind: "expense" | "income";
   /** Date label of the group ("Hoje", "Ontem", "dd/mm"), used for the screen reader text. */
   dateLabel: string;
   /** Only in shared organizers. */
@@ -37,7 +37,6 @@ function spokenAmount(cents: number): string {
 export function TransactionRow({
   categoryName,
   amountCents,
-  kind,
   dateLabel,
   author,
   marks = [],
@@ -51,7 +50,7 @@ export function TransactionRow({
   const label = [
     title,
     secondary,
-    `${kind === "expense" ? "menos" : "mais"} ${spokenAmount(amountCents)}`,
+    `menos ${spokenAmount(amountCents)}`,
     dateLabel,
     author ?? null,
     ...marks,
@@ -75,12 +74,9 @@ export function TransactionRow({
       <span
         data-testid="transaction-amount"
         title={formatBRL(amountCents)}
-        className={cn(
-          "shrink-0 text-right text-base leading-[22px] font-semibold whitespace-nowrap tabular-nums",
-          kind === "income" ? "text-income" : "text-expense",
-        )}
+        className="shrink-0 text-right text-base leading-[22px] font-semibold whitespace-nowrap text-expense tabular-nums"
       >
-        {formatSignedBRL(amountCents, kind)}
+        {formatSignedBRL(amountCents, "expense")}
       </span>
     </>
   );
@@ -98,9 +94,7 @@ export function TransactionRow({
         )}
       >
         {content}
-        <span className="sr-only">
-          , {kind === "expense" ? "menos" : "mais"} {spokenAmount(amountCents)}
-        </span>
+        <span className="sr-only">, menos {spokenAmount(amountCents)}</span>
       </Link>
     );
   }
