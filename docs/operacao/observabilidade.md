@@ -22,6 +22,7 @@ A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda
 - **Exportação sem arquivo:** uma falha da exportação aparece como `"route":"overview.export"` com `outcome` igual ao código do erro de domínio ou `unexpected` (com o `errorType`); a pessoa vê "Não foi possível exportar." e nenhum arquivo é entregue pela metade (NFR9.24).
 - **Códigos da U6:** `split.view` (a aba Divisão, inclusive a troca de mês), `income.save` (informar ou alterar a renda), `income.visibility` (quem vê o valor), `income.consent_withdraw` ("Parar de usar minha renda"), `transaction.split_mode` (a marca "Dividida / Individual" mudada sozinha na edição) e `split.freeze` (o congelamento dos meses fechados quando um membro sai, é removido, exclui a conta ou retira o consentimento). A linha de `split.freeze` traz em `count` só a quantidade de meses congelados naquela saída. Nenhum leva renda, proporção, cota, total dividido, nome, mês ou identificador de pessoa, participação ou organizador (NFR7.14, NFR13.13).
 - **Códigos da renda do perfil (intenção 261206, U1):** `income_source.create` (nova fonte), `income_source.change` (mudar o valor a partir do mês), `income_source.end` (encerrar a partir de um mês), `income_source.delete` (excluir a fonte) e `split.consent` (aceitar usar a renda do perfil numa Divisão). O `income.save` deixou de existir com a renda por participação; `split.view`, `income.visibility`, `income.consent_withdraw`, `transaction.split_mode` e `split.freeze` continuam. Nenhum leva valor, nome de fonte, mês, renda, proporção ou identificador de pessoa, fonte, participação ou organizador (NFR7.3).
+- **Códigos das entradas do mês (intenção 261206, U2):** `income_source.adjust` (salvar as entradas de um mês, todas as linhas de uma vez), `income_source.clear_adjustment` ("Voltar ao padrão" sozinho), `income_one_off.add` (lançar uma entrada avulsa) e `income_one_off.remove` (excluir uma entrada avulsa). Cada linha traz só o código e o `outcome` (`ok`, o código do erro de domínio ou `unexpected`); nenhuma leva valor, mês, data, nome de fonte, descrição ou identificador de pessoa, fonte ou entrada, e nenhuma sai como `unknown` (BR4.2, NFR7.9, NFR7.10). Para ver só as entradas avulsas nos registros da Vercel, filtre por `"route":"income_one_off.`.
 - **Congelamento que falhou:** o congelamento roda na mesma transação que encerra a participação; se ele falhar, a saída, a remoção ou a retirada do consentimento é desfeita e aparece como `"route":"membership.leave"`, `"membership.remove"` ou `"income.consent_withdraw"` com `outcome` igual a `unexpected` (com o `errorType`). Nada fica congelado pela metade (BR20.9, BR20.13).
 - **Códigos da U3:** `organizer.create`, `organizer.switch`, `organizer.delete`, `invitation.create`, `invitation.resend`, `invitation.cancel`, `invitation.open`, `invitation.accept`, `membership.leave`, `membership.remove` e `invitation.email_failed`. Nenhum leva email, nome, nome de organizador ou código de convite (NFR13.8).
 - **Falha de envio de convite:** a linha `invitation.email_failed` traz em `errorType` o tipo da falha do SMTP (`SmtpTimeout`, `SmtpAuth`, `SmtpRejected`, `SmtpUnavailable` ou `SmtpNotConfigured`) e o mesmo identificador de correlação da ação de convidar, para ligar a falha ao pedido.
@@ -136,6 +137,30 @@ order by day desc;
 ```
 
 A quantidade de meses de cada congelamento fica só na linha de registro (campo `count` de `"route":"split.freeze"`), não na métrica.
+
+#### Entradas do mês (intenção 261206, U2)
+
+```sql
+-- p95 do salvar das entradas de um mês, de "Voltar ao padrão" e das entradas avulsas (lançar e
+-- excluir), e quantas falharam, por dia, nos últimos 14 dias.
+select
+  day,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route in ('income_source.adjust', 'income_source.clear_adjustment'))
+    as p95_ajustes_ms,
+  percentile_cont(0.95) within group (order by duration_ms)
+    filter (where route like 'income_one_off.%') as p95_avulsas_ms,
+  count(*) filter (where route like 'income_one_off.%') as acoes_avulsas,
+  count(*) filter (where (route in ('income_source.adjust', 'income_source.clear_adjustment')
+                          or route like 'income_one_off.%')
+                     and outcome = 'unexpected') as erros_entradas
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+group by day
+order by day desc;
+```
+
+As metas de U2 (até 300 ms no servidor em 95% das vezes para abrir as entradas do mês, salvar, lançar e excluir uma avulsa e ler os totais de 12 meses, NFR1.10 a NFR1.12) são aplicadas nos testes de desempenho (`tests/integration/u2-income/performance.test.ts`), que rodam no CI. Em operação, o p95 é conferido por esta consulta, rodada à mão, sem alerta (R-02 da revisão da infraestrutura de U2): acima de 300 ms em `p95_ajustes_ms` ou `p95_avulsas_ms` por dois dias seguidos pede investigação.
 
 **Métrica de sucesso (NFR13.14, BR20.14, AC5.4.3).** Quantos organizadores têm dois meses seguidos com a divisão fechada. Um mês conta como fechado quando está congelado, ou quando todos os membros ativos hoje (2 ou mais) deram o consentimento no organizador e têm uma fonte de renda no perfil em vigor naquele mês (intenção 261206, U1), e o total dividido é maior que zero. A pessoa responsável pela operação roda a consulta no editor SQL do Supabase (ou pela CLI, como acima) com o papel do dono do banco, que contorna o Row Level Security; ela só lê e devolve apenas um número, sem renda, valor, nome ou identificador. Abrir a Divisão não grava nada para esta métrica. O teste de integração `tests/integration/u6/server.test.ts` roda a mesma consulta e confere que a resposta é só esse número.
 

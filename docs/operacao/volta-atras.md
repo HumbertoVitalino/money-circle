@@ -59,6 +59,16 @@ A migração da renda do perfil (intenção 261206, U1: `20261206151733_u1_incom
 - **Uma migração com defeito** segue a regra geral: uma migração nova corrige, pelo fluxo normal, e a conferência da homologação (Perfil > Rendimentos com o título "Como você recebe") precisa passar antes da promoção para `main`.
 - **A API de dados expondo o esquema `app`** para a publicação na conferência do Auth (`ambientes.md`, seção 7): corrija a lista de esquemas expostos no painel e rode o fluxo de novo. Não use a saída de emergência para isso: o esquema exposto deixaria as fontes de renda ao alcance da API pública.
 
+## Migração dos ajustes e avulsas (U2)
+
+A migração das entradas do mês (intenção 261206, U2: `20261207042226_u2_income_adjustments.sql`) só acrescenta: duas tabelas novas (`app.income_source_adjustment` e `app.income_one_off`, com Row Level Security ligado e forçado), a função `app.my_month_split_targets` e um corpo novo para `app.person_month_incomes`, `app.month_split`, `app.freeze_split_on_exit` e `app.delete_my_income_on_account_deletion`, com as mesmas assinaturas. Ela segue a regra das duas entregas e não apaga nada.
+
+- **Voltar o código pela Vercel funciona.** O código de U1 não lê as tabelas novas e continua funcionando com o banco de U2: Perfil > Rendimentos volta a mostrar só as fontes, sem a seção "Entradas do mês".
+- **O banco continua com o corpo de U2.** `app.person_month_incomes` continua usando os ajustes, então um ajuste já gravado continua valendo na Divisão daquele mês, sem aparecer na tela de U1 (R-01 da revisão da infraestrutura de U2). Isso é aceito durante a volta atrás: as entradas avulsas nunca entram na Divisão, e o ajuste volta a aparecer quando o código de U2 é publicado de novo. Se for preciso tirar o efeito dos ajustes antes disso, corrija com uma migração nova, pelo fluxo normal (uma migração aplicada nunca é editada nem apagada).
+- **Um mês congelado não muda** com a volta atrás: o congelamento guarda as proporções e as cotas daquele momento.
+- **A exclusão de conta** continua apagando os ajustes e as entradas avulsas da pessoa, pela função do banco, mesmo com o código de U1 publicado.
+- **Uma migração com defeito** segue a regra geral: uma migração nova corrige, e a conferência da homologação (a seção "Entradas do mês" em Perfil > Rendimentos) precisa passar antes da promoção para `main`.
+
 ## Exclusão de conta
 
 A exclusão de conta não tem volta por desenho. Uma restauração de backup é sempre seguida de `ops:redelete` (`backup.md`), para não trazer de volta quem se excluiu.
