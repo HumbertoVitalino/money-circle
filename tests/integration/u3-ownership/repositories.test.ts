@@ -144,7 +144,7 @@ describe("writes (BR1, BR2, BR3)", () => {
     const row = await recorded(forBeto());
     const seen = await as(beto.person, async (tx) => {
       const count = await repo(tx).answer("transaction", row.transactionId, "confirmed", 0);
-      const shares = await repo(tx).shareInputs(`${month}-01`, `${shiftMonth(month, 1)}-01`);
+      const shares = await repo(tx).shareInputs(month, month);
       return { count, rule: shares.find((s) => s.amountCents === 10_000 && s.rule === "full") };
     });
     expect(seen.count).toBe(1);
@@ -256,9 +256,7 @@ describe("share inputs (BR7.4)", () => {
     await put(lia, { ownership: "author", ownerMembershipId: null }, 2_000);
     await put(rui, { ownership: "author", ownerMembershipId: null }, 3_000);
     await put(rui, { ownership: "member", ownerMembershipId: lia.membershipId }, 4_000);
-    const rows = await as(lia.person, (tx) =>
-      repo(tx).shareInputs(`${month}-01`, `${shiftMonth(month, 1)}-01`),
-    );
+    const rows = await as(lia.person, (tx) => repo(tx).shareInputs(month, month));
     const inLocal = rows.filter((r) => r.organizerId === local.organizerId);
     // Summed by organizer, month, category and rule (NFR1.23): Rui's own and the one waiting for
     // Lia are one "zero" row.
@@ -269,7 +267,15 @@ describe("share inputs (BR7.4)", () => {
     ]);
     for (const row of inLocal) {
       expect(Object.keys(row).sort()).toEqual(
-        ["amountCents", "categoryId", "month", "organizerId", "organizerKind", "rule"].sort(),
+        [
+          "amountCents",
+          "categoryId",
+          "leftOrganizer",
+          "month",
+          "organizerId",
+          "organizerKind",
+          "rule",
+        ].sort(),
       );
     }
     // Lia's own Pessoal counts in full.
@@ -312,7 +318,9 @@ describe("totals (BR7.1, BR7.2)", () => {
     expect(totals.month.expenseCents).toBe(7_000);
     expect(totals.byCategory).toEqual([{ categoryId: local.categoryId, totalCents: 7_000 }]);
     expect(totals.byMonth).toEqual([{ month, expenseCents: 7_000 }]);
-    expect(totals.byOrganizer).toEqual([{ organizerId: local.organizerId, expenseCents: 7_000 }]);
+    expect(totals.byOrganizer).toEqual([
+      { organizerId: local.organizerId, expenseCents: 7_000, outsideTotalCents: 8_000 },
+    ]);
     expect(totals.split).toBe(1_000);
   });
 });

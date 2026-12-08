@@ -213,9 +213,10 @@ describe("the home, the summary and the balances through the server (F1–F4)", 
       { organizerIds: [eva.organizerId, fabio.organizerId] },
       deps(eva),
     );
+    // Intent 261206, U4 (BR7.3): the switcher shows each organizer's expenses of the month.
     expect(balances).toEqual({
       ok: true,
-      value: [{ organizerId: eva.organizerId, balanceCents: -SECRET_AMOUNT }],
+      value: [{ organizerId: eva.organizerId, expenseCents: SECRET_AMOUNT }],
     });
     expect(await handleSwitcherBalances({ organizerIds: ["x"] }, deps(eva))).toMatchObject({
       kind: "validation",

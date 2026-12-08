@@ -15,7 +15,7 @@ async function openSummary(page: Page) {
   await expect(page.getByTestId("summary")).toBeVisible();
 }
 
-test("o início mostra o saldo e as saídas do mês (AC3.1.1)", async ({ page }) => {
+test("o início mostra as saídas do mês (AC3.1.1)", async ({ page }) => {
   const account = await confirmedAccount("Ana");
   await signIn(page, account);
   const day = `${currentMonth()}-01`;
@@ -23,11 +23,12 @@ test("o início mostra o saldo e as saídas do mês (AC3.1.1)", async ({ page })
     { amountCents: 376_544, category: "Moradia", occurredOn: day },
   ]);
   await page.reload();
-  // Intent 261206 (U1): an organizer holds only expenses, so there is no "Entradas" here.
+  // Intent 261206 (U1): an organizer holds only expenses, so there is no "Entradas" here; since
+  // U4 (BR7.2, BR7.3) its top shows only "Saídas do mês", never "entradas menos gastos".
   const card = page.getByRole("region", { name: /^Resumo de / });
-  await expect(card.getByTestId("balance-amount")).toContainText("− R$ 3.765,44");
+  await expect(card.getByTestId("balance-amount")).toHaveCount(0);
   await expect(card.getByTestId("balance-income")).toHaveCount(0);
-  await expect(card.getByTestId("balance-expense")).toHaveText("− R$ 3.765,44");
+  await expect(card.getByTestId("balance-expense")).toHaveText("R$ 3.765,44");
 });
 
 test("um gasto de 30/11 fica em novembro, na lista e no Resumo (AC3.1.2)", async ({ page }) => {
@@ -44,7 +45,7 @@ test("um gasto de 30/11 fica em novembro, na lista e no Resumo (AC3.1.2)", async
   await page.goto(`/inicio?mes=${november}`);
   await expect(page.getByTestId("month-title")).toContainText("Novembro");
   await expect(page.getByTestId("day-label").first()).toHaveText("30/11");
-  await expect(page.getByTestId("balance-expense")).toHaveText("− R$ 45,90");
+  await expect(page.getByTestId("balance-expense")).toHaveText("R$ 45,90");
   await openSummary(page);
   await expect(page).toHaveURL(new RegExp(`/resumo\\?mes=${november}$`));
   await expect(page.getByTestId("category-bar").first()).toContainText(

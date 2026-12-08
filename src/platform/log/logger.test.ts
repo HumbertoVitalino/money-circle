@@ -390,6 +390,132 @@ describe("structured log (NFR13.1, BR5.2)", () => {
     }
   });
 
+  it("keeps the codes of intent 261206 U4 with their fields, never a wealth, a balance, a share or a name (NFR7.17, NFR7.18)", () => {
+    const base = { ts: "2026-12-07T15:00:00.000Z", correlationId: CORRELATION, durationMs: 9 };
+    const secrets = {
+      amountCents: 1_234_567,
+      balanceCents: -98_765,
+      myShareCents: 4_321,
+      displayName: "Ana Souza",
+      email: "ana@teste.local",
+    };
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ...base,
+        level: "info",
+        route: "starting_wealth.set",
+        outcome: "ok",
+        created: true,
+        ...secrets,
+      },
+      sink,
+    );
+    writeLog(
+      {
+        ...base,
+        level: "info",
+        route: "starting_wealth.set",
+        outcome: "VALIDATION",
+        created: false,
+      },
+      sink,
+    );
+    writeLog({ ...base, level: "info", route: "welcome.defer", outcome: "ok", ...secrets }, sink);
+    for (const block of ["balance", "organizers", "categories", "expenses", "pending"]) {
+      writeLog(
+        { ...base, level: "info", route: "dashboard.read", outcome: "ok", block, ...secrets },
+        sink,
+      );
+    }
+    writeLog(
+      { ...base, level: "info", route: "dashboard.read", outcome: "NOT_FOUND", block: "balance" },
+      sink,
+    );
+    const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(parsed[0]).toEqual({
+      ...base,
+      level: "info",
+      route: "starting_wealth.set",
+      outcome: "ok",
+      created: true,
+    });
+    expect(parsed[1]).toMatchObject({ outcome: "VALIDATION", created: false });
+    expect(parsed[2]).toEqual({ ...base, level: "info", route: "welcome.defer", outcome: "ok" });
+    expect(parsed.slice(3, 8).map((p) => p.block)).toEqual([
+      "balance",
+      "organizers",
+      "categories",
+      "expenses",
+      "pending",
+    ]);
+    expect(parsed[8]).toMatchObject({
+      route: "dashboard.read",
+      outcome: "NOT_FOUND",
+      block: "balance",
+    });
+    for (const line of lines) {
+      for (const secret of ["1234567", "98765", "4321", "Ana", "ana@"]) {
+        expect(line).not.toContain(secret);
+      }
+    }
+  });
+
+  it("writes the U4 balance defects with the month and only organizer ids (NFR7.19)", () => {
+    const ids = ["0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d", "1b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"];
+    for (const route of ["balance.sum_mismatch", "balance.overflow"]) {
+      const { lines, sink } = capture();
+      writeLog(
+        {
+          ts: "2026-12-07T15:00:00.000Z",
+          level: "error",
+          correlationId: CORRELATION,
+          route,
+          outcome: "unexpected",
+          errorType: route === "balance.overflow" ? "BalanceOverflow" : "BalanceSumMismatch",
+          durationMs: 3,
+          month: "2026-12",
+          organizerIds: ids,
+          sums: [100, 101],
+        },
+        sink,
+      );
+      expect(JSON.parse(lines[0]!)).toMatchObject({
+        route,
+        outcome: "unexpected",
+        month: "2026-12",
+        organizerIds: ids,
+      });
+      expect(lines[0]).not.toContain("sums");
+    }
+  });
+
+  it("drops a U4 field with the wrong shape or on another code", () => {
+    const entry = (input: Record<string, unknown>) =>
+      sanitizeLogEntry({ outcome: "ok", correlationId: CORRELATION, ...input });
+    expect(entry({ route: "dashboard.read", block: "wealth" }).block).toBeUndefined();
+    expect(entry({ route: "transaction.record", block: "balance" }).block).toBeUndefined();
+    expect(entry({ route: "starting_wealth.set", created: "yes" }).created).toBeUndefined();
+    expect(entry({ route: "welcome.defer", created: true }).created).toBeUndefined();
+    expect(entry({ route: "balance.overflow", month: "2026-13" }).month).toBeUndefined();
+    expect(entry({ route: "dashboard.read", month: "2026-12" }).month).toBeUndefined();
+    expect(
+      entry({ route: "balance.overflow", organizerIds: ["Casa"] }).organizerIds,
+    ).toBeUndefined();
+    expect(
+      entry({
+        route: "balance.overflow",
+        organizerIds: Array.from({ length: 21 }, () => CORRELATION),
+      }).organizerIds,
+    ).toBeUndefined();
+    expect(
+      entry({ route: "income_source.adjust", organizerIds: [CORRELATION] }).organizerIds,
+    ).toBeUndefined();
+    for (const route of ["dashboard.Saldo", "balance.1234", "starting_wealth."]) {
+      expect(sanitizeLogEntry({ route }).route).toBe("unknown");
+    }
+  });
+
   it("keeps the U7 auth, policy and account codes, never an email, a name, an id, a code or a link (NFR13.15, BR21.20)", () => {
     for (const route of [
       "auth.google",

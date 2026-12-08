@@ -6,6 +6,7 @@
 import { revalidatePath } from "next/cache";
 import type { CardItem } from "@/account/application/manage-cards";
 import { requestMeta } from "@/app/_server/request";
+import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import type { ActionResult } from "../../app-handlers";
@@ -26,6 +27,8 @@ function changed(result: ActionResult<CardItem>): ActionResult<CardItem> {
   if (result.ok) {
     revalidatePath("/inicio");
     revalidatePath("/perfil/cartoes");
+    // Intent 261206, U4 (NFR9.1): a closing day can move installments to another month.
+    revalidateBalance();
   }
   return result;
 }

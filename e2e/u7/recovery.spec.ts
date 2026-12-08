@@ -71,7 +71,9 @@ test("pedir o link, abrir, Continuar, salvar e reusar o link", async ({ page, br
   const laptop = await fresh.newPage();
   await submitSignIn(laptop, account, /\/entrar$/);
   await expect(laptop.getByTestId("signin-message")).toHaveText("Email ou senha incorretos.");
-  await submitSignIn(laptop, { ...account, password: newPassword }, /\/inicio$/);
+  // Intent 261206, U4 (BR2.1): she has no income or wealth, so the panel sends her to the welcome.
+  await submitSignIn(laptop, { ...account, password: newPassword }, /\/boas-vindas$/);
+  await laptop.goto("/inicio");
   await expect(laptop.getByTestId("organizer-name")).toHaveText("Pessoal");
   await fresh.close();
   await context.close();

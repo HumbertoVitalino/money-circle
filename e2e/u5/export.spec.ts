@@ -41,5 +41,7 @@ test("baixa o CSV com os dois organizadores, sem renda e sem f√≥rmula (AC6.1.1‚Ä
     "",
   ]);
   expect(lines[0]!.toLowerCase()).not.toMatch(/renda|propor|cota/);
+  // Intent 261206 U4 (NFR2.26, BR7.5, AC7.1.3): no wealth, balance, savings or benefit column either.
+  expect(lines[0]!.toLowerCase()).not.toMatch(/patrim|saldo|caixinha|benef/);
   await expect(page.getByTestId("export-error")).toBeHidden();
 });

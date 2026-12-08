@@ -188,9 +188,9 @@ describe("handleProxy, U7 (security-design §2; BR21.4, BR21.12)", () => {
     expect(response.headers.get("x-middleware-request-x-acceptance-pending")).toBeNull();
   });
 
-  it("sends Antes de começar back to Início once the acceptance is current", async () => {
+  it("sends Antes de começar to the panel once the acceptance is current (intent 261206, U4)", async () => {
     const response = await handleProxy(request("/antes-de-comecar"), deps());
-    expect(location(response)).toBe("/inicio");
+    expect(location(response)).toBe("/painel");
   });
 
   it("lets Antes de começar open while the acceptance is pending", async () => {

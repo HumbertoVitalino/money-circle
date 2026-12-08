@@ -37,7 +37,9 @@ test("a segunda entrada não cria outro espaço pessoal (AC1.5.2)", async ({ pag
   await page.getByTestId("signin-email").fill(account.email);
   await page.getByTestId("signin-password").fill(account.password);
   await page.getByTestId("signin-submit").click();
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (BR2.1): an account without income or wealth lands on the welcome.
+  await expect(page).toHaveURL(/\/boas-vindas$/);
+  await page.goto("/inicio");
   await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
 
   await page.getByTestId("profile-link").click();

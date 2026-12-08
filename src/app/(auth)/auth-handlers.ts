@@ -52,7 +52,8 @@ export interface AuthFormState {
   landing?: SignedInLanding;
 }
 
-export type SignedInLanding = "/inicio" | "/antes-de-comecar";
+/** Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies. */
+export type SignedInLanding = "/painel" | "/antes-de-comecar";
 
 /** The outcome written to the log and the metric. */
 export function outcomeOfAuth(state: AuthFormState): string {
@@ -247,9 +248,9 @@ export async function handleSignIn(
 
 /**
  * BR21.4, BR21.25: "Antes de começar" when the latest acceptance is not of the current versions
- * (or there is none yet), Início otherwise. If the acceptance cannot be read now, Início: the
- * proxy reads it again on that page and still sends the person to "Antes de começar" (a
- * recoverable fallback, never a way around the acceptance).
+ * (or there is none yet), the panel otherwise (intent 261206, U4). If the acceptance cannot be
+ * read now, the panel: the proxy reads it again on that page and still sends the person to "Antes
+ * de começar" (a recoverable fallback, never a way around the acceptance).
  */
 async function landingAfterSignIn(
   session: PersonSession,
@@ -258,9 +259,9 @@ async function landingAfterSignIn(
   const now = deps.now?.() ?? new Date();
   try {
     const latest = await (deps.latestAcceptance ?? latestAcceptanceFor)(session);
-    return needsAcceptance(latest, currentVersions(now)) ? "/antes-de-comecar" : "/inicio";
+    return needsAcceptance(latest, currentVersions(now)) ? "/antes-de-comecar" : "/painel";
   } catch {
-    return "/inicio";
+    return "/painel";
   }
 }
 

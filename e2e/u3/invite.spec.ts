@@ -68,7 +68,9 @@ test("convidar, ler o email, criar a conta pelo link e entrar no compartilhado",
   const otherDevice = await browser.newContext();
   const phone = await otherDevice.newPage();
   await phone.goto(confirmation);
-  await expect(phone).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4: the acceptance leads to the panel, which sends Beto to the welcome.
+  await expect(phone).toHaveURL(/\/boas-vindas$/);
+  await phone.goto("/inicio");
   await expect(phone.getByTestId("organizer-name")).toHaveText("Casa");
   await phone.getByTestId("organizer-switcher").click();
   await expect(phone.getByRole("option")).toHaveText([/^Pessoal/, /^Casa/]);

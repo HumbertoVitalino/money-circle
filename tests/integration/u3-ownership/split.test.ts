@@ -118,7 +118,7 @@ describe("money stays exact (NFR3.21)", () => {
     let parts = 0n;
     for (const member of [ana, beto, caio]) {
       const rows = await withPersonTransaction(member.person, (tx) =>
-        createTransactionRepository(tx).shareInputs(period.fromDate, period.toDate),
+        createTransactionRepository(tx).shareInputs(month, month),
       );
       for (const row of rows.filter((r) => r.organizerId === casa.organizerId)) {
         expect(Number.isSafeInteger(row.amountCents)).toBe(true);

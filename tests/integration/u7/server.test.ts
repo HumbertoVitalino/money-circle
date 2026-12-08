@@ -102,7 +102,8 @@ describe("Google return (F2; BR21.6, BR21.7, BR21.25)", () => {
       { code: "code_0123456789", error: null },
       { jar, client: exchanged },
     );
-    expect(outcome).toEqual({ kind: "redirect", to: "/inicio", outcome: "ok" });
+    // Intent 261206, U4: the landing is the panel (the proxy sends to Antes de começar first).
+    expect(outcome).toEqual({ kind: "redirect", to: "/painel", outcome: "ok" });
     expect(jar.getAll().some((c) => c.name === SESSION_META_COOKIE)).toBe(false);
 
     const owners = await admin`select distinct user_id::text as id from auth.identities
@@ -139,7 +140,7 @@ describe("confirmation with the form acceptance (F1; BR21.3, BR21.25)", () => {
   it("activates with the current acceptance, channel signup-form", async () => {
     const { email, link } = await signUpAndLink("u7c");
     const response = await confirmRoute(new NextRequest(link));
-    expect(pathOf(response)).toBe("/inicio");
+    expect(pathOf(response)).toBe("/painel");
     const [row] = await admin`
       select a.channel, a.policy_version, p.activated_at is not null as activated
       from app.user_profile p join app.policy_acceptance a on a.person_id = p.person_id
@@ -157,7 +158,7 @@ describe("confirmation with the form acceptance (F1; BR21.3, BR21.25)", () => {
                 set raw_user_meta_data = raw_user_meta_data || '{"accepted_policy_version":"2025-01-v0"}'::jsonb
                 where email = ${email}`;
     const response = await confirmRoute(new NextRequest(link));
-    expect(pathOf(response)).toBe("/inicio");
+    expect(pathOf(response)).toBe("/painel");
     const [state] = await admin`
       select (select count(*)::int from app.user_profile where email = ${email}) as profiles,
              (select count(*)::int from app.policy_acceptance a join auth.users u on u.id = a.person_id
@@ -302,13 +303,14 @@ describe("landing after 'Entrar' (F3; BR21.4, BR21.25)", () => {
     });
   });
 
-  it("sends a person with the current acceptance to Início", async () => {
+  // Intent 261206, U4: the landing after 'Entrar' is the panel, no longer Início.
+  it("sends a person with the current acceptance to the panel", async () => {
     const person = await createAuthUser("u7k");
     await activateSignedInPerson(
       await identityOf(await signedInJar(person.email, person.password)),
       testAcceptance(),
     );
-    expect(await signIn(person)).toMatchObject({ status: "signed_in", landing: "/inicio" });
+    expect(await signIn(person)).toMatchObject({ status: "signed_in", landing: "/painel" });
   });
 
   it("sends a person whose acceptance is of older versions to Antes de começar", async () => {
@@ -325,14 +327,14 @@ describe("landing after 'Entrar' (F3; BR21.4, BR21.25)", () => {
     });
   });
 
-  it("falls back to Início when the acceptance cannot be read; the proxy decides there", async () => {
+  it("falls back to the panel when the acceptance cannot be read; the proxy decides there", async () => {
     const person = await createAuthUser("u7i");
     const state = await signIn(person, {
       latestAcceptance: async () => {
         throw new Error("database unavailable");
       },
     });
-    expect(state).toMatchObject({ status: "signed_in", landing: "/inicio" });
+    expect(state).toMatchObject({ status: "signed_in", landing: "/painel" });
   });
 });
 

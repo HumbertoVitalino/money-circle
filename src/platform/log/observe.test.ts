@@ -135,6 +135,41 @@ describe("observe (NFR13.2, NFR13.3, NFR13.5)", () => {
     expect(h.lines[1]).toMatchObject({ level: "warn", outcome: "unexpected" });
   });
 
+  it("intent 261206, U4: writes the fixed fields and the fields of the value (NFR7.18)", async () => {
+    const h = harness();
+    await observe(
+      "starting_wealth.set",
+      CORRELATION,
+      async () => ({ ok: true as const, created: true }),
+      () => "ok",
+      { ...h.options, fieldsOf: (value) => ({ created: (value as { created: boolean }).created }) },
+    );
+    await observe(
+      "dashboard.read",
+      CORRELATION,
+      async () => ({ ok: false as const }),
+      () => "NOT_FOUND",
+      { ...h.options, fields: { block: "balance" } },
+    );
+    await expect(
+      observe(
+        "dashboard.read",
+        CORRELATION,
+        async () => {
+          throw new RangeError("down");
+        },
+        () => "ok",
+        { ...h.options, fields: { block: "categories" }, fieldsOf: () => ({ block: "pending" }) },
+      ),
+    ).rejects.toBeInstanceOf(UnexpectedError);
+    expect(h.lines.map((l) => [l.route, l.outcome, l.created, l.block])).toEqual([
+      ["starting_wealth.set", "ok", true, undefined],
+      ["dashboard.read", "NOT_FOUND", undefined, "balance"],
+      // The value's fields are read only when the work ends: a failure keeps the fixed block.
+      ["dashboard.read", "unexpected", undefined, "categories"],
+    ]);
+  });
+
   it("reuses a valid correlation id or makes a new one", () => {
     expect(correlationIdFrom(CORRELATION)).toBe(CORRELATION);
     expect(correlationIdFrom("ana@exemplo.com")).toMatch(/^[0-9a-f-]{36}$/);

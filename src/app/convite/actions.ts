@@ -11,6 +11,9 @@ import { type AcceptAnswer, handleAcceptInvitation } from "./invite-handlers";
 export async function acceptInvitationAction(): Promise<AcceptAnswer> {
   const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
   const answer = await handleAcceptInvitation({ meta, jar, identity: await getIdentity(jar) });
-  if (answer.outcome === "accepted") revalidatePath("/inicio");
+  if (answer.outcome === "accepted") {
+    revalidatePath("/inicio");
+    revalidatePath("/painel");
+  }
   return answer;
 }

@@ -42,7 +42,12 @@ import { isSafeMethod, isSameOrigin } from "@/platform/http/origin";
 // U4 adds the edit screen "/lancamentos/<id>" (T6); U5 the summary "/resumo" (T7); U6 the split
 // "/divisao" (T8). The export, POST /perfil/exportar, is under "/perfil". U7 adds
 // "/perfil/privacidade", under "/perfil". These pages need the acceptance of the current versions.
+// Intent 261206, U4: the panel "/painel" (with "/painel/gastos"), "/pendencias" and the welcome
+// "/boas-vindas", which comes after the acceptance (BR2.2).
 const PROTECTED_PREFIXES = [
+  "/painel",
+  "/pendencias",
+  "/boas-vindas",
   "/inicio",
   "/perfil",
   "/membros",
@@ -206,7 +211,8 @@ export async function handleProxy(request: NextRequest, deps: ProxyDeps): Promis
         !decision.acceptancePending &&
         isSafeMethod(request.method)
       ) {
-        return finish(NextResponse.redirect(new URL("/inicio", request.url)));
+        // Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies.
+        return finish(NextResponse.redirect(new URL("/painel", request.url)));
       }
     }
   }

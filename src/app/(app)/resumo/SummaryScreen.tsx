@@ -4,7 +4,9 @@
 // BalanceCard of the month, "Por categoria" and "Por mês, últimos 6". The month changes on the
 // spot through the summary action, with four states (functional-spec "Estados"): loading,
 // with data, "Sem gastos neste mês." and the failure with "Tentar de novo", which reads again
-// (NFR9.22). The chosen month stays in the address as "?mes=YYYY-MM" (BR19.6).
+// (NFR9.22). The chosen month stays in the address as "?mes=YYYY-MM" (BR19.6). Intent 261206, U4
+// (R8, BR7.1 to BR7.4): the top shows only "Saídas do mês", "Minha parte" in a shared organizer
+// and what stayed out of the total; "< Painel" goes back to the panel.
 import { User } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useRef, useState } from "react";
@@ -16,6 +18,7 @@ import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
 import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
 import type { ActionResult } from "../app-handlers";
+import { PanelLink } from "../PanelLink";
 import { APP_MESSAGES } from "../messages";
 
 export type MonthOverviewAction = (input: { month: string }) => Promise<ActionResult<SummaryData>>;
@@ -68,7 +71,8 @@ export function SummaryScreen({ initial, switcher, loadMonth }: SummaryScreenPro
 
   return (
     <>
-      <header className="flex items-center justify-between gap-4 pt-6">
+      <PanelLink />
+      <header className="flex items-center justify-between gap-4 pt-2">
         {switcher ?? (
           <h1
             className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
@@ -125,8 +129,9 @@ function SummaryBody({
     <>
       <BalanceCard
         month={summary.month}
-        expenseCents={summary.expenseCents}
-        balanceCents={summary.balanceCents}
+        expenseCents={data.top?.expenseCents ?? summary.expenseCents}
+        outsideTotalCents={data.top?.outsideTotalCents ?? 0}
+        myShare={data.top?.myShare ?? null}
       />
       <section aria-labelledby="summary-categories" className="pt-8">
         <h3 id="summary-categories" className="pb-3 text-base font-semibold">

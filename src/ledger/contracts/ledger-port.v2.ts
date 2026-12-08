@@ -8,6 +8,10 @@
 // and listMyRefusedExpenses come in (the two lists hold at most 100, NFR1.22); the month totals and
 // the per-category totals leave out pending and refused expenses (BR7.2); getSplitExpensesTotal
 // sums only "split" (BR7.1).
+// U4 (contract 2, additive): listMyMonthExpenses (BR5.4); getMyShareInputs reads
+// app.my_share_inputs and includes the organizers the caller left, up to the exit month, without
+// category (ShareInputV2.leftOrganizer, BR3.3); getMonthTotalsByOrganizer answers
+// outsideTotalCents, the pending and refused expenses left out of the total (BR7.4).
 import type { CategoryId, CategoryUsageV1 } from "@/categories/contracts/categories-port.v1";
 import type { MembershipId, OrganizerId } from "@/organizers/contracts/organizers-port.v1";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
@@ -57,10 +61,13 @@ export interface ShareInputV2 {
   organizerKind: "personal" | "shared";
   /** The month the expense counts in (occurredOn; U5 brings the invoice month). */
   month: MonthRef;
-  categoryId: CategoryId;
+  /** U4: null only on the rows of an organizer the caller left (BR3.3). */
+  categoryId: CategoryId | null;
   amountCents: number;
   /** full: personal, author is me, or member=me confirmed; split: Dividida; zero otherwise. */
   rule: "full" | "split" | "zero";
+  /** U4 (BR3.3): a month of an organizer the caller left, up to the exit month. */
+  leftOrganizer: boolean;
 }
 
 /** The first and the last month with an expense. */
@@ -107,16 +114,26 @@ export interface LedgerPortV2 {
   countOrganizerTransactions(organizerId: OrganizerId): Promise<Result<{ count: number }>>;
   /** NOT_FOUND unless the caller is an active member of each organizer. */
   getTransactionMonthRange(organizerIds: OrganizerId[]): Promise<Result<MonthRangeV2 | null>>;
-  /** Ensures `month` of each organizer, then its totals, one entry per organizer in order. */
+  /**
+   * Ensures `month` of each organizer, then its totals, one entry per organizer in order. U4
+   * (BR7.4): `outsideTotalCents` is the sum of the pending and refused expenses, left out of
+   * `expenseCents`.
+   */
   getMonthTotalsByOrganizer(
     organizerIds: OrganizerId[],
     month: MonthRef,
-  ): Promise<Result<({ organizerId: OrganizerId } & MonthTotalsV2)[]>>;
+  ): Promise<Result<({ organizerId: OrganizerId; outsideTotalCents: number } & MonthTotalsV2)[]>>;
   /**
    * U3. Ensures each month of each of the caller's organizers, then returns the caller's share
-   * inputs in [from, to] (BR7.4).
+   * inputs in [from, to] (BR7.4). U4: read through app.my_share_inputs, with the organizers she
+   * left up to the exit month and without category (BR3.3); those are never ensured.
    */
   getMyShareInputs(from: MonthRef, to: MonthRef): Promise<Result<ShareInputV2[]>>;
+  /**
+   * U4 (BR5.4). Ensures the month of every organizer where the caller is an active member, then
+   * returns all of its expenses, most recent first. Never an organizer she left.
+   */
+  listMyMonthExpenses(month: MonthRef): Promise<Result<ExpenseViewV2[]>>;
   /** U3. Expenses named for the caller and still pending (FR6.6); at most 100, most recent first. */
   listMyPendingConfirmations(): Promise<Result<ExpenseViewV2[]>>;
   /** U3. Expenses the caller launched that the named member refused (FR6.5); at most 100. */

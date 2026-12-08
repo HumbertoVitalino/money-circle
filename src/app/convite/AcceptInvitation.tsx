@@ -19,7 +19,7 @@ export function AcceptInvitation({ acceptAction }: { acceptAction: () => Promise
     started.current = true;
     acceptAction()
       .then((result) => {
-        if (result.outcome === "accepted") router.replace("/inicio");
+        if (result.outcome === "accepted") router.replace("/painel");
         else if (result.outcome === "unauthenticated") router.replace("/entrar");
         else setAnswer(result);
       })

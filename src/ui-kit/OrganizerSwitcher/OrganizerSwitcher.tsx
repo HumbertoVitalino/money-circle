@@ -5,13 +5,15 @@
 // marked, and "Criar organizador". The list is a listbox: arrows move, Enter chooses, Esc
 // closes and the focus goes back to the switcher (NFR8.3). It scrolls with many organizers and
 // cuts none (NFR10.8). U5 (contract 8, F4): the optional balance slot. The list opens without
-// waiting for it; each organizer shows its balance of the month once it arrives, with "−" for a
-// negative one; a failing slot leaves the list as it is, without balances (NFR1.19, NFR9.23).
+// waiting for it; each organizer shows its value of the month once it arrives; a failing slot
+// leaves the list as it is, without values (NFR1.19, NFR9.23). Intent 261206, U4 (BR7.3): the
+// slot answers each organizer's expenses of the month (MonthlyOverviewPortV2), shown as
+// "− R$ …" and read as "saídas do mês", never "entradas menos gastos".
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { Dialog, Popover } from "radix-ui";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { validateOrganizerName } from "@/organizers/domain/organizer-name";
-import { formatBalance } from "@/ui-kit/BalanceCard/balance-text";
+import { formatSignedBRL } from "@/shared-kernel/format-brl";
 import { Button } from "@/ui-kit/Button/Button";
 import type { OrganizerSwitcherBalanceSlotV1 } from "@/ui-kit/contracts/extension-points.v1";
 import { TextField } from "@/ui-kit/TextField/TextField";
@@ -31,7 +33,7 @@ export interface OrganizerSwitcherProps {
   onCreate: (name: string) => Promise<SwitcherAnswer>;
   /** Called after a successful switch or creation (the page reads the new organizer). */
   onChanged: () => void;
-  /** U5: the balance of the month of each organizer (contract 8); optional. */
+  /** U5: the value of the month of each organizer (contract 8); its expenses since U4. */
   balanceSlot?: OrganizerSwitcherBalanceSlotV1;
 }
 
@@ -207,7 +209,8 @@ export function OrganizerSwitcher({
                         className="shrink-0 text-sm text-muted-foreground tabular-nums"
                         data-testid={`organizer-balance-${organizer.name}`}
                       >
-                        {formatBalance(balance)}
+                        <span className="sr-only">saídas do mês </span>
+                        {formatSignedBRL(balance, "expense")}
                       </span>
                     ) : null}
                     {selected ? <Check aria-hidden="true" className="size-4 shrink-0" /> : null}

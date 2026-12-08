@@ -24,7 +24,7 @@ describe("AcceptInvitation", () => {
     const acceptAction = vi.fn(async (): Promise<AcceptAnswer> => ({ outcome: "accepted" }));
     render(<AcceptInvitation acceptAction={acceptAction} />);
     expect(screen.getByTestId("invitation-accepting")).toHaveTextContent("Abrindo o convite…");
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/inicio"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/painel"));
     expect(acceptAction).toHaveBeenCalledTimes(1);
   });
 
@@ -37,7 +37,7 @@ describe("AcceptInvitation", () => {
     expect(await screen.findByTestId("invitation-other_email")).toHaveTextContent(
       "Este convite foi enviado para ana@email.com",
     );
-    expect(screen.getByTestId("invitation-continue")).toHaveAttribute("href", "/inicio");
+    expect(screen.getByTestId("invitation-continue")).toHaveAttribute("href", "/painel");
   });
 
   it("shows the expired notice and a failure", async () => {

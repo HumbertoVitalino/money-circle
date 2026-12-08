@@ -118,11 +118,12 @@ describe("Pessoal and Casa (AC6.1.1–AC6.1.3)", () => {
     ]);
   });
 
-  it("has no income column or value (NFR7.11, AC6.1.2)", async () => {
+  it("has no income, wealth, balance, savings or benefit column (NFR7.11, AC6.1.2; 261206 NFR2.26, BR7.5, AC7.1.3)", async () => {
     const file = await exportFor(ana);
     const header = file.ok ? linesOf(file.value.content)[0]! : "";
     expect(header).toBe(HEADER);
     expect(header.toLowerCase()).not.toMatch(/renda|propor|cota/);
+    expect(header.toLowerCase()).not.toMatch(/patrim|saldo|caixinha|benef/);
   });
 
   it("leaves out the organizer Beto left and shows him as ex-membro to Ana (NFR3.24, BR19.12)", async () => {

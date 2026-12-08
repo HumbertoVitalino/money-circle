@@ -56,6 +56,58 @@ export function splitCents(totalCents: number, parts: number): number[] {
   );
 }
 
+/** Intent 261206, U4 (NFR3.24): a sum or a value outside the safe integer range. */
+export type CentsResult = { ok: true; cents: number } | { ok: false; error: "OVERFLOW" };
+
+const overflow: CentsResult = { ok: false, error: "OVERFLOW" };
+
+/**
+ * U4 (NFR3.24): cents read from the database as `bigint` (or its text), converted without
+ * `Number()` losing precision: a value outside the safe integer range, or that is not an integer,
+ * is OVERFLOW instead of a rounded number.
+ */
+export function centsFromDb(value: bigint | string | number): CentsResult {
+  let big: bigint;
+  try {
+    if (typeof value === "number") {
+      if (!Number.isSafeInteger(value)) return overflow;
+      return { ok: true, cents: value };
+    }
+    if (typeof value === "string" && !/^-?\d+$/.test(value.trim())) return overflow;
+    big = typeof value === "bigint" ? value : BigInt(value.trim());
+  } catch {
+    return overflow;
+  }
+  if (big > BigInt(Number.MAX_SAFE_INTEGER) || big < BigInt(Number.MIN_SAFE_INTEGER)) {
+    return overflow;
+  }
+  return { ok: true, cents: Number(big) };
+}
+
+/** U4 (NFR3.24): a + b, or OVERFLOW outside the safe integer range; never a rounded number. */
+export function addCents(a: number, b: number): CentsResult {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return overflow;
+  const sum = a + b;
+  return Number.isSafeInteger(sum) ? { ok: true, cents: sum } : overflow;
+}
+
+/** U4 (NFR3.24): a − b, or OVERFLOW outside the safe integer range. */
+export function subCents(a: number, b: number): CentsResult {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return overflow;
+  const difference = a - b;
+  return Number.isSafeInteger(difference) ? { ok: true, cents: difference } : overflow;
+}
+
+/** U4: the sum of many cents, or OVERFLOW as soon as a partial sum leaves the safe range. */
+export function sumCents(values: readonly number[]): CentsResult {
+  let total: CentsResult = { ok: true, cents: 0 };
+  for (const value of values) {
+    total = addCents(total.cents, value);
+    if (!total.ok) return total;
+  }
+  return total;
+}
+
 /** Sums cents exactly; throws when the total leaves the safe integer range. */
 export function sumMoney(values: readonly Money[]): Money {
   return values.reduce((total, value) => total.add(value), Money.zero());
@@ -101,7 +153,11 @@ function leftoverOrder(a: ProportionalInput, b: ProportionalInput): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** floor(total × weight ÷ sum) of each weight, then the leftover one by one in `order`. */
+/**
+ * floor(total × weight ÷ sum) of each weight, then the leftover one by one in `order` (the
+ * indexes of the weights). The Divisão passes the order of BR2.4; U4 passes the largest
+ * remainders (largestRemainder below).
+ */
 function distribute(total: bigint, weights: readonly bigint[], order: readonly number[]): bigint[] {
   const sum = weights.reduce((acc, weight) => acc + weight, 0n);
   const parts = weights.map((weight) => (total * weight) / sum);
@@ -115,6 +171,38 @@ function distribute(total: bigint, weights: readonly bigint[], order: readonly n
     leftover -= 1n;
   }
   return parts;
+}
+
+/**
+ * Intent 261206, U4 (BR3.6): distributes `totalCents` over the weights by the largest remainder,
+ * exact in integers. Each part is floor(total × weight ÷ sum); the cents left go one by one to the
+ * largest remainders (total × weight mod sum), ties by `tieBreak` over the indexes. The parts add
+ * up to the total. All weights at zero (or none) give zero parts; `totalCents` is then lost, and
+ * the caller decides what to do with it (BR3.7).
+ */
+export function largestRemainder(
+  totalCents: number,
+  weights: readonly number[],
+  tieBreak: (a: number, b: number) => number,
+): number[] {
+  if (!Number.isSafeInteger(totalCents) || totalCents < 0) throw new InvalidMoneyError();
+  for (const weight of weights) {
+    if (!Number.isSafeInteger(weight) || weight < 0) throw new InvalidMoneyError();
+  }
+  const big = weights.map((weight) => BigInt(weight));
+  const sum = big.reduce((acc, weight) => acc + weight, 0n);
+  if (sum === 0n) return weights.map(() => 0);
+  const total = BigInt(totalCents);
+  const remainders = big.map((weight) => (total * weight) % sum);
+  const order = big
+    .map((_, index) => index)
+    .sort((a, b) => {
+      const ra = remainders[a]!;
+      const rb = remainders[b]!;
+      if (ra !== rb) return ra > rb ? -1 : 1;
+      return tieBreak(a, b);
+    });
+  return distribute(total, big, order).map((part) => Number(part));
 }
 
 /**

@@ -36,7 +36,8 @@ test("início utilizável em até 3 s com 4G simulado (AC3.1.3)", async ({ page 
   for (let i = 0; i < 3; i += 1) {
     const started = Date.now();
     await page.goto("/inicio", { waitUntil: "commit" });
-    await expect(page.getByTestId("balance-amount")).toBeVisible();
+    // Intent 261206, U4 (BR7.2): the top of the organizer shows "Saídas do mês".
+    await expect(page.getByTestId("balance-expense")).toBeVisible();
     await expect(page.getByTestId("transaction-row").first()).toBeVisible();
     await expect(page.getByTestId("fab-add")).toBeEnabled();
     durations.push(Date.now() - started);

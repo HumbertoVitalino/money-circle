@@ -10,14 +10,15 @@ describe("balanceSlotOf", () => {
     const action = vi.fn(async () => ({
       ok: true as const,
       value: [
-        { organizerId: "o-1", balanceCents: -5_000 },
-        { organizerId: "o-2", balanceCents: 0 },
+        // Intent 261206, U4 (BR7.3): each organizer's expenses of the month.
+        { organizerId: "o-1", expenseCents: 5_000 },
+        { organizerId: "o-2", expenseCents: 0 },
       ],
     }));
     const balances = await balanceSlotOf(action).getBalances(["o-1", "o-2"]);
     expect(action).toHaveBeenCalledWith({ organizerIds: ["o-1", "o-2"] });
     expect([...balances]).toEqual([
-      ["o-1", -5_000],
+      ["o-1", 5_000],
       ["o-2", 0],
     ]);
   });

@@ -83,20 +83,21 @@ describe("OrganizerSwitcher", () => {
     );
   });
 
-  it("U5: shows the balance of each organizer once the slot answers, '−' for a negative one (AC4.4.1)", async () => {
+  it("U5, intent 261206 U4: shows each organizer's expenses of the month once the slot answers (BR7.3)", async () => {
     const getBalances = vi.fn(
       async (ids: string[]) =>
         new Map<string, number>([
           [ids[0]!, 123_456],
-          [ids[1]!, -5_000],
+          [ids[1]!, 0],
         ]),
     );
     setup({ organizers: MANY.slice(0, 2), balanceSlot: { getBalances } });
     await userEvent.click(screen.getByTestId("organizer-switcher"));
-    // The list opens without waiting for the balances (NFR1.19).
+    // The list opens without waiting for the values (NFR1.19).
     expect(await screen.findByRole("listbox")).toBeInTheDocument();
-    expect(await screen.findByTestId("organizer-balance-Pessoal")).toHaveTextContent("R$ 1.234,56");
-    expect(screen.getByTestId("organizer-balance-Organizador 01")).toHaveTextContent("− R$ 50,00");
+    const pessoal = await screen.findByTestId("organizer-balance-Pessoal");
+    expect(pessoal).toHaveTextContent("saídas do mês − R$ 1.234,56");
+    expect(screen.getByTestId("organizer-balance-Organizador 01")).toHaveTextContent("− R$ 0,00");
     expect(getBalances).toHaveBeenCalledWith(["o-0", "o-1"]);
   });
 

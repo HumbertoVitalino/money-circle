@@ -43,3 +43,50 @@ describe("AccountPortV1, cards of U4 (BR16.2, BR16.3)", () => {
     expect(await account.getCardClosingDay(randomUUID())).toMatchObject({ ok: false });
   });
 });
+
+describe("AccountPortV1, the welcome of intent 261206 U4 (BR2.1, BR2.3)", () => {
+  it("reads no mark, then the first moment of 'Fazer depois', which a second touch keeps", async () => {
+    const w = await createLedgerWorld("2026-11-20T15:00:00.000Z");
+    const account = w.depsFor(ANA).account;
+    expect(await account.getWelcomeState()).toEqual({ ok: true, value: { deferredAt: null } });
+    expect(await account.deferWelcome()).toEqual({ ok: true, value: undefined });
+    w.setNow("2026-11-21T09:00:00.000Z");
+    expect(await account.deferWelcome()).toEqual({ ok: true, value: undefined });
+    expect(await account.getWelcomeState()).toEqual({
+      ok: true,
+      value: { deferredAt: "2026-11-20T15:00:00.000Z" },
+    });
+    // Beto's welcome is his own.
+    expect(await w.depsFor(BETO).account.getWelcomeState()).toEqual({
+      ok: true,
+      value: { deferredAt: null },
+    });
+  });
+
+  it("answers NOT_FOUND for a person without a profile", async () => {
+    const w = await createLedgerWorld();
+    const account = createAccountPort({
+      personId: randomUUID(),
+      profiles: inMemoryRepositories(w.store, ANA).profiles,
+    });
+    expect(await account.getWelcomeState()).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND", reason: "person.not_found" },
+    });
+  });
+
+  it("does not translate a failure of the database on 'Fazer depois'", async () => {
+    const w = await createLedgerWorld();
+    const failure = new Error("connection lost");
+    const account = createAccountPort({
+      personId: ANA,
+      profiles: {
+        ...inMemoryRepositories(w.store, ANA).profiles,
+        deferMyWelcome: async () => {
+          throw failure;
+        },
+      },
+    });
+    await expect(account.deferWelcome()).rejects.toBe(failure);
+  });
+});

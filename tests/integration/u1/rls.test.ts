@@ -37,7 +37,17 @@ const LATER_APP_TABLES = [
 const NO_ACCESS_APP_TABLES = ["account_deletion_log", "recovery_link_use"] as const;
 // U6 tables read by active members and written only by the restricted functions
 // (security-design.md): a read policy and no insert policy.
-const READ_ONLY_APP_TABLES = ["split_snapshot", "split_snapshot_share"] as const;
+const READ_ONLY_APP_TABLES = [
+  "split_snapshot",
+  "split_snapshot_share",
+  // Intent 261206, U4: read by the person herself and written only by the restricted functions
+  // and triggers (tests/integration/u4-balance/).
+  "starting_wealth",
+  "membership_exit",
+  "balance_month_summary",
+  "balance_month_organizer",
+  "balance_dirty_log",
+] as const;
 // U4 lets active members change and delete transactions (BR14.5, BR14.6, FR6.4).
 const TABLES_WITHOUT_DELETE = APP_TABLES.filter((table) => table !== "transaction");
 

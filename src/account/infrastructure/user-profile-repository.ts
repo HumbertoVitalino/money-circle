@@ -1,6 +1,6 @@
 // Account infrastructure: UserProfile repository over the `app.user_profile` table, always
 // inside the person's transaction (RLS: only the person herself).
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { userProfile } from "@/platform/db/schema";
 
@@ -10,6 +10,11 @@ export interface UserProfileRecord {
   email: string;
   activatedAt: Date | null;
   createdAt: Date;
+  /**
+   * Intent 261206, U4 (BR2.1): when the person chose "Fazer depois" on the welcome screen; null
+   * while she has not. Optional only for the records built before U4 by the doubles.
+   */
+  welcomeDeferredAt?: Date | null;
 }
 
 export interface NewActivatedProfile {
@@ -26,6 +31,18 @@ export interface UserProfileRepository {
    */
   insertActivated(profile: NewActivatedProfile): Promise<boolean>;
   findByPersonId(personId: string): Promise<UserProfileRecord | null>;
+  /**
+   * U4 (BR2.1): app.defer_my_welcome, which writes the mark only the first time and answers it;
+   * the column has no update grant, so this is its only write path.
+   */
+  deferMyWelcome(): Promise<Date>;
+}
+
+export class UnexpectedWelcomeAnswerError extends Error {
+  override readonly name = "UnexpectedWelcomeAnswerError";
+  constructor() {
+    super("app.defer_my_welcome answered no instant");
+  }
 }
 
 export function createUserProfileRepository(tx: PersonTx): UserProfileRepository {
@@ -49,6 +66,16 @@ export function createUserProfileRepository(tx: PersonTx): UserProfileRepository
         .where(eq(userProfile.personId, personId))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async deferMyWelcome() {
+      const rows = await tx.execute<{ deferred_at: Date | string | null }>(
+        sql`select app.defer_my_welcome() as deferred_at`,
+      );
+      const value = rows[0]?.deferred_at;
+      const instant = value instanceof Date ? value : value ? new Date(value) : null;
+      if (!instant || Number.isNaN(instant.getTime())) throw new UnexpectedWelcomeAnswerError();
+      return instant;
     },
   };
 }

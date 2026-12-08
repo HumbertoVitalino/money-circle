@@ -42,7 +42,7 @@ test("excluir a conta com um organizador compartilhado", async ({ page, browser 
   await expect(page.getByTestId("organizer-name")).toHaveText("Casa");
   await expect(page.getByTestId("transaction-row")).toHaveCount(2);
   await expect(page.getByTestId("transaction-row").filter({ hasText: "Beto" })).toHaveCount(1);
-  const balanceBefore = await page.getByTestId("balance-amount").innerText();
+  // Intent 261206, U4 (BR7.2): the top of Casa shows its "Saídas do mês".
   const expenseBefore = await page.getByTestId("balance-expense").innerText();
   // Both expenses are split while Casa has two members (U6).
   await openSplit(page);
@@ -78,7 +78,6 @@ test("excluir a conta com um organizador compartilhado", async ({ page, browser 
   await expect(page.getByTestId("transaction-row")).toHaveCount(2);
   await expect(page.getByTestId("transaction-row").filter({ hasText: "Beto" })).toHaveCount(0);
   await expect(page.getByTestId("transaction-row").filter({ hasText: "ex-membro" })).toHaveCount(1);
-  await expect(page.getByTestId("balance-amount")).toHaveText(balanceBefore);
   await expect(page.getByTestId("balance-expense")).toHaveText(expenseBefore);
   // With Ana as the only member, Casa no longer offers the Divisão (U6: it needs two members),
   // so the address leads back to Início with the same totals.

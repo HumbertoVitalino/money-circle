@@ -9,11 +9,14 @@
 // - app.freeze_split_on_exit, app.withdraw_income_consent, app.delete_organizer_income_split: the
 //   freeze, the consent withdrawal and the OrganizerDeleted cleanup (BR20.6, BR20.9, BR20.13).
 // The frozen months are also read directly, under RLS, by the active members.
+// Intent 261206, U4: app.my_month_splits and app.my_left_month_splits, the caller's own share of
+// each month, parsed by closed schemas as the answer of app.month_split (contract 11; NFR2.25).
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { FreezeReason, MonthSplitStatus } from "@/income-split/domain/month-split";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { splitSnapshot } from "@/platform/db/schema";
+import { centsFromDb } from "@/shared-kernel/money";
 
 const cents = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
@@ -137,6 +140,173 @@ export interface SplitRepository {
    * and whether each is frozen there; one call (NFR1.17). Never an income nor another member.
    */
   monthTargets(month: string): Promise<SplitTarget[]>;
+  /**
+   * Intent 261206, U4 (contract 11; NFR2.25): app.my_month_splits, the caller's own share of each
+   * month of her active shared organizers in [from, to]. One call (NFR1.34).
+   */
+  myMonthSplits(from: string, to: string): Promise<MyMonthSplitRow[]>;
+  /** U4 (contract 11; NFR2.24 (2)): app.my_left_month_splits, the organizers she left. */
+  myLeftMonthSplits(from: string, to: string): Promise<MyLeftMonthSplitRow[]>;
+}
+
+/** U4 (BR2.2): who is missing in a waiting month, as app.my_month_splits answers it. */
+export interface MissingMemberRow {
+  label: string;
+  reason: MissingReason;
+  isCaller: boolean;
+}
+
+/** U4: one month of an active shared organizer (contract 11, app.my_month_splits). */
+export type MyMonthSplitRow =
+  | {
+      organizerId: string;
+      month: string;
+      status: "complete" | "frozen";
+      proportionBasisPoints: number;
+      shareCents: number;
+      hasSplitExpenses: boolean;
+    }
+  | {
+      organizerId: string;
+      month: string;
+      status: "waiting";
+      hasSplitExpenses: boolean;
+      missing: MissingMemberRow[];
+    }
+  | { organizerId: string; month: string; status: "no-split"; hasSplitExpenses: boolean };
+
+/** U4: one month of an organizer the caller left (contract 11, app.my_left_month_splits). */
+export type MyLeftMonthSplitRow =
+  | {
+      organizerId: string;
+      month: string;
+      status: "frozen";
+      proportionBasisPoints: number;
+      shareCents: number;
+    }
+  | { organizerId: string; month: string; status: "not-frozen" };
+
+/** U4: an answer of app.my_month_splits or app.my_left_month_splits outside the format. */
+export class UnexpectedMySplitAnswerError extends Error {
+  override readonly name = "UnexpectedMySplitAnswerError";
+  constructor() {
+    super("app.my_month_splits or app.my_left_month_splits answered an unexpected shape");
+  }
+}
+
+const monthText = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const basisPoints = z.number().int().min(0).max(10_000);
+// bigint arrives as text; the conversion refuses anything outside the safe integer range.
+const bigintCents = z
+  .union([z.string().regex(/^\d+$/), z.number().int().nonnegative()])
+  .transform((value, ctx) => {
+    const parsed = centsFromDb(value);
+    if (!parsed.ok) {
+      ctx.addIssue({ code: "custom", message: "overflow" });
+      return z.NEVER;
+    }
+    return parsed.cents;
+  });
+
+const missingMember = z.strictObject({
+  label: z.string(),
+  reason: z.enum(["no-income", "no-consent"]),
+  isCaller: z.boolean(),
+});
+
+const myMonthSplitRow = z.discriminatedUnion("status", [
+  z.strictObject({
+    organizer_id: z.uuid(),
+    month: monthText,
+    status: z.enum(["complete", "frozen"]),
+    proportion_basis_points: basisPoints,
+    share_cents: bigintCents,
+    has_split_expenses: z.boolean(),
+    missing: z.array(z.never()),
+  }),
+  z.strictObject({
+    organizer_id: z.uuid(),
+    month: monthText,
+    status: z.literal("waiting"),
+    proportion_basis_points: z.null(),
+    share_cents: z.null(),
+    has_split_expenses: z.boolean(),
+    missing: z.array(missingMember).min(1),
+  }),
+  z.strictObject({
+    organizer_id: z.uuid(),
+    month: monthText,
+    status: z.literal("no-split"),
+    proportion_basis_points: z.null(),
+    share_cents: z.null(),
+    has_split_expenses: z.boolean(),
+    missing: z.array(z.never()),
+  }),
+]);
+
+const myLeftMonthSplitRow = z.discriminatedUnion("status", [
+  z.strictObject({
+    organizer_id: z.uuid(),
+    month: monthText,
+    status: z.literal("frozen"),
+    proportion_basis_points: basisPoints,
+    share_cents: bigintCents,
+  }),
+  z.strictObject({
+    organizer_id: z.uuid(),
+    month: monthText,
+    status: z.literal("not-frozen"),
+    proportion_basis_points: z.null(),
+    share_cents: z.null(),
+  }),
+]);
+
+/** Parses one row of app.my_month_splits; exported for the tests of the boundary. */
+export function parseMyMonthSplitRow(row: unknown): MyMonthSplitRow {
+  const value = row as Record<string, unknown> | null;
+  const missing =
+    value && typeof value.missing === "string" ? safeJson(value.missing) : value?.missing;
+  const parsed = myMonthSplitRow.safeParse(value ? { ...value, missing } : value);
+  if (!parsed.success) throw new UnexpectedMySplitAnswerError();
+  const r = parsed.data;
+  const base = {
+    organizerId: r.organizer_id,
+    month: r.month,
+    hasSplitExpenses: r.has_split_expenses,
+  };
+  if (r.status === "waiting") return { ...base, status: "waiting", missing: r.missing };
+  if (r.status === "no-split") return { ...base, status: "no-split" };
+  return {
+    ...base,
+    status: r.status,
+    proportionBasisPoints: r.proportion_basis_points,
+    shareCents: r.share_cents,
+  };
+}
+
+/** Parses one row of app.my_left_month_splits; exported for the tests of the boundary. */
+export function parseMyLeftMonthSplitRow(row: unknown): MyLeftMonthSplitRow {
+  const parsed = myLeftMonthSplitRow.safeParse(row);
+  if (!parsed.success) throw new UnexpectedMySplitAnswerError();
+  const r = parsed.data;
+  if (r.status === "not-frozen") {
+    return { organizerId: r.organizer_id, month: r.month, status: "not-frozen" };
+  }
+  return {
+    organizerId: r.organizer_id,
+    month: r.month,
+    status: "frozen",
+    proportionBasisPoints: r.proportion_basis_points,
+    shareCents: r.share_cents,
+  };
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 /** One split an adjustment of the month changes, or not when frozen (BR3.5, BR5.3). */
@@ -205,6 +375,24 @@ export function createSplitRepository(tx: PersonTx): SplitRepository {
           frozen: parsed.data.frozen,
         };
       });
+    },
+
+    async myMonthSplits(from, to) {
+      const rows = await tx.execute<Record<string, unknown>>(
+        sql`select organizer_id, month, status, proportion_basis_points,
+                   share_cents::text as share_cents, has_split_expenses, missing
+            from app.my_month_splits(${from}, ${to})`,
+      );
+      return rows.map(parseMyMonthSplitRow);
+    },
+
+    async myLeftMonthSplits(from, to) {
+      const rows = await tx.execute<Record<string, unknown>>(
+        sql`select organizer_id, month, status, proportion_basis_points,
+                   share_cents::text as share_cents
+            from app.my_left_month_splits(${from}, ${to})`,
+      );
+      return rows.map(parseMyLeftMonthSplitRow);
     },
   };
 }

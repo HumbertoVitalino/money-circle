@@ -75,6 +75,26 @@ export function splitMessage(reason: string): string {
   return SPLIT_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
 }
 
+// pt-BR texts of the starting wealth and the welcome (intent 261206, U4; BR1.1, BR2.3). Never the
+// value typed.
+export const BALANCE_MESSAGES: Record<string, string> = {
+  "startingWealth.invalid": "Digite um valor em reais",
+  "startingWealth.negative": "O patrimônio não pode ser negativo",
+  "startingWealth.tooLarge": "Digite um valor até R$ 99.999.999,99",
+  "month.invalid": "Escolha um mês até o atual",
+  "month.beforeStart": "Seu saldo começa depois deste mês",
+  input: "Confira o valor e tente de novo.",
+};
+
+export function balanceMessage(reason: string): string {
+  return BALANCE_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
+}
+
+export const BALANCE_TOASTS = {
+  wealthSaved: "Patrimônio salvo.",
+  welcomeDeferred: "Tudo bem. Você pode configurar depois pelo Perfil.",
+} as const;
+
 export const SPLIT_TOASTS = {
   consentGiven: "Sua renda do perfil passa a contar nesta Divisão.",
   visibilitySaved: "Preferência salva.",

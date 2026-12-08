@@ -10,7 +10,6 @@ import {
 import { createTransactionRepository } from "@/ledger/infrastructure/transaction-repository";
 import { closeDatabase } from "@/platform/db/client";
 import { withPersonTransaction } from "@/platform/db/person-transaction";
-import { monthBounds } from "@/shared-kernel/month-ref";
 import { adminSql, appServerSql } from "../support/db";
 import { arrangeSplitCasa, type SplitMember } from "../support/income-split";
 import { currentMonth } from "../support/ledger";
@@ -159,10 +158,10 @@ describe("shareRule and the rule of the share inputs query (BR7.4, NFR8.7)", () 
       from app.transaction where organizer_id = ${casa.organizerId}`;
     expect(expenses).toHaveLength(6);
 
-    const { fromDate, toDate } = monthBounds(month);
+    // Intent 261206, U4: the share inputs take the months (app.my_share_inputs).
     for (const viewer of [ana, beto, caio]) {
       const rows = await withPersonTransaction(viewer.person, (tx) =>
-        createTransactionRepository(tx).shareInputs(fromDate, toDate),
+        createTransactionRepository(tx).shareInputs(month, month),
       );
       // The query sums by rule (NFR1.23): the TypeScript side sums shareRule the same way.
       const expected = new Map<string, number>();

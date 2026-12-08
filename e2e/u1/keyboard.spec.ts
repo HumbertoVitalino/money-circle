@@ -38,7 +38,9 @@ test("criar conta e registrar um gasto só com o teclado", async ({ page }) => {
 
   // Opening the email link is the only step outside the page.
   await page.goto(await confirmationLinkFor(account.email));
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (BR2.1): a new account lands on the welcome; Lançamentos is one step away.
+  await expect(page).toHaveURL(/\/boas-vindas$/);
+  await page.goto("/inicio");
   // The home streams in after its loading state; wait until it is shown.
   await expect(page.getByTestId("fab-add")).toBeVisible();
 
@@ -81,5 +83,6 @@ test("entrar só com o teclado", async ({ page, context }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.type(account.password);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (BR2.1): the panel sends a new account to the welcome.
+  await expect(page).toHaveURL(/\/boas-vindas$/);
 });

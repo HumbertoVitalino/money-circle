@@ -15,7 +15,24 @@ export interface LogEntry {
   durationMs: number;
   /** U4: how many rows a step wrote, only as a number (month.ensure, observability-design). */
   count?: number;
+  /** Intent 261206, U4 (NFR7.18): the block of the panel a dashboard.read line is about. */
+  block?: DashboardBlock;
+  /** Intent 261206, U4 (NFR7.18): the first write of the starting wealth, or a change. */
+  created?: boolean;
+  /** Intent 261206, U4 (NFR7.19): the month of a balance defect, "YYYY-MM". */
+  month?: string;
+  /** Intent 261206, U4 (NFR7.19): the organizers of a balance defect, only ids, at most 20. */
+  organizerIds?: string[];
 }
+
+/** Intent 261206, U4 (NFR7.18): the five blocks of the panel. */
+export type DashboardBlock = "balance" | "organizers" | "categories" | "expenses" | "pending";
+
+const BLOCKS = new Set<string>(["balance", "organizers", "categories", "expenses", "pending"]);
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** NFR7.18: the most organizer ids one line carries. */
+export const MAX_LOGGED_ORGANIZER_IDS = 20;
 
 const LEVELS = new Set<LogLevel>(["info", "warn", "error"]);
 const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,9 +49,12 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // membership. U2 (NFR7.9) adds "income_source.adjust" and "income_source.clear_adjustment" and the
 // income_one_off prefix, "income_one_off.add" and "income_one_off.remove". U3 (NFR7.13) adds
 // "transaction.ownership", which replaces the "transaction.split_mode" of the first delivery (the
-// code the logs show before U3), "transaction.confirm" and "transaction.refuse".
+// code the logs show before U3), "transaction.confirm" and "transaction.refuse". U4 (NFR7.18)
+// adds the starting_wealth, welcome, dashboard and balance prefixes: "starting_wealth.set",
+// "welcome.defer", "dashboard.read", "balance.sum_mismatch" and "balance.overflow"; the stored
+// summary of ADR-012 adds "balance.summary_save_failed".
 const ROUTE =
-  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income_source|income_one_off|income|auth|policy|account)\.[a-z_]{1,40})$/;
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
 const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
 /** Outcomes that carry the type of their error. */
@@ -82,6 +102,31 @@ export function sanitizeLogEntry(input: Record<string, unknown>): LogEntry {
   }
   if (typeof input.count === "number" && Number.isSafeInteger(input.count) && input.count >= 0) {
     entry.count = input.count;
+  }
+  // Intent 261206, U4 (NFR7.18, NFR7.19): each new field only on the codes it is for and with the
+  // shape it is for; anything else is dropped, so no amount, name or free text reaches the line
+  // through them, and the codes of earlier units keep their lines as they were (NFR7.9).
+  if (
+    route.startsWith("dashboard.") &&
+    typeof input.block === "string" &&
+    BLOCKS.has(input.block)
+  ) {
+    entry.block = input.block as DashboardBlock;
+  }
+  if (route.startsWith("starting_wealth.") && typeof input.created === "boolean") {
+    entry.created = input.created;
+  }
+  const defect = route.startsWith("balance.");
+  if (defect && typeof input.month === "string" && MONTH.test(input.month)) {
+    entry.month = input.month;
+  }
+  if (
+    defect &&
+    Array.isArray(input.organizerIds) &&
+    input.organizerIds.length <= MAX_LOGGED_ORGANIZER_IDS &&
+    input.organizerIds.every((id) => typeof id === "string" && UUID.test(id))
+  ) {
+    entry.organizerIds = [...(input.organizerIds as string[])];
   }
   return entry;
 }

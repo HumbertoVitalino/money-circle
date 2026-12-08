@@ -13,6 +13,9 @@
 //   refused expenses (BR7.2) and the split sum counts only "split" (BR7.1). New: the caller's
 //   share inputs of every organizer where she is active (BR7.4) and the two lists of pending and
 //   refused expenses (BR7.5, NFR1.22), which read only her own active memberships.
+// Intent 261206, U4: the share inputs come from app.my_share_inputs (with the organizers the
+//   caller left, never ensured); listMyMonthExpenses lists the month of every active organizer
+//   (BR5.4); the totals of many organizers carry what stayed out of them (BR7.4).
 import type { LedgerPortV2, MonthTotalsV2 } from "@/ledger/contracts/ledger-port.v2";
 import { decodeCursor, encodeCursor, MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import type { RecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
@@ -212,21 +215,22 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV2 {
     async getMyShareInputs(from, to) {
       const range = checkedRange(from, to);
       if (!range.ok) return range;
-      const mine = await deps.organizers.listMyOrganizers();
-      if (!mine.ok) return mine;
-      // Contract 2: the occurrences of every series up to `to` exist before the read. One query
-      // finds the organizers with a series behind, instead of one per organizer (NFR1.23).
-      const series = deps.series;
-      if (series) {
-        const ids = mine.value.map((o) => o.organizerId);
-        for (const organizerId of await series.organizersWithSeriesBehind(ids, to)) {
-          const started = performance.now();
-          const written = await series.ensureMonth(organizerId, to);
-          deps.onEnsured?.(written, performance.now() - started);
-        }
-      }
-      const rows = await deps.transactions.shareInputs(range.value.fromDate, range.value.toDate);
+      const ensured = await ensureMine(to);
+      if (!ensured.ok) return ensured;
+      // Intent 261206, U4: the sums come from app.my_share_inputs, which also answers the
+      // organizers the caller left up to the exit month (BR3.3); those are never ensured above,
+      // since she no longer reads their series.
+      const rows = await deps.transactions.shareInputs(from, to);
       return ok(rows);
+    },
+
+    async listMyMonthExpenses(month) {
+      if (!isMonthRef(month)) return validation("month", "month.invalid");
+      const ensured = await ensureMine(month);
+      if (!ensured.ok) return ensured;
+      const { fromDate, toDate } = monthBounds(month);
+      const rows = await deps.transactions.listMyMonthExpenses(fromDate, toDate);
+      return ok(rows.map(toExpenseView));
     },
 
     async listMyPendingConfirmations() {
@@ -251,10 +255,31 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV2 {
         ids.map((organizerId) => ({
           organizerId,
           expenseCents: byOrganizer.get(organizerId)?.expenseCents ?? 0,
+          // Intent 261206, U4 (BR7.4): pending and refused, summed in the same query.
+          outsideTotalCents: byOrganizer.get(organizerId)?.outsideTotalCents ?? 0,
         })),
       );
     },
   };
+
+  /**
+   * Contract 2: the occurrences of every series of the caller's active organizers up to `to`
+   * exist before a read across them. One query finds the organizers with a series behind,
+   * instead of one per organizer (NFR1.23).
+   */
+  async function ensureMine(to: string): Promise<Result<void>> {
+    const series = deps.series;
+    if (!series) return ok(undefined);
+    const mine = await deps.organizers.listMyOrganizers();
+    if (!mine.ok) return mine;
+    const ids = mine.value.map((o) => o.organizerId);
+    for (const organizerId of await series.organizersWithSeriesBehind(ids, to)) {
+      const started = performance.now();
+      const written = await series.ensureMonth(organizerId, to);
+      deps.onEnsured?.(written, performance.now() - started);
+    }
+    return ok(undefined);
+  }
 
   /**
    * NOT_FOUND unless the caller is an active member of every organizer (FR6.8). Many ids are

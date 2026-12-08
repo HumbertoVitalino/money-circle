@@ -190,15 +190,16 @@ describe("totals and export (BR14.9, BR15.8)", () => {
     expect(result).toEqual({
       ok: true,
       value: [
-        { organizerId: w.pessoal, expenseCents: 7_000 },
-        { organizerId: w.casa, expenseCents: 200_000 + 10_000 },
+        // Intent 261206, U4 (BR7.4): nothing pending or refused in either.
+        { organizerId: w.pessoal, expenseCents: 7_000, outsideTotalCents: 0 },
+        { organizerId: w.casa, expenseCents: 200_000 + 10_000, outsideTotalCents: 0 },
       ],
     });
     // February to April of the series were written once, by the ensure of Casa.
     expect(ana.ensured).toEqual([{ written: 3 }]);
     expect(await ana.ledger.getMonthTotalsByOrganizer([w.pessoal], "2025-01")).toEqual({
       ok: true,
-      value: [{ organizerId: w.pessoal, expenseCents: 0 }],
+      value: [{ organizerId: w.pessoal, expenseCents: 0, outsideTotalCents: 0 }],
     });
   });
 
@@ -338,5 +339,75 @@ describe("the reads of U3 for U4", () => {
       ok: true,
       value: { expenseCents: split.amountCents + mine.amountCents },
     });
+  });
+});
+
+describe("the reads of intent 261206 U4 (contract 2)", () => {
+  async function owned() {
+    const { w, record } = await world();
+    const caio = w.membershipOf(w.casa, CAIO);
+    const named = { ownership: { ownership: "member", ownerMembershipId: caio } };
+    await record({ occurredOn: "2026-03-01", amountCents: 40_000 });
+    await record({ occurredOn: "2026-03-03", amountCents: 7_000, ...named });
+    const refused = await record({ occurredOn: "2026-03-04", amountCents: 3_000, ...named });
+    await w
+      .depsFor(CAIO)
+      .repos.transactions.answer("transaction", refused.transactionId, "refused", 0);
+    await record({ occurredOn: "2026-03-05", amountCents: 2_000 }, w.pessoal);
+    await record({ occurredOn: "2026-02-05", amountCents: 9_000 }, w.pessoal);
+    return { w, caio };
+  }
+
+  it("getMonthTotalsByOrganizer answers the pending and refused left out as outsideTotalCents (BR7.4)", async () => {
+    const { w } = await owned();
+    expect(await w.depsFor(ANA).ledger.getMonthTotalsByOrganizer([w.casa], "2026-03")).toEqual({
+      ok: true,
+      value: [{ organizerId: w.casa, expenseCents: 40_000, outsideTotalCents: 10_000 }],
+    });
+  });
+
+  it("listMyMonthExpenses lists every expense of the month of her active organizers, most recent first (BR5.4)", async () => {
+    const { w } = await owned();
+    const ana = await w.depsFor(ANA).ledger.listMyMonthExpenses("2026-03");
+    if (!ana.ok) throw new Error(JSON.stringify(ana.error));
+    expect(ana.value.map((e) => [e.organizerId, e.occurredOn, e.amountCents])).toEqual([
+      [w.pessoal, "2026-03-05", 2_000],
+      [w.casa, "2026-03-04", 3_000],
+      [w.casa, "2026-03-03", 7_000],
+      [w.casa, "2026-03-01", 40_000],
+    ]);
+    // Caio sees Casa, never Ana's Pessoal; Beto sees none of them.
+    const caio = await w.depsFor(CAIO).ledger.listMyMonthExpenses("2026-03");
+    expect(caio.ok && caio.value.every((e) => e.organizerId === w.casa)).toBe(true);
+    expect(caio.ok && caio.value).toHaveLength(3);
+    expect(await w.depsFor(BETO).ledger.listMyMonthExpenses("2026-03")).toEqual({
+      ok: true,
+      value: [],
+    });
+  });
+
+  it("listMyMonthExpenses refuses a malformed month (VALIDATION) and stops listing an organizer she left", async () => {
+    const { w, caio } = await owned();
+    expect(await w.depsFor(ANA).ledger.listMyMonthExpenses("2026-3")).toMatchObject({
+      error: { code: "VALIDATION", fields: [{ reason: "month.invalid" }] },
+    });
+    await w.depsFor(CAIO).repos.memberships.end(caio, "left");
+    expect(await w.depsFor(CAIO).ledger.listMyMonthExpenses("2026-03")).toEqual({
+      ok: true,
+      value: [],
+    });
+  });
+
+  it("getMyShareInputs keeps an organizer she left up to the exit month, without category (BR3.3)", async () => {
+    const { w, caio } = await owned();
+    await w.depsFor(CAIO).repos.memberships.end(caio, "left");
+    w.setNow("2026-05-20T15:00:00.000Z");
+    const inputs = await w.depsFor(CAIO).ledger.getMyShareInputs("2026-01", "2026-05");
+    if (!inputs.ok) throw new Error(JSON.stringify(inputs.error));
+    const casa = inputs.value.filter((r) => r.organizerId === w.casa);
+    expect(casa.length).toBeGreaterThan(0);
+    expect(casa.every((r) => r.leftOrganizer && r.categoryId === null)).toBe(true);
+    // He left in March: nothing of April or May comes.
+    expect(casa.every((r) => r.month <= "2026-03")).toBe(true);
   });
 });

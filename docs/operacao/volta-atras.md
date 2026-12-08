@@ -80,6 +80,36 @@ A migração de "de quem é" (intenção 261206, U3: `20261207125423_u3_expense_
 - **A saída de um organizador não recusa nada com o código anterior.** A recusa dos gastos que esperavam a pessoa que saiu é chamada pelo código de U3, na mesma transação da saída. Com o código anterior publicado, esses gastos continuam esperando uma pessoa que já saiu (e aparecem como Individual). Depois de publicar o código de U3 de novo, eles são recusados por uma migração nova de correção. Ela não chama `app.refuse_pending_on_exit`, porque essa função só atende a saída na própria transação da saída (exige a pessoa que chama e a marca da saída, e recusa uma participação encerrada antes). A migração roda como `postgres` (pelo `supabase db push` da entrega) e, na mesma transação, liga a marca com `select set_config('app.ledger_confirmation_write', 'on', true);`, grava direto `confirmation_status = 'refused'` e `confirmation_answered_at = now()` nos gastos (`app.transaction`), nas compras parceladas (`app.installment_purchase`) com `confirmation_status = 'pending'` e nas séries (`app.recurring_series`) com `confirmation_status in ('pending', 'confirmed')` cuja participação nomeada (`owner_membership_id`) está com `status = 'ended'`, e desliga a marca no fim com `select set_config('app.ledger_confirmation_write', '', true);`. Com a marca ligada e o papel `postgres`, os gatilhos aceitam a gravação sem recalcular a confirmação. Antes da promoção para `main`, confira em homologação que nenhum gasto continua `pending` com participação encerrada.
 - **Uma migração com defeito** segue a regra geral: uma migração nova corrige, e a conferência da homologação (registrar um gasto Só de [nome] e vê-lo esperando a confirmação) precisa passar antes da promoção para `main`.
 
+## Saldo e painel (U4)
+
+As migrações do saldo pessoal (intenção 261206, U4: `20261207183808_u4_personal_balance.sql`, `20261207234217_u4_balance_summary.sql`, `20261208092800_u4_balance_dirty_log.sql` e `20261208220000_u4_balance_summary_save_scope.sql`) acrescentam: as tabelas `app.starting_wealth` (o patrimônio informado), `app.membership_exit` (as saídas de organizador), `app.balance_month_summary`, `app.balance_month_organizer` e `app.balance_dirty_log` (o resumo guardado por mês e as marcas de "recalcular a partir deste mês", ADR-012), todas com Row Level Security ligado e forçado; a coluna `welcome_deferred_at` em `app.user_profile` ("Fazer depois" das boas-vindas); as funções novas do saldo; e corpos novos, com as mesmas assinaturas e privilégios, para `app.end_membership`, `app.freeze_split_on_exit` (o congelamento não marca o resumo; a saída já marcou) e `app.withdraw_income_consent` (marca o resumo antes de congelar). A terceira apaga só o que a segunda criou e nenhuma publicação usou: a tabela `app.balance_dirty`, trocada por `app.balance_dirty_log`, e a versão antiga de `app.save_my_balance_summary`. A quarta só troca o corpo de `app.save_my_balance_summary`, com a mesma assinatura e os mesmos privilégios: uma marca que a leitura não viu só recusa a gravação quando alcança um dos meses gravados (as quatro vão juntas na mesma entrega). Elas não apagam nada de antes de U4 e seguem a regra das duas entregas (NFR10.9).
+
+- **Voltar o código pela Vercel funciona, sem perda.** O código anterior não lê as tabelas, a coluna nem as funções novas: elas ficam sem uso. A pessoa volta a cair em `/inicio` ao entrar, sem o painel nem as boas-vindas, e o início volta a mostrar o saldo de cada organizador como antes. O patrimônio informado, o "Fazer depois" e as saídas registradas continuam guardados e voltam a aparecer quando o código de U4 é publicado de novo. Nenhuma migração de correção é necessária.
+- **O resumo guardado não fica errado durante a volta atrás.** Os gatilhos que marcam o resumo como desatualizado são do banco, não do código: um gasto, uma fonte de renda ou uma saída gravados pelo código anterior continuam marcando os meses afetados, e o código de U4, quando volta, recalcula esses meses antes de mostrar.
+- **Uma saída de organizador com o código anterior** também é registrada em `app.membership_exit`, porque é o corpo novo de `app.end_membership` que grava a saída e congela os meses prontos, qualquer que seja o código publicado.
+- **A migração nunca é revertida.** Nada de apagar as tabelas, a coluna, as funções ou os gatilhos à mão. Uma correção vem por uma migração nova, pelo fluxo normal (uma migração aplicada nunca é editada nem apagada), e a conferência da homologação (o bloco de saldo no `/painel` depois de entrar, e o Lighthouse do painel com a conta semeada) precisa passar antes da promoção para `main`.
+- **A semente da conta de teste** (`scripts/seed-dashboard-reference.mjs`, trabalho `semear` do `deliver.yml`) só roda em homologação. Se ela falhar, `entrega-homologacao` fica vermelha e o `conferir` não roda; corrija e rode o fluxo de novo (ela é idempotente: só completa o que falta). Ela nunca roda em produção.
+
+### Apagar o resumo guardado de uma pessoa
+
+O resumo por mês é só uma cópia do cálculo, para o painel ficar rápido: apagá-lo não perde nenhum dado, e a próxima abertura do painel calcula tudo de novo, desde o início do patrimônio, e grava o resumo outra vez. Faça isso quando o saldo de alguém parecer errado (um defeito numa migração de correção, por exemplo) ou quando `balance.summary_save_failed` aparecer todo dia para a mesma pessoa (`observabilidade.md`).
+
+Rode como o dono do banco (editor SQL do Supabase ou CLI, pooler em modo de sessão), numa transação só, trocando o identificador da pessoa (`app.user_profile.person_id`; ache-o pelo email com `select person_id from app.user_profile where lower(email) = lower('<email>')`):
+
+```sql
+begin;
+-- As linhas por organizador saem junto, pela chave com cascata.
+delete from app.balance_month_summary where person_id = '<person_id>';
+-- Uma marca "desde o início": uma gravação que já estava em andamento com o resumo antigo
+-- passa a ser recusada, e o próximo cálculo começa do início do patrimônio.
+insert into app.balance_dirty_log (person_id, from_month) values ('<person_id>', null);
+commit;
+```
+
+As marcas (`app.balance_dirty_log`) só são acrescentadas: nunca atualize nem apague uma marca à mão para "consertar" o resumo, porque é ela que impede gravar um resumo calculado antes de uma mudança. Elas saem sozinhas quando o painel da pessoa grava o resumo de novo.
+
+Para recalcular todo mundo (depois de corrigir uma regra do cálculo, por exemplo), rode o mesmo sem o filtro de pessoa: `delete from app.balance_month_summary;` e `insert into app.balance_dirty_log (person_id, from_month) select person_id, null from app.user_profile;`. A primeira abertura do painel de cada pessoa depois disso é mais lenta (o cálculo de todos os meses), e as seguintes voltam ao normal. O patrimônio informado (`app.starting_wealth`) nunca é apagado para isso.
+
 ## Exclusão de conta
 
 A exclusão de conta não tem volta por desenho. Uma restauração de backup é sempre seguida de `ops:redelete` (`backup.md`), para não trazer de volta quem se excluiu.

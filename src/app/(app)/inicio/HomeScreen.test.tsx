@@ -103,7 +103,9 @@ describe("HomeScreen (T3/T5, F5)", () => {
       />,
     );
     expect(screen.getByRole("region", { name: "Resumo de outubro" })).toBeInTheDocument();
-    expect(screen.getByTestId("balance-expense")).toHaveTextContent("− R$ 3.765,44");
+    // Intent 261206, U4 (BR7.2): "Saídas do mês", without a sign.
+    expect(screen.getByTestId("balance-expense")).toHaveTextContent("R$ 3.765,44");
+    expect(screen.getByTestId("panel-link")).toHaveAttribute("href", "/painel");
     expect(screen.getByTestId("tab-summary")).toHaveAttribute("href", "/resumo?mes=2026-10");
     await userEvent.click(screen.getByTestId("month-next"));
     expect(push).toHaveBeenLastCalledWith("/inicio");

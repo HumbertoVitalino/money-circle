@@ -34,7 +34,10 @@ export async function signUpAndConfirm(
   );
   const link = await confirmationLinkFor(account.email);
   await page.goto(link);
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (F1; BR2.1): the confirmation leads to the panel, which sends a new account
+  // to the welcome; the U1 to U7 tests start from Lançamentos (/inicio).
+  await expect(page).toHaveURL(/\/boas-vindas$/);
+  await page.goto("/inicio");
   await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
   return account;
 }

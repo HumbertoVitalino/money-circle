@@ -20,6 +20,7 @@ import type {
 } from "@/ledger/domain/ownership-kinds";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { installmentPurchase, membership, transaction } from "@/platform/db/schema";
+import { centsFromDb } from "@/shared-kernel/money";
 import { refusalsTranslated } from "./ledger-errors";
 
 /** Intent 261206, U1 (BR4.1): organizers hold only expenses; the column stays for the category key. */
@@ -90,9 +91,20 @@ export interface ShareInputRow {
   organizerId: string;
   organizerKind: "personal" | "shared";
   month: string;
-  categoryId: string;
+  /** Intent 261206, U4: null only on the rows of an organizer the caller left (BR3.3). */
+  categoryId: string | null;
   amountCents: number;
   rule: "full" | "split" | "zero";
+  /** U4: a month of an organizer the caller left, up to the exit month (BR3.3). */
+  leftOrganizer: boolean;
+}
+
+/** U4 (NFR3.24): a sum read from the database outside the safe integer range. */
+export class ShareSumOverflowError extends Error {
+  override readonly name = "ShareSumOverflowError";
+  constructor() {
+    super("app.my_share_inputs answered a sum outside the safe integer range");
+  }
 }
 
 /** U3 (NFR1.22): the most a list of pending or refused expenses holds. */
@@ -154,8 +166,17 @@ export interface TransactionRepository {
   listMyPending(): Promise<TransactionRecord[]>;
   /** U3 (BR7.5, NFR1.22): the refused expenses the caller launched, the same way. */
   listMyRefused(): Promise<TransactionRecord[]>;
-  /** U3 (BR7.4): the caller's share inputs of every organizer where she is active, by month. */
-  shareInputs(fromDate: string, toDate: string): Promise<ShareInputRow[]>;
+  /**
+   * U3 (BR7.4): the caller's share inputs, by month. Intent 261206, U4 (NFR2.23, NFR2.24): read
+   * through app.my_share_inputs for the months [fromMonth, toMonth], with the organizers she
+   * left up to the exit month.
+   */
+  shareInputs(fromMonth: string, toMonth: string): Promise<ShareInputRow[]>;
+  /**
+   * U4 (BR5.4; NFR2.28): the expenses in [fromDate, toDate) of every organizer where the caller
+   * is active, under RLS, most recent first, with the marks.
+   */
+  listMyMonthExpenses(fromDate: string, toDate: string): Promise<TransactionRecord[]>;
   /** U3 (BR6.1): app.refuse_pending_on_exit, in the transaction of the exit. */
   refusePendingOnExit(membershipId: string): Promise<number>;
   /**
@@ -209,7 +230,7 @@ export interface TransactionRepository {
     organizerIds: string[],
     fromDate: string,
     toDate: string,
-  ): Promise<({ organizerId: string } & KindTotals)[]>;
+  ): Promise<({ organizerId: string; outsideTotalCents: number } & KindTotals)[]>;
 }
 
 /** U5. The first and the last civil date with a transaction ("YYYY-MM-DD"). */
@@ -415,23 +436,36 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
       return withOwnerStatus(tx, rows.map(fromRawListRow));
     },
 
-    async shareInputs(fromDate, toDate) {
+    async shareInputs(fromMonth, toMonth) {
       const rows = await tx.execute<{
         organizer_id: string;
         organizer_kind: "personal" | "shared";
         month: string;
-        category_id: string;
-        amount_cents: number;
+        category_id: string | null;
+        amount_cents: string;
         rule: ShareInputRow["rule"];
-      }>(buildShareInputsQuery(fromDate, toDate));
-      return rows.map((row) => ({
-        organizerId: row.organizer_id,
-        organizerKind: row.organizer_kind,
-        month: row.month,
-        categoryId: row.category_id,
-        amountCents: Number(row.amount_cents),
-        rule: row.rule,
-      }));
+        left_organizer: boolean;
+      }>(buildMyShareInputsCall(fromMonth, toMonth));
+      return rows.map((row) => {
+        const amount = centsFromDb(row.amount_cents);
+        if (!amount.ok) throw new ShareSumOverflowError();
+        return {
+          organizerId: row.organizer_id,
+          organizerKind: row.organizer_kind,
+          month: row.month,
+          categoryId: row.category_id,
+          amountCents: amount.cents,
+          rule: row.rule,
+          leftOrganizer: row.left_organizer,
+        };
+      });
+    },
+
+    async listMyMonthExpenses(fromDate, toDate) {
+      return withOwnerStatus(
+        tx,
+        await withInstallmentCounts(tx, await buildMyMonthExpensesQuery(tx, fromDate, toDate)),
+      );
     },
 
     async refusePendingOnExit(membershipId) {
@@ -573,6 +607,11 @@ export function buildSumByOrganizerQuery(
     .select({
       organizerId: transaction.organizerId,
       expenseCents: amountSum("expense"),
+      // Intent 261206, U4 (BR7.4; NFR1.38): what stayed out of the total, in the same query.
+      outsideTotalCents:
+        sql<number>`coalesce(sum(${transaction.amountCents}) filter (where ${transaction.kind} = 'expense' and ${transaction.confirmationStatus} in ('pending', 'refused')), 0)`.mapWith(
+          Number,
+        ),
     })
     .from(transaction)
     .where(
@@ -703,6 +742,7 @@ export function buildMyListQuery(status: "pending" | "refused"): SQL {
 }
 
 /**
+ * Reference query of U3, kept for its plan test; the product reads buildMyShareInputsCall (U4).
  * U3 (BR7.4; NFR1.23, contract 2): the caller's share inputs in [fromDate, toDate), for each
  * organizer where she is active, read through transaction_organizer_list_idx. The rule is the
  * `case` of BR7.4 (equivalence test with shareRule): full in Pessoal, for her own "Só minha" and
@@ -736,6 +776,56 @@ export function buildShareInputsQuery(fromDate: string, toDate: string): SQL {
       and t.kind = 'expense'
     group by m.organizer_id, o.kind, 3, t.category_id, 6
     order by m.organizer_id, 3, t.category_id, 6`;
+}
+
+/**
+ * Intent 261206, U4 (NFR2.23, NFR2.24; NFR1.33): the caller's share inputs of [fromMonth, toMonth]
+ * through the restricted function, one query that sums in the database over her membership
+ * windows (the organizers she left included, up to the exit month, without category). Since U4
+ * the product reads only this call; buildShareInputsQuery above stays as the reference of U3's
+ * plan test. Exported for the plan test of U4.
+ */
+export function buildMyShareInputsCall(fromMonth: string, toMonth: string): SQL {
+  return sql`
+    select organizer_id, organizer_kind, month, category_id, amount_cents::text as amount_cents,
+           rule, left_organizer
+    from app.my_share_inputs(${fromMonth}, ${toMonth})`;
+}
+
+/**
+ * Intent 261206, U4 (BR5.4; NFR1.38, NFR2.28): the expenses of [fromDate, toDate) of every
+ * organizer where the caller is an active member, under the RLS of today, read through
+ * transaction_organizer_list_idx per organizer, most recent first. The organizers she left are
+ * not read here: their summary row comes from the share inputs. Exported for the EXPLAIN test.
+ */
+export function buildMyMonthExpensesQuery(tx: PersonTx, fromDate: string, toDate: string) {
+  return tx
+    .select(ownColumns)
+    .from(transaction)
+    .where(
+      and(
+        inArray(
+          transaction.organizerId,
+          tx
+            .select({ organizerId: membership.organizerId })
+            .from(membership)
+            .where(
+              and(
+                sql`${membership.personId} = (select auth.uid())`,
+                eq(membership.status, "active"),
+              ),
+            ),
+        ),
+        gte(transaction.occurredOn, fromDate),
+        lt(transaction.occurredOn, toDate),
+        eq(transaction.kind, "expense"),
+      ),
+    )
+    .orderBy(
+      sql`${transaction.occurredOn} desc nulls last`,
+      sql`${transaction.createdAt} desc nulls last`,
+      sql`${transaction.id} desc nulls last`,
+    );
 }
 
 /** The totals per month, in one grouped query (NFR1.15); exported for the EXPLAIN test. */

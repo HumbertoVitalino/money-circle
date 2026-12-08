@@ -1,0 +1,306 @@
+// The blocks of the panel (intent 261206, U4; R1, F4, BR5.2 to BR5.8, BR6.6), each one an async
+// Server Component the page puts in its own Suspense and BlockErrorBoundary: they load each one by
+// itself, and one that fails shows its own notice with [Tentar de novo] while the others go on
+// (F4.2, NFR3.32). They all read the same month computation of the request (NFR1.36), which the
+// page started before them (NFR1.40). A read that answers a failure renders the block's notice; a
+// defect (a sum that does not close or overflows) throws and reaches the boundary, already logged
+// with the request's code (NFR7.19).
+import Link from "next/link";
+import type { ReactNode } from "react";
+import {
+  type BalanceOptions,
+  loadBalanceBlock,
+  loadCategoriesBlock,
+  loadMonthExpensesFor,
+  loadOrganizersBlock,
+  loadPendingBlock,
+} from "@/app/_server/personal-balance-use-cases";
+import { loadMonthEntries } from "@/app/_server/personal-income-use-cases";
+import type { JoinedCategory } from "@/personal-balance/domain/category-key";
+import type { PersonSession } from "@/platform/db/person-transaction";
+import { BlockError } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
+import { buttonVariants } from "@/ui-kit/Button/Button";
+import type { CategoryBar } from "@/ui-kit/CategoryBars/CategoryBars";
+import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
+import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
+import { EmptyState } from "@/ui-kit/States/States";
+import {
+  addOneOffAction,
+  removeOneOffAction,
+  saveMonthIncomeAction,
+} from "../perfil/rendimentos/actions";
+import { switchOrganizerAction } from "../organizer-actions";
+import { ExpenseLines, FROZEN_LINE, LEFT_LINE } from "./ExpenseLines";
+import { PanelCategories, PanelOrganizers } from "./PanelClient";
+import { panelHref } from "./panel-month";
+import { PanelIncomeEntries } from "./PanelIncomeEntries";
+
+export interface BlockProps {
+  session: PersonSession;
+  month: string;
+  currentMonth: string;
+  options: BalanceOptions;
+}
+
+export const BLOCK_MESSAGES = {
+  balance: "Não foi possível carregar o saldo.",
+  pending: "Não foi possível carregar as pendências.",
+  organizers: "Não foi possível carregar os organizadores.",
+  categories: "Não foi possível carregar as categorias.",
+  expenses: "Não foi possível carregar os gastos.",
+} as const;
+
+function failureDetail(result: { correlationId?: string }): string | undefined {
+  return result.correlationId ? `Código: ${result.correlationId}` : undefined;
+}
+
+/** F4.3, BR5.7: the balance, with [Entradas do mês] on the panel's month. */
+export async function BalanceBlock({ session, month, options }: BlockProps) {
+  const [block, entries] = await Promise.all([
+    loadBalanceBlock(session, month, options),
+    // R4 of the month, for [Entradas do mês]; without it the button goes to Perfil > Rendimentos.
+    loadMonthEntries(session, month).catch(() => null),
+  ]);
+  if (!block.ok) {
+    return <PersonBalanceCard data={{ state: "error", detail: failureDetail(options) }} />;
+  }
+  const data = block.value;
+  if (data.state !== "balance") return <PersonBalanceCard data={data} />;
+  return (
+    <PersonBalanceCard
+      data={{ state: "balance", balance: data.balance, organizerNames: data.organizerNames }}
+      incomeAction={
+        entries?.ok ? (
+          <PanelIncomeEntries
+            entries={entries.value}
+            saveMonthAction={saveMonthIncomeAction}
+            addOneOffAction={addOneOffAction}
+            removeOneOffAction={removeOneOffAction}
+          />
+        ) : (
+          <Link
+            href={`/perfil/rendimentos?mes=${month}`}
+            data-testid="balance-income-open"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Entradas do mês
+          </Link>
+        )
+      }
+    />
+  );
+}
+
+/** BR6.6: "100 ou mais" once a list reached its 100 items. */
+function countText(count: number, one: string, many: string): string {
+  if (count >= 100) return `100 ou mais ${many}`;
+  return count === 1 ? `1 ${one}` : `${count} ${many}`;
+}
+
+/** BR6.4, BR6.6: the counts of the Pendências in text. */
+export function pendingCountLines(counts: {
+  toConfirm: number;
+  refused: number;
+  waiting: number;
+}): string[] {
+  const lines: string[] = [];
+  if (counts.toConfirm > 0) {
+    lines.push(
+      countText(counts.toConfirm, "gasto para você confirmar", "gastos para você confirmar"),
+    );
+  }
+  if (counts.refused > 0) {
+    lines.push(
+      countText(
+        counts.refused,
+        "gasto recusado espera sua decisão",
+        "gastos recusados esperam sua decisão",
+      ),
+    );
+  }
+  if (counts.waiting > 0) {
+    lines.push(countText(counts.waiting, "Divisão espera algo seu", "Divisões esperam algo seu"));
+  }
+  return lines;
+}
+
+/** F4.4 (BR6.6): only when something is pending. */
+export async function PendingBlock({ session, options }: BlockProps) {
+  const counts = await loadPendingBlock(session, options);
+  if (!counts.ok) {
+    return (
+      <BlockError
+        message={BLOCK_MESSAGES.pending}
+        detail={failureDetail(options)}
+        testId="block-error-pending"
+      />
+    );
+  }
+  const lines = pendingCountLines(counts.value);
+  if (lines.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="panel-pending"
+      data-testid="panel-pending"
+      className="mt-6 rounded-lg bg-accent p-4 text-accent-foreground"
+    >
+      <h2 id="panel-pending" className="text-base font-semibold">
+        Pendências
+      </h2>
+      <ul className="flex flex-col gap-1 pt-2 text-sm">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <Link
+        href="/pendencias"
+        data-testid="panel-pending-open"
+        className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-3`}
+      >
+        Ver pendências
+      </Link>
+    </section>
+  );
+}
+
+export function BlockSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="pt-8" data-testid={id}>
+      <h2 id={id} className="pb-3 text-base font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** F4.5 (BR5.2). */
+export async function OrganizersBlock({ session, month, currentMonth, options }: BlockProps) {
+  const block = await loadOrganizersBlock(session, month, options);
+  if (!block.ok) {
+    return (
+      <BlockError
+        message={BLOCK_MESSAGES.organizers}
+        detail={failureDetail(options)}
+        testId="block-error-organizers"
+      />
+    );
+  }
+  return (
+    <PanelOrganizers
+      rows={block.value.rows}
+      totalCents={block.value.totalCents}
+      month={month}
+      currentMonth={currentMonth}
+      switchAction={switchOrganizerAction}
+    />
+  );
+}
+
+/** Integer percents of the rows, adding up to 100 by the largest remainder (CategoryBars). */
+export function percentsOf(cents: readonly number[]): number[] {
+  const total = cents.reduce((sum, c) => sum + c, 0);
+  if (total <= 0) return cents.map(() => 0);
+  const exact = cents.map((c) => {
+    const scaled = c * 100;
+    const floor = Math.floor(scaled / total);
+    return { floor, rest: scaled - floor * total };
+  });
+  let missing = 100 - exact.reduce((sum, e) => sum + e.floor, 0);
+  const order = exact
+    .map((e, index) => ({ index, rest: e.rest }))
+    .sort((a, b) => b.rest - a.rest || a.index - b.index);
+  const percents = exact.map((e) => e.floor);
+  for (const { index } of order) {
+    if (missing <= 0) break;
+    percents[index] = (percents[index] ?? 0) + 1;
+    missing -= 1;
+  }
+  return percents;
+}
+
+/** BR5.3, BR3.7: the bars of "Gastos por categoria", the "Divisão congelada" row last. */
+export function categoryBarsOf(rows: readonly JoinedCategory[]): CategoryBar[] {
+  const shown = rows.filter((row) => row.myShareCents > 0);
+  const percents = percentsOf(shown.map((row) => row.myShareCents));
+  return shown.map((row, index) => ({
+    categoryId:
+      row.kind === "category"
+        ? row.key
+        : row.kind === "left"
+          ? `left:${row.organizerId}`
+          : "frozen",
+    name:
+      row.kind === "category"
+        ? row.name
+        : row.kind === "left"
+          ? `${LEFT_LINE} (você saiu)`
+          : FROZEN_LINE,
+    totalCents: row.myShareCents,
+    percent: percents[index] ?? 0,
+  }));
+}
+
+/** F4.6 (BR5.3). */
+export async function CategoriesBlock({ session, month, options }: BlockProps) {
+  const block = await loadCategoriesBlock(session, month, options);
+  if (!block.ok) {
+    return (
+      <BlockError
+        message={BLOCK_MESSAGES.categories}
+        detail={failureDetail(options)}
+        testId="block-error-categories"
+      />
+    );
+  }
+  const bars = categoryBarsOf(block.value);
+  if (bars.length === 0) return <EmptyState>Nenhum gasto em {monthWord(month)}</EmptyState>;
+  return <PanelCategories bars={bars} />;
+}
+
+const PANEL_LINES = 5;
+
+/** F4.7 (BR5.4): the 5 most recent and [Ver todos]. */
+export async function ExpensesBlock({
+  session,
+  month,
+  currentMonth,
+  options,
+  today,
+}: BlockProps & {
+  today: string;
+}) {
+  const lines = await loadMonthExpensesFor(session, month, options);
+  if (!lines.ok) {
+    return (
+      <BlockError
+        message={BLOCK_MESSAGES.expenses}
+        detail={failureDetail(options)}
+        testId="block-error-expenses"
+      />
+    );
+  }
+  if (lines.value.length === 0) {
+    return <EmptyState>Nenhum gasto em {monthWord(month)}</EmptyState>;
+  }
+  return (
+    <>
+      <ExpenseLines lines={lines.value.slice(0, PANEL_LINES)} today={today} testId="panel-lines" />
+      <Link
+        href={panelHref(month, currentMonth, "/painel/gastos")}
+        data-testid="panel-lines-all"
+        className={`${buttonVariants({ variant: "ghost", size: "sm" })} mt-2`}
+      >
+        Ver todos
+      </Link>
+    </>
+  );
+}

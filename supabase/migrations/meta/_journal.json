@@ -64,6 +64,27 @@
       "when": 1796648063237,
       "tag": "20261207125423_u3_expense_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796668688777,
+      "tag": "20261207183808_u4_personal_balance",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796686937829,
+      "tag": "20261207234217_u4_balance_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796722080399,
+      "tag": "20261208092800_u4_balance_dirty_log",
+      "breakpoints": true
     }
   ]
 }

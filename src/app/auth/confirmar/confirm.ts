@@ -17,7 +17,8 @@ import { createAuthClient } from "@/platform/auth/supabase-server";
 const ALLOWED_TYPES = new Set<EmailOtpType>(["email", "signup"]);
 
 export type ConfirmOutcome =
-  | { kind: "confirmed"; activated: boolean; redirectTo: "/inicio" }
+  // Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies.
+  | { kind: "confirmed"; activated: boolean; redirectTo: "/painel" }
   | { kind: "invalid_link"; redirectTo: "/entrar?link=invalido" }
   | { kind: "unavailable"; redirectTo: "/entrar?link=indisponivel" };
 
@@ -67,7 +68,7 @@ export async function confirmEmail(
     signupAcceptanceFromMetadata(metadata),
     currentVersions(deps.now?.() ?? new Date()),
   );
-  if (!acceptance) return { kind: "confirmed", activated: false, redirectTo: "/inicio" };
+  if (!acceptance) return { kind: "confirmed", activated: false, redirectTo: "/painel" };
 
   let activated = false;
   try {
@@ -87,5 +88,5 @@ export async function confirmEmail(
     // Rolled back: the home shows "Tentar de novo", which leads to "Antes de começar" (F2.5, F3).
     activated = false;
   }
-  return { kind: "confirmed", activated, redirectTo: "/inicio" };
+  return { kind: "confirmed", activated, redirectTo: "/painel" };
 }

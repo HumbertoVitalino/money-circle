@@ -61,11 +61,29 @@ describe("SummaryScreen (T7)", () => {
     setup(vi.fn());
     expect(screen.getByTestId("tab-summary")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("tab-transactions")).toHaveAttribute("href", "/inicio");
-    // Intent 261206 (U1): an organizer holds only expenses, so its balance is minus them.
-    expect(screen.getByTestId("balance-amount")).toHaveTextContent("− R$ 3.765,44");
+    // Intent 261206 (U4, BR7.3): the top shows the month's expenses, never a balance.
+    expect(screen.getByTestId("balance-expense")).toHaveTextContent("R$ 3.765,44");
+    expect(screen.queryByTestId("balance-amount")).not.toBeInTheDocument();
+    expect(screen.getByTestId("panel-link")).toHaveAttribute("href", "/painel");
     expect(screen.getAllByTestId("category-bar")[0]).toHaveTextContent("Moradia, R$ 2.000,00, 53%");
     expect(screen.getByText("Por mês, últimos 6")).toBeInTheDocument();
     expect(screen.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("U4: shows the top of the organizer with Minha parte and what stayed out (F9, BR7.1, BR7.4)", () => {
+    setup(vi.fn(), {
+      ...summary("2026-11"),
+      top: {
+        expenseCents: 344_000,
+        outsideTotalCents: 30_000,
+        myShare: { myShareCents: 172_000, partial: false },
+      },
+    });
+    expect(screen.getByTestId("balance-expense")).toHaveTextContent("R$ 3.440,00");
+    expect(screen.getByTestId("balance-my-share")).toHaveTextContent("R$ 1.720,00");
+    expect(screen.getByTestId("balance-outside")).toHaveTextContent(
+      "R$ 300,00 aguardando confirmação ou recusados, fora do total",
+    );
   });
 
   it("loads the previous month in place, keeps it in the address and in the tabs (BR19.6)", async () => {
