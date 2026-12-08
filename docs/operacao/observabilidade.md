@@ -26,6 +26,8 @@ A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda
 - **Códigos de "de quem é" e da confirmação (intenção 261206, U3):** `transaction.ownership` (mudar "De quem é" sozinho na edição, e a decisão de quem lançou sobre um gasto recusado: "Fica só minha" ou "Dividir"), `transaction.confirm` ("Confirmar" da pessoa nomeada) e `transaction.refuse` ("Recusar"). Eles substituem o `transaction.split_mode` da primeira entrega. Cada linha traz só o código e o `outcome` (`ok`, `VALIDATION`, `NOT_FOUND`, `CONFLICT` ou `unexpected`); nenhuma leva valor, descrição, nome, escolha, resposta, revisão ou identificador de pessoa, participação, gasto ou organizador (NFR7.12, NFR7.13). A recusa automática na saída do organizador não tem linha própria: ela roda na mesma transação da saída e, se falhar, a saída inteira é desfeita e aparece como `"route":"membership.leave"` ou `"membership.remove"` com `outcome` igual a `unexpected` (NFR3.18).
 - **Como ler `CONFLICT` e `unexpected` na U3:** `CONFLICT` em `transaction.confirm` ou `transaction.refuse` é esperado de vez em quando: a pessoa respondeu um gasto que já tinha sido respondido, ou que mudou (valor, data ou dono) depois que ela abriu a tela, e viu "Este gasto já foi respondido. Atualize a página." ou "O gasto mudou depois que você abriu. Confira o valor e responda de novo." Também aparece quando duas respostas ao mesmo grupo (uma série ou uma compra parcelada) chegam juntas. Só pede investigação quando cresce muito num dia (por exemplo, mais de 20). `unexpected` nesses códigos nunca é esperado: procure o identificador de correlação da linha (o `errorType` diz o tipo da falha) e trate como erro (NFR7.15).
 - **Congelamento que falhou:** o congelamento roda na mesma transação que encerra a participação; se ele falhar, a saída, a remoção ou a retirada do consentimento é desfeita e aparece como `"route":"membership.leave"`, `"membership.remove"` ou `"income.consent_withdraw"` com `outcome` igual a `unexpected` (com o `errorType`). Nada fica congelado pela metade (BR20.9, BR20.13).
+- **Códigos do saldo e do painel (intenção 261206, U4):** `starting_wealth.set` (informar ou mudar o patrimônio; a linha traz `created`: `true` na primeira vez, `false` numa mudança), `welcome.defer` ("Fazer depois" nas boas-vindas), `dashboard.read` (a leitura de um bloco do painel, uma linha por bloco, com `block`: `balance`, `pending`, `organizers`, `categories` ou `expenses`), `balance.sum_mismatch` (as quatro somas do mês não fecharam), `balance.overflow` (uma soma passou do inteiro seguro) e `balance.summary_save_failed` (o resumo guardado por mês não pôde ser gravado depois do cálculo; a pessoa recebe o saldo certo mesmo assim, e a próxima leitura calcula de novo). Os campos novos só saem nos códigos a que pertencem: `block` em `dashboard.*`, `created` em `starting_wealth.*`, e `month` (o mês `AAAA-MM`) e `organizerIds` (até 20 identificadores de organizador) só nos defeitos `balance.*`, para achar o mês e os organizadores do cálculo que falhou. Nenhuma linha leva valor, saldo, patrimônio, renda, cota, nome, descrição ou identificador de pessoa (NFR7.17 a NFR7.20). As linhas dos blocos de um mesmo painel têm o mesmo identificador de correlação.
+- **Como ler os códigos da U4:** `balance.sum_mismatch`, `balance.overflow` e `unexpected` em `dashboard.read` nunca são esperados: o bloco mostra "Não foi possível carregar…" com [Tentar de novo] e o código, enquanto os outros blocos continuam. Procure o identificador de correlação da linha e trate como erro. `balance.summary_save_failed` isolado não é um erro para a pessoa (o saldo foi calculado e mostrado), mas, se aparecer todo dia, o resumo deixou de ser gravado e o painel fica mais lento: investigue o `errorType` e, se for preciso, apague o resumo da pessoa (`volta-atras.md`, "Saldo e painel (U4)").
 - **Códigos da U3:** `organizer.create`, `organizer.switch`, `organizer.delete`, `invitation.create`, `invitation.resend`, `invitation.cancel`, `invitation.open`, `invitation.accept`, `membership.leave`, `membership.remove` e `invitation.email_failed`. Nenhum leva email, nome, nome de organizador ou código de convite (NFR13.8).
 - **Falha de envio de convite:** a linha `invitation.email_failed` traz em `errorType` o tipo da falha do SMTP (`SmtpTimeout`, `SmtpAuth`, `SmtpRejected`, `SmtpUnavailable` ou `SmtpNotConfigured`) e o mesmo identificador de correlação da ação de convidar, para ligar a falha ao pedido.
 - **Seguir um pedido:** o identificador de correlação vem no cabeçalho `x-correlation-id` de toda resposta e aparece na mensagem de erro inesperado ("Código: …"). Procure-o nos registros da Vercel (Logs, filtro por texto).
@@ -230,6 +232,44 @@ order by route, outcome;
 ```
 
 As metas de U3 (até 300 ms no servidor em 95% das vezes para registrar, editar, mudar "De quem é", confirmar ou recusar e ler as listas de pendentes e recusados; até 400 ms para as somas de "minha parte" de 12 meses, NFR1.19 a NFR1.24) são aplicadas nos testes de desempenho (`tests/integration/u3-ownership/performance.test.ts`), que rodam no CI. Em operação, a primeira consulta é rodada à mão, sem alerta: `p95_ms` acima de 300 ms por dois dias seguidos, `unexpected` em qualquer quantidade ou `CONFLICT` acima de 20 num dia pedem investigação (veja "Como ler `CONFLICT` e `unexpected` na U3" acima).
+
+#### Saldo e painel (intenção 261206, U4)
+
+As métricas guardam só o código, o `outcome` e a duração: o bloco (`block`) fica só na linha de registro da Vercel. Por isso há duas leituras.
+
+```sql
+-- Ações e leituras da U4 por dia e outcome, com o p95, nos últimos 14 dias.
+select
+  day,
+  route,
+  outcome,
+  count(*) as pedidos,
+  percentile_cont(0.95) within group (order by duration_ms) as p95_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and (route like 'dashboard.%' or route like 'starting_wealth.%' or route like 'welcome.%'
+       or route like 'balance.%')
+group by day, route, outcome
+order by day desc, route, outcome;
+
+-- Taxa de unexpected do painel por dia (todas as leituras de bloco juntas).
+select
+  day,
+  count(*) filter (where outcome = 'unexpected') as unexpected,
+  count(*) as leituras,
+  round(100.0 * count(*) filter (where outcome = 'unexpected') / count(*), 2) as taxa_pct
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and route = 'dashboard.read'
+group by day
+order by day desc;
+```
+
+**Defeitos do cálculo:** `balance.sum_mismatch`, `balance.overflow` e `balance.summary_save_failed` são só linhas de registro, sem métrica própria. Um defeito de soma ou estouro aparece nas métricas como `unexpected` de `dashboard.read` (o bloco que caiu) e, nos registros da Vercel, como a linha `"route":"balance.sum_mismatch"` ou `"route":"balance.overflow"` com o mesmo identificador de correlação; `balance.summary_save_failed` sai com `"level":"warn"`.
+
+**Por bloco:** nos registros da Vercel (Logs), filtre por `"route":"dashboard.read"` e `"outcome":"unexpected"`; cada linha diz o bloco em `block`. Para a taxa de um bloco, compare a contagem com o filtro `"block":"balance"` (ou `pending`, `organizers`, `categories`, `expenses`) com e sem `"outcome":"unexpected"`. Para um defeito do cálculo, filtre por `"route":"balance.` e leia `month` e `organizerIds` da linha (NFR7.19, NFR7.21).
+
+As metas de U4 (o saldo do mês em até 1 s no servidor em 95% das vezes com 36 meses e 3 organizadores, NFR1.32; os blocos de 300 ms a 600 ms, NFR1.33 a NFR1.38; o LCP do painel em até 3.000 ms, NFR1.40) são aplicadas no CI, nos testes de desempenho (`tests/integration/u4-balance/performance.test.ts`) e na etapa "painel (Lighthouse)" do `npm run verify`, e em homologação, no Lighthouse do `conferir` sobre a conta de teste semeada. Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `dashboard.read` acima de 1.000 ms por dois dias seguidos, `unexpected` em qualquer quantidade, ou qualquer `balance.sum_mismatch` ou `balance.overflow` pedem investigação.
 
 ### Acesso, sessão e exclusão de conta (U7)
 
