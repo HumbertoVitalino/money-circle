@@ -55,7 +55,8 @@ export function BeforeYouStartScreen({
         accepted,
       });
       if (result.ok) {
-        router.replace("/inicio");
+        // Intent 261206, U4 (BR2.2): after the acceptance, the panel or the welcome.
+        router.replace("/painel");
         return;
       }
       setMessage(result.message);

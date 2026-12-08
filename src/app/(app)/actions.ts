@@ -4,6 +4,7 @@
 // request facts and the validated identity of the session cookies.
 import { revalidatePath } from "next/cache";
 import { requestMeta } from "@/app/_server/request";
+import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import type { TransactionItem, TransactionPage } from "@/app/_server/use-cases";
 import type { OwnershipChoice } from "@/ledger/domain/ownership";
 import { getIdentity } from "@/platform/auth/identity";
@@ -39,6 +40,8 @@ export async function recordTransactionAction(input: {
   if (result.ok) {
     revalidatePath("/perfil/recorrentes");
     revalidatePath("/divisao");
+    // Intent 261206, U4 (NFR9.1): the panel and the Pendências.
+    revalidateBalance();
   }
   return result;
 }

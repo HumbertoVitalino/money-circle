@@ -64,7 +64,11 @@ export interface OrganizerTabV1 {
   }) => boolean;
 }
 
-/** OrganizerSwitcher (U3): optional balance slot filled by U5. */
+/**
+ * OrganizerSwitcher (U3): optional balance slot filled by U5. Intent 261206, U4 (BR7.3): the cents
+ * are each organizer's expenses of the month (MonthlyOverviewPortV2), never a balance; the shape
+ * does not change.
+ */
 export interface OrganizerSwitcherBalanceSlotV1 {
   getBalances: (organizerIds: string[]) => Promise<Map<string, number>>; // cents
 }

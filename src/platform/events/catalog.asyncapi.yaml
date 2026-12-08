@@ -37,12 +37,17 @@ channels:
         sem outros membros), apaga o organizador e publica OrganizerDeleted;
         (2) senão, se for dona, a posse passa ao membro ativo mais antigo;
         (3) em seguida a participação vira ex-membro e publica MembershipEnded;
-        (4) por fim apaga os convites pendentes para o email da pessoa.
+        (4) apaga os convites pendentes para o email da pessoa;
+        (5) por fim apaga as linhas de app.membership_exit da pessoa
+        (intenção 261206, U4; contrato 15).
       - 'Ledger (U4): apaga os cartões da pessoa'
       - >
         PersonalIncome (U1): apaga as fontes de rendimento da pessoa e os seus valores
         (intenção 261206, BR5.4), sempre depois de Organizers, para que cada MembershipEnded
         congele a Divisão enquanto as fontes ainda existem (ADR-018)
+      - >
+        PersonalBalance (U4): apaga o patrimônio informado da pessoa (intenção 261206, BR8.4,
+        contrato 15), depois de Organizers e de PersonalIncome, na ordem do ADR-018
   MembershipEnded:
     address: organizers.membership-ended.v1
     messages:

@@ -4,9 +4,12 @@
 // request.
 import { randomUUID } from "node:crypto";
 import { withServerCall } from "@/platform/db/server-call";
-import { errorTypeOf, writeLog, type LogSink } from "./logger";
+import { errorTypeOf, type LogEntry, writeLog, type LogSink } from "./logger";
 
 export type Outcome = "ok" | "unexpected" | string;
+
+/** Intent 261206, U4 (NFR7.18, NFR7.19): the extra fields a line may carry, each validated. */
+export type LogFields = Partial<Pick<LogEntry, "block" | "created" | "month" | "organizerIds">>;
 
 export interface ObserveOptions {
   /** Defaults to next/server `after`; falls back to a microtask outside a request scope. */
@@ -14,6 +17,10 @@ export interface ObserveOptions {
   recordMetric?: (route: string, outcome: string, durationMs: number) => Promise<void>;
   sink?: LogSink;
   now?: () => number;
+  /** Intent 261206, U4: fields written on the line whatever the outcome (e.g. `block`). */
+  fields?: LogFields;
+  /** Intent 261206, U4: fields read from the work's value (e.g. `created`), only when it ends. */
+  fieldsOf?: (value: unknown) => LogFields;
 }
 
 async function defaultRecordMetric(
@@ -115,9 +122,11 @@ export async function observe<T>(
   const started = now();
   let outcome: Outcome = "unexpected";
   let errorType: string | undefined;
+  let fromValue: LogFields = {};
   try {
     const value = await work();
     outcome = outcomeOf(value);
+    fromValue = options.fieldsOf?.(value) ?? {};
     return value;
   } catch (error) {
     errorType = errorTypeOf(error);
@@ -126,6 +135,8 @@ export async function observe<T>(
     const durationMs = Math.max(0, Math.round(now() - started));
     writeLog(
       {
+        ...options.fields,
+        ...fromValue,
         ts: new Date().toISOString(),
         level: outcome === "unexpected" ? "error" : "info",
         correlationId,

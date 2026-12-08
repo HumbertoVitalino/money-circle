@@ -20,6 +20,9 @@ import { createInvitationRepository } from "@/organizers/infrastructure/invitati
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
 import { onAccountDeleted as deleteIncomeOnAccountDeleted } from "@/personal-income/application/on-account-deleted";
+import { onAccountDeletedPersonalBalance } from "@/personal-balance/application/on-account-deleted";
+import { createBalanceSummaryRepository } from "@/personal-balance/infrastructure/balance-summary-repository";
+import { createStartingWealthRepository } from "@/personal-balance/infrastructure/starting-wealth-repository";
 import { createIncomeSourceRepository } from "@/personal-income/infrastructure/income-source-repository";
 import type { PersonTx } from "@/platform/db/person-transaction";
 import { correlationIdFrom, reportCount } from "@/platform/log/observe";
@@ -78,6 +81,14 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   // existed (ADR-018, NFR3.4).
   subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "PersonalIncome (U1)", (event, { tx }) =>
     deleteIncomeOnAccountDeleted(event, { sources: createIncomeSourceRepository(tx) }),
+  ),
+  // AccountDeleted → deletes the person's starting wealth (intent 261206, U4; BR8.4, contract 15),
+  // after Organizers and PersonalIncome, in the order of ADR-018 (NFR3.33).
+  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "PersonalBalance (U4)", (event, { tx }) =>
+    onAccountDeletedPersonalBalance(event, {
+      summary: createBalanceSummaryRepository(tx),
+      wealth: createStartingWealthRepository(tx),
+    }),
   ),
   // OrganizerDeleted → deletes the categories of the organizer (BR8.3). Publish it while the
   // caller is still an active owner, before deleting the memberships and the organizer.

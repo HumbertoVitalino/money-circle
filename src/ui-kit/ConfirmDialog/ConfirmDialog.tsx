@@ -5,7 +5,7 @@
 // starts on "Cancelar", Esc cancels and the focus goes back to whoever opened it (NFR8.3).
 // While sending, the action shows its loading label; a failure stays inside the dialog.
 import { AlertDialog } from "radix-ui";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/ui-kit/Button/Button";
 
 export interface ConfirmDialogProps {
@@ -44,6 +44,8 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped after each failure; the effect below moves the focus once the action is enabled again.
+  const [failures, setFailures] = useState(0);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -63,10 +65,15 @@ export function ConfirmDialog({
       failed = true;
     } finally {
       setBusy(false);
+      if (failed) setFailures((count) => count + 1);
     }
-    // U7 (F8.5): after a failure the focus goes to the action, to try again.
-    if (failed) requestAnimationFrame(() => confirmRef.current?.focus());
   }
+
+  // U7 (F8.5): after a failure the focus goes to the action, to try again. It runs after the
+  // render that clears busy, so the button is no longer disabled when it is focused.
+  useEffect(() => {
+    if (failures > 0) confirmRef.current?.focus();
+  }, [failures]);
 
   return (
     <AlertDialog.Root

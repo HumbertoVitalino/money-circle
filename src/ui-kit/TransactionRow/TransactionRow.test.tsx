@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { transactionMarks } from "@/ui-kit/extension-registry";
 import { dayLabel, groupByDay, monthTitle } from "./group-by-day";
-import { TransactionRow } from "./TransactionRow";
+import { expenseMarkText, TransactionRow } from "./TransactionRow";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -130,6 +130,59 @@ describe("TransactionRow (BR4.11; intent 261206 U1: expenses only)", () => {
     render(<TransactionRow categoryName="Lazer" amountCents={1} dateLabel="Hoje" />);
     expect(screen.getByRole("group")).toHaveAccessibleName(
       "Lazer, menos 0 reais e 1 centavo, Hoje",
+    );
+  });
+});
+
+describe("TransactionRow of intent 261206, U4 (BR5.4, R1, R6)", () => {
+  it("shows the organizer, the category and the mark in text with her part", () => {
+    render(
+      <TransactionRow
+        categoryName="Mercado"
+        description="Mercado da semana"
+        organizerName="Casa"
+        amountCents={38_400}
+        dateLabel="12/12"
+        marks={[expenseMarkText("split", null)!]}
+      />,
+    );
+    expect(screen.getByText("12/12 · Casa · Mercado · Dividida, minha parte")).toBeInTheDocument();
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      "Mercado da semana, Casa, Mercado, menos 384 reais, 12/12, Dividida, minha parte",
+    );
+    expect(screen.getByTestId("transaction-amount")).toHaveTextContent("− R$ 384,00");
+  });
+
+  it("an expense that does not count shows R$ 0,00 without the minus sign", () => {
+    render(
+      <TransactionRow
+        categoryName="Roupa"
+        organizerName="Casa"
+        amountCents={0}
+        counts={false}
+        dateLabel="08/12"
+        marks={[expenseMarkText("refused-other", "Ana")!]}
+      />,
+    );
+    const amount = screen.getByTestId("transaction-amount");
+    expect(amount).toHaveTextContent(/^R\$\s0,00$/);
+    expect(amount).toHaveClass("text-muted-foreground");
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      "Roupa, Casa, 0 reais, 08/12, recusado por Ana",
+    );
+  });
+
+  it("writes every mark of BR5.4 in words", () => {
+    expect(expenseMarkText("personal", null)).toBeNull();
+    expect(expenseMarkText("mine", null)).toBe("Só minha");
+    expect(expenseMarkText("someone-else", "Rafa")).toBe("Só de Rafa");
+    expect(expenseMarkText("someone-else", null)).toBe("Só de outra pessoa");
+    expect(expenseMarkText("pending-mine", null)).toBe("aguardando sua confirmação");
+    expect(expenseMarkText("pending-other", "Rafa")).toBe("aguardando confirmação de Rafa");
+    expect(expenseMarkText("refused-mine", null)).toBe("recusado por você");
+    expect(expenseMarkText("split-waiting", null)).toBe("Dividida, a Divisão ainda espera");
+    expect(expenseMarkText("left-organizer", null)).toBe(
+      "você saiu deste organizador: minha parte",
     );
   });
 });

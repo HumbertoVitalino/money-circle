@@ -132,7 +132,8 @@ test("criar conta com aceite, trocar o tema e excluir a conta só com o teclado 
 
   // Opening the email link is the only step outside the page.
   await page.goto(await confirmationLinkFor(account.email));
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (BR2.1): a new account lands on the welcome.
+  await expect(page).toHaveURL(/\/boas-vindas$/);
   expect(await acceptancesOf(account.email)).toHaveLength(1);
 
   // Tema: the radio group is one Tab stop and the arrows choose inside it (BR21.15).

@@ -63,7 +63,7 @@ describe("finishGoogle (F2.2–F2.4; BR21.7, BR21.8, BR21.25)", () => {
       { code: "abcdefgh1234", error: null },
       { jar, client: authClient({ exchangeCodeForSession }) },
     );
-    expect(outcome).toEqual({ kind: "redirect", to: "/inicio", outcome: "ok" });
+    expect(outcome).toEqual({ kind: "redirect", to: "/painel", outcome: "ok" });
     expect(jar.getAll()).toEqual([]);
   });
 

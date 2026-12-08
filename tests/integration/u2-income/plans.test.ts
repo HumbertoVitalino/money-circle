@@ -113,6 +113,9 @@ afterAll(async () => {
   await admin`delete from app.organizer where id = any(${organizers.map((o) => o.id)}::uuid[])`;
   await admin`delete from app.income_one_off where person_id in (${people})`;
   await admin`delete from app.income_source where person_id in (${people})`;
+  // Intent 261206, U4 (ADR-012): the deletes above mark the stored summary of these people.
+  await admin`delete from app.balance_month_summary where person_id in (${people})`;
+  await admin`delete from app.balance_dirty_log where person_id in (${people})`;
   await admin`delete from app.user_profile where email like ${`${TAG}-%`}`;
   await admin`delete from auth.users where email like ${`${TAG}-%`}`;
   await closeDatabase();

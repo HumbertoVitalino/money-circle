@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { deferWelcomeAction } from "@/app/(app)/balance-actions";
+import { getIdentity } from "@/platform/auth/identity";
+import { nextCookieJar } from "@/platform/auth/next-cookies";
+import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
+import { WelcomeScreen } from "./WelcomeScreen";
+
+export const metadata: Metadata = { title: "Boas-vindas · Orçabeto" };
+export const dynamic = "force-dynamic";
+
+/**
+ * Intent 261206, U4 (R2, F1): the panel sends here a person without any income source, without a
+ * starting wealth and who never chose "Fazer depois" (BR2.1). It comes after the acceptance of the
+ * legal texts, which the proxy enforces on every protected page (BR2.2).
+ */
+export default async function WelcomePage() {
+  const identity = await getIdentity(await nextCookieJar());
+  if (!identity) redirect("/entrar");
+  return (
+    <AppShell>
+      <header className="flex flex-col gap-2 pt-12 pb-8">
+        <BrandLockup />
+      </header>
+      <main>
+        <WelcomeScreen deferAction={deferWelcomeAction} />
+      </main>
+    </AppShell>
+  );
+}

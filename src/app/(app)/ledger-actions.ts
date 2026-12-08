@@ -7,6 +7,7 @@
 import { revalidatePath } from "next/cache";
 import type { RecordOptions } from "@/app/_server/ledger-use-cases";
 import { requestMeta } from "@/app/_server/request";
+import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import type { TransactionItem } from "@/app/_server/use-cases";
 import type { DeletedWhat } from "@/ledger/application/delete-transaction";
 import type { PurchaseSummary } from "@/ledger/application/edit-transaction";
@@ -40,6 +41,8 @@ function changed<T>(result: ActionResult<T>): ActionResult<T> {
     revalidatePath("/perfil/recorrentes");
     // U6: a changed amount or mark changes the split total of the month.
     revalidatePath("/divisao");
+    // Intent 261206, U4 (NFR9.1): the panel and the Pendências (confirm, refuse, "de quem é").
+    revalidateBalance();
   }
   return result;
 }

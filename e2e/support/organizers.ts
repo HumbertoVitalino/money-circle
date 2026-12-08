@@ -61,15 +61,34 @@ export async function confirmedAccount(displayName: string): Promise<E2EAccount>
   return account;
 }
 
-export async function signIn(page: Page, account: E2EAccount, landing: RegExp = /\/inicio$/) {
+/**
+ * Intent 261206, U4 (F1; BR2.1, BR2.2): signing in lands on the panel, which sends a person
+ * without any income source, starting wealth or "Fazer depois" to the welcome.
+ */
+export const SIGNED_IN_LANDING = /\/(?:painel|boas-vindas)$/;
+
+/**
+ * Signs in through the screen. With `landing`, waits for that page; without it, waits for the
+ * panel (or the welcome) and then opens Lançamentos (/inicio), where the U1 to U7 tests start.
+ */
+export async function signIn(page: Page, account: E2EAccount, landing?: RegExp) {
+  const expected = landing ?? SIGNED_IN_LANDING;
   await page.goto("/entrar");
   await page.getByTestId("signin-email").fill(account.email);
   await page.getByTestId("signin-password").fill(account.password);
   await page.getByTestId("signin-submit").click();
   // U7: the first sign-in of an account made by the admin API goes through "Antes de começar".
-  await expect(page).toHaveURL(new RegExp(`(?:${landing.source})|/antes-de-comecar$`));
+  await expect(page).toHaveURL(new RegExp(`(?:${expected.source})|/antes-de-comecar$`));
   if (new URL(page.url()).pathname === "/antes-de-comecar") await acceptOnBeforeYouStart(page);
-  await expect(page).toHaveURL(landing);
+  await expect(page).toHaveURL(expected);
+  if (!landing) await openLancamentos(page);
+}
+
+/** Opens the organizer's Lançamentos (/inicio) and waits for it. */
+export async function openLancamentos(page: Page) {
+  await page.goto("/inicio");
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page.getByTestId("organizer-name")).toBeVisible();
 }
 
 export async function createOrganizer(page: Page, name: string) {
@@ -103,7 +122,9 @@ export async function acceptInNewContext(
   const page = await context.newPage();
   await signIn(page, account);
   await page.goto(await invitationLinkFor(account.email));
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4: the acceptance leads to the panel (or the welcome).
+  await expect(page).toHaveURL(SIGNED_IN_LANDING);
+  await openLancamentos(page);
   await expect(page.getByTestId("organizer-name")).toHaveText(organizerName);
   return { context, page };
 }

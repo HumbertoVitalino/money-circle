@@ -53,7 +53,9 @@ test("criar conta sem a caixa não cria nada; com a caixa, o aceite fica gravado
     "Enviamos um link de confirmação para o seu email",
   );
   await page.goto(await confirmationLinkFor(account.email));
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (BR2.1): a new account lands on the welcome.
+  await expect(page).toHaveURL(/\/boas-vindas$/);
+  await page.goto("/inicio");
   await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
 
   // BR21.3: one acceptance, of today's versions, through the sign-up form.

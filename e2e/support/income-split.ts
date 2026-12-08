@@ -179,6 +179,8 @@ export async function addExpense(
     occurredOn: string;
     ownership: "split" | "author" | NamedOwnership;
     description?: string;
+    /** Intent 261206, U4: one of the organizer's categories; Moradia when not given. */
+    category?: "Moradia" | "Mercado";
   },
 ): Promise<string> {
   const membershipId = organizer.memberships[email];
@@ -193,7 +195,8 @@ export async function addExpense(
       await tx`select set_config('app.ledger_confirmation_write', 'on', true)`;
       const [category] = await tx<{ id: string }[]>`
         select id from app.category
-        where organizer_id = ${organizer.organizerId} and name = 'Moradia' and kind = 'expense'`;
+        where organizer_id = ${organizer.organizerId} and name = ${input.category ?? "Moradia"}
+          and kind = 'expense'`;
       await tx`insert into app.transaction (id, organizer_id, kind, amount_cents, category_id,
                                             occurred_on, description, author_membership_id,
                                             idempotency_key, ownership, owner_membership_id,

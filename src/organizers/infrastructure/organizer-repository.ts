@@ -40,6 +40,11 @@ export interface OrganizerRepository {
   markAccountDeletion(): Promise<string | null>;
   /** U3. Deletes an organizer whose only active participant is the caller, on account deletion. */
   deleteSoleOnAccountDeletion(organizerId: string): Promise<void>;
+  /**
+   * Intent 261206, U4 (contract 15; BR8.4): deletes the caller's rows of app.membership_exit,
+   * through app.delete_my_membership_exits_on_account_deletion, only after the mark above.
+   */
+  deleteMyExitsOnAccountDeletion(): Promise<void>;
 }
 
 export function createOrganizerRepository(tx: PersonTx): OrganizerRepository {
@@ -90,6 +95,11 @@ export function createOrganizerRepository(tx: PersonTx): OrganizerRepository {
       await tx.execute(
         sql`select app.delete_sole_organizer_on_account_deletion(${organizerId}::uuid)`,
       );
+    },
+
+    async deleteMyExitsOnAccountDeletion() {
+      // Not translated: any failure undoes the whole account deletion (NFR3.33).
+      await tx.execute(sql`select app.delete_my_membership_exits_on_account_deletion()`);
     },
   };
 }

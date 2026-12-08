@@ -9,7 +9,8 @@
 // first paint, outside the first-render path (performance-design NFR1.1, NFR1.2). Intent 261206
 // (U1: BR4.1, F11): expenses only, and the pending-income band is gone with the income per
 // membership; U3: the marks of "de quem é" (BR7.3) and the people of "De quem é" for the quick
-// record (BR1.4).
+// record (BR1.4); U4: the top shows "Saídas do mês", "Minha parte" in a shared organizer and what
+// stayed out of the total (R8, BR7.1 to BR7.4), and "< Painel" goes back to the panel.
 import { Plus, User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -17,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { CardItem } from "@/account/application/manage-cards";
 import type { RecordOptions } from "@/app/_server/ledger-use-cases";
+import type { OrganizerTopData } from "@/app/_server/personal-balance-use-cases";
 import type { HomeData, TransactionItem, TransactionPage } from "@/app/_server/use-cases";
 import { installmentPreview, installmentSchedule } from "@/ledger/domain/installment-rules";
 import { BalanceCard } from "@/ui-kit/BalanceCard/BalanceCard";
@@ -33,6 +35,7 @@ import type {
 import { Toast, type ToastAction } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
+import { PanelLink } from "../PanelLink";
 import { TransactionList } from "./TransactionList";
 
 const loadQuickAdd = () => import("@/ui-kit/QuickAdd/QuickAdd");
@@ -46,6 +49,8 @@ const previewOf = (input: Parameters<typeof installmentSchedule>[0]) =>
 
 export interface HomeScreenProps {
   data: HomeData;
+  /** Intent 261206, U4 (F9): "Saídas do mês", "Minha parte" and what stayed out (R8). */
+  top?: OrganizerTopData | null;
   today: string;
   /** U3: the OrganizerSwitcher in place of the organizer's name. */
   switcher?: ReactNode;
@@ -83,6 +88,7 @@ function failureOf(result: { message: string; reason?: string; correlationId?: s
 
 export function HomeScreen({
   data,
+  top,
   today,
   switcher,
   recordAction,
@@ -201,7 +207,8 @@ export function HomeScreen({
 
   return (
     <>
-      <header className="flex items-center justify-between gap-4 pt-6">
+      <PanelLink />
+      <header className="flex items-center justify-between gap-4 pt-2">
         {switcher ?? (
           <h1
             className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
@@ -238,8 +245,9 @@ export function HomeScreen({
         {data.balance ? (
           <BalanceCard
             month={data.month}
-            expenseCents={data.balance.expenseCents}
-            balanceCents={data.balance.balanceCents}
+            expenseCents={top?.expenseCents ?? data.balance.expenseCents}
+            outsideTotalCents={top?.outsideTotalCents ?? 0}
+            myShare={top?.myShare ?? null}
           />
         ) : null}
         <TransactionList

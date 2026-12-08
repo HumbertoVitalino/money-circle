@@ -8,6 +8,7 @@ import {
   loadSwitcherBalancesFor,
   OVERVIEW_ROUTES,
   type SummaryData,
+  withOrganizerTop,
 } from "@/app/_server/overview-use-cases";
 import { type ActionResult, type AppDeps, fromResult, guarded } from "./app-handlers";
 import { recordMessage } from "./messages";
@@ -31,10 +32,14 @@ export function handleMonthOverview(
   return guarded(OVERVIEW_ROUTES.month, deps, async (identity) => {
     const parsed = monthInput.safeParse(raw);
     if (!parsed.success) return invalidInput;
+    const options = { correlationId: deps.meta.correlationId };
+    // Intent 261206, U4 (F9): the top of the organizer follows the month chosen.
     return fromResult(
-      await loadSummaryFor(identity, parsed.data, {
-        correlationId: deps.meta.correlationId,
-      }),
+      await withOrganizerTop(
+        identity,
+        await loadSummaryFor(identity, parsed.data, options),
+        options,
+      ),
     );
   });
 }
@@ -43,7 +48,7 @@ export function handleMonthOverview(
 export function handleSwitcherBalances(
   raw: unknown,
   deps: AppDeps,
-): Promise<ActionResult<{ organizerId: string; balanceCents: number }[]>> {
+): Promise<ActionResult<{ organizerId: string; expenseCents: number }[]>> {
   return guarded(OVERVIEW_ROUTES.balances, deps, async (identity) => {
     const parsed = balancesInput.safeParse(raw);
     if (!parsed.success) return invalidInput;

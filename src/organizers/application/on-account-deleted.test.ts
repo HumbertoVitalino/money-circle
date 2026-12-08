@@ -80,6 +80,39 @@ describe("onAccountDeleted (F9, BR12.2)", () => {
     expect(published.filter((e) => e.type === "MembershipEnded")).toHaveLength(2);
   });
 
+  it("intent 261206, U4: at the end deletes only her rows of the exits, and her own deletion writes none (contract 15, step 5)", async () => {
+    const world = await createWorld();
+    const casa = await shared(world, BETO, "Casa");
+    const viagem = await shared(world, CAIO, "Viagem");
+    addMember(world, casa, ANA, 1_000);
+    world.store.membershipExits.push(
+      {
+        membershipId: crypto.randomUUID(),
+        personId: ANA,
+        organizerId: viagem,
+        endedMonth: "2026-10",
+      },
+      {
+        membershipId: crypto.randomUUID(),
+        personId: BETO,
+        organizerId: viagem,
+        endedMonth: "2026-09",
+      },
+    );
+
+    await react(world, ANA);
+
+    // Ana's membership in Casa ended with "account-deleted", which keeps no exit (Q1).
+    expect(world.store.membershipExits.map((e) => e.personId)).toEqual([BETO]);
+  });
+
+  it("refuses to delete the exits outside the account deletion (42501)", async () => {
+    const world = await createWorld();
+    await expect(
+      inMemoryRepositories(world.store, ANA).organizers.deleteMyExitsOnAccountDeletion(),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+
   it("finds nothing to do when published again, without error (NFR9.12)", async () => {
     const world = await createWorld();
     await react(world, ANA);

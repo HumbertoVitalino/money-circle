@@ -54,7 +54,7 @@ describe("BeforeYouStartScreen (F3; BR21.4, BR21.5, BR21.24)", () => {
       termsVersion: "2026-12-v1",
       accepted: true,
     });
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/inicio"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/painel"));
   });
 
   it("offers 'Não quero criar a conta' only on the first access, then goes to Entrar", async () => {

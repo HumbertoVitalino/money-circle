@@ -5,6 +5,7 @@
 // cookies. Identifiers travel in the body of the action, never in the address (NFR7.6).
 import { revalidatePath } from "next/cache";
 import { requestMeta } from "@/app/_server/request";
+import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import type { OrganizerCreated } from "@/organizers/application/manage-organizers";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
@@ -32,6 +33,8 @@ function changed<T>(result: ActionResult<T>): ActionResult<T> {
     revalidatePath("/inicio");
     revalidatePath("/membros");
     revalidatePath("/perfil/categorias");
+    // Intent 261206, U4 (NFR9.1): leaving, removing or deleting changes the balance.
+    revalidateBalance();
   }
   return result;
 }

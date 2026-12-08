@@ -21,4 +21,11 @@ export interface AccountPortV1 {
   listMyCards(): Promise<Result<CardV1[]>>;
   /** U4. NOT_FOUND when the card is not the caller's. */
   getCardClosingDay(cardId: string): Promise<Result<{ closingDay: number }>>;
+  /**
+   * Intent 261206, U4 (BR2.1; additive, the V2 inherits it): when the caller chose "Fazer depois"
+   * on the welcome, as ISO 8601; null while she has not.
+   */
+  getWelcomeState(): Promise<Result<{ deferredAt: string | null }>>;
+  /** Intent 261206, U4 (BR2.3): "Fazer depois"; only the first time is kept, never cleared. */
+  deferWelcome(): Promise<Result<void>>;
 }

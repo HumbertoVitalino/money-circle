@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ACCOUNT_MESSAGES } from "@/app/account-messages";
 import { loadHomeFor } from "@/app/_server/overview-use-cases";
+import { loadOrganizerTopFor } from "@/app/_server/personal-balance-use-cases";
 import { requestMeta } from "@/app/_server/request";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
@@ -40,6 +41,11 @@ export default async function HomePage({
   const home = await orSessionEnded(loadHomeFor(identity, { month: mes }, { now, correlationId }));
   if (!home.ok) return <SpaceNotReady retryAction={retryActivationAction} />;
   const { organizer } = home.value;
+  // Intent 261206, U4 (F9): the top of the organizer, after the home's own transaction. A failing
+  // top leaves only "Saídas do mês" of the home (BR7.2).
+  const top = await loadOrganizerTopFor(identity, organizer, home.value.month, {
+    correlationId,
+  }).catch(() => null);
 
   return (
     <>
@@ -57,6 +63,7 @@ export default async function HomePage({
         // A new organizer or another month starts a new list (BR9.3, BR19.6).
         key={`${organizer.organizerId}:${home.value.month}`}
         data={home.value}
+        top={top?.ok ? top.value : null}
         today={civilDateInSaoPaulo(now)}
         switcher={
           <SwitchArea

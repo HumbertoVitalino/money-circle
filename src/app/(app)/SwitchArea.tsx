@@ -17,7 +17,7 @@ import type { ActionResult } from "./app-handlers";
 
 export type BalancesAction = (input: {
   organizerIds: string[];
-}) => Promise<ActionResult<{ organizerId: string; balanceCents: number }[]>>;
+}) => Promise<ActionResult<{ organizerId: string; expenseCents: number }[]>>;
 
 function answerOf<T>(result: ActionResult<T>): SwitcherAnswer {
   if (result.ok) return { ok: true };
@@ -29,13 +29,16 @@ function answerOf<T>(result: ActionResult<T>): SwitcherAnswer {
   };
 }
 
-/** F4: OrganizerSwitcherBalanceSlotV1 over the balances action (cents by organizer id). */
+/**
+ * F4: OrganizerSwitcherBalanceSlotV1 over the balances action (cents by organizer id). Intent
+ * 261206, U4 (BR7.3): the cents are each organizer's expenses of the month.
+ */
 export function balanceSlotOf(action: BalancesAction): OrganizerSwitcherBalanceSlotV1 {
   return {
     async getBalances(organizerIds) {
       const result = await action({ organizerIds });
       if (!result.ok) throw new Error(`balances unavailable: ${result.kind}`);
-      return new Map(result.value.map((b) => [b.organizerId, b.balanceCents]));
+      return new Map(result.value.map((b) => [b.organizerId, b.expenseCents]));
     },
   };
 }

@@ -50,7 +50,9 @@ test("versão nova leva a Antes de começar, e Continuar grava o novo aceite", a
   await page.getByTestId("before-acceptance-box").check();
   await expect(proceed).toBeEnabled();
   await proceed.click();
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206, U4 (BR2.1, BR2.2): after the acceptance, the panel sends her to the welcome.
+  await expect(page).toHaveURL(/\/boas-vindas$/);
+  await page.goto("/inicio");
   await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
 
   const current = todaysVersions();
@@ -62,9 +64,10 @@ test("versão nova leva a Antes de começar, e Continuar grava o novo aceite", a
     channel: "before-you-start",
   });
 
-  // With the current acceptance, "Antes de começar" itself sends back to Início.
+  // With the current acceptance, "Antes de começar" itself sends to the panel (intent 261206,
+  // U4), which sends her to the welcome.
   await page.goto("/antes-de-comecar");
-  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page).toHaveURL(/\/boas-vindas$/);
 });
 
 test("Não quero criar a conta, para quem não ativou, não guarda nada", async ({ page }) => {

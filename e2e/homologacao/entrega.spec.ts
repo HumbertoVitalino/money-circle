@@ -18,8 +18,19 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   await page.getByTestId("signin-email").fill(email);
   await page.getByTestId("signin-password").fill(password);
   await page.getByTestId("signin-submit").click();
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Intent 261206 (U4): signing in lands on the panel. The semear job gave the fixed account a
+  // starting wealth and an income source, so the balance block shows the month (R1). Read only.
+  await expect(page).toHaveURL(/\/painel$/);
+  const balance = page.getByTestId("person-balance");
+  await expect(balance).toHaveAttribute("data-state", "balance");
+  await expect(balance.getByTestId("balance-closing")).toBeVisible();
+
+  // Then Lançamentos, in the Pessoal, where the R$ 50,00 are recorded as before.
+  await page.goto("/inicio");
   await expect(page.getByTestId("fab-add")).toBeVisible();
+  await page.getByTestId("organizer-switcher").click();
+  await page.getByTestId("organizer-option-Pessoal").click();
+  await expect(page.getByTestId("organizer-name")).toHaveText("Pessoal");
 
   await page.getByTestId("fab-add").click();
   await page.getByTestId("amount-input").fill("50");
@@ -41,7 +52,7 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   await expect(entries.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
   await expect(entries.getByTestId("month-income-open")).toBeEnabled();
 
-  // The session cookie lets Lighthouse measure the home of the same account (NFR1.1).
+  // The session cookie lets Lighthouse measure the panel of the same account (NFR1.1, NFR1.40).
   const cookie = (await context.cookies())
     .filter((c) => c.name.startsWith("sb-"))
     .map((c) => `${c.name}=${c.value}`)

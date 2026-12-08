@@ -5,6 +5,7 @@
 // cookies. Identifiers travel in the body of the action, never in the address (NFR7.6).
 import { revalidatePath } from "next/cache";
 import { requestMeta } from "@/app/_server/request";
+import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import type {
   IncomeSourceV1,
   MonthIncomeChangeV1,
@@ -36,6 +37,8 @@ function changed<R extends ActionResult<unknown>>(result: R): R {
   if (result.ok) {
     revalidatePath("/perfil/rendimentos");
     revalidatePath("/divisao");
+    // Intent 261206, U4 (NFR9.1): the income enters the balance of every month it covers.
+    revalidateBalance();
   }
   return result;
 }

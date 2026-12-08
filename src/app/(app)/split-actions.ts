@@ -5,6 +5,7 @@
 // travel in the body of the action, never in a log or an address other than "?mes=" (NFR7.14).
 import { revalidatePath } from "next/cache";
 import { requestMeta } from "@/app/_server/request";
+import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import type { SplitView } from "@/income-split/application/read-split";
 import type { IncomeVisibility } from "@/income-split/domain/income";
 import { getIdentity } from "@/platform/auth/identity";
@@ -24,7 +25,11 @@ async function deps() {
 
 /** The Divisão must not show the old state. */
 function changed<T>(result: ActionResult<T>): ActionResult<T> {
-  if (result.ok) revalidatePath("/divisao");
+  if (result.ok) {
+    revalidatePath("/divisao");
+    // Intent 261206, U4 (NFR9.1): a consent or its withdrawal changes the shares of the balance.
+    revalidateBalance();
+  }
   return result;
 }
 

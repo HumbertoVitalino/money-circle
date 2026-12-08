@@ -29,8 +29,10 @@ test("Sair e voltar sem ver dados; o outro aparelho continua conectado", async (
   await expect.poll(() => sessionCookieNames(page)).toEqual([]);
 
   // Going back in the history and opening Início again show no data.
+  // Next may replay the RSC request of the protected page and land on "/entrar?_rsc=<id>"; the
+  // address is still "Entrar" and the check that no data shows is what matters here.
   await page.goBack();
-  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page).toHaveURL(/\/entrar(\?_rsc=[\w-]+)?$/);
   await expect(page.getByTestId("transaction-row")).toHaveCount(0);
   await page.goto("/inicio");
   await expect(page).toHaveURL(/\/entrar$/);

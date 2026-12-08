@@ -3,10 +3,14 @@
 // never red). Since intent 261206 (U1: BR4.1) every line is an expense: an organizer holds no
 // income. The author is shown only in shared organizers. U4: the marks "recorrente" and "n/N" in
 // the metadata (BR14.8), the description as the main text with the category in the metadata
-// (interaction-spec), and the whole line as a link to the edit screen.
+// (interaction-spec), and the whole line as a link to the edit screen. Intent 261206, U4 (BR5.4,
+// interaction-spec "Componentes que mudam pouco"): in the panel and in R6 the line also names the
+// organizer, the marks of "de quem é" are text ("Dividida, minha parte", "aguardando sua
+// confirmação", "recusado por Ana"), and the amount is what counts for the person: an expense
+// that does not count for her shows its value without the minus sign (`counts: false`).
 import Link from "next/link";
-import { formatBRL, formatSignedBRL } from "@/shared-kernel/format-brl";
 import { cn } from "@/lib/utils";
+import { formatBRL, formatSignedBRL } from "@/shared-kernel/format-brl";
 import { CategoryIcon } from "./category-icon";
 
 export interface TransactionRowProps {
@@ -22,6 +26,49 @@ export interface TransactionRowProps {
   description?: string | null;
   /** U4: the edit screen of the transaction (T6). */
   href?: string;
+  /** Intent 261206, U4 (BR5.4): the organizer, in the panel and in R6. */
+  organizerName?: string | null;
+  /** Intent 261206, U4 (BR5.4): false when the amount does not count for her (no minus sign). */
+  counts?: boolean;
+}
+
+/** The marks of a month line (BR5.4), as text; null for a personal expense. */
+export type ExpenseMark =
+  | "personal"
+  | "split"
+  | "mine"
+  | "someone-else"
+  | "pending-mine"
+  | "pending-other"
+  | "refused-mine"
+  | "refused-other"
+  | "split-waiting"
+  | "left-organizer";
+
+/** BR5.4, BR6.4: the text of a mark, never only a color. `owner` is the named member. */
+export function expenseMarkText(mark: ExpenseMark, owner: string | null): string | null {
+  switch (mark) {
+    case "personal":
+      return null;
+    case "split":
+      return "Dividida, minha parte";
+    case "mine":
+      return "Só minha";
+    case "someone-else":
+      return owner ? `Só de ${owner}` : "Só de outra pessoa";
+    case "pending-mine":
+      return "aguardando sua confirmação";
+    case "pending-other":
+      return owner ? `aguardando confirmação de ${owner}` : "aguardando confirmação";
+    case "refused-mine":
+      return "recusado por você";
+    case "refused-other":
+      return owner ? `recusado por ${owner}` : "recusado";
+    case "split-waiting":
+      return "Dividida, a Divisão ainda espera";
+    case "left-organizer":
+      return "você saiu deste organizador: minha parte";
+  }
 }
 
 function spokenAmount(cents: number): string {
@@ -43,14 +90,20 @@ export function TransactionRow({
   testId = "transaction-row",
   description,
   href,
+  organizerName,
+  counts = true,
 }: TransactionRowProps) {
   const title = description || categoryName;
   const secondary = description ? categoryName : null;
-  const metadata = [dateLabel, secondary, author ?? null, ...marks].filter(Boolean).join(" · ");
+  const spoken = counts ? `menos ${spokenAmount(amountCents)}` : `${spokenAmount(amountCents)}`;
+  const metadata = [dateLabel, organizerName ?? null, secondary, author ?? null, ...marks]
+    .filter(Boolean)
+    .join(" · ");
   const label = [
     title,
+    organizerName ?? null,
     secondary,
-    `menos ${spokenAmount(amountCents)}`,
+    spoken,
     dateLabel,
     author ?? null,
     ...marks,
@@ -74,9 +127,12 @@ export function TransactionRow({
       <span
         data-testid="transaction-amount"
         title={formatBRL(amountCents)}
-        className="shrink-0 text-right text-base leading-[22px] font-semibold whitespace-nowrap text-expense tabular-nums"
+        className={cn(
+          "shrink-0 text-right text-base leading-[22px] font-semibold whitespace-nowrap tabular-nums",
+          counts ? "text-expense" : "text-muted-foreground",
+        )}
       >
-        {formatSignedBRL(amountCents, "expense")}
+        {counts ? formatSignedBRL(amountCents, "expense") : formatBRL(amountCents)}
       </span>
     </>
   );
@@ -94,7 +150,7 @@ export function TransactionRow({
         )}
       >
         {content}
-        <span className="sr-only">, menos {spokenAmount(amountCents)}</span>
+        <span className="sr-only">, {spoken}</span>
       </Link>
     );
   }

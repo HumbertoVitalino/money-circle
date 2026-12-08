@@ -35,7 +35,7 @@ export function InvitationNotice({
         {text}
       </p>
       <Link
-        href={signedIn ? "/inicio" : "/entrar"}
+        href={signedIn ? "/painel" : "/entrar"}
         className="font-semibold text-primary underline-offset-4 hover:underline"
         data-testid="invitation-continue"
       >

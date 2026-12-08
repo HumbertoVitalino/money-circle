@@ -66,5 +66,6 @@ export async function finishGoogle(
     return { kind: "redirect", to: GOOGLE_FAILED_PATH, outcome: "UNAVAILABLE" };
   }
   dropSessionMeta(deps.jar);
-  return { kind: "redirect", to: "/inicio", outcome: "ok" };
+  // Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies.
+  return { kind: "redirect", to: "/painel", outcome: "ok" };
 }

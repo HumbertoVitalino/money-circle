@@ -15,7 +15,7 @@ import {
   type MonthOverview,
   readMonthOverview,
 } from "@/monthly-overview/application/month-overview";
-import { createMonthlyOverviewPort } from "@/monthly-overview/application/monthly-overview-port";
+import { createMonthlyOverviewPortV2 } from "@/monthly-overview/application/monthly-overview-port";
 import { resolveMonth } from "@/monthly-overview/domain/month-window";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import {
@@ -29,6 +29,7 @@ import { observe } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { monthOf } from "@/shared-kernel/month-ref";
 import { notFound, ok } from "@/shared-kernel/result";
+import { loadOrganizerTopFor, type OrganizerTopData } from "./personal-balance-use-cases";
 import { type HomeData, loadHome, servicesFor } from "./use-cases";
 
 export const OVERVIEW_ROUTES = {
@@ -74,6 +75,8 @@ export interface SummaryData {
   month: string;
   currentMonth: string;
   overview: MonthOverview;
+  /** Intent 261206, U4 (F9): "Saídas do mês", "Minha parte" and what stayed out (R8). */
+  top?: OrganizerTopData;
 }
 
 /** F2, F3: the summary of the current organizer in one transaction (BR19.14, NFR1.18). */
@@ -121,29 +124,53 @@ export function loadSummaryPage(
   return observe(
     OVERVIEW_ROUTES.month,
     options.correlationId,
-    () => loadSummaryFor(session, input, options),
+    async () => withOrganizerTop(session, await loadSummaryFor(session, input, options), options),
     outcomeOf,
   );
 }
 
-/** F4: the balance of the current month of each organizer of the switcher (BR19.7). */
+/**
+ * F4: the value of the current month of each organizer of the switcher (BR19.7). Intent 261206,
+ * U4 (BR7.3): the month's expenses of MonthlyOverviewPortV2, never "entradas menos gastos".
+ */
 export function loadSwitcherBalancesFor(
   session: PersonSession,
   input: { organizerIds: string[] },
   options: OverviewOptions = {},
-): Promise<Result<{ organizerId: string; balanceCents: number }[]>> {
+): Promise<Result<{ organizerId: string; expenseCents: number }[]>> {
   const month = monthOf(options.now ?? new Date());
   return withPersonTransaction(
     session,
-    (tx) => {
+    async (tx) => {
       const services = servicesFor(tx, session.personId, options.correlationId);
-      return createMonthlyOverviewPort({
+      const totals = await createMonthlyOverviewPortV2({
         organizers: services.organizers,
         ledger: services.ledger,
-      }).getMonthBalances(input.organizerIds, month);
+      }).getMonthExpenseTotals(input.organizerIds, month);
+      if (!totals.ok) return totals;
+      return ok(
+        totals.value.map((t) => ({ organizerId: t.organizerId, expenseCents: t.expenseCents })),
+      );
     },
     { database: options.database },
   );
+}
+
+/**
+ * Intent 261206, U4 (F9, BR7.1 to BR7.4): the summary with the top of the organizer. The top runs
+ * after the summary's own transaction (never one transaction inside another); a failing top only
+ * leaves the summary without "Minha parte" and the line of what stayed out.
+ */
+export async function withOrganizerTop(
+  session: PersonSession,
+  summary: Result<SummaryData>,
+  options: { correlationId?: string } = {},
+): Promise<Result<SummaryData>> {
+  if (!summary.ok) return summary;
+  const top = await loadOrganizerTopFor(session, summary.value.organizer, summary.value.month, {
+    correlationId: options.correlationId,
+  }).catch(() => null);
+  return top?.ok ? ok({ ...summary.value, top: top.value }) : summary;
 }
 
 /** F5: the whole CSV of the person's organizers, built before anything is sent (NFR9.24). */

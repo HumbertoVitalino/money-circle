@@ -11,6 +11,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -44,6 +45,9 @@ export const userProfile = appSchema.table(
     email: text("email").notNull().unique("user_profile_email_key"),
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Intent 261206, U4 (BR2.3; NFR2.22): the moment the person chose "Fazer depois" on the
+    // welcome. Written only by app.defer_my_welcome, never cleared (user_profile_welcome_once).
+    welcomeDeferredAt: timestamp("welcome_deferred_at", { withTimezone: true }),
   },
   (t) => [
     // BR1.3: 1 to 60 visible characters, trimmed by the application.
@@ -296,6 +300,44 @@ export const incomeOneOff = appSchema.table(
   ],
 );
 
+// --- PersonalBalance (intent 261206, U4) -------------------------------------------------
+
+/** BR1.1: the largest starting wealth, R$ 99.999.999,99. */
+export const MAX_STARTING_WEALTH_CENTS = 9_999_999_999;
+
+/**
+ * StartingWealth (U4 entities.md; BR1.1, BR1.2; NFR2.21): the wealth the person informed and the
+ * month her balance starts. One row per person. Written only by app.set_my_starting_wealth; the
+ * trigger starting_wealth_immutable refuses any change of `person_id` or `start_month`, for every
+ * role. The person reference does not cascade: the AccountDeleted reaction deletes the row before
+ * the profile (contract 15, BR8.4). The Row Level Security is in the hand-written part of the
+ * u4_personal_balance migration.
+ */
+export const startingWealth = appSchema.table(
+  "starting_wealth",
+  {
+    personId: uuid("person_id")
+      .primaryKey()
+      .references(() => userProfile.personId),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    startMonth: date("start_month", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // BR1.1: zero to R$ 99.999.999,99, never negative.
+    check(
+      "starting_wealth_amount_range",
+      sql`${t.amountCents} between 0 and ${sql.raw(String(MAX_STARTING_WEALTH_CENTS))}`,
+    ),
+    // BR1.2: the first day of a month.
+    check(
+      "starting_wealth_start_month_valid",
+      sql`${t.startMonth} = date_trunc('month', ${t.startMonth})`,
+    ),
+  ],
+);
+
 // --- Organizers --------------------------------------------------------------------------
 
 /**
@@ -370,6 +412,141 @@ export const membership = appSchema.table(
       .where(sql`${t.status} = 'active'`),
     // Target of the composite foreign key from transaction (same-organizer author).
     unique("membership_organizer_id_id_key").on(t.organizerId, t.id),
+  ],
+);
+
+/**
+ * MembershipExit (intent 261206, U4; NFR-design Q1, BR3.3, NFR2.24): whose a membership ended by
+ * `left` or `removed` was, written by app.end_membership before it clears `person_id`. Only the
+ * person herself reads her rows; no client role writes. Deleting the organizer deletes the rows
+ * with its memberships (cascade); the AccountDeleted reaction of Organizers deletes the person's
+ * rows (contract 15), and the person reference does not cascade, so a row left over makes the
+ * deletion of the profile fail. The Row Level Security is in the u4_personal_balance migration.
+ */
+export const membershipExit = appSchema.table(
+  "membership_exit",
+  {
+    membershipId: uuid("membership_id")
+      .primaryKey()
+      .references(() => membership.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id),
+    // The first day of the month of ended_at, in America/Sao_Paulo.
+    endedMonth: date("ended_month", { mode: "string" }).notNull(),
+  },
+  (t) => [
+    // NFR1.39: the windows of a person (private.my_membership_windows).
+    index("membership_exit_person_idx").on(t.personId, t.organizerId),
+  ],
+);
+
+// --- PersonalBalance: the stored monthly summary (intent 261206, U4; ADR-012) ---------------
+
+/** The split situations a stored organizer month can have (BR3.2, BR3.3), plus `none`. */
+export const BALANCE_SPLIT_STATUSES = [
+  "frozen",
+  "no-split",
+  "waiting",
+  "complete",
+  "left-unsettled",
+  "none",
+] as const;
+
+/**
+ * One past month of the person's balance (ADR-012, "um resumo por mês"): the numbers of
+ * MonthBalanceV1 the next month needs. Written only by app.save_my_balance_summary, never for the
+ * current month; deleted from the changed month on by private.invalidate_balance (NFR9.1).
+ */
+export const balanceMonthSummary = appSchema.table(
+  "balance_month_summary",
+  {
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    // The first day of the month.
+    month: date("month", { mode: "string" }).notNull(),
+    incomeCents: bigint("income_cents", { mode: "number" }).notNull(),
+    myExpensesCents: bigint("my_expenses_cents", { mode: "number" }).notNull(),
+    closingCents: bigint("closing_cents", { mode: "number" }).notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "balance_month_summary_pkey", columns: [t.personId, t.month] }),
+    check("balance_month_summary_month_valid", sql`${t.month} = date_trunc('month', ${t.month})`),
+  ],
+);
+
+/**
+ * The person's part of each organizer in a stored month: read for the inherited partial of BR4.3,
+ * the top of the organizer and the Pendências. Only her own numbers (NFR2.25).
+ */
+export const balanceMonthOrganizer = appSchema.table(
+  "balance_month_organizer",
+  {
+    personId: uuid("person_id").notNull(),
+    month: date("month", { mode: "string" }).notNull(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => organizer.id, { onDelete: "cascade" }),
+    myShareCents: bigint("my_share_cents", { mode: "number" }).notNull(),
+    splitStatus: text("split_status", { enum: BALANCE_SPLIT_STATUSES }).notNull(),
+    left: boolean("left").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "balance_month_organizer_pkey",
+      columns: [t.personId, t.month, t.organizerId],
+    }),
+    foreignKey({
+      name: "balance_month_organizer_summary_fk",
+      columns: [t.personId, t.month],
+      foreignColumns: [balanceMonthSummary.personId, balanceMonthSummary.month],
+    }).onDelete("cascade"),
+    check(
+      "balance_month_organizer_split_status_valid",
+      sql`${t.splitStatus} in (${sql.raw(BALANCE_SPLIT_STATUSES.map((s) => `'${s}'`).join(", "))})`,
+    ),
+  ],
+);
+
+/** Postgres `xid8`: a full transaction id, compared with a snapshot (pg_visible_in_snapshot). */
+const xid8 = customType<{ data: string; driverData: string }>({
+  dataType: () => "xid8",
+});
+
+/**
+ * The marks of "invalidated from the changed month on" (ADR-012; plan Step 22), in place of the
+ * single updated row of `balance_dirty`: each invalidation only appends a row, so two changes at
+ * the same time never wait on each other (NFR3.5). The stored months from the smallest mark on are
+ * computed again. Only the save of the person's own summary deletes marks, and only the ones its
+ * read saw (`xact_id` visible in the read's snapshot), so a change made during the computation is
+ * never hidden (NFR9.1).
+ */
+export const balanceDirtyLog = appSchema.table(
+  "balance_dirty_log",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    // The first month to compute again; null: from the person's start.
+    fromMonth: date("from_month", { mode: "string" }),
+    // The transaction that made the change.
+    xactId: xid8("xact_id")
+      .notNull()
+      .default(sql`pg_current_xact_id()`),
+  },
+  (t) => [
+    // The person's marks (read, save) and the marks of one transaction (no repeated mark).
+    index("balance_dirty_log_person_idx").on(t.personId, t.xactId),
+    check(
+      "balance_dirty_log_from_month_valid",
+      sql`${t.fromMonth} = date_trunc('month', ${t.fromMonth})`,
+    ),
   ],
 );
 

@@ -1,0 +1,274 @@
+import type { FreezeReason } from "@/income-split/domain/month-split";
+import type { ConfirmationStatus, Ownership } from "@/ledger/domain/ownership";
+import { createInMemoryStore, type InMemoryStore } from "@/testing/in-memory";
+import type { Sql } from "./db";
+
+// Intent 261206, U4 (NFR8.8): copies a scene arranged in the local Supabase into a fresh in-memory
+// store, row by row, so the same scene runs over the doubles of src/testing/in-memory.ts and over
+// the restricted functions. Read by the migration owner; only the rows of the given people and
+// organizers. The store's clock is the database's `now()`.
+
+export async function mirrorStore(
+  admin: Sql,
+  people: string[],
+  organizers: string[],
+): Promise<InMemoryStore> {
+  const store = createInMemoryStore();
+  const [clock] = await admin<{ now: Date }[]>`select now() as now`;
+  const now = clock!.now;
+  store.now = () => now;
+
+  store.profiles = (
+    await admin<{ person_id: string; display_name: string; email: string; created_at: Date }[]>`
+      select person_id, display_name, email, created_at from app.user_profile
+      where person_id = any(${people}::uuid[])`
+  ).map((p) => ({
+    personId: p.person_id,
+    displayName: p.display_name,
+    email: p.email,
+    activatedAt: p.created_at,
+    createdAt: p.created_at,
+    welcomeDeferredAt: null,
+  }));
+
+  store.organizers = (
+    await admin<
+      {
+        id: string;
+        name: string;
+        kind: "personal" | "shared";
+        owner: string | null;
+        created_at: Date;
+      }[]
+    >`
+      select id, name, kind, personal_owner_id as owner, created_at from app.organizer
+      where id = any(${organizers}::uuid[])`
+  ).map((o) => ({
+    id: o.id,
+    name: o.name,
+    kind: o.kind,
+    personalOwnerId: o.owner,
+    createdAt: o.created_at,
+  }));
+
+  store.memberships = (
+    await admin<
+      {
+        id: string;
+        organizer_id: string;
+        person_id: string | null;
+        display_name: string | null;
+        role: "owner" | "member";
+        status: "active" | "ended";
+        joined_at: Date;
+        joined_month: string;
+        ended_at: Date | null;
+      }[]
+    >`
+      select id, organizer_id, person_id, display_name, role, status, joined_at,
+             to_char(joined_at at time zone 'America/Sao_Paulo', 'YYYY-MM') as joined_month,
+             ended_at
+      from app.membership where organizer_id = any(${organizers}::uuid[])`
+  ).map((m) => ({
+    id: m.id,
+    organizerId: m.organizer_id,
+    personId: m.person_id,
+    displayName: m.display_name,
+    role: m.role,
+    status: m.status,
+    joinedAt: m.joined_at,
+    joinedMonth: m.joined_month,
+    endedAt: m.ended_at,
+    lastUsedAt: null,
+  }));
+
+  store.membershipExits = (
+    await admin<
+      { membership_id: string; person_id: string; organizer_id: string; ended: string }[]
+    >`
+      select membership_id, person_id, organizer_id, to_char(ended_month, 'YYYY-MM') as ended
+      from app.membership_exit where organizer_id = any(${organizers}::uuid[])`
+  ).map((e) => ({
+    membershipId: e.membership_id,
+    personId: e.person_id,
+    organizerId: e.organizer_id,
+    endedMonth: e.ended,
+  }));
+
+  store.transactions = (
+    await admin<
+      {
+        id: string;
+        organizer_id: string;
+        amount_cents: number;
+        category_id: string;
+        occurred_on: string;
+        author: string;
+        created_at: string;
+        ownership: Ownership | null;
+        owner: string | null;
+        status: ConfirmationStatus | null;
+        revision: number;
+      }[]
+    >`
+      select id, organizer_id, amount_cents, category_id,
+             to_char(occurred_on, 'YYYY-MM-DD') as occurred_on, author_membership_id as author,
+             created_at::text as created_at, ownership, owner_membership_id as owner,
+             confirmation_status as status, confirmation_revision as revision
+      from app.transaction where organizer_id = any(${organizers}::uuid[])`
+  ).map((t) => ({
+    transactionId: t.id,
+    organizerId: t.organizer_id,
+    kind: "expense" as const,
+    amountCents: t.amount_cents,
+    categoryId: t.category_id,
+    occurredOn: t.occurred_on,
+    description: null,
+    authorMembershipId: t.author,
+    idempotencyKey: null,
+    createdAt: t.created_at,
+    recurringSeriesId: null,
+    occurrenceMonth: null,
+    installmentPurchaseId: null,
+    installmentNumber: null,
+    installmentCount: null,
+    ownership: t.ownership,
+    ownerMembershipId: t.owner,
+    confirmationStatus: t.status,
+    confirmationAnsweredAt: null,
+    confirmationRevision: t.revision,
+    ownerEnded: false,
+  }));
+
+  store.incomeSettings = (
+    await admin<
+      {
+        membership_id: string;
+        organizer_id: string;
+        visibility: "proportion" | "amount";
+        accepted: Date;
+      }[]
+    >`
+      select membership_id, organizer_id, visibility, consent_accepted_at as accepted
+      from app.income_sharing_settings where organizer_id = any(${organizers}::uuid[])`
+  ).map((s) => ({
+    membershipId: s.membership_id,
+    organizerId: s.organizer_id,
+    visibility: s.visibility,
+    consentAcceptedAt: s.accepted,
+  }));
+
+  // The bigint columns arrive as text from postgres.js: they are read as text and converted, so
+  // the doubles receive numbers as the repositories do (centsFromDb).
+  const snapshots = await admin<
+    {
+      id: string;
+      organizer_id: string;
+      month: string;
+      total: string;
+      frozen_at: Date;
+      reason_membership_id: string;
+      reason: FreezeReason;
+    }[]
+  >`
+    select id, organizer_id, month, split_total_cents::text as total, frozen_at,
+           reason_membership_id, reason
+    from app.split_snapshot where organizer_id = any(${organizers}::uuid[])`;
+  const shares = await admin<
+    { snapshot_id: string; membership_id: string; bp: number; cents: string }[]
+  >`
+    select snapshot_id, membership_id, proportion_basis_points as bp, share_cents::text as cents
+    from app.split_snapshot_share
+    where snapshot_id = any(${snapshots.map((s) => s.id)}::uuid[])`;
+  store.snapshots = snapshots.map((s) => ({
+    organizerId: s.organizer_id,
+    month: s.month,
+    splitTotalCents: Number(s.total),
+    frozenAt: s.frozen_at.toISOString(),
+    reasonMembershipId: s.reason_membership_id,
+    reason: s.reason,
+    shares: shares
+      .filter((x) => x.snapshot_id === s.id)
+      .map((x) => ({
+        membershipId: x.membership_id,
+        proportionBasisPoints: x.bp,
+        shareCents: Number(x.cents),
+      })),
+  }));
+
+  const sources = await admin<
+    { id: string; person_id: string; name: string; start: string; end: string | null }[]
+  >`
+    select id, person_id, name, to_char(start_month, 'YYYY-MM') as start,
+           to_char(end_month, 'YYYY-MM') as end
+    from app.income_source where person_id = any(${people}::uuid[])
+    order by created_at, id`;
+  store.incomeSources = sources.map((s, index) => ({
+    sourceId: s.id,
+    personId: s.person_id,
+    name: s.name,
+    startMonth: s.start,
+    endMonth: s.end,
+    createdAt: index,
+  }));
+  const ids = sources.map((s) => s.id);
+  store.incomeAmounts = (
+    await admin<{ source_id: string; from: string; cents: string }[]>`
+      select source_id, to_char(from_month, 'YYYY-MM') as from, amount_cents::text as cents
+      from app.income_source_amount where source_id = any(${ids}::uuid[])`
+  ).map((a) => ({ sourceId: a.source_id, fromMonth: a.from, amountCents: Number(a.cents) }));
+  store.incomeAdjustments = (
+    await admin<{ source_id: string; month: string; cents: string }[]>`
+      select source_id, to_char(month, 'YYYY-MM') as month, amount_cents::text as cents
+      from app.income_source_adjustment where source_id = any(${ids}::uuid[])`
+  ).map((a) => ({ sourceId: a.source_id, month: a.month, amountCents: Number(a.cents) }));
+
+  store.incomeOneOffs = (
+    await admin<
+      {
+        id: string;
+        person_id: string;
+        received_on: string;
+        cents: string;
+        description: string;
+        key: string;
+      }[]
+    >`
+      select id, person_id, to_char(received_on, 'YYYY-MM-DD') as received_on,
+             amount_cents::text as cents, description, idempotency_key as key
+      from app.income_one_off where person_id = any(${people}::uuid[])
+      order by created_at, id`
+  ).map((o, index) => ({
+    oneOffId: o.id,
+    personId: o.person_id,
+    receivedOn: o.received_on,
+    amountCents: Number(o.cents),
+    description: o.description,
+    idempotencyKey: o.key,
+    createdAt: index,
+  }));
+
+  store.startingWealth = (
+    await admin<{ person_id: string; cents: string; start: string }[]>`
+      select person_id, amount_cents::text as cents, to_char(start_month, 'YYYY-MM') as start
+      from app.starting_wealth where person_id = any(${people}::uuid[])`
+  ).map((w) => ({ personId: w.person_id, amountCents: Number(w.cents), startMonth: w.start }));
+
+  return store;
+}
+
+/**
+ * ADR-012: copies the scene again into an existing store, keeping its stored summary, its marks and
+ * what its invalidation already saw, so the doubles invalidate exactly the rows that changed in the
+ * database since the last copy (syncBalanceInvalidation).
+ */
+export async function refreshMirror(
+  store: InMemoryStore,
+  admin: Sql,
+  people: string[],
+  organizers: string[],
+): Promise<void> {
+  const fresh = await mirrorStore(admin, people, organizers);
+  const { balanceSummary, balanceDirtyLog, balanceDirtySeq, balanceShadow } = store;
+  Object.assign(store, fresh, { balanceSummary, balanceDirtyLog, balanceDirtySeq, balanceShadow });
+}

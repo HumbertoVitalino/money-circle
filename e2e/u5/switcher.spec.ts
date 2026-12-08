@@ -25,11 +25,16 @@ test("o seletor mostra o Pessoal e a Casa com o saldo do mês (AC4.4.1)", async 
 
   await page.getByTestId("organizer-switcher").click();
   await expect(page.getByTestId("organizer-option-Pessoal")).toBeVisible();
-  await expect(page.getByTestId("organizer-balance-Pessoal")).toHaveText("− R$ 1.200,00");
-  await expect(page.getByTestId("organizer-balance-Casa")).toHaveText("− R$ 2.100,00");
+  // Intent 261206, U4 (BR7.3): each organizer shows its expenses of the month, read as such.
+  await expect(page.getByTestId("organizer-balance-Pessoal")).toHaveText(
+    "saídas do mês − R$ 1.200,00",
+  );
+  await expect(page.getByTestId("organizer-balance-Casa")).toHaveText(
+    "saídas do mês − R$ 2.100,00",
+  );
 
   // Choosing Casa still works and makes it the current organizer (AC4.4.2 of U3).
   await page.getByTestId("organizer-option-Casa").click();
   await expect(page.getByTestId("organizer-name")).toHaveText("Casa");
-  await expect(page.getByTestId("balance-expense")).toHaveText("− R$ 2.100,00");
+  await expect(page.getByTestId("balance-expense")).toHaveText("R$ 2.100,00");
 });

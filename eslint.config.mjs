@@ -34,6 +34,22 @@ const eslintConfig = defineConfig([
     ignores: [...DB_PATH_FILES, "src/platform/db/client.ts", "src/**/*.test.{ts,tsx}"],
     rules: restrictedPoolImports,
   },
+  // Intent 261206, U4 (NFR3.24): money in the balance is integer cents; no floating-point parsing
+  // nor rounding to a fixed number of decimals.
+  {
+    files: ["src/personal-balance/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        { name: "parseFloat", message: "Money is integer cents (NFR3.24)." },
+      ],
+      "no-restricted-properties": [
+        "error",
+        { object: "Number", property: "parseFloat", message: "Money is integer cents (NFR3.24)." },
+        { property: "toFixed", message: "Money is integer cents (NFR3.24)." },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

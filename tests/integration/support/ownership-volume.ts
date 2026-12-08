@@ -244,6 +244,11 @@ export async function dropOwnershipVolume(admin: Sql, volume: OwnershipVolume): 
   await admin`delete from app.organizer where id = any(${organizers}::uuid[])`;
   await admin`delete from app.card where person_id in (
                 select person_id from app.user_profile where email like ${`${volume.tag}-%`})`;
+  // Intent 261206, U4 (ADR-012): the deletes above mark the stored summary of these people.
+  await admin`delete from app.balance_month_summary where person_id in (
+                select person_id from app.user_profile where email like ${`${volume.tag}-%`})`;
+  await admin`delete from app.balance_dirty_log where person_id in (
+                select person_id from app.user_profile where email like ${`${volume.tag}-%`})`;
   await admin`delete from app.user_profile where email like ${`${volume.tag}-%`}`;
   await admin`delete from auth.users where email like ${`${volume.tag}-%`}`;
 }

@@ -109,7 +109,7 @@ describe("sumByOrganizer (BR19.7, NFR10.13)", () => {
         "2021-02-01",
       ),
     );
-    expect(sums).toEqual([{ organizerId: casa, expenseCents: 250_000 }]);
+    expect(sums).toEqual([{ organizerId: casa, expenseCents: 250_000, outsideTotalCents: 0 }]);
   });
 
   it("answers an empty list for no organizer and nothing to a non-member", async () => {

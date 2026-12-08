@@ -136,7 +136,8 @@ describe("confirmation link (R-08, AC1.1.1, AC1.5.1)", () => {
     expect(new URL(link).pathname).toBe("/auth/confirmar");
     const response = await confirmRoute(new NextRequest(link));
     expect(response.status).toBe(303);
-    expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/inicio");
+    // Intent 261206, U4: the landing after the confirmation is the panel.
+    expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/painel");
     const cookies = response.headers.getSetCookie();
     expect(cookies.length).toBeGreaterThan(0);
     for (const cookie of cookies) {

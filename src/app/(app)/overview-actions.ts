@@ -25,6 +25,6 @@ export async function monthOverviewAction(input: {
 /** F4: OrganizerSwitcherBalanceSlotV1.getBalances. */
 export async function switcherBalancesAction(input: {
   organizerIds: string[];
-}): Promise<ActionResult<{ organizerId: string; balanceCents: number }[]>> {
+}): Promise<ActionResult<{ organizerId: string; expenseCents: number }[]>> {
   return handleSwitcherBalances(input, await deps());
 }

@@ -23,8 +23,13 @@ import type {
 } from "@/income-split/infrastructure/sharing-settings-repository";
 import type {
   MonthSplitAnswer,
+  MyLeftMonthSplitRow,
+  MyMonthSplitRow,
   SplitRepository,
 } from "@/income-split/infrastructure/split-repository";
+import type { StoredMonth } from "@/personal-balance/domain/summary";
+import type { BalanceSummaryRepository } from "@/personal-balance/infrastructure/balance-summary-repository";
+import type { StartingWealthRepository } from "@/personal-balance/infrastructure/starting-wealth-repository";
 import { LedgerRefusedError } from "@/ledger/application/ledger-refused";
 import { installmentSchedule } from "@/ledger/domain/installment-rules";
 import {
@@ -69,6 +74,7 @@ import {
   dateInMonth,
   monthBounds,
   monthOf,
+  monthRange,
 } from "@/shared-kernel/month-ref";
 import type {
   AcceptOutcome,
@@ -86,6 +92,11 @@ interface StoredOrganizer {
   name: string;
   kind: OrganizerKind;
   personalOwnerId: string | null;
+  /**
+   * Intent 261206, U4: when given, the creation instant bounds the months of the Divisão reads,
+   * as `organizer.created_at` in the database; the doubles leave it out otherwise.
+   */
+  createdAt?: Date;
 }
 
 interface StoredMembership {
@@ -97,6 +108,12 @@ interface StoredMembership {
   role: "owner" | "member";
   status: "active" | "ended";
   joinedAt: Date;
+  /**
+   * Intent 261206, U4: the month of `joined_at` in São Paulo, for the membership windows; the
+   * doubles keep `joinedAt` as a logical clock for the order, so the month is kept apart. When
+   * absent, the month of `joinedAt`.
+   */
+  joinedMonth?: string;
   endedAt?: Date | null;
   lastUsedAt: Date | null;
 }
@@ -137,6 +154,19 @@ export interface InMemoryStore {
   acceptances: PolicyAcceptanceRecord[];
   removedPeople: string[];
   deletionLog: { personId: string; deletedAt: Date }[];
+  /** Intent 261206, U4: app.starting_wealth (one per person) and app.membership_exit. */
+  startingWealth: StoredStartingWealth[];
+  membershipExits: StoredMembershipExit[];
+  /**
+   * Intent 261206, U4 (ADR-012; plan Step 22): the stored monthly summary and its invalidation
+   * marks (app.balance_dirty_log), only appended; `seq` orders them, and the last one given is
+   * `balanceDirtySeq`.
+   */
+  balanceSummary: (StoredMonth & { personId: string })[];
+  balanceDirtyLog: StoredDirtyMark[];
+  balanceDirtySeq: number;
+  /** What the invalidation saw of each watched table at its last run (syncBalanceInvalidation). */
+  balanceShadow?: Map<string, { signature: string; row: Record<string, unknown> }>[];
   clock: number;
   /** U4: the instant the stand-ins of the database functions use for "now" (BR15.6). */
   now: () => Date;
@@ -153,6 +183,35 @@ export interface StoredOneOff extends OneOffIncome {
   personId: string;
   idempotencyKey: string;
   createdAt: number;
+}
+
+/** Intent 261206, U4: the starting wealth of a person (BR1.1, BR1.2). */
+export interface StoredStartingWealth {
+  personId: string;
+  amountCents: number;
+  /** "YYYY-MM". */
+  startMonth: string;
+}
+
+/** Intent 261206, U4 (Q1): who left or was removed from an organizer, and in which month. */
+export interface StoredMembershipExit {
+  membershipId: string;
+  personId: string;
+  organizerId: string;
+  /** "YYYY-MM", in São Paulo. */
+  endedMonth: string;
+}
+
+/**
+ * Intent 261206, U4 (plan Step 22): one invalidation mark of app.balance_dirty_log. `seq` stands for
+ * the transaction of the change: a read sees the marks up to the last `seq` given, and its version
+ * is that number.
+ */
+export interface StoredDirtyMark {
+  seq: number;
+  personId: string;
+  /** "YYYY-MM"; null: from the person's start. */
+  fromMonth: string | null;
 }
 
 /** U6: a frozen month with its shares (split_snapshot and split_snapshot_share). */
@@ -187,6 +246,11 @@ export function createInMemoryStore(): InMemoryStore {
     acceptances: [],
     removedPeople: [],
     deletionLog: [],
+    startingWealth: [],
+    membershipExits: [],
+    balanceSummary: [],
+    balanceDirtyLog: [],
+    balanceDirtySeq: 0,
     clock: 0,
     now: () => new Date(),
   };
@@ -295,6 +359,8 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     }
     store.invitations = store.invitations.filter((i) => i.organizerId !== organizerId);
     store.memberships = store.memberships.filter((m) => m.organizerId !== organizerId);
+    // Intent 261206, U4 (Q1): app.membership_exit goes with its membership (on delete cascade).
+    store.membershipExits = store.membershipExits.filter((e) => e.organizerId !== organizerId);
     store.organizers = store.organizers.filter((o) => o.id !== organizerId);
   };
   let accountDeleting = false;
@@ -302,11 +368,18 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
   const profiles: UserProfileRepository = {
     async insertActivated(profile) {
       if (store.profiles.some((p) => p.personId === profile.personId)) return false;
-      store.profiles.push({ ...profile, createdAt: profile.activatedAt });
+      store.profiles.push({ ...profile, createdAt: profile.activatedAt, welcomeDeferredAt: null });
       return true;
     },
     async findByPersonId(id) {
       return id === personId ? (store.profiles.find((p) => p.personId === id) ?? null) : null;
+    },
+    // Intent 261206, U4: stands for app.defer_my_welcome (BR2.1): the first mark stays.
+    async deferMyWelcome() {
+      const profile = profileOf(personId);
+      if (!profile) throw refused();
+      profile.welcomeDeferredAt ??= new Date(store.now().getTime());
+      return profile.welcomeDeferredAt;
     },
   };
 
@@ -354,6 +427,8 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         name: trimmed,
         kind: "shared",
         personalOwnerId: null,
+        // Intent 261206, U4: organizer.created_at bounds the months of the Divisão reads.
+        createdAt: new Date(store.now().getTime()),
       });
       store.memberships.push({
         id: randomUUID(),
@@ -363,6 +438,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         role: "owner",
         status: "active",
         joinedAt: new Date(tick()),
+        joinedMonth: monthOf(store.now()),
         lastUsedAt: new Date(tick()),
       });
       return organizerId;
@@ -385,6 +461,11 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       }
       purgeOrganizer(organizerId);
     },
+    // Intent 261206, U4: stands for app.delete_my_membership_exits_on_account_deletion.
+    async deleteMyExitsOnAccountDeletion() {
+      if (!accountDeleting) throw refused();
+      store.membershipExits = store.membershipExits.filter((e) => e.personId !== personId);
+    },
   };
 
   const activeOf = (organizerId: string) =>
@@ -402,6 +483,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         role: "owner",
         status: "active",
         joinedAt: new Date(tick()),
+        joinedMonth: monthOf(store.now()),
         lastUsedAt: null,
       });
     },
@@ -463,6 +545,15 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       // Contract 16: the person of the ended membership, kept only for the freeze that follows
       // in the same transaction (the in-memory world has no transactions: one mark per id).
       if (target.personId) store.endMarks[target.id] = target.personId;
+      // Intent 261206, U4 (Q1): app.end_membership keeps who left or was removed, and the month.
+      if (target.personId && (reason === "left" || reason === "removed")) {
+        store.membershipExits.push({
+          membershipId: target.id,
+          personId: target.personId,
+          organizerId: target.organizerId,
+          endedMonth: monthOf(store.now()),
+        });
+      }
       Object.assign(target, {
         status: "ended",
         endedAt: new Date(tick()),
@@ -834,32 +925,29 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       );
     },
     // Summed by organizer, month, category and rule, as the query (NFR1.23).
-    async shareInputs(fromDate, toDate) {
-      const sums = new Map<string, ShareInputRow>();
-      for (const m of myActiveMemberships()) {
-        const kind = store.organizers.find((o) => o.id === m.organizerId)?.kind ?? "personal";
-        for (const t of store.transactions) {
-          if (t.organizerId !== m.organizerId || t.kind !== "expense") continue;
-          if (t.occurredOn < fromDate || t.occurredOn >= toDate) continue;
-          const row: ShareInputRow = {
-            organizerId: m.organizerId,
-            organizerKind: kind,
-            month: t.occurredOn.slice(0, 7),
-            categoryId: t.categoryId,
-            amountCents: t.amountCents,
-            rule: shareRule({ ...t, organizerKind: kind, viewerMembershipId: m.id }),
-          };
-          const key = [row.organizerId, row.month, row.categoryId, row.rule].join("|");
-          const sum = sums.get(key);
-          if (sum) sum.amountCents += row.amountCents;
-          else sums.set(key, row);
-        }
-      }
-      return [...sums.values()].sort((a, b) =>
-        [a.organizerId, a.month, a.categoryId, a.rule]
-          .join("|")
-          .localeCompare([b.organizerId, b.month, b.categoryId, b.rule].join("|")),
-      );
+    // Stands for app.my_share_inputs (intent 261206, U4): summed by organizer, month, category
+    // and rule over the caller's membership windows (NFR1.23, NFR2.24).
+    async shareInputs(fromMonth, toMonth) {
+      return myShareInputs(store, personId, fromMonth, toMonth);
+    },
+    // U4 (BR5.4): the expenses of the caller's active organizers in [fromDate, toDate).
+    async listMyMonthExpenses(fromDate, toDate) {
+      const mine = new Set(myActiveMemberships().map((m) => m.organizerId));
+      return store.transactions
+        .filter(
+          (t) =>
+            mine.has(t.organizerId) &&
+            t.kind === "expense" &&
+            t.occurredOn >= fromDate &&
+            t.occurredOn < toDate,
+        )
+        .sort(
+          (a, b) =>
+            b.occurredOn.localeCompare(a.occurredOn) ||
+            b.createdAt.localeCompare(a.createdAt) ||
+            b.transactionId.localeCompare(a.transactionId),
+        )
+        .map(withCount);
     },
     // Stands for app.refuse_pending_on_exit (BR6.1): only an ended membership; its pending rows
     // and its "member confirmed" series become refused. (Only the database can tell the
@@ -986,12 +1074,14 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       return firstDate && lastDate ? { firstDate, lastDate } : null;
     },
     async sumByOrganizer(organizerIds, fromDate, toDate) {
-      const totals = new Map<string, { expenseCents: number }>();
+      const totals = new Map<string, { expenseCents: number; outsideTotalCents: number }>();
       for (const t of store.transactions) {
         if (!organizerIds.includes(t.organizerId) || !isMember(t.organizerId)) continue;
-        if (t.occurredOn < fromDate || t.occurredOn >= toDate || !counted(t)) continue;
-        const entry = totals.get(t.organizerId) ?? { expenseCents: 0 };
-        entry.expenseCents += t.amountCents;
+        if (t.occurredOn < fromDate || t.occurredOn >= toDate || t.kind !== "expense") continue;
+        const entry = totals.get(t.organizerId) ?? { expenseCents: 0, outsideTotalCents: 0 };
+        // Intent 261206, U4 (BR7.4): pending and refused stay out of the total, apart.
+        if (counted(t)) entry.expenseCents += t.amountCents;
+        else entry.outsideTotalCents += t.amountCents;
         totals.set(t.organizerId, entry);
       }
       return [...totals].map(([organizerId, sums]) => ({ organizerId, ...sums }));
@@ -1514,6 +1604,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           role: "member",
           status: "active",
           joinedAt: new Date(tick()),
+          joinedMonth: monthOf(store.now()),
           lastUsedAt: new Date(tick()),
         });
       }
@@ -1568,6 +1659,16 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       if (store.incomeOneOffs.some((o) => o.personId === personId)) {
         throw Object.assign(new Error("one-off incomes left"), { code: "23503" });
       }
+      // Intent 261206, U4 (NFR3.33): app.starting_wealth and app.membership_exit hold the profile
+      // without cascade: PersonalBalance and Organizers must have deleted them first.
+      if (
+        store.startingWealth.some((w) => w.personId === personId) ||
+        store.membershipExits.some((e) => e.personId === personId) ||
+        store.balanceSummary.some((s) => s.personId === personId) ||
+        store.balanceDirtyLog.some((d) => d.personId === personId)
+      ) {
+        throw Object.assign(new Error("starting wealth or exits left"), { code: "23503" });
+      }
       store.acceptances = store.acceptances.filter((a) => a.personId !== personId);
       store.profiles = store.profiles.filter((p) => p.personId !== personId);
       store.deletionLog = store.deletionLog.filter((l) => l.personId !== personId);
@@ -1601,6 +1702,498 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
 /** Today in São Paulo for the store's clock. */
 export function todayIn(store: InMemoryStore): string {
   return civilDateInSaoPaulo(store.now());
+}
+
+// --- PersonalBalance (intent 261206, U4) -----------------------------------------------------
+
+const MONTH_TEXT = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Stands for the 22023 of the restricted reads of U4: a malformed month or an inverted range. */
+function checkedMonths(from: string, to: string): void {
+  if (!MONTH_TEXT.test(from) || !MONTH_TEXT.test(to) || from > to) {
+    throw Object.assign(new Error("invalid month"), { code: "22023" });
+  }
+}
+
+/** One membership window of the caller (private.my_membership_windows). */
+export interface InMemoryMembershipWindow {
+  organizerId: string;
+  membershipId: string;
+  /** Null for the first membership of the organizer: no lower bound. */
+  fromMonth: string | null;
+  /** Null for an active membership with no later one: no upper bound. */
+  toMonth: string | null;
+  ended: boolean;
+}
+
+/**
+ * Stands for private.my_membership_windows: the caller's active memberships and the ones in
+ * app.membership_exit, per organizer by joining time; a later membership starts in its joining
+ * month and ends the earlier one in the month before (leaving and coming back, BR3.3).
+ */
+export function myMembershipWindows(
+  store: InMemoryStore,
+  personId: string,
+): InMemoryMembershipWindow[] {
+  const participation = [
+    ...store.memberships
+      .filter((m) => m.personId === personId && m.status === "active")
+      .map((m) => ({ ...m, endedMonth: null as string | null, ended: false })),
+    ...store.membershipExits
+      .filter((e) => e.personId === personId)
+      .flatMap((e) => {
+        const m = store.memberships.find((x) => x.id === e.membershipId);
+        return m ? [{ ...m, endedMonth: e.endedMonth, ended: true }] : [];
+      }),
+  ];
+  const windows: InMemoryMembershipWindow[] = [];
+  const organizerIds = [...new Set(participation.map((p) => p.organizerId))];
+  for (const organizerId of organizerIds) {
+    const ordered = participation
+      .filter((p) => p.organizerId === organizerId)
+      .sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime() || (a.id < b.id ? -1 : 1));
+    const joinedMonthOf = (m: StoredMembership) => m.joinedMonth ?? monthOf(m.joinedAt);
+    ordered.forEach((p, index) => {
+      const next = ordered[index + 1];
+      const nextBound = next ? addMonths(joinedMonthOf(next), -1) : null;
+      const toMonth =
+        nextBound === null
+          ? p.endedMonth
+          : p.endedMonth === null
+            ? nextBound
+            : p.endedMonth < nextBound
+              ? p.endedMonth
+              : nextBound;
+      windows.push({
+        organizerId,
+        membershipId: p.id,
+        fromMonth: index > 0 ? joinedMonthOf(p) : null,
+        toMonth,
+        ended: p.ended,
+      });
+    });
+  }
+  return windows;
+}
+
+/**
+ * Stands for app.my_share_inputs (contract 2; NFR2.23, NFR2.24): the expenses of each window,
+ * summed by organizer, month, category and rule; the rows of a window that ended come without
+ * category, up to the exit month. Ordered as the function: organizer, month, category, rule.
+ */
+export function myShareInputs(
+  store: InMemoryStore,
+  personId: string,
+  from: string,
+  to: string,
+): ShareInputRow[] {
+  checkedMonths(from, to);
+  const sums = new Map<string, ShareInputRow>();
+  for (const w of myMembershipWindows(store, personId)) {
+    // The function joins app.organizer: a window of a deleted organizer reads nothing.
+    const kind = store.organizers.find((o) => o.id === w.organizerId)?.kind;
+    if (!kind) continue;
+    const lo = w.fromMonth !== null && w.fromMonth > from ? w.fromMonth : from;
+    const hi = w.toMonth !== null && w.toMonth < to ? w.toMonth : to;
+    if (lo > hi) continue;
+    for (const t of store.transactions) {
+      if (t.organizerId !== w.organizerId || t.kind !== "expense") continue;
+      const month = t.occurredOn.slice(0, 7);
+      if (month < lo || month > hi) continue;
+      const row: ShareInputRow = {
+        organizerId: w.organizerId,
+        organizerKind: kind,
+        month,
+        categoryId: w.ended ? null : t.categoryId,
+        amountCents: t.amountCents,
+        rule: shareRule({ ...t, organizerKind: kind, viewerMembershipId: w.membershipId }),
+        leftOrganizer: w.ended,
+      };
+      const key = [row.organizerId, row.month, row.categoryId, row.rule, row.leftOrganizer].join(
+        "|",
+      );
+      const sum = sums.get(key);
+      if (sum) sum.amountCents += row.amountCents;
+      else sums.set(key, row);
+    }
+  }
+  const byText = (a: string | null, b: string | null) =>
+    a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1;
+  return [...sums.values()].sort(
+    (a, b) =>
+      byText(a.organizerId, b.organizerId) ||
+      byText(a.month, b.month) ||
+      byText(a.categoryId, b.categoryId) ||
+      byText(a.rule, b.rule),
+  );
+}
+
+/**
+ * Stand-in of StartingWealthRepository: only the person's own row (RLS), written only through
+ * app.set_my_starting_wealth (0 to 9.999.999.999, the start month fixed on the first write,
+ * BR1.2) and deleted only with the account deletion mark (contract 15).
+ */
+export function inMemoryStartingWealth(
+  store: InMemoryStore,
+  personId: string,
+  options: { accountDeleting?: () => boolean } = {},
+): StartingWealthRepository {
+  const mine = () => store.startingWealth.find((w) => w.personId === personId);
+  return {
+    async find() {
+      const row = mine();
+      return row ? { amountCents: row.amountCents, startMonth: row.startMonth } : null;
+    },
+    async save(amountCents) {
+      if (!store.profiles.some((p) => p.personId === personId)) throw refused();
+      if (!Number.isSafeInteger(amountCents) || amountCents < 0 || amountCents > 9_999_999_999) {
+        throw Object.assign(new Error("invalid amount"), { code: "22023" });
+      }
+      const row = mine();
+      if (row) {
+        row.amountCents = amountCents;
+        return { amountCents, startMonth: row.startMonth, created: false };
+      }
+      const startMonth = monthOf(store.now());
+      store.startingWealth.push({ personId, amountCents, startMonth });
+      return { amountCents, startMonth, created: true };
+    },
+    async deleteOnAccountDeletion() {
+      if (!options.accountDeleting?.()) throw refused();
+      store.startingWealth = store.startingWealth.filter((w) => w.personId !== personId);
+    },
+  };
+}
+
+// --- PersonalBalance: the stored monthly summary (intent 261206, U4; ADR-012) -----------------
+
+type WatchedRow = Record<string, unknown>;
+
+interface WatchedTable {
+  rows: (store: InMemoryStore) => WatchedRow[];
+  key: (row: WatchedRow) => string;
+  /** What the balance reads of the row: a change of anything else invalidates nothing. */
+  signature: (row: WatchedRow) => unknown[];
+  invalidate: (store: InMemoryStore, row: WatchedRow) => void;
+  /** app.card has only an update trigger. */
+  onlyUpdates?: boolean;
+}
+
+const asText = (value: unknown) => (value instanceof Date ? value.getTime() : value);
+
+/** Stands for private.balance_people_of: active members and who left from `from` on. */
+export function balancePeopleOf(
+  store: InMemoryStore,
+  organizerId: string,
+  from: string | null,
+): string[] {
+  return [
+    ...store.memberships
+      .filter((m) => m.organizerId === organizerId && m.status === "active" && m.personId)
+      .map((m) => m.personId!),
+    ...store.membershipExits
+      .filter((e) => e.organizerId === organizerId && (from === null || e.endedMonth >= from))
+      .map((e) => e.personId),
+  ];
+}
+
+/**
+ * Stands for private.invalidate_balance (plan Step 22): appends one mark per person from `from`
+ * (null: from her start) on; nothing is updated nor deleted. A change only of future months, and a
+ * person without a profile, are skipped. Each call stands for its own transaction, so a mark is
+ * never skipped because an older one covers it (the read may have seen the older one already).
+ */
+export function invalidateBalance(
+  store: InMemoryStore,
+  people: readonly (string | null | undefined)[],
+  from: string | null,
+): void {
+  if (from !== null && from > monthOf(store.now())) return;
+  for (const personId of [...new Set(people)].sort()) {
+    if (!personId || !store.profiles.some((p) => p.personId === personId)) continue;
+    store.balanceDirtySeq += 1;
+    store.balanceDirtyLog.push({ seq: store.balanceDirtySeq, personId, fromMonth: from });
+  }
+}
+
+/** The person's marks as app.my_balance_summary reads them: all stored months stale, or from when. */
+function dirtyFrom(store: InMemoryStore, personId: string): { all: boolean; from: string | null } {
+  let all = false;
+  let from: string | null = null;
+  for (const mark of store.balanceDirtyLog) {
+    if (mark.personId !== personId) continue;
+    if (mark.fromMonth === null) all = true;
+    else if (from === null || mark.fromMonth < from) from = mark.fromMonth;
+  }
+  return { all, from };
+}
+
+function invalidateOrganizer(
+  store: InMemoryStore,
+  organizerId: string,
+  from: string | null,
+  also: (string | null | undefined)[] = [],
+) {
+  invalidateBalance(store, [...balancePeopleOf(store, organizerId, from), ...also], from);
+}
+
+/** Stands for private.invalidate_balance_partners. */
+function invalidatePartners(store: InMemoryStore, personId: string, from: string | null) {
+  const shared = new Set(
+    store.memberships
+      .filter((m) => m.personId === personId && m.status === "active")
+      .map((m) => m.organizerId)
+      .filter((id) => store.organizers.find((o) => o.id === id)?.kind === "shared"),
+  );
+  invalidateBalance(
+    store,
+    [
+      personId,
+      ...store.memberships
+        .filter((m) => shared.has(m.organizerId) && m.status === "active")
+        .map((m) => m.personId),
+    ],
+    from,
+  );
+}
+
+const sourcePerson = (store: InMemoryStore, sourceId: unknown) =>
+  store.incomeSources.find((s) => s.sourceId === sourceId)?.personId;
+
+/** The tables the invalidation triggers of the summary migration watch, with the same rules. */
+const WATCHED: WatchedTable[] = [
+  {
+    rows: (s) => s.transactions as unknown as WatchedRow[],
+    key: (r) => String(r.transactionId),
+    signature: (r) => [
+      r.organizerId,
+      r.occurredOn,
+      r.amountCents,
+      r.kind,
+      r.ownership,
+      r.ownerMembershipId,
+      r.confirmationStatus,
+      r.authorMembershipId,
+    ],
+    invalidate: (s, r) =>
+      invalidateOrganizer(s, String(r.organizerId), String(r.occurredOn).slice(0, 7)),
+  },
+  {
+    rows: (s) => s.cards as unknown as WatchedRow[],
+    key: (r) => String(r.cardId),
+    signature: (r) => [r.closingDay],
+    onlyUpdates: true,
+    invalidate: (s, r) => {
+      const purchases = new Set(
+        s.purchases.filter((p) => p.cardId === r.cardId).map((p) => p.purchaseId),
+      );
+      const first = new Map<string, string>();
+      for (const t of s.transactions) {
+        if (!t.installmentPurchaseId || !purchases.has(t.installmentPurchaseId)) continue;
+        const month = t.occurredOn.slice(0, 7);
+        const known = first.get(t.organizerId);
+        if (!known || month < known) first.set(t.organizerId, month);
+      }
+      for (const [organizerId, month] of first) invalidateOrganizer(s, organizerId, month);
+    },
+  },
+  {
+    rows: (s) => s.incomeSources as unknown as WatchedRow[],
+    key: (r) => String(r.sourceId),
+    signature: (r) => [r.personId, r.startMonth, r.endMonth],
+    invalidate: (s, r) => invalidatePartners(s, String(r.personId), String(r.startMonth)),
+  },
+  {
+    rows: (s) => s.incomeAmounts as unknown as WatchedRow[],
+    key: (r) => `${String(r.sourceId)}|${String(r.fromMonth)}`,
+    signature: (r) => [r.amountCents],
+    invalidate: (s, r) => {
+      const person = sourcePerson(s, r.sourceId);
+      if (person) invalidatePartners(s, person, String(r.fromMonth));
+    },
+  },
+  {
+    rows: (s) => s.incomeAdjustments as unknown as WatchedRow[],
+    key: (r) => `${String(r.sourceId)}|${String(r.month)}`,
+    signature: (r) => [r.amountCents],
+    invalidate: (s, r) => {
+      const person = sourcePerson(s, r.sourceId);
+      if (person) invalidatePartners(s, person, String(r.month));
+    },
+  },
+  {
+    rows: (s) => s.incomeOneOffs as unknown as WatchedRow[],
+    key: (r) => String(r.oneOffId),
+    signature: (r) => [r.personId, r.receivedOn, r.amountCents],
+    invalidate: (s, r) =>
+      invalidatePartners(s, String(r.personId), String(r.receivedOn).slice(0, 7)),
+  },
+  {
+    rows: (s) => s.incomeSettings as unknown as WatchedRow[],
+    key: (r) => String(r.membershipId),
+    signature: (r) => [r.organizerId, asText(r.consentAcceptedAt), r.visibility],
+    invalidate: (s, r) => invalidateOrganizer(s, String(r.organizerId), null),
+  },
+  {
+    rows: (s) => s.memberships as unknown as WatchedRow[],
+    key: (r) => String(r.id),
+    signature: (r) => [r.organizerId, r.personId, r.status, asText(r.joinedAt), asText(r.endedAt)],
+    invalidate: (s, r) =>
+      invalidateOrganizer(s, String(r.organizerId), null, [r.personId as string | null]),
+  },
+  {
+    rows: (s) => s.membershipExits as unknown as WatchedRow[],
+    key: (r) => String(r.membershipId),
+    signature: (r) => [r.personId, r.organizerId, r.endedMonth],
+    invalidate: (s, r) => invalidateOrganizer(s, String(r.organizerId), null, [String(r.personId)]),
+  },
+  {
+    rows: (s) => s.snapshots as unknown as WatchedRow[],
+    key: (r) => `${String(r.organizerId)}|${String(r.month)}`,
+    signature: (r) => [r.splitTotalCents, JSON.stringify(r.shares)],
+    invalidate: (s, r) => invalidateOrganizer(s, String(r.organizerId), String(r.month)),
+  },
+  {
+    rows: (s) => s.organizers as unknown as WatchedRow[],
+    key: (r) => String(r.id),
+    signature: () => [],
+    invalidate: (s, r) => invalidateOrganizer(s, String(r.id), null),
+  },
+  {
+    rows: (s) => s.startingWealth as unknown as WatchedRow[],
+    key: (r) => String(r.personId),
+    signature: (r) => [r.amountCents, r.startMonth],
+    invalidate: (s, r) => invalidateBalance(s, [String(r.personId)], null),
+  },
+];
+
+/**
+ * The invalidation triggers of the summary migration, over the doubles: every row written since the
+ * last call (inserted, changed in what the balance reads, or deleted) invalidates with the rule of
+ * its table, the old row and the new one. The doubles have no concurrency, so applying the rules at
+ * the next access to the summary is the same as applying them at each write (NFR8.8). Called by the
+ * summary double on every read and write; tests may call it after arranging rows by hand.
+ */
+export function syncBalanceInvalidation(store: InMemoryStore): void {
+  store.balanceShadow ??= WATCHED.map(() => new Map());
+  const shadows = store.balanceShadow;
+  WATCHED.forEach((table, index) => {
+    const shadow = shadows[index]!;
+    const seen = new Set<string>();
+    for (const row of table.rows(store)) {
+      const key = table.key(row);
+      seen.add(key);
+      const signature = JSON.stringify(table.signature(row).map(asText));
+      const before = shadow.get(key);
+      if (!before) {
+        if (!table.onlyUpdates) table.invalidate(store, row);
+      } else if (before.signature !== signature) {
+        table.invalidate(store, before.row);
+        table.invalidate(store, row);
+      }
+      shadow.set(key, { signature, row: structuredClone(row) });
+    }
+    for (const [key, before] of shadow) {
+      if (seen.has(key)) continue;
+      if (!table.onlyUpdates) table.invalidate(store, before.row);
+      shadow.delete(key);
+    }
+  });
+}
+
+/**
+ * Stand-in of BalanceSummaryRepository (app.my_balance_summary, app.save_my_balance_summary and
+ * the deletion of contract 15), with the same rules: only the person's own rows; the stored months
+ * from her smallest mark on are not served; the write refuses when a mark came after the read,
+ * consumes only the marks the read saw and marks again the months after the last one written;
+ * never the current month nor one before her start, nothing without a starting wealth.
+ */
+export function inMemoryBalanceSummary(
+  store: InMemoryStore,
+  personId: string,
+  options: { accountDeleting?: () => boolean } = {},
+): BalanceSummaryRepository {
+  const copy = (m: StoredMonth): StoredMonth => ({
+    ...m,
+    organizers: [...m.organizers]
+      .map((o) => ({ ...o }))
+      .sort((a, b) => (a.organizerId < b.organizerId ? -1 : 1)),
+  });
+  return {
+    async read(month) {
+      if (!MONTH_TEXT.test(month))
+        throw Object.assign(new Error("invalid month"), { code: "22023" });
+      syncBalanceInvalidation(store);
+      const start = store.startingWealth.find((w) => w.personId === personId)?.startMonth ?? null;
+      const dirty = dirtyFrom(store, personId);
+      const fromMonth = dirty.all
+        ? start
+        : dirty.from !== null && start !== null && dirty.from < start
+          ? start
+          : dirty.from;
+      return {
+        fromMonth,
+        version: String(store.balanceDirtySeq),
+        months: store.balanceSummary
+          .filter(
+            (s) =>
+              s.personId === personId &&
+              s.month < month &&
+              !dirty.all &&
+              (fromMonth === null || s.month < fromMonth),
+          )
+          .sort((a, b) => (a.month < b.month ? -1 : 1))
+          .map((s) => {
+            const { month: storedMonth, incomeCents, myExpensesCents, closingCents } = s;
+            return copy({
+              month: storedMonth,
+              incomeCents,
+              myExpensesCents,
+              closingCents,
+              organizers: s.organizers,
+            });
+          }),
+      };
+    },
+    async save(version, months) {
+      syncBalanceInvalidation(store);
+      const start = store.startingWealth.find((w) => w.personId === personId)?.startMonth;
+      if (!start) return false;
+      if (!/^\d+$/.test(version)) {
+        throw Object.assign(new Error("invalid version"), { code: "22023" });
+      }
+      const seen = Number(version);
+      const mine = store.balanceDirtyLog.filter((d) => d.personId === personId);
+      if (mine.some((d) => d.seq > seen)) return false;
+      const current = monthOf(store.now());
+      const byMonth = new Map<string, StoredMonth>();
+      for (const m of months) if (m.month < current && m.month >= start) byMonth.set(m.month, m);
+      if (byMonth.size === 0) return true;
+      store.balanceSummary = [
+        ...store.balanceSummary.filter((s) => s.personId !== personId || !byMonth.has(s.month)),
+        ...[...byMonth.values()].map((m) => ({ personId, ...copy(m) })),
+      ];
+      // Every mark of hers was seen (none came after the read): all of them are consumed.
+      store.balanceDirtyLog = store.balanceDirtyLog.filter((d) => d.personId !== personId);
+      if (mine.length > 0) {
+        const absorbed = mine.some((d) => d.fromMonth === null)
+          ? start
+          : mine.reduce((low, d) => (d.fromMonth! < low ? d.fromMonth! : low), mine[0]!.fromMonth!);
+        const next = addMonths([...byMonth.keys()].sort().at(-1)!, 1);
+        const rest = absorbed > next ? absorbed : next;
+        if (rest < current) {
+          store.balanceDirtySeq += 1;
+          store.balanceDirtyLog.push({ seq: store.balanceDirtySeq, personId, fromMonth: rest });
+        }
+      }
+      return true;
+    },
+    async deleteOnAccountDeletion() {
+      if (!options.accountDeleting?.()) throw refused();
+      store.balanceSummary = store.balanceSummary.filter((s) => s.personId !== personId);
+      store.balanceDirtyLog = store.balanceDirtyLog.filter((d) => d.personId !== personId);
+    },
+  };
 }
 
 // --- IncomeSplit (U6) ----------------------------------------------------------------------
@@ -2142,6 +2735,122 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
             a.organizerName.localeCompare(b.organizerName) ||
             a.organizerId.localeCompare(b.organizerId),
         );
+    },
+    // Intent 261206, U4: stands for app.my_month_splits (contract 11), in the order of BR3.2.
+    async myMonthSplits(from, to) {
+      checkedMonths(from, to);
+      const exits = new Set(
+        store.membershipExits.filter((e) => e.personId === personId).map((e) => e.membershipId),
+      );
+      const rows: MyMonthSplitRow[] = [];
+      const windows = myMembershipWindows(store, personId)
+        .filter((w) => !w.ended)
+        .sort((a, b) => (a.organizerId < b.organizerId ? -1 : 1));
+      for (const w of windows) {
+        const organizer = store.organizers.find((o) => o.id === w.organizerId);
+        if (organizer?.kind !== "shared") continue;
+        const bounds = [from, w.fromMonth ?? from];
+        if (organizer.createdAt) bounds.push(monthOf(organizer.createdAt));
+        const lo = bounds.sort().at(-1)!;
+        const active = activeIds(w.organizerId).length;
+        for (const month of monthRange(lo, to)) {
+          const base = { organizerId: w.organizerId, month };
+          const snapshot = store.snapshots.find(
+            (s) => s.organizerId === w.organizerId && s.month === month,
+          );
+          if (snapshot) {
+            const share =
+              snapshot.shares.find((s) => s.membershipId === w.membershipId) ??
+              snapshot.shares.find((s) => exits.has(s.membershipId));
+            rows.push({
+              ...base,
+              status: "frozen",
+              proportionBasisPoints: share?.proportionBasisPoints ?? 0,
+              shareCents: share?.shareCents ?? 0,
+              hasSplitExpenses: snapshot.splitTotalCents > 0,
+            });
+          } else if (active < 2) {
+            rows.push({
+              ...base,
+              status: "no-split",
+              hasSplitExpenses: splitTotal(w.organizerId, month) > 0,
+            });
+          } else {
+            const answer = liveAnswer(w.organizerId, month);
+            const hasSplitExpenses = answer.splitTotalCents > 0;
+            if (answer.status === "missing") {
+              rows.push({
+                ...base,
+                status: "waiting",
+                hasSplitExpenses,
+                missing: answer.members.flatMap((m) =>
+                  m.missingReason
+                    ? [
+                        {
+                          label:
+                            store.memberships.find((x) => x.id === m.membershipId)?.displayName ??
+                            "",
+                          reason: m.missingReason,
+                          isCaller: m.membershipId === w.membershipId,
+                        },
+                      ]
+                    : [],
+                ),
+              });
+            } else {
+              const me = answer.members.find((m) => m.membershipId === w.membershipId);
+              rows.push({
+                ...base,
+                status: "complete",
+                proportionBasisPoints: me?.proportionBasisPoints ?? 0,
+                shareCents: me?.shareCents ?? 0,
+                hasSplitExpenses,
+              });
+            }
+          }
+        }
+      }
+      return rows;
+    },
+    // U4: stands for app.my_left_month_splits (contract 11; NFR2.24 (2)).
+    async myLeftMonthSplits(from, to) {
+      checkedMonths(from, to);
+      const rows: MyLeftMonthSplitRow[] = [];
+      for (const w of myMembershipWindows(store, personId).filter((x) => x.ended)) {
+        const organizer = store.organizers.find((o) => o.id === w.organizerId);
+        // The function joins app.organizer: a deleted organizer has no months.
+        if (!organizer) continue;
+        const bounds = [from, w.fromMonth ?? from];
+        if (organizer.createdAt) bounds.push(monthOf(organizer.createdAt));
+        const lo = bounds.sort().at(-1)!;
+        const hi = w.toMonth !== null && w.toMonth < to ? w.toMonth : to;
+        for (const month of monthRange(lo, hi)) {
+          const snapshot = store.snapshots.find(
+            (s) => s.organizerId === w.organizerId && s.month === month,
+          );
+          if (!snapshot) {
+            rows.push({ organizerId: w.organizerId, month, status: "not-frozen" });
+            continue;
+          }
+          const share = snapshot.shares.find((s) => s.membershipId === w.membershipId);
+          rows.push({
+            organizerId: w.organizerId,
+            month,
+            status: "frozen",
+            proportionBasisPoints: share?.proportionBasisPoints ?? 0,
+            shareCents: share?.shareCents ?? 0,
+          });
+        }
+      }
+      return rows.sort((a, b) =>
+        a.organizerId === b.organizerId
+          ? a.month < b.month
+            ? -1
+            : 1
+          : a.organizerId < b.organizerId
+            ? -1
+            : 1,
+      );
     },
   };
 

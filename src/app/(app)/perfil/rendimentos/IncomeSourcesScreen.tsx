@@ -6,11 +6,12 @@
 // the total of the month and the sections always come from the server. The focus goes back to
 // the button that opened a dialog; a toast says what was done. U2 (BR5.1–BR5.3, F1–F5): the
 // section "Entradas do mês" with the month of `?mes` (MonthNav, never a future month nor one
-// before 2000-01) and [Abrir], which opens R4; R4 opens R5 for a one-off income.
+// before 2000-01) and [Abrir], which opens R4; R4 opens R5 for a one-off income. U4 (R3): the
+// "Patrimônio" section closes the screen.
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState, useTransition } from "react";
+import { type ReactNode, useCallback, useRef, useState, useTransition } from "react";
 import type { IncomeSourcesData, MonthEntriesData } from "@/app/_server/personal-income-use-cases";
 import type {
   IncomeSourceV1,
@@ -68,6 +69,8 @@ export interface IncomeSourcesScreenProps {
   }) => Promise<ActionResult<void> & { line?: number }>;
   addOneOffAction: (input: NewOneOffIncomeV1) => Answer<OneOffIncomeV1>;
   removeOneOffAction: (input: { oneOffId: string }) => Answer<void>;
+  /** Intent 261206, U4 (R3): the "Patrimônio" section, after the month's entries. */
+  wealth?: ReactNode;
 }
 
 /** Q2 of the functional design: the warning before deleting a source. */
@@ -198,6 +201,7 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
           removeOneOffAction={props.removeOneOffAction}
           onDone={done}
         />
+        {props.wealth}
       </main>
 
       {editing && editing.mode !== "delete" ? (

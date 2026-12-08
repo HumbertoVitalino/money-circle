@@ -14,7 +14,7 @@ import { clearSessionCookies, type CookieJar } from "@/platform/auth/cookies";
 import type { Identity } from "@/platform/auth/identity";
 import { isSessionRevoked } from "@/platform/db/errors";
 import { isSameOrigin } from "@/platform/http/origin";
-import { observe, UnexpectedError } from "@/platform/log/observe";
+import { observe, type ObserveOptions, UnexpectedError } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { APP_MESSAGES, recordMessage } from "./messages";
 
@@ -120,6 +120,8 @@ export async function guarded<T>(
   route: string,
   deps: AppDeps,
   work: (identity: Identity) => Promise<ActionResult<T>>,
+  /** Intent 261206, U4 (NFR7.18): extra fields of the line, e.g. `created` from the value. */
+  logFields?: Pick<ObserveOptions, "fields" | "fieldsOf">,
 ): Promise<ActionResult<T>> {
   if (!isSameOrigin(deps.meta.origin)) {
     return { ok: false, kind: "forbidden", message: APP_MESSAGES.forbidden };
@@ -138,7 +140,13 @@ export async function guarded<T>(
     }
   };
   try {
-    const result = await observe(route, deps.meta.correlationId, workUnlessRevoked, outcomeOf);
+    const result = await observe(
+      route,
+      deps.meta.correlationId,
+      workUnlessRevoked,
+      outcomeOf,
+      logFields,
+    );
     if (result === SESSION_ENDED && deps.jar) clearSessionCookies(deps.jar);
     return result;
   } catch (error) {
