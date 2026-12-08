@@ -1,0 +1,17 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u4-personal-balance",
+  "upstream_ids": ["NFR1", "NFR2", "NFR3", "NFR4", "NFR5", "NFR6", "NFR7", "NFR8", "NFR9", "NFR10"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.32, NFR1.33, NFR1.34, NFR1.35, NFR1.36, NFR1.37, NFR1.38, NFR1.39, NFR1.40, NFR1.41, NFR1.42, NFR1.43, NFR1.44, NFR1.45, NFR1.46" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.21, NFR2.22, NFR2.23, NFR2.24, NFR2.25, NFR2.26, NFR2.27, NFR2.28" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.24, NFR3.25, NFR3.26, NFR3.27, NFR3.28, NFR3.29, NFR3.30, NFR3.31, NFR3.32, NFR3.33" },
+    { "id": "NFR4", "status": "OK", "target": "NFR4.4" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.4" },
+    { "id": "NFR6", "status": "OK", "target": "NFR6.4, NFR6.5" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.17, NFR7.18, NFR7.19, NFR7.20, NFR7.21" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.8, NFR8.9" },
+    { "id": "NFR9", "status": "OK", "target": "NFR9.1" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.8, NFR10.9" }
+  ]
+}

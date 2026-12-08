@@ -1,0 +1,806 @@
+{
+  "stage": "code-generation",
+  "unit": "u4-personal-balance",
+  "upstream_ids": [
+    "AC1.4.1",
+    "AC1.4.2",
+    "AC1.4.3",
+    "AC1.4.4",
+    "AC1.4.5",
+    "AC1.4.6",
+    "AC1.4.7",
+    "AC3.1.1",
+    "AC3.1.2",
+    "AC3.1.3",
+    "AC3.1.4",
+    "AC3.1.5",
+    "AC3.1.6",
+    "AC3.2.1",
+    "AC3.2.2",
+    "AC3.2.3",
+    "AC3.3.1",
+    "AC3.3.2",
+    "AC3.3.3",
+    "AC3.3.4",
+    "AC3.3.5",
+    "AC3.3.6",
+    "AC3.4.1",
+    "AC3.4.2",
+    "AC3.4.3",
+    "AC3.4.4",
+    "AC3.5.1",
+    "AC3.5.2",
+    "AC3.5.3",
+    "AC7.1.1",
+    "AC7.1.2",
+    "AC7.1.3",
+    "AC7.1.4",
+    "AC7.2.1",
+    "AC7.2.2",
+    "AC7.2.3",
+    "NFR1.1",
+    "NFR1.31",
+    "NFR1.32",
+    "NFR1.35",
+    "NFR1.34",
+    "NFR1.33",
+    "NFR1.23",
+    "NFR1.46",
+    "NFR1.36",
+    "NFR1.37",
+    "NFR1.38",
+    "NFR1.39",
+    "NFR1.25",
+    "NFR1.40",
+    "NFR2.1",
+    "NFR2.20",
+    "NFR7.1",
+    "NFR7.16",
+    "NFR2.21",
+    "NFR2.22",
+    "NFR2.23",
+    "NFR2.24",
+    "NFR2.28",
+    "NFR2.25",
+    "NFR2.26",
+    "NFR7.17",
+    "NFR2.27",
+    "NFR4.4",
+    "NFR5.4",
+    "NFR7.12",
+    "NFR1.41",
+    "NFR1.42",
+    "NFR1.43",
+    "NFR1.44",
+    "NFR1.22",
+    "NFR1.45",
+    "NFR3.24",
+    "NFR3.25",
+    "NFR3.26",
+    "NFR7.19",
+    "NFR3.27",
+    "NFR3.28",
+    "NFR3.29",
+    "NFR3.30",
+    "NFR3.31",
+    "NFR3.32",
+    "NFR3.33",
+    "NFR8.8",
+    "NFR8.9",
+    "NFR9.1",
+    "NFR10.8",
+    "NFR10.9",
+    "BR1.1",
+    "BR1.2",
+    "BR1.3",
+    "BR1.4",
+    "BR4.2",
+    "BR2.1",
+    "BR2.2",
+    "BR5.1",
+    "BR2.3",
+    "BR2.4",
+    "BR3.1",
+    "BR3.2",
+    "BR4.3",
+    "BR3.3",
+    "BR3.4",
+    "BR4.5",
+    "BR3.5",
+    "BR3.6",
+    "BR3.7",
+    "BR3.8",
+    "BR4.1",
+    "BR4.4",
+    "BR4.6",
+    "BR5.2",
+    "BR5.3",
+    "BR5.4",
+    "BR5.5",
+    "BR5.6",
+    "BR5.7",
+    "BR5.8",
+    "BR6.1",
+    "BR6.2",
+    "BR6.3",
+    "BR6.4",
+    "BR6.5",
+    "BR6.6",
+    "BR7.1",
+    "BR7.2",
+    "BR7.3",
+    "BR7.4",
+    "BR7.5",
+    "BR8.1",
+    "BR8.2",
+    "BR8.3",
+    "BR8.4"
+  ],
+  "coverage": [
+    {
+      "id": "AC1.4.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "AC1.4.2",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "AC1.4.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "AC1.4.4",
+      "status": "OK",
+      "target": "src/personal-balance/domain/starting-wealth.test.ts"
+    },
+    {
+      "id": "AC1.4.5",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/wealth.test.ts"
+    },
+    {
+      "id": "AC1.4.6",
+      "status": "OK",
+      "target": "e2e/u4-balance/wealth.spec.ts"
+    },
+    {
+      "id": "AC1.4.7",
+      "status": "OK",
+      "target": "src/ui-kit/StartingWealthForm/StartingWealthForm.test.tsx"
+    },
+    {
+      "id": "AC3.1.1",
+      "status": "OK",
+      "target": "src/personal-balance/domain/month-balance.test.ts"
+    },
+    {
+      "id": "AC3.1.2",
+      "status": "OK",
+      "target": "src/personal-balance/domain/month-balance.test.ts"
+    },
+    {
+      "id": "AC3.1.3",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/balance.test.ts"
+    },
+    {
+      "id": "AC3.1.4",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/summary.test.ts"
+    },
+    {
+      "id": "AC3.1.5",
+      "status": "OK",
+      "target": "src/ui-kit/PersonBalanceCard/PersonBalanceCard.test.tsx"
+    },
+    {
+      "id": "AC3.1.6",
+      "status": "OK",
+      "target": "src/personal-balance/domain/share-lines.test.ts"
+    },
+    {
+      "id": "AC3.2.1",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/summary.test.ts"
+    },
+    {
+      "id": "AC3.2.2",
+      "status": "OK",
+      "target": "e2e/u4-balance/recalc.spec.ts"
+    },
+    {
+      "id": "AC3.2.3",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/summary.test.ts"
+    },
+    {
+      "id": "AC3.3.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "AC3.3.2",
+      "status": "OK",
+      "target": "src/ui-kit/MyShareList/MyShareList.test.tsx"
+    },
+    {
+      "id": "AC3.3.3",
+      "status": "OK",
+      "target": "src/personal-balance/domain/category-key.test.ts"
+    },
+    {
+      "id": "AC3.3.4",
+      "status": "OK",
+      "target": "e2e/u4-balance/month-list.spec.ts"
+    },
+    {
+      "id": "AC3.3.5",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "AC3.3.6",
+      "status": "OK",
+      "target": "src/app/(app)/painel/page.tsx"
+    },
+    {
+      "id": "AC3.4.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "id": "AC3.4.2",
+      "status": "OK",
+      "target": "src/ui-kit/TransactionRow/TransactionRow.test.tsx"
+    },
+    {
+      "id": "AC3.4.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "id": "AC3.4.4",
+      "status": "OK",
+      "target": "src/ui-kit/PendingList/PendingList.test.tsx"
+    },
+    {
+      "id": "AC3.5.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/organizer-top.spec.ts"
+    },
+    {
+      "id": "AC3.5.2",
+      "status": "OK",
+      "target": "src/ui-kit/BalanceCard/BalanceCard.test.tsx"
+    },
+    {
+      "id": "AC3.5.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/organizer-top.spec.ts"
+    },
+    {
+      "id": "AC7.1.1",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/privileges.test.ts"
+    },
+    {
+      "id": "AC7.1.2",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/share-inputs.test.ts"
+    },
+    {
+      "id": "AC7.1.3",
+      "status": "OK",
+      "target": "tests/integration/u5/export.test.ts"
+    },
+    {
+      "id": "AC7.1.4",
+      "status": "OK",
+      "target": "src/platform/log/logger.test.ts"
+    },
+    {
+      "id": "AC7.2.1",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/deletion.test.ts"
+    },
+    {
+      "id": "AC7.2.2",
+      "status": "N/A",
+      "target": "u5-shared-cards"
+    },
+    {
+      "id": "AC7.2.3",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/deletion.test.ts"
+    },
+    {
+      "id": "NFR1.1",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/summary.test.ts"
+    },
+    {
+      "id": "NFR1.31",
+      "status": "OK",
+      "target": "src/ledger/infrastructure/transaction-repository.ts"
+    },
+    {
+      "id": "NFR1.32",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.35",
+      "status": "OK",
+      "target": "src/personal-balance/application/personal-balance-port.test.ts"
+    },
+    {
+      "id": "NFR1.34",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.33",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.23",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/share-inputs.test.ts"
+    },
+    {
+      "id": "NFR1.46",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.36",
+      "status": "OK",
+      "target": "src/personal-balance/application/personal-balance-port.test.ts"
+    },
+    {
+      "id": "NFR1.37",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.38",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.39",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/plans.test.ts"
+    },
+    {
+      "id": "NFR1.25",
+      "status": "OK",
+      "target": "tests/integration/u7/server.test.ts"
+    },
+    {
+      "id": "NFR1.40",
+      "status": "OK",
+      "target": "e2e/homologacao/entrega.spec.ts"
+    },
+    {
+      "id": "NFR2.1",
+      "status": "OK",
+      "target": "src/ledger/application/ledger-port.test.ts"
+    },
+    {
+      "id": "NFR2.20",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/privileges.test.ts"
+    },
+    {
+      "id": "NFR7.1",
+      "status": "OK",
+      "target": "src/app/(app)/balance-handlers.test.ts"
+    },
+    {
+      "id": "NFR7.16",
+      "status": "OK",
+      "target": "src/ledger/application/on-membership-ended.test.ts"
+    },
+    {
+      "id": "NFR2.21",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/privileges.test.ts"
+    },
+    {
+      "id": "NFR2.22",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/privileges.test.ts"
+    },
+    {
+      "id": "NFR2.23",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/share-inputs.test.ts"
+    },
+    {
+      "id": "NFR2.24",
+      "status": "OK",
+      "target": "e2e/u4-balance/left-organizer.spec.ts"
+    },
+    {
+      "id": "NFR2.28",
+      "status": "OK",
+      "target": "src/ledger/infrastructure/transaction-repository.ts"
+    },
+    {
+      "id": "NFR2.25",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/month-splits.test.ts"
+    },
+    {
+      "id": "NFR2.26",
+      "status": "OK",
+      "target": "tests/integration/u5/export.test.ts"
+    },
+    {
+      "id": "NFR7.17",
+      "status": "OK",
+      "target": "src/platform/log/logger.test.ts"
+    },
+    {
+      "id": "NFR2.27",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/deletion.test.ts"
+    },
+    {
+      "id": "NFR4.4",
+      "status": "OK",
+      "target": ".github/workflows/deliver.yml"
+    },
+    {
+      "id": "NFR5.4",
+      "status": "OK",
+      "target": "src/platform/db/schema.ts"
+    },
+    {
+      "id": "NFR7.12",
+      "status": "OK",
+      "target": "src/platform/log/logger.test.ts"
+    },
+    {
+      "id": "NFR1.41",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.42",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "id": "NFR1.43",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/plans.test.ts"
+    },
+    {
+      "id": "NFR1.44",
+      "status": "OK",
+      "target": "src/ui-kit/PendingList/PendingList.test.tsx"
+    },
+    {
+      "id": "NFR1.22",
+      "status": "OK",
+      "target": "src/ledger/application/ledger-port.test.ts"
+    },
+    {
+      "id": "NFR1.45",
+      "status": "OK",
+      "target": "supabase/migrations/20261208092800_u4_balance_dirty_log.sql"
+    },
+    {
+      "id": "NFR3.24",
+      "status": "OK",
+      "target": "src/personal-balance/application/personal-balance-port.test.ts"
+    },
+    {
+      "id": "NFR3.25",
+      "status": "OK",
+      "target": "src/personal-balance/domain/distribute-share.test.ts"
+    },
+    {
+      "id": "NFR3.26",
+      "status": "OK",
+      "target": "src/personal-balance/domain/reconcile.test.ts"
+    },
+    {
+      "id": "NFR7.19",
+      "status": "OK",
+      "target": "src/personal-balance/application/summary-use.test.ts"
+    },
+    {
+      "id": "NFR3.27",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/balance.test.ts"
+    },
+    {
+      "id": "NFR3.28",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/balance.test.ts"
+    },
+    {
+      "id": "NFR3.29",
+      "status": "OK",
+      "target": "src/personal-balance/domain/month-balance.test.ts"
+    },
+    {
+      "id": "NFR3.30",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/balance.test.ts"
+    },
+    {
+      "id": "NFR3.31",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/wealth.test.ts"
+    },
+    {
+      "id": "NFR3.32",
+      "status": "OK",
+      "target": "src/ui-kit/BlockErrorBoundary/BlockErrorBoundary.test.tsx"
+    },
+    {
+      "id": "NFR3.33",
+      "status": "OK",
+      "target": "src/personal-balance/application/on-account-deleted.test.ts"
+    },
+    {
+      "id": "NFR8.8",
+      "status": "OK",
+      "target": "src/testing/balance-harness.ts"
+    },
+    {
+      "id": "NFR8.9",
+      "status": "OK",
+      "target": "src/personal-balance/domain/category-key.test.ts"
+    },
+    {
+      "id": "NFR9.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "id": "NFR10.8",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/migration.test.ts"
+    },
+    {
+      "id": "NFR10.9",
+      "status": "OK",
+      "target": "docs/operacao/volta-atras.md"
+    },
+    {
+      "id": "BR1.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/wealth.spec.ts"
+    },
+    {
+      "id": "BR1.2",
+      "status": "OK",
+      "target": "src/app/(app)/balance-handlers.test.ts"
+    },
+    {
+      "id": "BR1.3",
+      "status": "OK",
+      "target": "src/personal-balance/application/personal-balance-port.test.ts"
+    },
+    {
+      "id": "BR1.4",
+      "status": "OK",
+      "target": "e2e/u4-balance/wealth.spec.ts"
+    },
+    {
+      "id": "BR4.2",
+      "status": "OK",
+      "target": "src/personal-balance/domain/month-balance.test.ts"
+    },
+    {
+      "id": "BR2.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "BR2.2",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "BR5.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR2.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "BR2.4",
+      "status": "OK",
+      "target": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "id": "BR3.1",
+      "status": "OK",
+      "target": "src/personal-balance/domain/share-lines.test.ts"
+    },
+    {
+      "id": "BR3.2",
+      "status": "OK",
+      "target": "src/personal-balance/domain/share-lines.test.ts"
+    },
+    {
+      "id": "BR4.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/left-organizer.spec.ts"
+    },
+    {
+      "id": "BR3.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/left-organizer.spec.ts"
+    },
+    {
+      "id": "BR3.4",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/windows.test.ts"
+    },
+    {
+      "id": "BR4.5",
+      "status": "OK",
+      "target": "e2e/u4-balance/recalc.spec.ts"
+    },
+    {
+      "id": "BR3.5",
+      "status": "OK",
+      "target": "src/personal-balance/domain/share-lines.test.ts"
+    },
+    {
+      "id": "BR3.6",
+      "status": "OK",
+      "target": "src/personal-balance/domain/distribute-share.test.ts"
+    },
+    {
+      "id": "BR3.7",
+      "status": "OK",
+      "target": "src/personal-balance/domain/distribute-share.test.ts"
+    },
+    {
+      "id": "BR3.8",
+      "status": "OK",
+      "target": "src/personal-balance/domain/share-lines.test.ts"
+    },
+    {
+      "id": "BR4.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR4.4",
+      "status": "OK",
+      "target": "src/personal-balance/domain/month-balance.test.ts"
+    },
+    {
+      "id": "BR4.6",
+      "status": "OK",
+      "target": "src/personal-balance/application/personal-balance-port.test.ts"
+    },
+    {
+      "id": "BR5.2",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR5.3",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR5.4",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR5.5",
+      "status": "OK",
+      "target": "e2e/u4-balance/month-list.spec.ts"
+    },
+    {
+      "id": "BR5.6",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR5.7",
+      "status": "OK",
+      "target": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "id": "BR5.8",
+      "status": "OK",
+      "target": "src/app/(app)/painel/blocks.tsx"
+    },
+    {
+      "id": "BR6.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "id": "BR6.2",
+      "status": "OK",
+      "target": "src/ui-kit/PendingList/PendingList.test.tsx"
+    },
+    {
+      "id": "BR6.3",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/month-splits.test.ts"
+    },
+    {
+      "id": "BR6.4",
+      "status": "OK",
+      "target": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "id": "BR6.5",
+      "status": "OK",
+      "target": "src/ui-kit/TransactionRow/TransactionRow.test.tsx"
+    },
+    {
+      "id": "BR6.6",
+      "status": "OK",
+      "target": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "id": "BR7.1",
+      "status": "OK",
+      "target": "e2e/u4-balance/organizer-top.spec.ts"
+    },
+    {
+      "id": "BR7.2",
+      "status": "OK",
+      "target": "e2e/u4-balance/organizer-top.spec.ts"
+    },
+    {
+      "id": "BR7.3",
+      "status": "OK",
+      "target": "e2e/u5/summary.spec.ts"
+    },
+    {
+      "id": "BR7.4",
+      "status": "OK",
+      "target": "e2e/u4-balance/organizer-top.spec.ts"
+    },
+    {
+      "id": "BR7.5",
+      "status": "OK",
+      "target": "e2e/u5/export.spec.ts"
+    },
+    {
+      "id": "BR8.1",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/privileges.test.ts"
+    },
+    {
+      "id": "BR8.2",
+      "status": "OK",
+      "target": "tests/integration/u4-balance/month-splits.test.ts"
+    },
+    {
+      "id": "BR8.3",
+      "status": "OK",
+      "target": "src/app/(app)/balance-handlers.test.ts"
+    },
+    {
+      "id": "BR8.4",
+      "status": "OK",
+      "target": "src/personal-balance/application/on-account-deleted.test.ts"
+    }
+  ]
+}

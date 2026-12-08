@@ -155,6 +155,7 @@ export interface PersonalIncomePortV1 {
   - `MonthTotalsV2` só tem gastos;
   - `getCategoryUsage` sem `kind`.
 - **U3:** `ownership`, `confirmation`, `listMyPendingConfirmations`, `listMyRefusedExpenses` e `getMyShareInputs`.
+- **U4:** `listMyMonthExpenses(month)` (BR5.4); `getMyShareInputs` passa a incluir os meses dos organizadores deixados até o mês da saída, sem categoria, com `ShareInputV2.leftOrganizer` e `categoryId` nulo nessas linhas; as somas saem de `app.my_share_inputs`, e `ensureMonth` não roda para organizadores deixados (BR3.3; NFR2.23, NFR2.24).
 - **U5:** `card` e `invoiceMonth` em cada gasto.
 - **U7:** `paidWithBenefitId` e `getBenefitUsage`.
 
@@ -210,9 +211,10 @@ export interface ShareInputV2 {
   organizerId: OrganizerId;
   organizerKind: "personal" | "shared";
   month: MonthRef; // the month the expense counts in: invoiceMonth for card purchases (U5), else occurredOn
-  categoryId: CategoryId;
+  categoryId: CategoryId | null; // U4: null only on the rows of an organizer the caller left (BR3.3)
   amountCents: number;
   rule: "full" | "split" | "zero"; // full: personal, author is me, or member=me confirmed; split: Dividida; zero: pending, refused, someone else's, or paid with a benefit (U7)
+  leftOrganizer: boolean; // U4: true for the months of an organizer the caller left, up to the exit month (BR3.3)
 }
 
 export interface LedgerPortV2 {
@@ -228,8 +230,10 @@ export interface LedgerPortV2 {
   countOrganizerTransactions(organizerId: OrganizerId): Promise<Result<{ count: number }>>;
   getTransactionMonthRange(organizerIds: OrganizerId[]): Promise<Result<{ first: MonthRef; last: MonthRef } | null>>;
   getMonthTotalsByOrganizer(organizerIds: OrganizerId[], month: MonthRef): Promise<Result<({ organizerId: OrganizerId } & MonthTotalsV2)[]>>;
-  /** U3. Ensures each month of each of the caller's organizers, then returns the caller's share inputs in [from, to]. */
+  /** U3. Ensures each month of each of the caller's active organizers, then returns the caller's share inputs in [from, to]. U4: sums come from app.my_share_inputs and include the organizers the caller left, up to the exit month, without category. */
   getMyShareInputs(from: MonthRef, to: MonthRef): Promise<Result<ShareInputV2[]>>;
+  /** U4 (BR5.4). Expenses of the month in every organizer where the caller is an active member, most recent first. */
+  listMyMonthExpenses(month: MonthRef): Promise<Result<ExpenseViewV2[]>>;
   /** U3. Expenses named for the caller and still pending (FR6.6); at most 100, most recent first (NFR1.22, U3 performance design). */
   listMyPendingConfirmations(): Promise<Result<ExpenseViewV2[]>>;
   /** U3. Expenses the caller launched that the named member refused (FR6.5); at most 100 (NFR1.22). */
@@ -256,22 +260,25 @@ import type { Result } from "@/shared-kernel/contracts/result.v1";
 import type { OrganizerId } from "@/organizers/contracts/organizers-port.v1";
 import type { MonthRef } from "@/ledger/contracts/ledger-port.v2";
 
+/** Status order (BR3.2): frozen, then no-split (fewer than 2 active members), then waiting, then complete. */
 export type MySplitShareV1 =
-  | { organizerId: OrganizerId; month: MonthRef; status: "complete" | "frozen"; proportionBasisPoints: number; shareCents: number } // 6000 = 60.00 %
-  | { organizerId: OrganizerId; month: MonthRef; status: "waiting"; missingMembers: { label: string; reason: "no-income" | "no-consent" }[] }
-  | { organizerId: OrganizerId; month: MonthRef; status: "no-split" }; // fewer than 2 active members
+  | { organizerId: OrganizerId; month: MonthRef; left: boolean; status: "complete" | "frozen"; proportionBasisPoints: number; shareCents: number; hasSplitExpenses: boolean } // 6000 = 60.00 %
+  | { organizerId: OrganizerId; month: MonthRef; left: false; status: "waiting"; hasSplitExpenses: boolean; missingMembers: { label: string; reason: "no-income" | "no-consent"; isCaller: boolean }[] }
+  | { organizerId: OrganizerId; month: MonthRef; left: false; status: "no-split"; hasSplitExpenses: boolean } // fewer than 2 active members
+  | { organizerId: OrganizerId; month: MonthRef; left: true; status: "left-unsettled" }; // U4 (BR3.3): an organizer the caller left, month not frozen
 
 export interface IncomeSplitPortV1 {
-  /** One entry per (shared organizer of the caller, month) in [from, to]. Never an income value. */
+  /** One entry per (shared organizer of the caller, month) in [from, to], plus the months of the organizers she left up to the exit month (left: true). Never an income value. Reads app.my_month_splits and app.my_left_month_splits. */
   getMyShares(from: MonthRef, to: MonthRef): Promise<Result<MySplitShareV1[]>>;
-  /** Waiting splits of the caller's organizers in the month, for Pendências (FR8.6). */
-  listWaitingSplits(month: MonthRef): Promise<Result<Extract<MySplitShareV1, { status: "waiting" }>[]>>;
+  /** Waiting splits of the caller's active organizers in [from, to], for Pendências (FR8.6, BR6.3). */
+  listWaitingSplits(from: MonthRef, to: MonthRef): Promise<Result<Extract<MySplitShareV1, { status: "waiting" }>[]>>;
 }
 ```
 
 **Falhas:**
-- Organizadores em que a pessoa não é membro ativo ficam fora, sem erro.
-- `VALIDATION` para mês malformado.
+- Organizadores em que a pessoa não é membro ativo ficam fora, sem erro; os deixados entram só até o mês da saída, com `left: true`.
+- `VALIDATION` para mês malformado ou intervalo invertido.
+- Nenhum campo de renda (NFR2.25); um teste de tipo confere isso.
 
 ## 4. Porta de MonthlyOverview (`MonthlyOverviewPortV2`)
 
@@ -285,7 +292,7 @@ import type { MonthRef } from "@/ledger/contracts/ledger-port.v2";
 
 export interface MonthlyOverviewPortV2 {
   /** Total expenses of each organizer in the month, pending and refused excluded (FR9.2). Non-member ids are left out. */
-  getMonthExpenseTotals(organizerIds: OrganizerId[], month: MonthRef): Promise<Result<{ organizerId: OrganizerId; expenseCents: number }[]>>;
+  getMonthExpenseTotals(organizerIds: OrganizerId[], month: MonthRef): Promise<Result<{ organizerId: OrganizerId; expenseCents: number; outsideTotalCents: number }[]>>; // U4 (BR7.4): outsideTotalCents = pending + refused
 }
 ```
 
@@ -323,25 +330,79 @@ export interface MonthBalanceV1 {
   investedCents: number; // U6
   redeemedCents: number; // U6
   closingCents: number; // opening + income - myExpenses - invested + redeemed (FR7.1)
-  partial: { organizerId: OrganizerId; reason: "split-waiting" }[]; // [] = complete
+  /** [] = complete. U4 (BR4.3): each item names the month it comes from; earlier-month-partial carries the origin month. */
+  partial: { organizerId: OrganizerId; month: MonthRef; reason: "split-waiting" | "left-unsettled" | "earlier-month-partial" }[];
+}
+
+export type ExpenseMarkV1 =
+  | "personal" | "split" | "mine" | "someone-else" | "pending-mine" | "pending-other"
+  | "refused-mine" | "refused-other" | "split-waiting" | "left-organizer";
+
+/** U4 (BR5.4). One expense of the month, or the summary row of an organizer the caller left. */
+export interface MonthExpenseLineV1 {
+  transactionId: string | null; // null only on the left-organizer summary row
+  organizerId: OrganizerId;
+  categoryId: CategoryId | null; // null only on the summary row
+  occurredOn: string | null; // "YYYY-MM-DD"; null only on the summary row
+  description: string | null;
+  amountCents: number | null; // whole expense; null on the summary row
+  myValueCents: number; // what counts for the caller (BR3.6 distribution over the whole month)
+  mark: ExpenseMarkV1;
+  ownerMembershipId: string | null; // the named member on "member" expenses, for the mark label
+  authorMembershipId: string | null;
 }
 
 export interface PersonalBalancePortV1 {
   getStartingWealth(): Promise<Result<StartingWealthV1 | null>>;
-  /** VALIDATION when negative. Changing it recalculates every month from startMonth (FR2.3). */
-  setStartingWealth(amountCents: number): Promise<Result<StartingWealthV1>>;
-  /** NOT_FOUND when no starting wealth was informed yet (welcome not done). */
+  /** VALIDATION when negative or above 9 999 999 999. Changing it recalculates every month from startMonth (FR2.3). */
+  setStartingWealth(amountCents: number): Promise<Result<StartingWealthV1 & { created: boolean }>>;
+  /** NOT_FOUND when no starting wealth was informed yet (welcome not done). VALIDATION month.beforeStart before startMonth; VALIDATION month.invalid for a malformed or future month (BR1.3). */
   getMonthBalance(month: MonthRef): Promise<Result<MonthBalanceV1>>;
-  /** Panel blocks (FR8.3, FR8.4). The organizer amounts add up exactly to myExpensesCents. */
+  /** Panel blocks (FR8.3, FR8.4). The organizer amounts add up exactly to myExpensesCents. U4 (BR3.7, BR5.3): categoryId null on the "Divisão congelada" row and on the row of an organizer the caller left. */
   getMyMonthBreakdown(month: MonthRef): Promise<Result<{
-    byOrganizer: { organizerId: OrganizerId; myShareCents: number }[];
-    byCategory: { categoryId: CategoryId; organizerId: OrganizerId; myShareCents: number }[];
+    byOrganizer: { organizerId: OrganizerId; myShareCents: number; left: boolean }[];
+    byCategory: { categoryId: CategoryId | null; organizerId: OrganizerId; myShareCents: number }[];
   }>>;
+  /** U4 (BR5.4). The month list with what counts for the caller; the lines add up to myExpensesCents. */
+  getMyMonthExpenses(month: MonthRef): Promise<Result<MonthExpenseLineV1[]>>;
   /** Organizer header (FR9.1). NOT_FOUND when not an active member. */
   getMyOrganizerShare(organizerId: OrganizerId, month: MonthRef): Promise<Result<{ myShareCents: number; partial: boolean }>>;
-  /** U6. Balance + savings boxes (FR14.5); equals the balance before U6. */
+  /** U6. Balance + savings boxes (FR14.5); equals the closing balance of the month until U6. */
   getTotalWealth(month: MonthRef): Promise<Result<{ totalCents: number }>>;
 }
+```
+
+**Falhas (U4):** `NOT_FOUND` sem patrimônio; `VALIDATION` com `month.beforeStart` antes do início e `month.invalid` em mês malformado ou futuro; uma soma fora do inteiro seguro ou uma conferência que não fecha vira erro inesperado (`balance.overflow`, `balance.sum_mismatch`), nunca um número arredondado.
+
+**Resumo guardado por mês (U4, ADR-012, decisão do portão de B4):** a forma da porta não muda. Por trás dela, o PersonalBalance guarda os meses passados já calculados de cada pessoa e os apaga a partir do mês mudado, no mesmo comando da mudança (NFR9.1). O cálculo lê o resumo logo depois do patrimônio, faz as três leituras só a partir do primeiro mês sem resumo (o mês pedido é sempre calculado), abre com o saldo final do último mês guardado e herda o parcial dos meses guardados; o resultado é o mesmo do cálculo desde o início. O mês atual nunca é guardado. Uma falha ao gravar o resumo é registrada (`balance.summary_save_failed`) e não muda a resposta. As Pendências procuram a Divisão em espera só a partir do mês guardado mais antigo em espera, ou do primeiro mês sem resumo.
+
+**Marcas só acrescentadas (U4, Step 22 do plano de código, decisão sua no `verify`; NFR3.5, NFR1.7, NFR1.16):** a marca de invalidação deixou de ser uma linha por pessoa atualizada a cada mudança (`app.balance_dirty`, apagada) e passou a ser `app.balance_dirty_log`, em que cada invalidação só acrescenta uma linha; duas mudanças ao mesmo tempo nunca esperam uma pela outra. A invalidação também não apaga mais os meses guardados: a leitura ignora os meses a partir da menor marca da pessoa, e a gravação os sobrescreve. A `version` da leitura passou a ser o instantâneo do banco nessa leitura (texto), e a gravação consome só as marcas visíveis nele. O congelamento da Divisão não invalida (ver o contrato 11).
+
+```yaml
+# shared-schema — owner: PersonalBalance (U4, ADR-012), additive
+tables:
+  app.balance_month_summary: (person_id, month) primary key; income_cents, my_expenses_cents, closing_cents bigint; computed_at
+  app.balance_month_organizer: (person_id, month, organizer_id) primary key; my_share_cents bigint; split_status in (frozen, no-split, waiting, complete, left-unsettled, none); left boolean; (person_id, month) -> balance_month_summary on delete cascade; organizer_id -> organizer on delete cascade
+  app.balance_dirty_log: id bigint identity primary key; person_id -> user_profile (no cascade); from_month date null (first month to compute again; null: from the person's start); xact_id xid8 default pg_current_xact_id() (the transaction of the change); index (person_id, xact_id)   # Step 22, in place of app.balance_dirty (dropped)
+security: RLS enabled and forced; select only of the caller's own rows; no client role writes (nor uses the identity sequence)
+marks: only appended by the invalidation, never updated; deleted only by the caller's own save (the marks its read saw) and by the deletion of contract 15
+split_status: waiting and left-unsettled are stored only when they leave the month partial (BR4.3); otherwise the situation that decided the quota (frozen, no-split, complete) or none
+---
+function: app.my_balance_summary(p_to text) returns jsonb   # U4 (ADR-012)
+security: security definer, search_path '', stable, plpgsql
+callers: authenticated (else no execute); without auth.uid() -> 42501; malformed month -> 22023
+returns: { fromMonth, version (text: the pg_snapshot of the read, "xmin:xmax:xip"), months: [{ month, incomeCents, myExpensesCents, closingCents, organizers: [{ organizerId, myShareCents, splitStatus, left }] }] }, only the caller's months before p_to and before her smallest mark (none when a mark is null), oldest first; fromMonth is the smallest mark (her start when a mark is null; null without marks); every amount as text
+---
+function: app.save_my_balance_summary(p_version text, p_months jsonb) returns boolean   # U4 (ADR-012); Step 22: in place of the version with p_version bigint (dropped)
+security: security definer, search_path ''
+callers: authenticated (else no execute); without auth.uid() -> 42501; a version that is not a snapshot, or malformed months -> 22023
+behaviour: one save per person at a time (transaction advisory lock); writes nothing and returns false when a mark of the caller was committed after the read (not visible in p_version) or was left by this same transaction; never writes the current month nor a later one (São Paulo), a month before the start, or anything without a starting wealth; amounts arrive as text; deletes only the caller's marks visible in p_version and, when the months written stop before the month before the current one, appends a mark at the month after the last one written; a mark of a transaction still open is never deleted
+---
+function: private.invalidate_balance(p_person_ids uuid[], p_from_month date) returns void   # U4 (ADR-012; NFR9.1); Step 22: only appends
+callers: only the invalidation triggers and app.withdraw_income_consent (no client role executes it)
+behaviour: appends one mark per person from the month (null: from each person's start), and none when this same transaction already left one for her covering the month; updates and deletes nothing; skips a change only of future months and, during an account deletion, the person being deleted
+triggers (statement level, same command as the change): app.transaction (old and new month; everyone with a window there), app.card (closing day), app.income_source, app.income_source_amount, app.income_source_adjustment, app.income_one_off (the person and her partners in shared organizers, from the month), app.income_sharing_settings, app.membership, app.membership_exit (the organizer's members and who left, from the start: app.month_split counts today's members for every month not frozen), app.split_snapshot, app.split_snapshot_share (from the frozen month), app.organizer (before delete), app.starting_wealth (the person, from the start)
+freeze (Step 22; NFR1.7, NFR1.16): the triggers of app.split_snapshot, app.split_snapshot_share and app.income_sharing_settings skip the invalidation while the transaction-local mark app.balance_freezing is on; app.freeze_split_on_exit turns it on only when the organizer was already invalidated from the start in the same transaction (see contract 11)
 ```
 
 ## 6. Porta de Cards (`CardsPortV1`)
@@ -425,7 +486,7 @@ export interface AccountPortV2 {
 
 `listMyCards` e `getCardClosingDay` passam para `CardsPortV1`. A `AccountPortV1` sai quando o Ledger e o WebApp deixarem de usá-la, em U5.
 
-U4 acrescenta `getWelcomeState` e `deferWelcome` à `AccountPortV1`. Esse acréscimo não quebra nada, e a V2 os herda.
+U4 acrescenta `getWelcomeState` e `deferWelcome` à `AccountPortV1`. Esse acréscimo não quebra nada, e a V2 os herda. A gravação passa por `app.defer_my_welcome()` (`coalesce(welcome_deferred_at, now())`, só da própria pessoa) e a marca nunca volta a vazio (BR2.1, BR2.3).
 
 ## 8. Porta de Savings (`SavingsPortV1`)
 
@@ -495,7 +556,7 @@ channels:
     x-publisher: Account
     x-order: fixed; Organizers first, so every MembershipEnded freezes the split while the person's income sources still exist (ADR-018)
     x-subscribers:
-      - 'Organizers: unchanged (ends memberships, publishes MembershipEnded and OrganizerDeleted)'
+      - 'Organizers: ends memberships, publishes MembershipEnded and OrganizerDeleted; U4 adds step (5), app.delete_my_membership_exits_on_account_deletion()'
       - 'Cards (U5): ends the shares of the person and deletes the person''s cards (replaces "Ledger (U4): apaga os cartões da pessoa")'
       - 'PersonalIncome (U1, U2): deletes sources, amounts, adjustments and one-off income'
       - 'PersonalBalance (U4): deletes the starting wealth'
@@ -580,12 +641,32 @@ leaving_person: for an ended membership, read from the transaction-local mark se
 behaviour: freezes every closed month where all members of that instant (active ones plus the one leaving) are ready (U2, BR3.6: a source in force and the consent) and their incomes add up to more than zero, from the profile income at that moment (sources in U1; sources + adjustments from U2); stores proportions and shares, never income; then deletes the membership's sharing settings (consent and visibility). Profile income is never deleted here, because it belongs to PersonalIncome
 returns: number of months frozen; never an income
 ordering: in AccountDeleted it runs (inside the Organizers reaction) before PersonalIncome deletes the person's sources (ADR-018)
+balance_summary (U4, Step 22; NFR1.7, NFR1.16): the freeze does not invalidate the stored balance summary. Before its writes it turns on the transaction-local mark app.balance_freezing (a plain assignment, not one more statement) and turns it off after them, so the invalidation triggers of app.split_snapshot, app.split_snapshot_share and app.income_sharing_settings skip; it does so only for left, removed and account-deleted (the app.membership trigger of app.end_membership, in the same transaction, already invalidated the organizer from the start) and for consent-withdrawn called through app.withdraw_income_consent. Same signature, refusals, locks and statements as U2
+---
+function: app.withdraw_income_consent(p_organizer_id uuid) returns integer   # U6; body changed in U4 (Step 22), signature and privileges unchanged
+behaviour: for the caller's active membership in the organizer (else 42501), invalidates the organizer's stored balance summaries from the start (outside the freeze), then calls app.freeze_split_on_exit(..., 'consent-withdrawn') with the transaction-local mark app.balance_consent_invalidated on; returns the months frozen. A direct call of the freeze with consent-withdrawn keeps the invalidation through the triggers
 ---
 function: app.my_month_split_targets(p_month date) returns table (organizer_id uuid, organizer_name text, frozen boolean)   # U2 (BR3.5), additive
 security: security definer, search_path '', stable, plpgsql (one query by return query)
 callers: authenticated (else no execute); without auth.uid() -> 42501
 returns: one row per shared organizer where the caller has an active membership and the consent, created in p_month or before; frozen says whether p_month is frozen there
 never_returns: income, proportion, share, other members, organizers without the caller's consent or that she left
+---
+function: app.my_month_splits(p_from text, p_to text) returns table (organizer_id uuid, month text, status text, proportion_basis_points integer, share_cents bigint, has_split_expenses boolean, missing jsonb)   # U4 (BR3.2, BR6.3; NFR2.25), additive
+security: security definer, search_path '', stable, plpgsql
+callers: authenticated (else no execute); without auth.uid() -> 42501; malformed month or inverted range -> 22023
+reads: private.my_membership_windows() (active windows of shared organizers) and app.month_split for each window and month; in a frozen month, the caller's share is looked up in app.split_snapshot_share by any membership of hers in the organizer (the active one or one in app.membership_exit), which covers leaving and coming back in the same month
+returns: status in the order of BR3.2 (frozen, no-split when fewer than 2 active members, waiting, complete); the caller's own proportion and share; has_split_expenses = splitTotalCents > 0; missing as [{label, reason, isCaller}]
+never_returns: incomeCents, nor the proportion or share of another member
+---
+function: app.my_left_month_splits(p_from text, p_to text) returns table (organizer_id uuid, month text, status text, proportion_basis_points integer, share_cents bigint)   # U4 (BR3.3; NFR2.24), additive
+security: security definer, search_path '', stable
+callers: authenticated (else no execute); without auth.uid() -> 42501; malformed month or inverted range -> 22023
+reads: the ended windows of private.my_membership_windows() and app.split_snapshot / app.split_snapshot_share of that membership
+returns: for each ended window and month up to ended_month: 'frozen' with that membership's proportion and share, or 'not-frozen' without them
+never_returns: other members, income, labels or names; months after the exit
+---
+note: U4 (ADR-012) — a freeze (app.split_snapshot, app.split_snapshot_share), a consent (app.income_sharing_settings) and a change of income invalidate the stored balance summary of the people it touches (contract 5); app.month_split itself is unchanged and stays the only reader of incomes
 ```
 
 **Mudança que quebra?** Não. A assinatura e quem pode chamar continuam os da primeira entrega. Muda o que a função lê: a renda vem do perfil, e a pessoa que saiu vem da marca do contrato 16. Muda também o que ela apaga: só as preferências, porque a renda por vínculo deixa de existir. O teste de integração da função cobre os quatro motivos, a repetição e o congelamento de quem saiu com renda só no perfil.
@@ -683,6 +764,12 @@ change_u1: before clearing person_id, sets a transaction-local mark (set_config(
 readers: app.freeze_split_on_exit (U1) and app.refuse_pending_on_exit (U3), in the same transaction
 lifetime: ends with the transaction; never stored in a table, never returned, never logged
 unchanged: callers, reasons (left, removed, account-deleted), errors and the clearing of person_id, display_name and last_used_at
+change_u4: for reasons left and removed, with person_id present, also inserts the row of app.membership_exit (membership_id, person_id, organizer_id, ended_month) before the update that clears person_id, at the point where it sets the mark; account-deleted writes no row; the mark stays transaction-local (NFR-design Q1)
+---
+table: app.membership_exit   # U4, owner: Organizers
+columns: membership_id uuid primary key references app.membership(id) on delete cascade; person_id uuid not null references app.user_profile(person_id) (no cascade); organizer_id uuid not null references app.organizer(id); ended_month date not null
+access: RLS enabled and forced; membership_exit_select_own (person_id = auth.uid()); authenticated has SELECT only; no client role writes
+readers: private.my_membership_windows(), the only source of the windows of app.my_share_inputs, app.my_month_splits and app.my_left_month_splits
 ```
 
 O teste de integração confere que a marca não existe numa transação nova e que o congelamento de quem foi removido pela dona lê a renda da pessoa certa.
@@ -709,7 +796,9 @@ never_returns: nothing; reads only the benefit's owner and archived flag
 # shared-schema — owner: each component, for its own tables
 functions:
   - app.delete_my_income_on_account_deletion()          # U1 (sources, amounts), U2 (adjustments, one-offs)
-  - app.delete_my_starting_wealth_on_account_deletion()  # U4
+  - app.delete_my_balance_summary_on_account_deletion()  # U4 (PersonalBalance, ADR-012): the stored summary and the invalidation marks (app.balance_dirty_log, Step 22); first step of the PersonalBalance reaction, before the starting wealth
+  - app.delete_my_starting_wealth_on_account_deletion()  # U4 (PersonalBalance)
+  - app.delete_my_membership_exits_on_account_deletion() # U4 (Organizers): step (5) of the Organizers reaction, after ending the memberships
   - app.delete_my_cards_on_account_deletion()            # U5 moves it to Cards and also ends the person's shares
   - app.delete_my_savings_on_account_deletion()          # U6
   - app.delete_my_benefits_on_account_deletion()         # U7

@@ -1,0 +1,637 @@
+{
+  "stage": "code-generation",
+  "unit": "u4-personal-balance",
+  "version": 1,
+  "writes": [
+    {
+      "path": ".github/workflows/deliver.yml"
+    },
+    {
+      "path": ".gitignore"
+    },
+    {
+      "path": ".prettierignore"
+    },
+    {
+      "path": "docs/operacao/observabilidade.md"
+    },
+    {
+      "path": "docs/operacao/volta-atras.md"
+    },
+    {
+      "path": "e2e/homologacao/entrega.spec.ts"
+    },
+    {
+      "path": "e2e/support/account.ts"
+    },
+    {
+      "path": "e2e/support/balance.ts"
+    },
+    {
+      "path": "e2e/support/income-split.ts"
+    },
+    {
+      "path": "e2e/support/organizers.ts"
+    },
+    {
+      "path": "e2e/u1/demo.spec.ts"
+    },
+    {
+      "path": "e2e/u1/keyboard.spec.ts"
+    },
+    {
+      "path": "e2e/u3/invite.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/dashboard.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/left-organizer.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/month-list.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/organizer-top.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/pending.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/recalc.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/wealth.spec.ts"
+    },
+    {
+      "path": "e2e/u4-balance/welcome.spec.ts"
+    },
+    {
+      "path": "e2e/u5/export.spec.ts"
+    },
+    {
+      "path": "e2e/u5/performance.spec.ts"
+    },
+    {
+      "path": "e2e/u5/summary.spec.ts"
+    },
+    {
+      "path": "e2e/u5/switcher.spec.ts"
+    },
+    {
+      "path": "e2e/u7/a11y-keyboard.spec.ts"
+    },
+    {
+      "path": "e2e/u7/before-you-start.spec.ts"
+    },
+    {
+      "path": "e2e/u7/delete-account.spec.ts"
+    },
+    {
+      "path": "e2e/u7/recovery.spec.ts"
+    },
+    {
+      "path": "e2e/u7/session.spec.ts"
+    },
+    {
+      "path": "e2e/u7/signup-acceptance.spec.ts"
+    },
+    {
+      "path": "eslint.config.mjs"
+    },
+    {
+      "path": "scripts/lighthouse-dashboard.mjs"
+    },
+    {
+      "path": "scripts/seed-dashboard-reference.mjs"
+    },
+    {
+      "path": "scripts/verify.mjs"
+    },
+    {
+      "path": "src/account/application/account-port.test.ts"
+    },
+    {
+      "path": "src/account/application/account-port.ts"
+    },
+    {
+      "path": "src/account/contracts/account-port.v1.ts"
+    },
+    {
+      "path": "src/account/infrastructure/user-profile-repository.ts"
+    },
+    {
+      "path": "src/app/(app)/PanelLink.tsx"
+    },
+    {
+      "path": "src/app/(app)/SwitchArea.test.tsx"
+    },
+    {
+      "path": "src/app/(app)/SwitchArea.tsx"
+    },
+    {
+      "path": "src/app/(app)/actions.ts"
+    },
+    {
+      "path": "src/app/(app)/app-handlers.ts"
+    },
+    {
+      "path": "src/app/(app)/balance-actions.ts"
+    },
+    {
+      "path": "src/app/(app)/balance-handlers.test.ts"
+    },
+    {
+      "path": "src/app/(app)/balance-handlers.ts"
+    },
+    {
+      "path": "src/app/(app)/inicio/HomeScreen.test.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/HomeScreen.tsx"
+    },
+    {
+      "path": "src/app/(app)/inicio/page.tsx"
+    },
+    {
+      "path": "src/app/(app)/ledger-actions.ts"
+    },
+    {
+      "path": "src/app/(app)/messages.ts"
+    },
+    {
+      "path": "src/app/(app)/organizer-actions.ts"
+    },
+    {
+      "path": "src/app/(app)/overview-actions.ts"
+    },
+    {
+      "path": "src/app/(app)/overview-handlers.ts"
+    },
+    {
+      "path": "src/app/(app)/painel/ExpenseLines.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/PanelClient.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/PanelIncomeEntries.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/blocks.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/error.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/gastos/MonthExpensesScreen.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/gastos/error.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/gastos/loading.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/gastos/page.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/loading.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/page.tsx"
+    },
+    {
+      "path": "src/app/(app)/painel/panel-month.ts"
+    },
+    {
+      "path": "src/app/(app)/pendencias/PendingScreen.tsx"
+    },
+    {
+      "path": "src/app/(app)/pendencias/error.tsx"
+    },
+    {
+      "path": "src/app/(app)/pendencias/loading.tsx"
+    },
+    {
+      "path": "src/app/(app)/pendencias/page.tsx"
+    },
+    {
+      "path": "src/app/(app)/perfil/cartoes/actions.ts"
+    },
+    {
+      "path": "src/app/(app)/perfil/rendimentos/IncomeSourcesScreen.tsx"
+    },
+    {
+      "path": "src/app/(app)/perfil/rendimentos/WealthSection.tsx"
+    },
+    {
+      "path": "src/app/(app)/perfil/rendimentos/actions.ts"
+    },
+    {
+      "path": "src/app/(app)/perfil/rendimentos/page.tsx"
+    },
+    {
+      "path": "src/app/(app)/resumo/SummaryScreen.test.tsx"
+    },
+    {
+      "path": "src/app/(app)/resumo/SummaryScreen.tsx"
+    },
+    {
+      "path": "src/app/(app)/split-actions.ts"
+    },
+    {
+      "path": "src/app/(auth)/actions.ts"
+    },
+    {
+      "path": "src/app/(auth)/auth-handlers.ts"
+    },
+    {
+      "path": "src/app/_server/overview-use-cases.ts"
+    },
+    {
+      "path": "src/app/_server/personal-balance-deps.ts"
+    },
+    {
+      "path": "src/app/_server/personal-balance-use-cases.ts"
+    },
+    {
+      "path": "src/app/_server/revalidate-balance.ts"
+    },
+    {
+      "path": "src/app/antes-de-comecar/BeforeYouStartScreen.test.tsx"
+    },
+    {
+      "path": "src/app/antes-de-comecar/BeforeYouStartScreen.tsx"
+    },
+    {
+      "path": "src/app/auth/confirmar/confirm.ts"
+    },
+    {
+      "path": "src/app/auth/google/google.test.ts"
+    },
+    {
+      "path": "src/app/auth/google/google.ts"
+    },
+    {
+      "path": "src/app/boas-vindas/WelcomeScreen.tsx"
+    },
+    {
+      "path": "src/app/boas-vindas/page.tsx"
+    },
+    {
+      "path": "src/app/convite/AcceptInvitation.test.tsx"
+    },
+    {
+      "path": "src/app/convite/AcceptInvitation.tsx"
+    },
+    {
+      "path": "src/app/convite/InvitationNotice.tsx"
+    },
+    {
+      "path": "src/app/convite/actions.ts"
+    },
+    {
+      "path": "src/app/page.tsx"
+    },
+    {
+      "path": "src/income-split/application/income-split-port.test.ts"
+    },
+    {
+      "path": "src/income-split/application/income-split-port.ts"
+    },
+    {
+      "path": "src/income-split/contracts/income-split-port.v1.ts"
+    },
+    {
+      "path": "src/income-split/infrastructure/split-repository.ts"
+    },
+    {
+      "path": "src/ledger/application/ledger-port.test.ts"
+    },
+    {
+      "path": "src/ledger/application/ledger-port.ts"
+    },
+    {
+      "path": "src/ledger/contracts/ledger-port.v2.ts"
+    },
+    {
+      "path": "src/ledger/infrastructure/transaction-repository.ts"
+    },
+    {
+      "path": "src/monthly-overview/application/monthly-overview-port.test.ts"
+    },
+    {
+      "path": "src/monthly-overview/application/monthly-overview-port.ts"
+    },
+    {
+      "path": "src/monthly-overview/contracts/monthly-overview-port.v2.ts"
+    },
+    {
+      "path": "src/organizers/application/on-account-deleted.test.ts"
+    },
+    {
+      "path": "src/organizers/application/on-account-deleted.ts"
+    },
+    {
+      "path": "src/organizers/infrastructure/organizer-repository.ts"
+    },
+    {
+      "path": "src/personal-balance/application/month-computation.ts"
+    },
+    {
+      "path": "src/personal-balance/application/on-account-deleted.test.ts"
+    },
+    {
+      "path": "src/personal-balance/application/on-account-deleted.ts"
+    },
+    {
+      "path": "src/personal-balance/application/personal-balance-port.test.ts"
+    },
+    {
+      "path": "src/personal-balance/application/personal-balance-port.ts"
+    },
+    {
+      "path": "src/personal-balance/application/summary-use.test.ts"
+    },
+    {
+      "path": "src/personal-balance/contracts/personal-balance-port.v1.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/category-key.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/category-key.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/distribute-share.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/distribute-share.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/expense-lines.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/expense-lines.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/month-balance.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/month-balance.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/reconcile.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/reconcile.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/share-lines.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/share-lines.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/starting-wealth.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/starting-wealth.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/summary.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/welcome.test.ts"
+    },
+    {
+      "path": "src/personal-balance/domain/welcome.ts"
+    },
+    {
+      "path": "src/personal-balance/infrastructure/balance-summary-repository.ts"
+    },
+    {
+      "path": "src/personal-balance/infrastructure/starting-wealth-repository.ts"
+    },
+    {
+      "path": "src/platform/db/schema.ts"
+    },
+    {
+      "path": "src/platform/events/catalog.asyncapi.yaml"
+    },
+    {
+      "path": "src/platform/events/catalog.test.ts"
+    },
+    {
+      "path": "src/platform/events/registry.ts"
+    },
+    {
+      "path": "src/platform/log/logger.test.ts"
+    },
+    {
+      "path": "src/platform/log/logger.ts"
+    },
+    {
+      "path": "src/platform/log/observe.test.ts"
+    },
+    {
+      "path": "src/platform/log/observe.ts"
+    },
+    {
+      "path": "src/proxy.test.ts"
+    },
+    {
+      "path": "src/proxy.ts"
+    },
+    {
+      "path": "src/shared-kernel/money-u4.test.ts"
+    },
+    {
+      "path": "src/shared-kernel/money.ts"
+    },
+    {
+      "path": "src/testing/balance-harness.ts"
+    },
+    {
+      "path": "src/testing/in-memory.ts"
+    },
+    {
+      "path": "src/ui-kit/BalanceCard/BalanceCard.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/BalanceCard/BalanceCard.tsx"
+    },
+    {
+      "path": "src/ui-kit/BlockErrorBoundary/BlockErrorBoundary.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/BlockErrorBoundary/BlockErrorBoundary.tsx"
+    },
+    {
+      "path": "src/ui-kit/ConfirmDialog/ConfirmDialog.tsx"
+    },
+    {
+      "path": "src/ui-kit/MyShareList/MyShareList.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/MyShareList/MyShareList.tsx"
+    },
+    {
+      "path": "src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.tsx"
+    },
+    {
+      "path": "src/ui-kit/PendingList/PendingList.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/PendingList/PendingList.tsx"
+    },
+    {
+      "path": "src/ui-kit/PersonBalanceCard/PersonBalanceCard.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/PersonBalanceCard/PersonBalanceCard.tsx"
+    },
+    {
+      "path": "src/ui-kit/PersonBalanceCard/balance-lines.ts"
+    },
+    {
+      "path": "src/ui-kit/StartingWealthForm/StartingWealthForm.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/StartingWealthForm/StartingWealthForm.tsx"
+    },
+    {
+      "path": "src/ui-kit/TransactionRow/TransactionRow.test.tsx"
+    },
+    {
+      "path": "src/ui-kit/TransactionRow/TransactionRow.tsx"
+    },
+    {
+      "path": "src/ui-kit/contracts/extension-points.v1.ts"
+    },
+    {
+      "path": "supabase/migrations/20261207183808_u4_personal_balance.sql"
+    },
+    {
+      "path": "supabase/migrations/20261207234217_u4_balance_summary.sql"
+    },
+    {
+      "path": "supabase/migrations/20261208092800_u4_balance_dirty_log.sql"
+    },
+    {
+      "path": "supabase/migrations/meta/20261207183808_snapshot.json"
+    },
+    {
+      "path": "supabase/migrations/meta/20261207234217_snapshot.json"
+    },
+    {
+      "path": "supabase/migrations/meta/20261208092800_snapshot.json"
+    },
+    {
+      "path": "supabase/migrations/meta/_journal.json"
+    },
+    {
+      "path": "tests/integration/support/balance-volume.ts"
+    },
+    {
+      "path": "tests/integration/support/balance.ts"
+    },
+    {
+      "path": "tests/integration/support/mirror.ts"
+    },
+    {
+      "path": "tests/integration/support/ownership-volume.ts"
+    },
+    {
+      "path": "tests/integration/u1-income/plans.test.ts"
+    },
+    {
+      "path": "tests/integration/u1/rls.test.ts"
+    },
+    {
+      "path": "tests/integration/u1/server.test.ts"
+    },
+    {
+      "path": "tests/integration/u2-income/plans.test.ts"
+    },
+    {
+      "path": "tests/integration/u3-ownership/equivalence.test.ts"
+    },
+    {
+      "path": "tests/integration/u3-ownership/repositories.test.ts"
+    },
+    {
+      "path": "tests/integration/u3-ownership/split.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/balance.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/deletion.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/equivalence.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/exits.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/left-splits.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/migration.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/month-splits.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/performance.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/plans.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/privileges.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/reference-volume.sql"
+    },
+    {
+      "path": "tests/integration/u4-balance/repositories.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/server.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/share-inputs.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/summary.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/wealth.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/welcome.test.ts"
+    },
+    {
+      "path": "tests/integration/u4-balance/windows.test.ts"
+    },
+    {
+      "path": "tests/integration/u5/export.test.ts"
+    },
+    {
+      "path": "tests/integration/u5/ledger-reads.test.ts"
+    },
+    {
+      "path": "tests/integration/u5/server.test.ts"
+    },
+    {
+      "path": "tests/integration/u7/server.test.ts"
+    }
+  ]
+}
