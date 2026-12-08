@@ -2104,8 +2104,9 @@ export function syncBalanceInvalidation(store: InMemoryStore): void {
 /**
  * Stand-in of BalanceSummaryRepository (app.my_balance_summary, app.save_my_balance_summary and
  * the deletion of contract 15), with the same rules: only the person's own rows; the stored months
- * from her smallest mark on are not served; the write refuses when a mark came after the read,
- * consumes only the marks the read saw and marks again the months after the last one written;
+ * from her smallest mark on are not served; the write refuses when a mark that came after the read
+ * reaches a month written (null, or not after the last one), consumes only the marks the read saw
+ * and marks again the months after the last one written;
  * never the current month nor one before her start, nothing without a starting wealth.
  */
 export function inMemoryBalanceSummary(
@@ -2163,23 +2164,35 @@ export function inMemoryBalanceSummary(
         throw Object.assign(new Error("invalid version"), { code: "22023" });
       }
       const seen = Number(version);
-      const mine = store.balanceDirtyLog.filter((d) => d.personId === personId);
-      if (mine.some((d) => d.seq > seen)) return false;
       const current = monthOf(store.now());
       const byMonth = new Map<string, StoredMonth>();
       for (const m of months) if (m.month < current && m.month >= start) byMonth.set(m.month, m);
       if (byMonth.size === 0) return true;
+      const last = [...byMonth.keys()].sort().at(-1)!;
+      const mine = store.balanceDirtyLog.filter((d) => d.personId === personId);
+      // A mark the read did not see refuses the write only when it reaches a month written
+      // (20261208220000): one from a later month says nothing about the months before it.
+      const unseen = (d: StoredDirtyMark) => d.seq > seen;
+      if (mine.some((d) => unseen(d) && (d.fromMonth === null || d.fromMonth <= last))) {
+        return false;
+      }
       store.balanceSummary = [
         ...store.balanceSummary.filter((s) => s.personId !== personId || !byMonth.has(s.month)),
         ...[...byMonth.values()].map((m) => ({ personId, ...copy(m) })),
       ];
-      // Every mark of hers was seen (none came after the read): all of them are consumed.
-      store.balanceDirtyLog = store.balanceDirtyLog.filter((d) => d.personId !== personId);
-      if (mine.length > 0) {
-        const absorbed = mine.some((d) => d.fromMonth === null)
+      // The marks the read saw are consumed; the ones it did not see stay.
+      const consumed = mine.filter((d) => !unseen(d));
+      store.balanceDirtyLog = store.balanceDirtyLog.filter(
+        (d) => d.personId !== personId || unseen(d),
+      );
+      if (consumed.length > 0) {
+        const absorbed = consumed.some((d) => d.fromMonth === null)
           ? start
-          : mine.reduce((low, d) => (d.fromMonth! < low ? d.fromMonth! : low), mine[0]!.fromMonth!);
-        const next = addMonths([...byMonth.keys()].sort().at(-1)!, 1);
+          : consumed.reduce(
+              (low, d) => (d.fromMonth! < low ? d.fromMonth! : low),
+              consumed[0]!.fromMonth!,
+            );
+        const next = addMonths(last, 1);
         const rest = absorbed > next ? absorbed : next;
         if (rest < current) {
           store.balanceDirtySeq += 1;

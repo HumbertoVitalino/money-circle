@@ -1,8 +1,13 @@
 // The panel (intent 261206, U4; R1, F1, F4, BR5.1 to BR5.8): where the person lands. It is
 // rendered on the server for every request (NFR9.1); the month computation starts before the
 // blocks (NFR1.40), which all read it through the same request memory (NFR1.36) and stream in
-// one by one, each in its own Suspense and BlockErrorBoundary (F4.2, NFR3.32). Only the blocks of
-// slice 1 show: cartões, investimentos and VR/VA come with their slices (BR5.8). Without "?mes=",
+// one by one, each in its own Suspense and BlockErrorBoundary (F4.2, NFR3.32). The route has no
+// loading.tsx on purpose: a route-level fallback would be the whole first part of the response and
+// the header, the month selector and the titles (the LCP element) would only come after the
+// awaits below; without it they go out in the first part, with the skeleton of each block
+// (performance-design.md, NFR1.40; R1 "Carregando": the month selector already answers).
+// Only the blocks of slice 1 show: cartões, investimentos and VR/VA come with their slices
+// (BR5.8). Without "?mes=",
 // a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
 import { User } from "lucide-react";
 import type { Metadata } from "next";

@@ -33,7 +33,13 @@ import {
   type SplitCasa,
   type SplitMember,
 } from "../support/income-split";
-import { monthsBetween } from "../support/ledger";
+import {
+  arrangeSeries,
+  currentMonth,
+  monthsBetween,
+  occurrencesOf,
+  shiftMonth,
+} from "../support/ledger";
 import { mirrorStore, refreshMirror } from "../support/mirror";
 import {
   arrangeInvitation,
@@ -472,8 +478,13 @@ describe("the read and the write of the summary (contract 5)", () => {
       author: ana,
       ownership: "split",
     });
+    // The write reaches August, the month of the change its read did not see.
     expect(
-      await saveAs(ana.person.id, before.version, [monthEntry("2025-06", casa.organizerId)]),
+      await saveAs(ana.person.id, before.version, [
+        monthEntry("2025-06", casa.organizerId),
+        monthEntry("2025-07", casa.organizerId),
+        monthEntry("2025-08", casa.organizerId),
+      ]),
     ).toBe(false);
     const after = await readAs(ana.person.id, "2026-01");
     expect(after.months.map((m) => m.month)).toEqual(SEEDED.slice(0, 5));
@@ -541,6 +552,74 @@ describe("the read and the write of the summary (contract 5)", () => {
     expect(saved).toBe(false);
     const after = await readAs(ana.person.id, "2026-01");
     expect(after.months).toEqual([]);
+  });
+
+  it("a mark of the same transaction from a month after the ones written keeps them, and stays (20261208220000)", async () => {
+    await seed();
+    await admin`delete from app.balance_month_summary where person_id = ${ana.person.id} and month >= '2025-06-01'`;
+    const current = await currentMonth(admin);
+    // A series of Casa up to date until last month: its occurrence of the current month is
+    // written inside Ana's transaction, after her read, as the panel's share inputs do.
+    await arrangeSeries(admin, {
+      organizerId: casa.organizerId,
+      authorMembershipId: ana.membershipId,
+      categoryId: casa.categoryId,
+      startMonth: shiftMonth(current, -1),
+      lastMaterializedMonth: shiftMonth(current, -1),
+    });
+    const saved = await asPerson(appServer, ana.person.id, async (tx) => {
+      const [read] = await tx<{ summary: SummaryJson }[]>`
+        select app.my_balance_summary(${current}) as summary`;
+      const [ensured] = await tx<{ count: number }[]>`
+        select app.ensure_series_month(${casa.organizerId}::uuid, ${current}) as count`;
+      expect(ensured!.count).toBe(1);
+      const [row] = await tx<{ saved: boolean }[]>`
+        select app.save_my_balance_summary(${read!.summary.version}::text,
+                                           ${JSON.stringify([monthEntry("2025-06", casa.organizerId)])}::text::jsonb)
+               as saved`;
+      return row!.saved;
+    });
+    expect(saved).toBe(true);
+    const after = await readAs(ana.person.id, current);
+    expect(after.months.map((m) => m.month)).toEqual(SEEDED.slice(0, 6));
+    const marks = await admin<{ from: string | null }[]>`
+      select to_char(from_month, 'YYYY-MM') as "from" from app.balance_dirty_log
+      where person_id = ${ana.person.id}`;
+    expect(marks).toEqual([{ from: current }]);
+    // The next write, in another transaction, consumes it: the current month is never stored.
+    expect(
+      await saveAs(ana.person.id, after.version, [monthEntry("2025-07", casa.organizerId)]),
+    ).toBe(true);
+    const left = await admin<{ n: number }[]>`
+      select count(*)::int as n from app.balance_dirty_log where person_id = ${ana.person.id}`;
+    expect(left[0]!.n).toBe(0);
+  });
+
+  it("a mark committed after the read refuses only a write that reaches it (20261208220000)", async () => {
+    await seed();
+    await admin`delete from app.balance_month_summary where person_id = ${ana.person.id} and month >= '2025-06-01'`;
+    const before = await readAs(ana.person.id, "2026-01");
+    await arrangeOwned(admin, casa, {
+      month: "2025-08",
+      amountCents: 500,
+      author: ana,
+      ownership: "split",
+    });
+    // June and July come before the change of August: written, and the mark stays.
+    expect(
+      await saveAs(ana.person.id, before.version, [
+        monthEntry("2025-06", casa.organizerId),
+        monthEntry("2025-07", casa.organizerId),
+      ]),
+    ).toBe(true);
+    const after = await readAs(ana.person.id, "2026-01");
+    expect(after.months.map((m) => m.month)).toEqual(SEEDED.slice(0, 7));
+    expect(after.fromMonth).toBe("2025-08");
+    // August itself is reached by the mark the read did not see: nothing is written.
+    expect(
+      await saveAs(ana.person.id, before.version, [monthEntry("2025-08", casa.organizerId)]),
+    ).toBe(false);
+    expect((await readAs(ana.person.id, "2026-01")).months).toHaveLength(7);
   });
 
   it("never stores the current month, a later one or one before the start", async () => {
@@ -946,6 +1025,104 @@ function seeded(seed: number) {
     pick: <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)]!,
   };
 }
+
+describe("the visit after the first one reads the stored summary (ADR-012; NFR1.32, NFR1.40)", () => {
+  // Gil, with a year of history in Casa; each visit is one panel computation in its own person
+  // transaction, as the composition runs it, recording the months the share inputs are read for.
+  let vcasa: SplitCasa;
+  let gil: SplitMember;
+  let current: string;
+  let from: string;
+
+  beforeAll(async () => {
+    current = await currentMonth(admin);
+    from = shiftMonth(current, -12);
+    vcasa = await arrangeSplitCasa(appServer, admin, ["Gil", "Hana"]);
+    gil = vcasa.members[0]!;
+    await backdateOrganizer(admin, vcasa.organizerId, from);
+    for (const member of vcasa.members) {
+      await backdateJoin(admin, member.membershipId, from);
+      await giveConsent(appServer, vcasa, member);
+      await addSource(appServer, member, { startMonth: from, amountCents: 400_000 });
+    }
+    for (const month of [from, shiftMonth(current, -6), shiftMonth(current, -1)]) {
+      await arrangeOwned(admin, vcasa, {
+        month,
+        amountCents: 12_345,
+        author: gil,
+        ownership: "split",
+      });
+    }
+    await admin`insert into app.starting_wealth (person_id, amount_cents, start_month)
+                values (${gil.person.id}, 250000, ${`${from}-01`}::date)`;
+  }, SLOW);
+
+  async function visit(withoutSummary = false) {
+    const ranges: [string, string][] = [];
+    const balance = await withPersonTransaction(gil.person, (tx) => {
+      const services = servicesFor(tx, gil.person.id);
+      const ledger = {
+        ...services.ledger,
+        getMyShareInputs: (a: string, b: string) => {
+          ranges.push([a, b]);
+          return services.ledger.getMyShareInputs(a, b);
+        },
+      };
+      return balanceDepsFor(
+        tx,
+        { ...services, ledger },
+        { withoutSummary },
+      ).personalBalance.getMonthBalance(current);
+    });
+    return { balance, ranges };
+  }
+
+  async function storedMonths(): Promise<string[]> {
+    const rows = await admin<{ month: string }[]>`
+      select to_char(month, 'YYYY-MM') as month from app.balance_month_summary
+      where person_id = ${gil.person.id} order by month`;
+    return rows.map((r) => r.month);
+  }
+
+  async function reset() {
+    await admin`delete from app.balance_month_summary where person_id = ${gil.person.id}`;
+    await admin`delete from app.balance_dirty_log where person_id = ${gil.person.id}`;
+  }
+
+  it("with nothing to materialise: the first visit stores the past months, the second reads them", async () => {
+    await reset();
+    const first = await visit();
+    expect(first.ranges).toEqual([[from, current]]);
+    expect(await storedMonths()).toEqual(monthsBetween(from, shiftMonth(current, -1)));
+    const second = await visit();
+    expect(second.ranges).toEqual([[current, current]]);
+    expect(second.balance).toEqual(first.balance);
+    expect(second.balance).toEqual((await visit(true)).balance);
+  });
+
+  it("a series behind in the current month, materialised by the first visit, does not keep it from storing", async () => {
+    await reset();
+    // A series of Casa up to date until last month: the first visit writes its occurrence of the
+    // current month (contract 2), in its own transaction, which marks Gil from the current month.
+    const series = await arrangeSeries(admin, {
+      organizerId: vcasa.organizerId,
+      authorMembershipId: gil.membershipId,
+      categoryId: vcasa.categoryId,
+      amountCents: 9_000,
+      startMonth: shiftMonth(current, -1),
+      lastMaterializedMonth: shiftMonth(current, -1),
+    });
+    const first = await visit();
+    expect((await occurrencesOf(admin, series)).map((o) => o.month)).toContain(current);
+    expect(first.ranges).toEqual([[from, current]]);
+    expect(await storedMonths()).toEqual(monthsBetween(from, shiftMonth(current, -1)));
+    // The second visit computes only the current month, and answers the same as from the start.
+    const second = await visit();
+    expect(second.ranges).toEqual([[current, current]]);
+    expect(second.balance).toEqual(first.balance);
+    expect(second.balance).toEqual((await visit(true)).balance);
+  });
+});
 
 describe("property: the balance with the summary is the one computed from the start (ADR-012)", () => {
   const FROM = "2025-10";

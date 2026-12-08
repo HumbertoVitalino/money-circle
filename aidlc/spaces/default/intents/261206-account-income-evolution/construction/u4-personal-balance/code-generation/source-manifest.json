@@ -184,6 +184,9 @@
       "path": "src/app/(app)/painel/error.tsx"
     },
     {
+      "path": "src/app/(app)/painel/first-part.test.ts"
+    },
+    {
       "path": "src/app/(app)/painel/gastos/MonthExpensesScreen.tsx"
     },
     {
@@ -521,6 +524,9 @@
     },
     {
       "path": "supabase/migrations/20261208092800_u4_balance_dirty_log.sql"
+    },
+    {
+      "path": "supabase/migrations/20261208220000_u4_balance_summary_save_scope.sql"
     },
     {
       "path": "supabase/migrations/meta/20261207183808_snapshot.json"

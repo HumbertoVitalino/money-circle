@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { RecurringSeriesRecord } from "@/ledger/infrastructure/recurring-series-repository";
 import {
   carriedPartial,
   storedPartial,
@@ -163,14 +164,50 @@ describe("the invalidation marks (doubles; plan Step 22)", () => {
     expect(marksOf(w)).toEqual([]);
   });
 
-  it("a write after a mark its read did not see writes nothing and consumes nothing", async () => {
+  it("a write reaching a mark its read did not see writes nothing and consumes nothing", async () => {
     const w = await anaWorld();
     const summary = w.balanceDeps(ANA).summary!;
     const read = await summary.read("2026-11");
     await w.expense(ANA, w.pessoal, { amountCents: 1_000, occurredOn: "2026-09-20" });
-    expect(await summary.save(read.version, [stored("2026-08")])).toBe(false);
+    expect(await summary.save(read.version, [stored("2026-08"), stored("2026-09")])).toBe(false);
     expect(w.store.balanceSummary.filter((s) => s.personId === ANA)).toEqual([]);
     expect(marksOf(w)).toContain("2026-09");
+  });
+
+  it("a mark its read did not see, after the months written, keeps them and stays (20261208220000)", async () => {
+    const w = await anaWorld();
+    const summary = w.balanceDeps(ANA).summary!;
+    const read = await summary.read("2026-11");
+    await w.expense(ANA, w.pessoal, { amountCents: 1_000, occurredOn: "2026-09-20" });
+    expect(await summary.save(read.version, [stored("2026-08")])).toBe(true);
+    expect(w.store.balanceSummary.filter((s) => s.personId === ANA).map((s) => s.month)).toEqual([
+      "2026-08",
+    ]);
+    // Not consumed: the next read serves August and computes September on again.
+    expect(marksOf(w)).toContain("2026-09");
+    const next = await summary.read("2026-11");
+    expect(next.fromMonth).toBe("2026-09");
+    expect(next.months.map((m) => m.month)).toEqual(["2026-08"]);
+  });
+
+  it("an occurrence of the current month written by the computation itself does not keep it from storing", async () => {
+    const w = await anaWorld();
+    // A series of Pessoal up to date until October: the computation of November writes its
+    // occurrence (contract 2), which marks Ana from November, after the read of the summary.
+    w.store.series.push(seriesOf(w, "2026-10"));
+    const first = await w.balancePort(ANA).getMonthBalance("2026-11");
+    expect(w.store.balanceSummary.filter((s) => s.personId === ANA).map((s) => s.month)).toEqual([
+      "2026-08",
+      "2026-09",
+      "2026-10",
+    ]);
+    // The mark of the occurrence stays (the read did not see it); it touches no stored month.
+    expect(marksOf(w)).toEqual(["2026-11"]);
+    const deps = w.balanceDeps(ANA);
+    const totals = vi.spyOn(deps.income, "getMonthlyIncomeTotals");
+    expect(await createPersonalBalancePort(deps).getMonthBalance("2026-11")).toEqual(first);
+    expect(totals).toHaveBeenCalledWith("2026-11", "2026-11");
+    expect(first).toEqual(await fromStart(w).getMonthBalance("2026-11"));
   });
 
   it("a write that stops before the previous month marks the months after it again", async () => {
@@ -207,6 +244,36 @@ async function anaWorld(): Promise<BalanceWorld> {
   await w.expense(ANA, w.pessoal, { amountCents: 20_000, occurredOn: "2026-09-05" });
   await w.expense(ANA, w.pessoal, { amountCents: 30_000, occurredOn: "2026-10-05" });
   return w;
+}
+
+/** A monthly R$ 90,00 series of Ana's Pessoal since August, materialised up to `upTo`. */
+function seriesOf(w: BalanceWorld, upTo: string): RecurringSeriesRecord {
+  const membership = w.store.memberships.find(
+    (m) => m.organizerId === w.pessoal && m.personId === ANA && m.status === "active",
+  )!;
+  const category = w.store.categories.find(
+    (c) => c.organizerId === w.pessoal && c.kind === "expense",
+  )!;
+  return {
+    seriesId: crypto.randomUUID(),
+    organizerId: w.pessoal,
+    kind: "expense",
+    amountCents: 9_000,
+    categoryId: category.categoryId,
+    description: null,
+    dayOfMonth: 10,
+    startMonth: "2026-08",
+    endMonth: null,
+    lastMaterializedMonth: upTo,
+    authorMembershipId: membership.id,
+    idempotencyKey: null,
+    createdAt: new Date(0).toISOString(),
+    ownership: null,
+    ownerMembershipId: null,
+    confirmationStatus: null,
+    confirmationAnsweredAt: null,
+    confirmationRevision: 0,
+  };
 }
 
 function fromStart(w: BalanceWorld) {
