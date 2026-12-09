@@ -110,6 +110,8 @@
     { "path": "src/ui-kit/InvoiceItems/InvoiceItems.tsx" },
     { "path": "src/ui-kit/InvoiceRecordForm/InvoiceRecordForm.tsx" },
     { "path": "src/ui-kit/InvoiceSummary/InvoiceSummary.tsx" },
+    { "path": "src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.test.tsx" },
+    { "path": "src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.tsx" },
     { "path": "src/ui-kit/PendingList/PendingList.test.tsx" },
     { "path": "src/ui-kit/PendingList/PendingList.tsx" },
     { "path": "src/ui-kit/QuickAdd/QuickAdd.test.tsx" },
