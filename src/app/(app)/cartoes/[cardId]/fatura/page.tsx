@@ -2,14 +2,12 @@ import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Suspense } from "react";
 import { loadInvoiceFor } from "@/app/_server/card-use-cases";
 import { requestMeta } from "@/app/_server/request";
 import { orSessionEnded } from "@/app/_server/session-ended";
-import { getIdentity, type Identity } from "@/platform/auth/identity";
+import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { addMonths, civilDateInSaoPaulo, isMonthRef, monthOf } from "@/shared-kernel/month-ref";
-import { LoadingRows } from "@/ui-kit/States/States";
 import {
   deleteInvoicePaymentAction,
   deleteInvoiceTransferAction,
@@ -27,10 +25,16 @@ const LATER_MONTHS = 24;
 
 /**
  * R12 (intent 261206, U5: F10 to F12), `/cartoes/<cardId>/fatura?mes=AAAA-MM`. Without `mes`, or
- * with a malformed one, the invoice of the current month (plan, R-02). The selector answers
- * first; the invoice comes in its own Suspense, from one read logged as invoice.read (NFR1.53,
- * NFR7.23). A card she may not read is "Não encontrado." (BR4.4, never FORBIDDEN); any other
- * failure goes to the error.tsx of /cartoes, with "Tentar de novo".
+ * with a malformed one, the invoice of the current month (plan, R-02). The invoice comes from one
+ * read logged as invoice.read (NFR1.47, NFR1.53, NFR7.23). A card she may not read is
+ * "Não encontrado." (BR4.4, never FORBIDDEN); any other failure goes to the error.tsx of /cartoes,
+ * with "Tentar de novo".
+ *
+ * NFR1.53: the header (card, month, total and status) goes out in the first part of the response,
+ * so the page waits for the read and has no Suspense. A streamed boundary is revealed only after
+ * the document's load (verify on PR #11: observed at 476 ms against a load at 195 ms), and
+ * Lighthouse's simulation then puts the LCP (the summary title) after every script, above 3 s.
+ * While another month loads, the month selector says so (InvoiceMonthNav).
  */
 export default async function InvoicePage({
   params,
@@ -45,6 +49,15 @@ export default async function InvoicePage({
   const now = new Date();
   const currentMonth = monthOf(now);
   const month = typeof mes === "string" && isMonthRef(mes) ? mes : currentMonth;
+
+  const { correlationId } = await requestMeta();
+  const invoice = await orSessionEnded(
+    loadInvoiceFor(identity, { cardId, month }, { correlationId }),
+  );
+  if (!invoice.ok) {
+    if (invoice.error.code === "NOT_FOUND") notFound();
+    throw new Error("invoice.read");
+  }
 
   return (
     <>
@@ -62,52 +75,15 @@ export default async function InvoicePage({
         currentMonth={currentMonth}
         lastMonth={addMonths(currentMonth, LATER_MONTHS)}
       />
-      <Suspense
+      <InvoiceScreen
         key={month}
-        fallback={
-          <div className="pt-6" data-testid="invoice-loading">
-            <LoadingRows rows={4} />
-          </div>
-        }
-      >
-        <InvoiceBody
-          identity={identity}
-          cardId={cardId}
-          month={month}
-          today={civilDateInSaoPaulo(now)}
-        />
-      </Suspense>
+        invoice={invoice.value}
+        today={civilDateInSaoPaulo(now)}
+        payAction={recordInvoicePaymentAction}
+        transferAction={recordInvoiceTransferAction}
+        deletePaymentAction={deleteInvoicePaymentAction}
+        deleteTransferAction={deleteInvoiceTransferAction}
+      />
     </>
-  );
-}
-
-async function InvoiceBody({
-  identity,
-  cardId,
-  month,
-  today,
-}: {
-  identity: Identity;
-  cardId: string;
-  month: string;
-  today: string;
-}) {
-  const { correlationId } = await requestMeta();
-  const invoice = await orSessionEnded(
-    loadInvoiceFor(identity, { cardId, month }, { correlationId }),
-  );
-  if (!invoice.ok) {
-    if (invoice.error.code === "NOT_FOUND") notFound();
-    throw new Error("invoice.read");
-  }
-  return (
-    <InvoiceScreen
-      invoice={invoice.value}
-      today={today}
-      payAction={recordInvoicePaymentAction}
-      transferAction={recordInvoiceTransferAction}
-      deletePaymentAction={deleteInvoicePaymentAction}
-      deleteTransferAction={deleteInvoiceTransferAction}
-    />
   );
 }
