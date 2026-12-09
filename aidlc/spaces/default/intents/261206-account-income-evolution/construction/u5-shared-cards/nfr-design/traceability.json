@@ -84,7 +84,7 @@
     {
       "id": "NFR2.34",
       "status": "OK",
-      "target": "security-design.md: gatilhos app.transaction_card_guard e app.installment_purchase_card_guard, private.invoice_month"
+      "target": "security-design.md: gatilhos app.transaction_card_guard e app.installment_purchase_card_guard, app.invoice_month"
     },
     {
       "id": "NFR1.5",
@@ -154,7 +154,7 @@
     {
       "id": "NFR2.30",
       "status": "OK",
-      "target": "security-design.md: card_select com private.is_active_card_guest, sem ciclo"
+      "target": "security-design.md: card_select com app.is_active_card_guest, sem ciclo"
     },
     {
       "id": "NFR2.31",
@@ -249,7 +249,7 @@
     {
       "id": "NFR3.35",
       "status": "OK",
-      "target": "reliability-design.md: private.split_cents_by_basis_points e splitByBasisPoints"
+      "target": "reliability-design.md: private.split_cents_by_shares e splitByShares"
     },
     {
       "id": "NFR3.36",

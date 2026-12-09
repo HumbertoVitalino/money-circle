@@ -131,7 +131,7 @@ entities:
       - { name: totalCents, type: integer, required: true, constraints: "soma de todas as compras do cartão com esse invoiceMonth, em todos os organizadores, inclusive as aguardando confirmação e as recusadas ainda não apagadas" }
       - { name: visibleItems, type: list, required: true, constraints: "as compras que a pessoa vê em detalhe (BR4.2), cada uma com data, descrição, categoria, valor, parcela, organizador (identificador, nome e tipo), \"de quem é\" com o nome da pessoa nomeada e a situação da confirmação (BR4.6)" }
       - { name: notVisibleSumCents, type: integer, required: true, constraints: "uma soma só, de tudo que a pessoa não vê em detalhe" }
-      - { name: guestShareCents, type: integer, required: true, constraints: "a parte da convidada do compartilhamento ativo (BR6.1); zero quando não há compartilhamento ativo" }
+      - { name: guestShareCents, type: integer, required: true, constraints: "a parte da convidada do compartilhamento ativo (BR6.1), com as compras que ela lançou em organizadores de que o dono não é membro ativo contadas inteiras (revisto em 2026-12-09); zero quando não há compartilhamento ativo" }
       - { name: guestSharePartial, type: boolean, required: true, constraints: "verdadeiro quando alguma Divisão usada na parte ainda espera (BR6.2)" }
       - { name: waitingOrganizers, type: list, required: true, constraints: "identificador e nome dos organizadores com Divisão em espera, só entre os visíveis a quem lê; nunca um organizador de que quem lê não é membro ativo (BR6.2)" }
       - { name: paidCents, type: integer, required: true }

@@ -24,12 +24,13 @@ Este arquivo é a fonte da verdade dos fluxos e dos estados de U5. As entidades 
   - Cada compra conta no mês da fatura.
 - **Fatura (US4.4).** Cada um vê em detalhe o que é dos organizadores compartilhados de que participa e o próprio Pessoal; o resto aparece numa linha só somada (R12).
 - **Pagamento (US4.5).** O dono lança os pagamentos, e a fatura diz a situação em texto.
-- **Repasse (US4.6).** A parte da convidada inclui as compras do Pessoal dela no cartão (Q1). Qualquer um dos dois lança o repasse, e a fatura mostra o que falta.
+- **Repasse (US4.6).** A parte da convidada inclui as compras do Pessoal dela no cartão (Q1) e, inteiras, as compras que ela lança em organizadores de que o dono não participa (decisão de 2026-12-09). Qualquer um dos dois lança o repasse, e a fatura mostra o que falta.
 - **Privacidade e exclusão (US7.1, US7.2).** RLS em toda tabela nova. A reação a `AccountDeleted` e a `MembershipEnded` está no ADR-018.
 
 ## Decisões deste desenho
 
 - **Q1:** a parte da convidada inclui as compras do Pessoal dela feitas no cartão do dono (BR6.1). Isso fecha o ponto deixado em aberto nos esboços refinados e amplia a letra de FR13.4, que somava só a cota nos Divididos e os "Só de [ela]" confirmados.
+- **Compras da convidada em organizador sem o dono** (decisão da pessoa em 2026-12-09, na revisão 1 do desenho não funcional, opção "A. Inteira para Ana"). Uma compra que a convidada lança no cartão, num organizador de que o dono não é membro ativo, entra inteira na parte dela, qualquer que seja o "de quem é"; ela acerta com os outros membros pela Divisão daquele organizador (BR6.1). Antes, só a cota dela entrava, e o dono arcava com a cota dos outros membros sem participar do organizador; além disso, a parte deixava o dono deduzir a proporção da Divisão de um organizador que ele não vê. Nos organizadores de que o dono participa, a regra continua a de antes.
 - **Q2:** só o dono lança pagamentos (BR5.1). Por isso, na visão da convidada, R12 não tem o botão [Registrar pagamento], só [Registrar repasse].
 - **Q3:** pagamento e repasse não têm edição. Quem lançou apaga o próprio registro e lança de novo (BR5.3, BR6.6).
 - **Q4:** arquivar não encerra o compartilhamento. O cartão sai das compras novas para os dois, e as faturas continuam visíveis (BR1.4).
@@ -109,7 +110,7 @@ Este arquivo é a fonte da verdade dos fluxos e dos estados de U5. As entidades 
    - soma as compras do cartão com aquele mês da fatura em todos os organizadores;
    - separa as visíveis (os organizadores compartilhados em que quem lê é membro ativo, e o Pessoal de quem lê) de uma soma única do resto;
    - devolve cada compra visível com organizador, "de quem é" com o nome da pessoa nomeada e situação da confirmação (BR4.6);
-   - calcula a parte da convidada ativa: cota nos Divididos pela Divisão do organizador no mês da fatura, mais "Só de [ela]" confirmados, mais o Pessoal dela (BR6.1);
+   - calcula a parte da convidada ativa (BR6.1): o Pessoal dela inteiro; as compras que ela lançou em organizadores de que o dono não é membro ativo, inteiras; nos outros organizadores, a cota nos Divididos pela Divisão do organizador no mês da fatura, mais "Só de [ela]" confirmados;
    - marca a parte como parcial quando uma Divisão espera, e lista só os organizadores em espera que quem lê vê (BR6.2);
    - soma os pagamentos e os repasses da convidada ativa, e decide a situação.
 3. A tela mostra:
@@ -229,12 +230,12 @@ Em texto: uma pessoa é dona de vários cartões. Um cartão tem vários compart
 
 ## Casos de borda
 
-- **Compra da convidada num organizador de que o dono não participa.** Ela usa o cartão de Rafa no organizador "Viagem", em que Rafa não está. Na visão de Rafa, a compra entra na linha somada, sem detalhe (BR4.2). A parte de Ana conta essa compra pela regra de "de quem é" de "Viagem", com a cota dela se for Dividida.
+- **Compra da convidada num organizador de que o dono não participa.** Ana usa o cartão de Rafa no organizador "Viagem", que ela divide com Caio e em que Rafa não está, numa compra Dividida de R$ 300,00. Na visão de Rafa, a compra entra na linha somada, sem detalhe (BR4.2). A parte de Ana leva os R$ 300,00 inteiros, e ela acerta a cota de Caio com ele pela Divisão da "Viagem" (BR6.1, revisto em 2026-12-09). O mesmo vale para uma compra "Só de Caio" que Ana lança ali, aguardando ou confirmada. Se Rafa entrar na "Viagem", a compra volta a contar pela cota de Ana.
 - **Compra no cartão depois do fim do compartilhamento.** A convidada não pode mais lançar (BR3.1). As compras antigas continuam nas faturas do dono, e a parte dela continua calculada, mas ela não vê mais a fatura.
 - **Mudar o cartão de uma compra lançada pela convidada depois do fim.** Quem edita precisa poder usar o novo cartão (BR3.1). Quem não pode usar o antigo pode tirá-lo da compra, mas não pode pô-lo de volta.
 - **Compra recusada no cartão.** Ela continua no total da fatura até quem lançou decidir (BR4.1) e conta zero na parte de cada um.
 - **Fatura sem compras e com pagamento.** A situação é "paga", e o aviso de pagamento acima do total aparece ao lançar.
-- **Troca de convidada.** Rafa compartilhou com Ana, parou, e compartilhou com Caio. A fatura mostra a parte de Caio e só os repasses de Caio. Os repasses de Ana ficam no histórico do dono. Uma compra Dividida lançada por Ana num organizador que Caio também divide entra na parte de Caio pela cota dele, porque a parte segue o "de quem é", não quem lançou.
+- **Troca de convidada.** Rafa compartilhou com Ana, parou, e compartilhou com Caio. A fatura mostra a parte de Caio e só os repasses de Caio. Os repasses de Ana ficam no histórico do dono. Uma compra Dividida lançada por Ana num organizador que Caio também divide entra na parte de Caio pela cota dele, porque, fora da regra do organizador sem o dono, a parte segue o "de quem é", não quem lançou; a regra das compras inteiras vale só para as que a convidada ativa lançou.
 - **Saída do organizador antes do mês da fatura.** Ana compra em 28/12 no cartão de fechamento 25, na "Casa": a fatura é de janeiro. Ana sai da "Casa" em dezembro. A compra conta zero para Ana e entra na Divisão de janeiro de quem ficou (BR3.5).
 - **Saída e volta ao mesmo organizador.** Se o compartilhamento já terminou pelo fim automático, ele não volta sozinho: o dono convida de novo.
 - **Dono e convidada em dois organizadores.** Sair de um não termina o compartilhamento enquanto houver outro organizador compartilhado ativo em comum.
@@ -244,6 +245,7 @@ Em texto: uma pessoa é dona de vários cartões. Um cartão tem vários compart
 - Equivalência do mês da fatura em TypeScript e SQL (BR3.3), com fechamento 31 em fevereiro, último dia do mês e virada do ano (`unit-of-work.md`).
 - Integração da fatura (BR4.2, BR4.3) para o dono, a convidada, o convite pendente, o compartilhamento encerrado e o não membro, conferindo que nenhum campo do Pessoal do outro sai na resposta.
 - A parte da convidada com Dividido, "Só de [ela]" confirmado e aguardando, "Só de [dono]", Pessoal dela e Divisão em espera (BR6.1, BR6.2).
+- A compra da convidada em organizador sem o dono: Dividida, "Só de [outro membro]" aguardando e confirmada, todas inteiras; a mesma compra pela cota depois que o dono entra no organizador; e uma Divisão em espera desse organizador que não deixa a parte parcial (BR6.1, BR6.2).
 - O fim automático numa saída e numa exclusão de conta (BR2.6, BR8.2), dentro da ordem do ADR-018.
 - A saída do organizador antes do mês da fatura (BR3.5), a troca de convidada (BR6.1, BR6.4) e o cartão apagado que mantém o mês (BR3.6).
 - A migração das parcelas já lançadas: nenhum saldo muda de mês.

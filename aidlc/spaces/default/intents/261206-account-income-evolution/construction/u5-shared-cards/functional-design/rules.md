@@ -241,19 +241,19 @@ rules:
 
   # BR6 — Parte da convidada e repasse (Cards)
   - id: BR6.1
-    statement: A parte da convidada na fatura é a soma, nas compras daquela fatura, da cota dela nos gastos Divididos, dos gastos "Só de [ela]" confirmados e das compras do Pessoal dela, qualquer que seja quem lançou.
+    statement: A parte da convidada na fatura é a soma, nas compras daquela fatura, das compras do Pessoal dela, das compras que ela lançou em organizadores de que o dono não é membro ativo (inteiras) e, nos outros organizadores, da cota dela nos gastos Divididos e dos gastos "Só de [ela]" confirmados. Revisto em 2026-12-09, por decisão da pessoa na revisão 1 do desenho não funcional (opção "A. Inteira para Ana").
     category: calculation
     applies_to: Invoice.guestShareCents
     trigger: abrir a fatura
-    logic: a convidada é a do CardShare active; guestShareCents = soma da cota dela nas compras Divididas da fatura, pela Divisão do organizador no invoiceMonth (congelada quando houver, BR3.4) + "Só de [ela]" confirmados + compras do Pessoal dela; aguardando, recusados e "Só de [outra pessoa]" contam zero; compras de organizadores de que ela saiu antes do invoiceMonth contam zero (BR3.5); sem CardShare active, guestShareCents é zero e a fatura não mostra o bloco da parte
+    logic: a convidada é a do CardShare active; compras de organizadores de que ela saiu antes do invoiceMonth contam zero (BR3.5); para cada outra compra da fatura, nesta ordem - (1) compra do Pessoal dela conta inteira; (2) SE o dono do cartão não é membro ativo do organizador da compra no momento da leitura (o mesmo critério que decide o que o dono vê em detalhe, BR4.2) E foi ela quem lançou a compra ENTÃO a compra conta inteira, qualquer que seja o "de quem é" e a confirmação, e ela acerta com os outros membros pela Divisão daquele organizador; (3) nos demais casos, a compra Dividida conta pela cota dela na Divisão do organizador no invoiceMonth (congelada quando houver, BR3.4), "Só de [ela]" confirmado (ou lançado por ela como só dela) conta inteiro, e aguardando, recusado e "Só de [outra pessoa]" contam zero; sem CardShare active, guestShareCents é zero e a fatura não mostra o bloco da parte
     violation: nenhuma
-    source: FR13.4; Q1; AC4.3.2; AC4.6.1
+    source: FR13.4; Q1; AC4.3.2; AC4.6.1; decisão de 2026-12-09 na revisão 1 do desenho não funcional (a parte não pode revelar ao dono a proporção da Divisão de um organizador que ele não vê, e o dono não fica com a cota de outro membro)
   - id: BR6.2
     statement: Quando a Divisão de um organizador no mês da fatura ainda espera, a cota da convidada nas compras Divididas dele fica fora da parte, e a fatura diz que a parte é parcial, sem nomear organizador que quem lê não vê.
     category: calculation
     applies_to: Invoice.guestShareCents, Invoice.guestSharePartial, Invoice.waitingOrganizers
     trigger: abrir a fatura
-    logic: SE a Divisão do organizador no invoiceMonth está waiting ENTÃO a compra não entra na parte e guestSharePartial é verdadeiro; waitingOrganizers traz só os organizadores em espera em que quem lê é membro ativo; a tela mostra "Parte parcial: a Divisão de [nomes] ainda espera" quando a lista não está vazia, e "Parte parcial: uma Divisão ainda espera" quando está
+    logic: SE a Divisão do organizador no invoiceMonth está waiting ENTÃO a compra que entraria pela cota (BR6.1, passo 3) não entra na parte e guestSharePartial é verdadeiro; as compras que contam inteiras (BR6.1, passos 1 e 2) não dependem da Divisão; waitingOrganizers traz só os organizadores em espera em que quem lê é membro ativo; a tela mostra "Parte parcial: a Divisão de [nomes] ainda espera" quando a lista não está vazia, e "Parte parcial: uma Divisão ainda espera" quando está
     violation: nenhuma
     source: FR13.4; premissa da Divisão em espera (U4); contrato 13 (never which other organizers exist)
   - id: BR6.3
@@ -343,6 +343,6 @@ rules:
 | Compra no cartão | BR3.1 a BR3.6 | quem usa o cartão, "de quem é", mês da fatura, o mês em que a compra conta, quem saiu do organizador e cartão apagado |
 | Fatura | BR4.1 a BR4.6 | total, o que cada um vê, o Pessoal do outro só somado, quem lê, a situação e os campos de cada compra visível |
 | Pagamento | BR5.1 a BR5.4 | só o dono lança, pagamento acima do total, apagar e lançar de novo, juros |
-| Parte e repasse | BR6.1 a BR6.6 | parte da convidada ativa com o Pessoal dela, Divisão em espera sem nomear organizador oculto, repasse pelos dois, falta só da convidada ativa e aviso |
+| Parte e repasse | BR6.1 a BR6.6 | parte da convidada ativa com o Pessoal dela e, inteiras, as compras dela em organizador sem o dono (revisto em 2026-12-09), Divisão em espera sem nomear organizador oculto, repasse pelos dois, falta só da convidada ativa e aviso |
 | Saldo | BR7.1 a BR7.2 | pagamento e repasse fora do saldo; invalidação pelo mês da fatura |
 | Privacidade e exclusão | BR8.1 a BR8.3 | RLS, exclusão de conta e registros sem valores |
