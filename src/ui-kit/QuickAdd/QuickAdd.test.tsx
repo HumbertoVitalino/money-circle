@@ -287,6 +287,95 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     );
   });
 
+  it("in 'Valor da parcela', R$ 100,00 in 3 installments sends the total 30000 (intent 261209, FR4.1, FR4.2, FR4.4)", async () => {
+    const previewOf = vi.fn(() => "3 parcelas de R$ 100,00, de nov/2026 a jan/2027");
+    const { record } = full({ previewOf });
+    expect(screen.getByRole("textbox", { name: "Valor em reais" })).toHaveAttribute("id", "amount");
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
+    // "Valor total" comes checked, as today.
+    expect(screen.getByTestId("installment-amount-mode-total")).toBeChecked();
+    expect(screen.getByRole("group", { name: "O valor digitado é" })).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Valor da parcela"));
+    expect(screen.getByTestId("installment-amount-mode-installment")).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Valor da parcela em reais" })).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    expect(screen.getByTestId("installment-total")).toHaveTextContent("Total: R$ 300,00");
+    expect(previewOf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ totalAmountCents: 30_000, installmentCount: 3 }),
+    );
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amountCents: 30_000,
+          installments: { cardId: CARD.cardId, count: 3 },
+        }),
+      ),
+    );
+  });
+
+  it("in 'Valor da parcela', says the total is over the maximum and does not record (FR4.3)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    await userEvent.selectOptions(screen.getByTestId("installment-count"), "2");
+    await userEvent.click(screen.getByTestId("installment-amount-mode-installment"));
+    await userEvent.type(screen.getByTestId("amount-input"), "5000000");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    expect(screen.getByTestId("amount-hint")).toHaveTextContent(
+      "O total das parcelas passa do valor máximo de R$ 9.999.999,99",
+    );
+    expect(screen.getByTestId("amount-input")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("record-button")).toBeDisabled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the total when 'Parcelar no cartão' is turned off (FR4.1)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    await userEvent.click(screen.getByTestId("installment-amount-mode-installment"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    expect(screen.getByRole("textbox", { name: "Valor em reais" })).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 10_000 })),
+    );
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("installments");
+  });
+
+  it("starts with defaultDate and sends it, while today still sets the latest date (intent 261209, FR3.5)", async () => {
+    const { record } = full({ defaultDate: "2026-12-20" });
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("20/12 · Pessoal");
+    await userEvent.click(screen.getByTestId("quick-add-context"));
+    expect(screen.getByTestId("record-date")).toHaveValue("2026-12-20");
+    expect(screen.getByTestId("record-date")).toHaveAttribute("max", "2027-11-20");
+    // A cleared date goes back to the default of the month shown, not to today.
+    fireEvent.change(screen.getByTestId("record-date"), { target: { value: "" } });
+    expect(screen.getByTestId("record-date")).toHaveValue("2026-12-20");
+    await userEvent.type(screen.getByTestId("amount-input"), "12");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ occurredOn: "2026-12-20" })),
+    );
+  });
+
+  it("ignores defaultDate without today, sending no date (FR3.5)", async () => {
+    const { record } = full({ today: undefined, defaultDate: "2026-12-20" });
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
+    await userEvent.type(screen.getByTestId("amount-input"), "12");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() => expect(record).toHaveBeenCalled());
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("occurredOn");
+  });
+
   // Intent 261206, U3: "De quem é" in place of "Dividida / Individual" (BR1.1, BR1.4, BR9.1).
   const ANA = "00000000-0000-4000-8000-0000000000a1";
   const RAFA = "00000000-0000-4000-8000-0000000000a2";

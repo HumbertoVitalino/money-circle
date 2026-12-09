@@ -62,6 +62,13 @@ describe("toast and button", () => {
     expect(screen.getByRole("button", { name: "Registrar" })).toHaveClass("bg-primary");
     expect(screen.getByRole("button", { name: "Premium" }).className).toContain("bg-(--ink-900)");
   });
+
+  it("renders the coral call to action of 'Grafite e coral' (intent 261209, FR1.4)", () => {
+    render(<Button variant="cta">Lançar</Button>);
+    const button = screen.getByRole("button", { name: "Lançar" });
+    expect(button).toHaveClass("bg-gold", "text-gold-foreground");
+    expect(button).not.toHaveClass("bg-primary");
+  });
 });
 
 describe("extension points (contract 8)", () => {

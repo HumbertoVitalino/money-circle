@@ -71,13 +71,21 @@ test("navega os meses e abre 'Ver tabela' só com o teclado (NFR8.5)", async ({ 
   await page.goto("/resumo");
   await expect(page.getByTestId("category-bar").first()).toBeVisible();
 
-  // ">" is focusable in the current month and says it is unavailable.
+  // Intent 261209 (FR3.1): ">" goes from the current month to the next one, and there, the limit
+  // without anything dated later, it stays focusable and says it is unavailable.
   await tabUntil(page, "month-next");
+  await expect(page.getByTestId("month-next")).toHaveAccessibleName("Próximo mês");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`\\?mes=${monthFromNow(1)}$`));
+  await expect(page.getByTestId("month-future")).toHaveText("Futuro");
+  await expect(page.getByTestId("month-next")).toBeFocused();
   await expect(page.getByTestId("month-next")).toHaveAccessibleName("Próximo mês, indisponível");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/resumo$/);
+  await expect(page).toHaveURL(new RegExp(`\\?mes=${monthFromNow(1)}$`));
 
   await tabUntil(page, "month-previous");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/resumo$/);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`\\?mes=${monthFromNow(-1)}$`));
   await expect(page.getByTestId("category-bar").first()).toContainText("Lazer, R$ 300,00, 100%");

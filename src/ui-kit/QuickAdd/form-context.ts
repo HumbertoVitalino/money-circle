@@ -2,6 +2,9 @@
 // the quick record (T4) and from the edit screen (T6). Typed by U4, which owns these sections.
 import type { OwnershipChoice, OwnershipOption } from "@/ledger/domain/ownership";
 
+/** Intent 261209 (FR4.1): the amount typed is the purchase's total or each installment's value. */
+export type AmountMode = "total" | "installment";
+
 export interface QuickAddCard {
   cardId: string;
   name: string;
@@ -24,6 +27,14 @@ export interface RecordFormContext {
   setInstallmentCount: (value: number) => void;
   /** The text of BR17.4, or null while the amount or the card is missing. */
   preview: string | null;
+  /**
+   * Intent 261209 (FR4.1): what the amount field means in an installment purchase, the total
+   * ("Valor total", the default) or the value of each installment ("Valor da parcela").
+   */
+  amountMode: AmountMode;
+  setAmountMode: (mode: AmountMode) => void;
+  /** FR4.2: "Total: R$ 300,00" in "Valor da parcela", or null. */
+  totalText: string | null;
   /** BR17.5: opens the card sheet on top of the form. */
   addCard: () => void;
   /**

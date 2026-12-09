@@ -6,7 +6,9 @@
 // with data, "Sem gastos neste mês." and the failure with "Tentar de novo", which reads again
 // (NFR9.22). The chosen month stays in the address as "?mes=YYYY-MM" (BR19.6). Intent 261206, U4
 // (R8, BR7.1 to BR7.4): the top shows only "Saídas do mês", "Minha parte" in a shared organizer
-// and what stayed out of the total; "< Painel" goes back to the panel.
+// and what stayed out of the total; "< Painel" goes back to the panel. Intent 261209 (FR3.1,
+// FR3.7): ">" goes on to future months up to the last one the server read (`lastMonth`), with the
+// mark "Futuro".
 import { User } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useRef, useState } from "react";
@@ -99,7 +101,12 @@ export function SummaryScreen({ initial, switcher, loadMonth }: SummaryScreenPro
       />
 
       <main className="flex-1 pb-12" data-testid="summary">
-        <MonthNav month={month} currentMonth={currentMonth} onChange={navigate} />
+        <MonthNav
+          month={month}
+          currentMonth={currentMonth}
+          lastMonth={data.lastMonth}
+          onChange={navigate}
+        />
         <SummaryBody status={status} data={data} onRetry={() => void load(month)} />
       </main>
     </>

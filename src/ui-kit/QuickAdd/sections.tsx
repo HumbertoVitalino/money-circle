@@ -3,9 +3,55 @@
 // The sections U4 adds to "Mais opções" (T4) and to the edit screen (T6) through contract 8:
 // the description with its announced counter (BR14.3), "Repetir todo mês" (BR15.1) and
 // "Parcelar no cartão" with the card, the count and the preview read as a live region (BR17.1,
-// BR17.4, BR17.5, NFR8.4).
+// BR17.4, BR17.5, NFR8.4). Intent 261209 (FR4.1, FR4.2, NFR2): in "Parcelar no cartão", the
+// choice "Valor total | Valor da parcela" (AmountModeChoice, also used by the edit screen) and, in
+// "Valor da parcela", the total computed before saving.
 import { useId } from "react";
-import { isRecordFormContext } from "./form-context";
+import { type AmountMode, isRecordFormContext } from "./form-context";
+
+const AMOUNT_MODES: readonly (readonly [AmountMode, string])[] = [
+  ["total", "Valor total"],
+  ["installment", "Valor da parcela"],
+];
+
+/** FR4.1: "Valor total | Valor da parcela", native radios in a fieldset (keyboard and label). */
+export function AmountModeChoice({
+  value,
+  onChange,
+  testId = "installment-amount-mode",
+  disabled = false,
+}: {
+  value: AmountMode;
+  onChange: (mode: AmountMode) => void;
+  testId?: string;
+  disabled?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset data-testid={testId} disabled={disabled} className="flex flex-col gap-1">
+      <legend className="pb-1 text-[13px] font-medium text-foreground">O valor digitado é</legend>
+      <div className="flex flex-wrap gap-x-6">
+        {AMOUNT_MODES.map(([mode, label]) => (
+          <label
+            key={mode}
+            className="flex min-h-11 cursor-pointer items-center gap-2 text-[15px] text-foreground"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={mode}
+              checked={value === mode}
+              data-testid={`${testId}-${mode}`}
+              onChange={() => onChange(mode)}
+              className="size-5 accent-[var(--primary)]"
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export const MAX_DESCRIPTION = 140;
 
@@ -130,6 +176,16 @@ export function InstallmentsSection({ ctx }: { ctx: unknown }) {
               </select>
             </div>
           </div>
+          <AmountModeChoice value={ctx.amountMode} onChange={ctx.setAmountMode} />
+          {ctx.amountMode === "installment" ? (
+            <p
+              aria-live="polite"
+              data-testid="installment-total"
+              className="text-[15px] font-semibold text-foreground tabular-nums"
+            >
+              {ctx.totalText ?? ""}
+            </p>
+          ) : null}
           <button
             type="button"
             data-testid="installment-add-card"

@@ -13,15 +13,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function BrandLockup() {
   return (
     <div className="flex items-center gap-3">
-      {/* Orçabeto mark (design-system/Orçabeto/assets/Logos): standard colours in the light
-          theme, the dark version's disc and letter in the dark theme, through the tokens. */}
+      {/* Orçabeto mark (design-system/Orçabeto/assets/Logos), same drawing in the "Grafite e
+          coral" colours (intent 261209, FR1.4): a graphite disc, an ivory letter and the coral
+          ring and cedilla, the same in both themes. */}
       <svg aria-hidden="true" viewBox="0 0 64 64" className="size-10">
-        <circle cx="32" cy="32" r="30" fill="var(--primary)" />
+        <circle cx="32" cy="32" r="30" fill="var(--ink-900)" />
         <circle cx="32" cy="32" r="24.5" fill="none" stroke="var(--gold-500)" strokeWidth="1.5" />
         <path
           d="M40.5 22.6 A11.5 11.5 0 1 0 40.5 37.4"
           fill="none"
-          stroke="var(--primary-foreground)"
+          stroke="var(--ivory-100)"
           strokeWidth="5"
           strokeLinecap="round"
         />

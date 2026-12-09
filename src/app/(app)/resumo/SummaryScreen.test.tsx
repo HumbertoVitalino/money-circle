@@ -22,12 +22,17 @@ const ORGANIZER = {
   activeMemberCount: 2,
 };
 
-function summary(month: string, overrides: Partial<SummaryData["overview"]> = {}): SummaryData {
+function summary(
+  month: string,
+  overrides: Partial<SummaryData["overview"]> = {},
+  lastMonth = "2026-12",
+): SummaryData {
   return {
     organizer: ORGANIZER,
     organizers: [ORGANIZER],
     month,
     currentMonth: "2026-11",
+    lastMonth,
     overview: {
       summary: {
         organizerId: ORGANIZER.organizerId,
@@ -67,6 +72,26 @@ describe("SummaryScreen (T7)", () => {
     expect(screen.getByTestId("panel-link")).toHaveAttribute("href", "/painel");
     expect(screen.getAllByTestId("category-bar")[0]).toHaveTextContent("Moradia, R$ 2.000,00, 53%");
     expect(screen.getByText("Por mês, últimos 6")).toBeInTheDocument();
+    // Intent 261209 (FR3.1): ">" goes on from the current month up to lastMonth.
+    expect(screen.getByTestId("month-next")).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByTestId("month-future")).not.toBeInTheDocument();
+  });
+
+  it("goes to the next month, marks it 'Futuro' and stops at lastMonth (intent 261209, FR3.1, FR3.7)", async () => {
+    const loadMonth = vi
+      .fn<MonthOverviewAction>()
+      .mockResolvedValueOnce({ ok: true, value: summary("2026-12", { categories: [] }) });
+    setup(loadMonth);
+    await userEvent.click(screen.getByTestId("month-next"));
+    expect(loadMonth).toHaveBeenCalledWith({ month: "2026-12" });
+    expect(window.location.search).toBe("?mes=2026-12");
+    expect(await screen.findByTestId("month-future")).toHaveTextContent("Futuro");
+    expect(screen.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("month-next")).toHaveAccessibleName("Próximo mês, indisponível");
+  });
+
+  it("keeps '>' disabled in the current month when lastMonth is the current month", () => {
+    setup(vi.fn(), summary("2026-11", {}, "2026-11"));
     expect(screen.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
   });
 

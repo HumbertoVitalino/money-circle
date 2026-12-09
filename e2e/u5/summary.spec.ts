@@ -73,7 +73,9 @@ test("os gastos por categoria somam 100% e um mês sem gastos avisa (AC3.2.1, AC
   await expect(bars.nth(2)).toContainText("Lazer, R$ 765,44, 20%");
   // The remainder of the rounding goes to Outras, shown with R$ 0,00 (Q2).
   await expect(bars.nth(3)).toContainText("Outras, R$ 0,00, 1%");
-  await expect(page.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
+  // Intent 261209 (FR3.1): in the current month ">" goes on to the next one.
+  await expect(page.getByTestId("month-next")).not.toHaveAttribute("aria-disabled");
+  await expect(page.getByTestId("month-next")).toHaveAccessibleName("Próximo mês");
 
   await page.getByTestId("month-previous").click();
   await expect(page.getByTestId("empty-state")).toHaveText("Sem gastos neste mês.");

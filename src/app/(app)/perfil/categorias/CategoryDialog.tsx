@@ -41,7 +41,7 @@ export function CategoryDialog(props: CategoryDialogProps) {
             event.preventDefault();
             props.returnFocus();
           }}
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
+          className="sheet-fit fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
         >
           <CategoryForm {...props} />
         </Dialog.Content>
