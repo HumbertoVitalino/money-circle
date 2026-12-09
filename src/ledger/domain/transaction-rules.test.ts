@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkUndo,
+  countingMonthOf,
   decodeCursor,
   defaultDateInMonth,
   encodeCursor,
@@ -11,7 +12,37 @@ import {
   validateAmount,
   validateKind,
   validateOccurredOn,
+  validateOptionalCard,
 } from "./transaction-rules";
+
+describe("intent 261206 U5: the card on a purchase without installments", () => {
+  it("BR3.1: no card, or a uuid", () => {
+    expect(validateOptionalCard(undefined)).toEqual({ ok: true, value: null });
+    expect(validateOptionalCard("")).toEqual({ ok: true, value: null });
+    expect(validateOptionalCard("1F2E3D4C-0000-4000-8000-000000000001")).toEqual({
+      ok: true,
+      value: "1f2e3d4c-0000-4000-8000-000000000001",
+    });
+    expect(validateOptionalCard("nubank")).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", reason: "card.invalid" },
+    });
+    expect(validateOptionalCard(7)).toMatchObject({ ok: false });
+  });
+
+  it("BR3.4: the counting month is the invoice month, else the month of the date", () => {
+    expect(countingMonthOf("2026-12-28", "2027-01")).toBe("2027-01");
+    expect(countingMonthOf("2026-12-28", null)).toBe("2026-12");
+  });
+
+  it("BR4.6: a repeated key compares the card only when the request names it", () => {
+    const base = { organizerId: "o", kind: "expense" as const, amountCents: 1, categoryId: "c" };
+    expect(isSameRecord({ ...base, cardId: "k" }, base)).toBe(true);
+    expect(isSameRecord({ ...base, cardId: "k" }, { ...base, cardId: "k" })).toBe(true);
+    expect(isSameRecord({ ...base, cardId: "k" }, { ...base, cardId: null })).toBe(false);
+    expect(isSameRecord({ ...base, cardId: null }, { ...base, cardId: null })).toBe(true);
+  });
+});
 
 describe("BR14.1 kind", () => {
   it("accepts only Saída; an income is refused with VALIDATION (BR4.1, AC1.5.2)", () => {

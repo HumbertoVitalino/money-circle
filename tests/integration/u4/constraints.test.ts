@@ -45,7 +45,13 @@ function insertTransaction(columns: Columns) {
     idempotency_key: randomUUID(),
     ...columns,
   };
-  return admin`insert into app.transaction ${admin(row)}`;
+  // Intent 261206, U5 (NFR2.34 (3)): an installment row is written only with the mark of
+  // app.write_installments, which the migration owner sets here as that function does, so the
+  // constraints are the ones that answer.
+  return admin.begin(async (tx) => {
+    await tx`select set_config('app.installments_write', 'on', true)`;
+    await tx`insert into app.transaction ${tx(row)}`;
+  });
 }
 
 function insertSeries(columns: Columns) {
@@ -181,12 +187,26 @@ describe("installment_purchase (BR17.x, NFR10.9)", () => {
     ["installment_count", 25],
     ["total_amount_cents", 1],
     ["total_amount_cents", 1_000_000_000],
-    ["closing_day_used", 0],
-    ["closing_day_used", 32],
     ["first_installment_month", "2026-00"],
     ["kind", "income"],
   ])("refuses %s = %s", async (column, value) => {
     await check(insertPurchase({ [column]: value }));
+  });
+
+  it("keeps the closing day check; since U5 the card trigger writes the card's closing day", async () => {
+    // Intent 261206, U5 (NFR2.34): the value sent is overwritten before the check.
+    for (const sent of [0, 32]) {
+      const id = randomUUID();
+      await insertPurchase({ id, closing_day_used: sent });
+      const [row] = await admin<{ closing: number }[]>`
+        select closing_day_used as closing from app.installment_purchase where id = ${id}`;
+      expect(row!.closing).toBe(5);
+    }
+    const [check] = await admin<{ def: string }[]>`
+      select pg_get_constraintdef(oid) as def from pg_constraint
+      where conrelid = 'app.installment_purchase'::regclass
+        and pg_get_constraintdef(oid) like '%closing_day_used%'`;
+    expect(check!.def).toMatch(/closing_day_used >= 1.*closing_day_used <= 31/);
   });
 
   it("refuses less than one cent per installment and a repeated key", async () => {

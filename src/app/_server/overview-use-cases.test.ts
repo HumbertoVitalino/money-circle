@@ -42,6 +42,7 @@ async function world() {
         organizers: ana.organizers,
         categories: ana.categories,
         ledger: ana.ledger,
+        cards: ana.cards,
       },
       ensureMonth,
       range,

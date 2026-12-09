@@ -172,6 +172,47 @@ describe("PendingList", () => {
   });
 });
 
+describe("PendingList card invitations (intent 261206, U5: F5, BR2.3)", () => {
+  const invite = { cardId: "card-1", cardName: "Nubank", ownerLabel: "Rafa" };
+  const empty = { toConfirm: [], refused: [], waiting: [] };
+
+  it("shows the invitation alone, so the list is not empty", () => {
+    setup({ ...empty, cardInvites: [invite], onAnswerCardInvite: vi.fn() });
+    expect(screen.queryByTestId("pending-empty")).not.toBeInTheDocument();
+    expect(screen.getByTestId("pending-card-invite")).toHaveTextContent(
+      "Rafa convidou você para o cartão Nubank",
+    );
+  });
+
+  it("accepts an invitation and removes it, then shows the empty state", async () => {
+    const onAnswerCardInvite = vi.fn(async () => ({
+      ok: true as const,
+      message: "Convite aceito.",
+    }));
+    setup({ ...empty, cardInvites: [invite], onAnswerCardInvite });
+    await userEvent.click(screen.getByTestId("pending-card-invite-accept"));
+    expect(onAnswerCardInvite).toHaveBeenCalledWith(invite, "accept");
+    await waitFor(() =>
+      expect(screen.queryByTestId("pending-card-invite")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("pending-empty")).toHaveTextContent(PENDING_EMPTY);
+  });
+
+  it("keeps a refused answer with its message", async () => {
+    const onAnswerCardInvite = vi.fn(async () => ({
+      ok: false as const,
+      message: "Esse convite já não está esperando resposta.",
+    }));
+    setup({ ...empty, cardInvites: [invite], onAnswerCardInvite });
+    await userEvent.click(screen.getByTestId("pending-card-invite-refuse"));
+    expect(onAnswerCardInvite).toHaveBeenCalledWith(invite, "refuse");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Esse convite já não está esperando resposta.",
+    );
+    expect(screen.getByTestId("pending-card-invite")).toBeInTheDocument();
+  });
+});
+
 function cleanupAndSetup() {
   document.body.innerHTML = "";
   setup();

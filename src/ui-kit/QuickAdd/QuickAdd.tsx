@@ -31,7 +31,8 @@ import { Button } from "@/ui-kit/Button/Button";
 import { CardDialog, type CardDialogResult, type CardDraft } from "@/ui-kit/CardDialog/CardDialog";
 import { formSections } from "@/ui-kit/extension-registry";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
-import { dayLabel } from "@/ui-kit/TransactionRow/group-by-day";
+import { dayLabel, monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
+import { invoiceMonth as invoiceMonthOf } from "@/cards/domain/invoice-month";
 import type { AmountMode, QuickAddCard, RecordFormContext } from "./form-context";
 
 export type { QuickAddCard } from "./form-context";
@@ -53,6 +54,8 @@ export interface QuickAddInput {
   description?: string | null;
   recurring?: boolean;
   installments?: { cardId: string; count: number } | null;
+  /** Intent 261206, U5 (F7): the card of a purchase without installments, sent only with one. */
+  cardId?: string | null;
   /** Intent 261206, U3: sent only when it is not "Dividida", the server's default (BR1.1). */
   ownership?: OwnershipChoice;
 }
@@ -207,7 +210,8 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const [recurring, setRecurringState] = useState(false);
   const [installments, setInstallmentsState] = useState(false);
   const [cards, setCards] = useState<QuickAddCard[]>(props.cards ?? []);
-  const [cardId, setCardId] = useState<string | null>(props.cards?.[0]?.cardId ?? null);
+  // Intent 261206, U5 (R-03): the quick record always opens without a card ("Sem cartão").
+  const [cardId, setCardId] = useState<string | null>(null);
   const [installmentCount, setInstallmentCount] = useState(2);
   const [amountMode, setAmountMode] = useState<AmountMode>("total");
   const [cardSheet, setCardSheet] = useState(false);
@@ -258,7 +262,10 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
         ? perInstallment
           ? "O total das parcelas passa do valor máximo de R$ 9.999.999,99"
           : "O valor máximo é R$ 9.999.999,99"
-        : null;
+        : // Intent 261206, U5 (R-03): the card list starts at "Sem cartão", also for installments.
+          needsCard
+          ? "Escolha o cartão das parcelas"
+          : null;
 
   const card = cards.find((c) => c.cardId === cardId) ?? null;
   const preview = useMemo(() => {
@@ -279,6 +286,12 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       installmentCount,
     });
   }, [installments, card, previewOf, totalCents, installmentCount, tooLarge, date, today]);
+  // Intent 261206, U5 (F7, BR3.3): the invoice a purchase without installments goes to.
+  const purchasedOn = date || today || "";
+  const invoicePreview =
+    card && !installments && !recurring && purchasedOn
+      ? `Entra na fatura de ${monthTitle(invoiceMonthOf(purchasedOn, card.closingDay)).toLowerCase()}`
+      : null;
   const totalText =
     perInstallment && totalCents !== null && amountCents > 0
       ? `Total: ${formatBRL(totalCents)}`
@@ -313,7 +326,11 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     recurring,
     setRecurring: (value) => {
       setRecurringState(value);
-      if (value) setInstallmentsState(false);
+      if (value) {
+        setInstallmentsState(false);
+        // Intent 261206, U5 (BR3.1): a recurring expense never goes on a card.
+        setCardId(null);
+      }
     },
     installments,
     setInstallments: (value) => {
@@ -325,6 +342,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     cards,
     cardId,
     setCardId,
+    invoicePreview,
     installmentCount,
     setInstallmentCount,
     preview,
@@ -358,6 +376,8 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     if (recurring) input.recurring = true;
     if (installments && cardId) {
       input.installments = { cardId, count: installmentCount };
+    } else if (cardId && !recurring) {
+      input.cardId = cardId;
     }
     if (ownershipShown && ownership.ownership !== "split") input.ownership = ownership;
     return input;

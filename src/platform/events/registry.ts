@@ -2,8 +2,9 @@
 // `x-subscribers` list (contract 5). The catalog test compares this list with
 // catalog.asyncapi.yaml: every subscriber here must be listed there, and every listed
 // subscriber of a unit in UNITS_WITH_SUBSCRIBERS must be here.
-import { onAccountDeleted as deleteCardsOnAccountDeleted } from "@/account/application/on-account-deleted";
-import { createCardRepository } from "@/account/infrastructure/card-repository";
+import { onAccountDeleted as deleteCardsOnAccountDeleted } from "@/cards/application/on-account-deleted";
+import { onMembershipEnded as endSharesOnMembershipEnded } from "@/cards/application/on-membership-ended";
+import { createCardRepository } from "@/cards/infrastructure/card-repository";
 import { onOrganizerCreated } from "@/categories/application/on-organizer-created";
 import { onOrganizerDeleted } from "@/categories/application/on-organizer-deleted";
 import { createCategoryRepository } from "@/categories/infrastructure/category-repository";
@@ -29,7 +30,7 @@ import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import { createEventBus, subscribe, type EventBus, type Subscription } from "./bus";
 
 /** Units whose subscribers are already wired in code. */
-export const UNITS_WITH_SUBSCRIBERS: readonly string[] = ["U1", "U2", "U3", "U4", "U6"];
+export const UNITS_WITH_SUBSCRIBERS: readonly string[] = ["U1", "U2", "U3", "U4", "U5", "U6"];
 
 /** split.freeze: only how many months were frozen, as a number (NFR13.13). */
 function reportFrozen(count: number): void {
@@ -71,11 +72,12 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
         publish,
       }),
   ),
-  // AccountDeleted → deletes the person's cards, after Organizers (U3) marked the account
-  // deletion (BR18.2). The cards are Account's (ADR-006); the catalog names it "Ledger (U4)".
-  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Ledger (U4)", (event, { tx }) =>
-    deleteCardsOnAccountDeleted(event, { cards: createCardRepository(tx) }),
-  ),
+  // AccountDeleted → deletes the person's cards, with their shares, payments and transfers
+  // (intent 261206, U5; BR2.7), after Organizers (U3) marked the account deletion, in the order of
+  // ADR-018 (contract 10). The cards moved from Account to the Cards module.
+  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Cards (U5)", async (event, { tx }) => {
+    await deleteCardsOnAccountDeleted(event, { cards: createCardRepository(tx) });
+  }),
   // AccountDeleted → deletes the person's income sources and amounts (intent 261206, U1; BR5.4).
   // Always after Organizers: every MembershipEnded froze its split while the sources still
   // existed (ADR-018, NFR3.4).
@@ -116,6 +118,11 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   subscribe<PersonTx, "MembershipEnded">("MembershipEnded", "Ledger (U3)", (event, { tx }) =>
     refuseExpensesOnMembershipEnded(event, { transactions: createTransactionRepository(tx) }),
   ),
+  // MembershipEnded → last, ends the card shares that leaving the last common shared organizer
+  // ends (intent 261206, U5; BR2.6, contract 10).
+  subscribe<PersonTx, "MembershipEnded">("MembershipEnded", "Cards (U5)", async (event, { tx }) => {
+    await endSharesOnMembershipEnded(event, { cards: createCardRepository(tx) });
+  }),
 ];
 
 export const eventBus: EventBus<PersonTx> = createEventBus(SUBSCRIPTIONS);

@@ -7,9 +7,14 @@
 // and the pending-income band of the home are gone (the income lives in the profile).
 import { createAccountPort } from "@/account/application/account-port";
 import { activatePerson, type ActivationIdentity } from "@/account/application/activate-person";
-import type { CardV1, CurrentPersonV1 } from "@/account/contracts/account-port.v1";
+import type { CurrentPersonV1 } from "@/account/contracts/account-port.v1";
 import type { NewPolicyAcceptance } from "@/account/domain/policy-acceptance";
-import { createCardRepository } from "@/account/infrastructure/card-repository";
+import { createCardsPort } from "@/cards/application/cards-port";
+import type { CardV1 } from "@/cards/contracts/cards-port.v1";
+import { createCardRepository } from "@/cards/infrastructure/card-repository";
+import { createCardShareRepository } from "@/cards/infrastructure/card-share-repository";
+import { createInvoiceRecordRepository } from "@/cards/infrastructure/invoice-record-repository";
+import { createInvoiceRepository } from "@/cards/infrastructure/invoice-repository";
 import { createPolicyAcceptanceRepository } from "@/account/infrastructure/policy-acceptance-repository";
 import { createUserProfileRepository } from "@/account/infrastructure/user-profile-repository";
 import { createCategoriesPort } from "@/categories/application/categories-port";
@@ -57,7 +62,14 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
   const transactions = createTransactionRepository(tx);
   const series = createRecurringSeriesRepository(tx);
   const purchases = createInstallmentPurchaseRepository(tx);
-  const cards = createCardRepository(tx);
+  // Intent 261206, U5 (contract 6): the cards are the Cards module's, through CardsPortV1.
+  const cards = createCardsPort({
+    personId,
+    cards: createCardRepository(tx),
+    shares: createCardShareRepository(tx),
+    invoices: createInvoiceRepository(tx),
+    records: createInvoiceRecordRepository(tx),
+  });
   const ledger = createLedgerPort({
     organizers,
     transactions,
@@ -72,14 +84,14 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
         warnAbove: ENSURE_WARN_THRESHOLD,
       }),
   });
-  const account = createAccountPort({ personId, profiles, cards });
+  const account = createAccountPort({ personId, profiles });
   const ledgerDeps: LedgerDeps = {
     organizers,
     categories,
     transactions,
     series,
     purchases,
-    account,
+    cards,
   };
   return {
     profiles,
@@ -213,7 +225,11 @@ export interface HomeData {
   page: TransactionPage;
   /** U3: the organizers of the switcher, Pessoal first (BR9.2), read with the page (NFR1.8). */
   organizers?: OrganizerSummaryV1[];
-  /** U4: the person's active cards, for "Parcelar no cartão" (BR17.1). */
+  /**
+   * U4: the cards for "Parcelar no cartão" (BR17.1). Intent 261206, U5 (R9, BR3.1): the cards the
+   * person uses, her own and the shared ones, not archived, also for a purchase without
+   * installments.
+   */
   cards?: CardV1[];
   /** U5: the BalanceCard of the month, read in the same transaction (F1, BR19.1, NFR1.17). */
   balance?: MonthSummary;
@@ -292,7 +308,10 @@ export async function forwardMonthOf(
 }
 
 /** The ports the home reads (servicesFor in production, the in-memory doubles in unit tests). */
-export type HomeServices = Pick<Services, "account" | "organizers" | "categories" | "ledger">;
+export type HomeServices = Pick<
+  Services,
+  "account" | "organizers" | "categories" | "ledger" | "cards"
+>;
 
 /**
  * Everything the home reads in one transaction; the categories still in the default order. The
@@ -328,7 +347,7 @@ export async function readHomeWith(
     await services.ledger.listMonthExpenses(organizer.organizerId, month, {
       limit: MONTH_PAGE_SIZE,
     }),
-    await services.account.listMyCards(),
+    await services.cards.listMyCards(),
     await readMonthSummary({ ledger: services.ledger }, organizer.organizerId, month),
   ];
   if (!categories.ok) return categories;
@@ -344,7 +363,7 @@ export async function readHomeWith(
     lastMonth,
     ...(balance.ok ? { balance: balance.value } : {}),
     categories: categories.value,
-    cards: cards.ok ? cards.value : [],
+    cards: cards.ok ? cards.value.filter((card) => !card.archived) : [],
     page: { items, nextCursor: list.value.nextCursor },
     organizers: organizers.ok ? organizers.value : [organizer],
   });

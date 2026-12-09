@@ -23,6 +23,10 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "installments.tooSmall": "Cada parcela precisa ter pelo menos R$ 0,01",
   "installments.expenseOnly": "Só saídas podem ser parceladas",
   "installments.notRecurring": "Um parcelado não se repete todo mês",
+  // Intent 261206, U5 (F7, F9, BR3.1): the card of a purchase without installments.
+  "card.unusable": "Este cartão não está disponível para você. Escolha outro.",
+  "card.notRecurring": "Um gasto que se repete todo mês não vai no cartão",
+  "card.invalid": "Escolha um cartão da lista",
   "transaction.not_found": "Este lançamento não existe mais.",
   "transaction.isInstallment": "Edite a compra parcelada inteira.",
   "series.monthBefore": "Escolha um mês a partir do início do recorrente",
@@ -122,6 +126,15 @@ export const CARD_MESSAGES: Record<string, string> = {
   "card.closingDay": "Informe um dia entre 1 e 31",
   "card.not_found": "Não encontrado.",
   input: "Confira os dados e tente de novo.",
+  // Intent 261206, U5 (F4 to F6, F11, F12; BR2.1 to BR6.6). Never a value, a name or a person in
+  // a message: what the person may not see stays "Não encontrado." (BR2.2).
+  "card.conflict": "Este cartão já tem um convite ou um compartilhamento.",
+  "card.invalid": "Não foi possível concluir o pedido. Recarregue a página e tente de novo.",
+  "amount.invalid": "Informe um valor entre R$ 0,01 e R$ 99.999.999,99",
+  "date.future": "A data não pode ser depois de hoje",
+  "idempotency.mismatch": "Este envio já foi feito com outros dados. Recarregue a página.",
+  "invoice_payment.not_found": "Não encontrado.",
+  "invoice_transfer.not_found": "Não encontrado.",
 };
 
 export const CARD_TOASTS = {
@@ -129,6 +142,17 @@ export const CARD_TOASTS = {
   updated: "Cartão alterado.",
   archived: "Cartão arquivado.",
   restored: "Cartão restaurado.",
+  // Intent 261206, U5.
+  invited: "Convite enviado.",
+  accepted: "Convite aceito.",
+  refused: "Convite recusado.",
+  cancelled: "Convite cancelado.",
+  ended: "Compartilhamento encerrado.",
+  left: "Você saiu do cartão.",
+  paid: "Pagamento registrado.",
+  paymentDeleted: "Pagamento apagado.",
+  transferred: "Repasse registrado.",
+  transferDeleted: "Repasse apagado.",
 } as const;
 
 export function cardMessage(reason: string): string {

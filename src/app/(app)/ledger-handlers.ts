@@ -43,6 +43,8 @@ const editInput = target.extend({
   description: z.string().max(1_000).nullable(),
   scope: scope.optional(),
   ownership: ownershipSchema.optional(),
+  // Intent 261206, U5 (F9): absent keeps the card, null takes it off.
+  cardId: z.uuid().nullable().optional(),
 });
 const purchaseInput = z.object({
   organizerId: z.uuid(),

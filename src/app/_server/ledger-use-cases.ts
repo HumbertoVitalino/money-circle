@@ -1,16 +1,8 @@
-// Composition of the U4 ledger and card use cases for the screens (server only). Every call opens
-// the person's transaction (path 1) and builds the repositories and ports over that `tx`
-// (servicesFor), so each action writes everything or nothing (NFR9.18).
-import {
-  archiveCard,
-  type CardDeps,
-  type CardItem,
-  createCard,
-  listCards,
-  restoreCard,
-  updateCard,
-} from "@/account/application/manage-cards";
-import type { CardV1 } from "@/account/contracts/account-port.v1";
+// Composition of the U4 ledger use cases for the screens (server only). Every call opens the
+// person's transaction (path 1) and builds the repositories and ports over that `tx`
+// (servicesFor), so each action writes everything or nothing (NFR9.18). Intent 261206, U5: the
+// card use cases moved to card-use-cases.ts, over CardsPortV1.
+import type { CardV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
 import {
   type AnswerConfirmationInput,
@@ -132,9 +124,9 @@ export interface EditScreenData {
   categories: CategoryNameV1[];
   /** "Registrado por Ana" in shared organizers; null in Pessoal. */
   author: string | null;
-  /** The card's name, only when the purchase's card is the caller's own (NFR3.18). */
+  /** The card's name, only when the caller reads the card (U5: owner or active guest, NFR2.30). */
   cardName: string | null;
-  /** The caller's active cards, to swap the card of a purchase (BR17.6). */
+  /** The cards the caller uses, not archived, to swap the card of a purchase (BR17.6; U5 F9). */
   cards: CardV1[];
   /** Intent 261206, U3: "de quem é" with names and the viewer; null in Pessoal. */
   ownership: RowOwnershipV1 | null;
@@ -174,11 +166,15 @@ export function loadEditFor(
       categories.push(current);
     }
     const [item] = await toItems(services, organizer.organizerId, [editable.value.transaction]);
-    const cards = await services.account.listMyCards();
-    const purchaseCard =
-      editable.value.type === "installment" && editable.value.purchase.cardId
-        ? await services.cards.findById(editable.value.purchase.cardId)
-        : null;
+    // Intent 261206, U5: the cards the person uses (her own and the shared ones); the name of the
+    // purchase's card only when she reads it (NFR2.30).
+    const cards = await services.cards.listMyCards();
+    const mine = cards.ok ? cards.value : [];
+    const cardId =
+      editable.value.type === "installment"
+        ? editable.value.purchase.cardId
+        : (editable.value.transaction.card?.cardId ?? null);
+    const purchaseCard = cardId ? mine.find((card) => card.cardId === cardId) : undefined;
     return ok({
       organizer,
       editable: editable.value,
@@ -186,7 +182,7 @@ export function loadEditFor(
       categories,
       author: item?.author ?? null,
       cardName: purchaseCard?.name ?? null,
-      cards: cards.ok ? cards.value : [],
+      cards: mine.filter((card) => !card.archived),
       ownership: item?.ownership ?? null,
       people: await peopleOf(services, organizer.organizerId),
     });
@@ -301,43 +297,4 @@ export function endRecurringFor(
       series: services.series,
     }),
   );
-}
-
-// --- Cards (T9) ---------------------------------------------------------------------------
-
-function cardDeps(personId: string, services: Services): CardDeps {
-  return { personId, cards: services.cards };
-}
-
-/** F6.1: the person's cards, active first. */
-export function loadCardsFor(session: PersonSession): Promise<Result<CardItem[]>> {
-  return run(session, (services) => listCards(cardDeps(session.personId, services)));
-}
-
-export function createCardFor(
-  session: PersonSession,
-  input: { name: string; closingDay: number },
-): Promise<Result<CardItem>> {
-  return run(session, (services) => createCard(input, cardDeps(session.personId, services)));
-}
-
-export function updateCardFor(
-  session: PersonSession,
-  input: { cardId: string; name: string; closingDay: number },
-): Promise<Result<CardItem>> {
-  return run(session, (services) => updateCard(input, cardDeps(session.personId, services)));
-}
-
-export function archiveCardFor(
-  session: PersonSession,
-  input: { cardId: string },
-): Promise<Result<CardItem>> {
-  return run(session, (services) => archiveCard(input, cardDeps(session.personId, services)));
-}
-
-export function restoreCardFor(
-  session: PersonSession,
-  input: { cardId: string },
-): Promise<Result<CardItem>> {
-  return run(session, (services) => restoreCard(input, cardDeps(session.personId, services)));
 }

@@ -516,6 +516,89 @@ describe("structured log (NFR13.1, BR5.2)", () => {
     }
   });
 
+  it("keeps the codes of intent 261206 U5 with their fields, never an amount, a card or person name or a person id (NFR7.22, NFR7.23)", () => {
+    const CARD = "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    for (const route of [
+      "card.create",
+      "card.update",
+      "card.archive",
+      "card.restore",
+      "card_share.invite",
+      "card_share.answer",
+      "card_share.cancel",
+      "card_share.end",
+      "card_share.auto_end",
+      "invoice.read",
+      "invoice.sum_mismatch",
+      "invoice_payment.record",
+      "invoice_payment.delete",
+      "invoice_transfer.record",
+      "invoice_transfer.delete",
+    ]) {
+      expect(sanitizeLogEntry({ route }).route).toBe(route);
+    }
+    expect(sanitizeLogEntry({ route: "card_share.Nubank" }).route).toBe("unknown");
+    const { lines, sink } = capture();
+    writeLog(
+      {
+        ts: "2026-12-09T15:00:00.000Z",
+        level: "info",
+        correlationId: CORRELATION,
+        route: "invoice_payment.record",
+        outcome: "ok",
+        durationMs: 80,
+        cardId: CARD,
+        month: "2026-12",
+        replayed: true,
+        amountCents: 120_000,
+        cardName: "Nubank da Ana",
+        guestPersonId: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+        ownerLabel: "Ana",
+      },
+      sink,
+    );
+    expect(JSON.parse(lines[0]!)).toEqual({
+      ts: "2026-12-09T15:00:00.000Z",
+      level: "info",
+      correlationId: CORRELATION,
+      route: "invoice_payment.record",
+      outcome: "ok",
+      durationMs: 80,
+      cardId: CARD,
+      month: "2026-12",
+      replayed: true,
+    });
+    expect(sanitizeLogEntry({ route: "card_share.answer", cardId: CARD, accepted: false })).toEqual(
+      expect.objectContaining({ cardId: CARD, accepted: false }),
+    );
+    expect(
+      sanitizeLogEntry({ route: "card_share.auto_end", endReason: "no-shared-organizer" })
+        .endReason,
+    ).toBe("no-shared-organizer");
+    expect(
+      sanitizeLogEntry({
+        route: "invoice.sum_mismatch",
+        level: "error",
+        cardId: CARD,
+        month: "2026-12",
+      }),
+    ).toEqual(expect.objectContaining({ level: "error", cardId: CARD, month: "2026-12" }));
+  });
+
+  it("drops a U5 field with the wrong shape or on another code", () => {
+    const CARD = "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    const line = (input: Record<string, unknown>) => sanitizeLogEntry(input);
+    expect(line({ route: "card.create", cardId: "Nubank" }).cardId).toBeUndefined();
+    expect(line({ route: "transaction.record", cardId: CARD }).cardId).toBeUndefined();
+    expect(line({ route: "invoice.read", month: "dezembro" }).month).toBeUndefined();
+    expect(line({ route: "transaction.record", month: "2026-12" }).month).toBeUndefined();
+    expect(line({ route: "card_share.invite", accepted: true }).accepted).toBeUndefined();
+    expect(line({ route: "card_share.answer", accepted: "sim" }).accepted).toBeUndefined();
+    expect(line({ route: "invoice.read", replayed: true }).replayed).toBeUndefined();
+    expect(line({ route: "card_share.end", endReason: "Ana saiu" }).endReason).toBeUndefined();
+    expect(line({ route: "card_share.cancel", endReason: "guest-left" }).endReason).toBeUndefined();
+  });
+
   it("keeps the U7 auth, policy and account codes, never an email, a name, an id, a code or a link (NFR13.15, BR21.20)", () => {
     for (const route of [
       "auth.google",

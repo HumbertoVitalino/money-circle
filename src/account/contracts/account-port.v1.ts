@@ -9,18 +9,12 @@ export interface CurrentPersonV1 {
   verifiedEmail: string; // never logged (NFR13)
 }
 
-export interface CardV1 {
-  cardId: string;
-  name: string;
-  closingDay: number; // 1..31
-}
-
+/**
+ * Intent 261206, U5 (contract 4): listMyCards and getCardClosingDay moved to CardsPortV1, with
+ * the cards; the V1 keeps exactly the operations of the V2.
+ */
 export interface AccountPortV1 {
   getCurrentPerson(): Promise<Result<CurrentPersonV1>>;
-  /** U4. Only the caller's own cards. */
-  listMyCards(): Promise<Result<CardV1[]>>;
-  /** U4. NOT_FOUND when the card is not the caller's. */
-  getCardClosingDay(cardId: string): Promise<Result<{ closingDay: number }>>;
   /**
    * Intent 261206, U4 (BR2.1; additive, the V2 inherits it): when the caller chose "Fazer depois"
    * on the welcome, as ISO 8601; null while she has not.

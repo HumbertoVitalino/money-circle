@@ -32,6 +32,7 @@ import {
   BalanceBlock,
   BLOCK_MESSAGES,
   BlockSection,
+  CardsBlock,
   CategoriesBlock,
   ExpensesBlock,
   OrganizersBlock,
@@ -97,6 +98,13 @@ export default async function PanelPage({
         <BlockErrorBoundary message={BLOCK_MESSAGES.pending} block="pending">
           <Suspense fallback={null}>
             <PendingBlock {...block} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        {/* Intent 261206, U5 (NFR1.53): the cards in their own Suspense and boundary. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.cards} block="cards">
+          <Suspense fallback={null}>
+            <CardsBlock session={block.session} />
           </Suspense>
         </BlockErrorBoundary>
 

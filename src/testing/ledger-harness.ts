@@ -4,6 +4,7 @@
 // dependencies of each person over the in-memory repositories, with an injected clock. Used only
 // by tests.
 import { createAccountPort } from "@/account/application/account-port";
+import { createCardsPort } from "@/cards/application/cards-port";
 import { createCategoriesPort } from "@/categories/application/categories-port";
 import { createLedgerPort } from "@/ledger/application/ledger-port";
 import type { LedgerDeps } from "@/ledger/application/record-transaction";
@@ -35,7 +36,16 @@ function buildDeps(store: InMemoryStore, personId: string) {
     memberships: repos.memberships,
   });
   const categories = createCategoriesPort({ organizers, categories: repos.categories });
-  const account = createAccountPort({ personId, profiles: repos.profiles, cards: repos.cards });
+  const account = createAccountPort({ personId, profiles: repos.profiles });
+  // Intent 261206, U5: the cards are the Cards module's (CardsPortV1).
+  const cards = createCardsPort({
+    personId,
+    cards: repos.cards,
+    shares: repos.cardShares,
+    invoices: repos.invoices,
+    records: repos.invoiceRecords,
+    now: store.now,
+  });
   const ensured: { written: number }[] = [];
   const ledger = createLedgerPort({
     organizers,
@@ -50,10 +60,10 @@ function buildDeps(store: InMemoryStore, personId: string) {
     transactions: repos.transactions,
     series: repos.series,
     purchases: repos.purchases,
-    account,
+    cards,
     now: store.now,
   };
-  return { repos, organizers, categories, account, ledger, ensured, deps };
+  return { repos, organizers, categories, account, cards, ledger, ensured, deps };
 }
 
 export async function createLedgerWorld(now = "2026-11-20T15:00:00.000Z"): Promise<LedgerWorld> {
@@ -117,4 +127,18 @@ export async function addCard(
     closingDay: input.closingDay ?? 5,
   });
   return card.cardId;
+}
+
+/**
+ * Intent 261206, U5: an active share of `cardId` from its owner to `guestId` (both must share a
+ * shared organizer), through the in-memory functions: invited, then accepted.
+ */
+export async function shareCard(
+  world: LedgerWorld,
+  ownerId: string,
+  cardId: string,
+  guestId: string,
+): Promise<void> {
+  await inMemoryRepositories(world.store, ownerId).cardShares.invite(cardId, guestId);
+  await inMemoryRepositories(world.store, guestId).cardShares.answer(cardId, true);
 }

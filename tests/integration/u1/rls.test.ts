@@ -47,6 +47,11 @@ const READ_ONLY_APP_TABLES = [
   "balance_month_summary",
   "balance_month_organizer",
   "balance_dirty_log",
+  // Intent 261206, U5: read by the owner and the guest, written only by the restricted functions
+  // (tests/integration/u5-cards/rls.test.ts).
+  "card_share",
+  "invoice_payment",
+  "invoice_transfer",
 ] as const;
 // U4 lets active members change and delete transactions (BR14.5, BR14.6, FR6.4).
 const TABLES_WITHOUT_DELETE = APP_TABLES.filter((table) => table !== "transaction");

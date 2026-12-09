@@ -50,6 +50,10 @@ export async function arrangeBalanceVolume(
       "reference.expenses": String(size.expenses),
       "reference.personal": String(size.personal),
       "reference.background": String(size.background),
+      // Intent 261206, U5 (NFR2.34 (3)): the generator writes installment rows, which only the
+      // mark of app.write_installments lets through; the migration owner sets it as that function
+      // does, and the card trigger copies the purchase's card (step 2).
+      "app.installments_write": "on",
     };
     for (const [key, value] of Object.entries(settings)) {
       await tx`select set_config(${key}, ${value}, true)`;

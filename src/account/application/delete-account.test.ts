@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DELETION_REASONS } from "@/account/domain/account-deletion";
-import { onAccountDeleted as deleteCards } from "@/account/application/on-account-deleted";
+import { onAccountDeleted as deleteCards } from "@/cards/application/on-account-deleted";
 import { onAccountDeleted } from "@/organizers/application/on-account-deleted";
 import type { DomainEventV1 } from "@/platform/events/events.v1";
 import { activateInMemory } from "@/testing/activation-harness";
