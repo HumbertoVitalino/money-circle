@@ -16,3 +16,6 @@ f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/app/(app)/perfil/rendimentos/income
 f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/domain/one-off.test.ts:generic-api-key:11
 f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.test.tsx:generic-api-key:16
 f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/application/month-income.test.ts:generic-api-key:14
+# Reviewed by hand on 2026-12-09 (PR #11, U5): the same kind, a made-up UUID used as the
+# idempotency key of the card handler tests. Not a credential.
+829bfecceb99ca660d9c96a480e452c5128fa382:src/app/(app)/cartoes/card-handlers.test.ts:generic-api-key:55
