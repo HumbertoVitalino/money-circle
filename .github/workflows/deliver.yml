@@ -166,6 +166,11 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    # Intent 261206, U5 (NFR1.52 (1)): the invoice of "Cartão (referência)" the Lighthouse of
+    # conferir measures. Identifiers only, never a secret.
+    outputs:
+      card_id: ${{ steps.seed.outputs.card_id }}
+      invoice_month: ${{ steps.seed.outputs.invoice_month }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -175,6 +180,7 @@ jobs:
       - run: npm ci
 
       - name: Seed the fixed test account (pooler, session mode)
+        id: seed
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           HOMOLOGACAO_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -296,16 +302,28 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test --config=playwright.homologacao.config.ts
 
-      # Intent 261206, U4 (NFR1.40): the panel, where the person lands, with the seeded history.
-      - name: Lighthouse of the panel, mobile with simulated 4G, median of 3 (homologação, NFR1.1, NFR1.40)
+      # Intent 261206, U4 (NFR1.40): the panel, where the person lands, with the seeded history;
+      # U5 (NFR1.52 (1)): and the invoice of "Cartão (referência)" in one collection.
+      # lighthouse-landed.mjs checks that each run measured the page asked (never a return to
+      # /entrar, the same `mes`) and strips the cookie from the reports, before the assertion.
+      - name: Lighthouse of the panel and the invoice, mobile with simulated 4G, median of 3 (homologação, NFR1.1, NFR1.40, NFR1.52)
         if: github.ref_name == 'develop'
+        env:
+          CARD_ID: ${{ needs.seed.outputs.card_id }}
+          INVOICE_MONTH: ${{ needs.seed.outputs.invoice_month }}
         run: |
           set -euo pipefail
+          if [ -z "$CARD_ID" ] || [ -z "$INVOICE_MONTH" ]; then
+            echo "::error::A semente não informou o cartão de referência"; exit 1
+          fi
+          invoice="/cartoes/$CARD_ID/fatura?mes=$INVOICE_MONTH"
           cookie=$(cat coverage/homologacao/session-cookie.txt)
           echo "::add-mask::$cookie"
           headers=$(node -e 'console.log(JSON.stringify({Cookie: process.argv[1]}))' "$cookie")
-          npx --yes "$LHCI_CLI" collect --url="$APP_URL/painel" --numberOfRuns=3 \
-            --settings.extraHeaders="$headers" --settings.onlyCategories=performance
+          npx --yes "$LHCI_CLI" collect --url="$APP_URL/painel" --url="$APP_URL$invoice" \
+            --numberOfRuns=3 --settings.extraHeaders="$headers" \
+            --settings.onlyCategories=performance
+          node scripts/lighthouse-landed.mjs /painel "$invoice"
           npx --yes "$LHCI_CLI" assert \
             --assertions.largest-contentful-paint='["error",{"maxNumericValue":3000,"aggregationMethod":"median"}]'
 
@@ -315,4 +333,4 @@ jobs:
           if [ "${{ job.status }}" = "success" ]; then state=success; else state=failure; fi
           gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
             -f state="$state" -f context="$STATUS_CONTEXT" -f target_url="$APP_URL" \
-            -f description="Saúde, ponta a ponta e Lighthouse"
+            -f description="Saúde, ponta a ponta e Lighthouse do painel e da fatura"

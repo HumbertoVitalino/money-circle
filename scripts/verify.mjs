@@ -12,8 +12,9 @@ const stages = [
   { name: "integração", command: "npx vitest run --project integration" },
   { name: "ponta a ponta", command: "npx playwright test" },
   // Intent 261206, U4 (NFR1.40 (2)): the LCP of the panel with the reference volume, over the
-  // build of the end-to-end stage.
-  { name: "painel (Lighthouse)", command: "node scripts/lighthouse-dashboard.mjs" },
+  // build of the end-to-end stage; U5 (NFR1.52 (2)): and of the invoice, for the owner and the
+  // guest of the reference card.
+  { name: "painel e fatura (Lighthouse)", command: "node scripts/lighthouse-dashboard.mjs" },
   { name: "cobertura", command: "npx vitest run --coverage" },
 ];
 
