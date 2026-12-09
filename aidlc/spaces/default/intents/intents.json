@@ -14,5 +14,12 @@
     "scope": "feature",
     "status": "in-flight",
     "request": "6e15c529"
+  },
+  {
+    "uuid": "01a2582b-01ff-7cd3-89ce-c52d109fad2c",
+    "slug": "homologation-quick-wins",
+    "dirName": "261209-homologation-quick-wins",
+    "scope": "express",
+    "status": "in-flight"
   }
 ]
