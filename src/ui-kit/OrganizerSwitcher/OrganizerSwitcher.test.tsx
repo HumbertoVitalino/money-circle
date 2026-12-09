@@ -135,4 +135,35 @@ describe("OrganizerSwitcher", () => {
     expect(onCreate).toHaveBeenLastCalledWith("Casa");
     expect(screen.queryByTestId("create-organizer-dialog")).not.toBeInTheDocument();
   });
+
+  it("keeps the focus in the name field while the list closes, so no key typed there is lost", async () => {
+    setup({ organizers: [PESSOAL] });
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    await screen.findByRole("listbox");
+    await userEvent.keyboard("{Tab}");
+    expect(screen.getByTestId("create-organizer")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const input = await screen.findByTestId("organizer-name-input");
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(screen.getByTestId("organizer-switcher")).not.toHaveFocus();
+    await userEvent.keyboard("Casa");
+    expect(input).toHaveValue("Casa");
+  });
+
+  it("still gives the focus back to the switcher when the list closes without creating", async () => {
+    setup({ organizers: [PESSOAL] });
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    await userEvent.click(await screen.findByTestId("create-organizer"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("create-organizer-dialog")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("organizer-switcher")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    await screen.findByRole("listbox");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    expect(screen.getByTestId("organizer-switcher")).toHaveFocus();
+  });
 });

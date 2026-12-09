@@ -92,6 +92,7 @@ O teste ponta a ponta de homologação não cria conta nem lê email. Crie uma v
 4. **Nova versão dos termos ou da política** (`src/account/legal/`): quando a versão nova entra em vigor, toda conta volta para "Antes de começar", inclusive a de teste. Entre com ela e aceite de novo; senão a conferência de homologação falha.
 5. **Troca de senha** (por exemplo pelo "Esqueci minha senha"): atualize o segredo na mesma hora, com `gh secret set E2E_TEST_PASSWORD --env homologacao`. Com o segredo antigo, a conferência fica parada em `/entrar`.
 6. **Limpeza:** para zerar os lançamentos acumulados, apague o usuário e repita estes passos.
+7. **"Cartão (referência)"** (intenção 261206, U5): o trabalho `semear` do `deliver.yml` (`scripts/seed-dashboard-reference.mjs`) mantém na conta de teste um cartão com esse nome, fechamento no dia 25, sem convidada, com cerca de 50 compras à vista na fatura do mês de ontem (`app.invoice_month(ontem, 25)`), espalhadas pelos três organizadores de referência e pelo Pessoal. Ele passa o identificador do cartão e o mês da fatura ao `conferir`, que mede a fatura com o Lighthouse junto com o painel. Nada a configurar: o passo é idempotente e não usa segredo novo. Não arquive nem renomeie esse cartão; se isso acontecer, a próxima semente cria outro com o mesmo nome. Depois de uma limpeza (passo 6), ele volta sozinho na próxima entrega.
 
 ## 6. Provedor de email
 

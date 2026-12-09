@@ -903,9 +903,52 @@ export const transaction = appSchema.table(
     splitMode: text("split_mode", { enum: SPLIT_MODES }),
     // U3 (entities.md): "de quem é" and the confirmation; empty in Pessoal.
     ...ownershipColumns(),
+    // Intent 261206, U5 (contract 12): the card also on a purchase without installments, the
+    // closing day used and the invoice month. Emptied only when the card's owner deletes her
+    // account; the closing day and the month stay (BR3.6). All three are written only by the
+    // trigger app.transaction_card_guard (NFR2.34).
+    cardId: uuid("card_id").references(() => card.id, { onDelete: "set null" }),
+    closingDayUsed: integer("closing_day_used"),
+    invoiceMonth: text("invoice_month"),
+    // U5 (Q1 of the NFR design, NFR1.51): the month the expense counts in, the first day of the
+    // invoice month or of the month of occurred_on. Written by the same trigger, step (7).
+    // The application never computes it: an insert sends null and the trigger fills it before the
+    // NOT NULL check (a runtime default only; the column has no default in the database).
+    countingMonth: date("counting_month", { mode: "string" })
+      .notNull()
+      .$defaultFn(() => sql`null`),
   },
   (t) => [
     ...ownershipConstraints("transaction", t),
+    // U5 (entities.md, Expense): the closing day and the month exist together; a card needs both.
+    check(
+      "transaction_closing_day_range",
+      sql`${t.closingDayUsed} is null or ${t.closingDayUsed} between 1 and 31`,
+    ),
+    check(
+      "transaction_invoice_month_format",
+      sql`${t.invoiceMonth} is null or ${t.invoiceMonth} ~ ${MONTH_FORMAT}`,
+    ),
+    check(
+      "transaction_closing_day_with_invoice_month",
+      sql`(${t.closingDayUsed} is null) = (${t.invoiceMonth} is null)`,
+    ),
+    check(
+      "transaction_card_with_closing_day",
+      sql`${t.cardId} is null or ${t.closingDayUsed} is not null`,
+    ),
+    // U5 (NFR1.51): the month readers by counting month, then by date inside the month.
+    index("transaction_counting_month_list_idx").on(
+      t.organizerId,
+      t.countingMonth,
+      t.occurredOn.desc(),
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    // U5 (NFR1.47, NFR1.54): the purchases of one card and invoice month.
+    index("transaction_card_month_idx")
+      .on(t.cardId, t.invoiceMonth)
+      .where(sql`${t.cardId} is not null`),
     check(
       "transaction_split_mode_valid",
       sql`${t.splitMode} is null or (${t.splitMode} in ('split', 'individual') and ${t.kind} = 'expense')`,
@@ -986,6 +1029,143 @@ export const transaction = appSchema.table(
       t.kind,
       t.categoryId,
     ),
+  ],
+);
+
+// --- Cards (intent 261206, U5; ADR-013) ----------------------------------------------------
+//
+// The card moves from Account to Cards with the table unchanged (`card` above). The share, the
+// payment and the transfer are new. Row Level Security (forced), the SELECT-only privileges, the
+// restricted functions that are the only write path and the triggers are in the hand-written part
+// of the u5_shared_cards migration (security-design.md, NFR2.29 to NFR2.36). Amounts are integer
+// cents (bigint), never floating point.
+
+/** BR3.3: the share's states; refused, cancelled and ended never change again (BR2.3 to BR2.5). */
+export const CARD_SHARE_STATUSES = ["invited", "active", "refused", "cancelled", "ended"] as const;
+export const CARD_SHARE_END_REASONS = [
+  "owner-stopped",
+  "guest-left",
+  "no-shared-organizer",
+  "account-deleted",
+] as const;
+
+/** BR5.1, BR6.3: R$ 99.999.999,99, the largest payment or transfer. */
+export const MAX_INVOICE_RECORD_CENTS = 9_999_999_999;
+
+const CARD_SHARE_STATUS_LIST = sql.raw(CARD_SHARE_STATUSES.map((v) => `'${v}'`).join(", "));
+const CARD_SHARE_END_REASON_LIST = sql.raw(CARD_SHARE_END_REASONS.map((v) => `'${v}'`).join(", "));
+
+/**
+ * CardShare (U5 entities.md; BR2.1 to BR2.6; NFR2.29): the invitation and the share of a card.
+ * `owner_person_id` lets the policy read only its own columns (NFR2.30). The guest is emptied only
+ * by her account deletion, which ends the share (BR8.2). At most one invited or active share per
+ * card, even with two invitations at once (card_share_open_uidx; BR2.2, NFR3.38).
+ */
+export const cardShare = appSchema.table(
+  "card_share",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    ownerPersonId: uuid("owner_person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    guestPersonId: uuid("guest_person_id").references(() => userProfile.personId),
+    status: text("status", { enum: CARD_SHARE_STATUSES }).notNull().default("invited"),
+    endReason: text("end_reason", { enum: CARD_SHARE_END_REASONS }),
+    invitedAt: timestamp("invited_at", { withTimezone: true }).notNull().defaultNow(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("card_share_status_valid", sql`${t.status} in (${CARD_SHARE_STATUS_LIST})`),
+    check(
+      "card_share_end_reason_valid",
+      sql`${t.endReason} is null or ${t.endReason} in (${CARD_SHARE_END_REASON_LIST})`,
+    ),
+    check(
+      "card_share_ended_iff_reason",
+      sql`(${t.status} = 'ended') = (${t.endReason} is not null and ${t.endedAt} is not null)`,
+    ),
+    check(
+      "card_share_guest_not_owner",
+      sql`${t.guestPersonId} is distinct from ${t.ownerPersonId}`,
+    ),
+    check(
+      "card_share_guest_required",
+      sql`${t.guestPersonId} is not null or ${t.status} = 'ended'`,
+    ),
+    uniqueIndex("card_share_open_uidx")
+      .on(t.cardId)
+      .where(sql`${t.status} in ('invited', 'active')`),
+    // NFR1.55: the shares of one person, as guest and as owner.
+    index("card_share_guest_idx").on(t.guestPersonId, t.status),
+    index("card_share_owner_idx").on(t.ownerPersonId, t.status),
+  ],
+);
+
+/**
+ * InvoicePayment (U5 entities.md; BR5.1 to BR5.4; NFR2.32): a payment of the invoice to the bank,
+ * recorded by the card's owner. Never changes anyone's balance (BR7.1). No edition: deleting and
+ * recording again (Q3). The key repeats the same send without writing twice (NFR3.37).
+ */
+export const invoicePayment = appSchema.table(
+  "invoice_payment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    invoiceMonth: text("invoice_month").notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    recordedByPersonId: uuid("recorded_by_person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("invoice_payment_month_format", sql`${t.invoiceMonth} ~ ${MONTH_FORMAT}`),
+    check(
+      "invoice_payment_amount_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_INVOICE_RECORD_CENTS))}`,
+    ),
+    unique("invoice_payment_recorder_idempotency_key").on(t.recordedByPersonId, t.idempotencyKey),
+    index("invoice_payment_card_month_idx").on(t.cardId, t.invoiceMonth),
+  ],
+);
+
+/**
+ * InvoiceTransfer (U5 entities.md; BR6.3 to BR6.6; NFR2.33): a transfer from the guest to the
+ * owner for her part of the invoice, recorded by either of them, always tied to the guest of the
+ * active share. The two person columns are emptied by an account deletion (BR8.2).
+ */
+export const invoiceTransfer = appSchema.table(
+  "invoice_transfer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    invoiceMonth: text("invoice_month").notNull(),
+    guestPersonId: uuid("guest_person_id").references(() => userProfile.personId),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    transferredOn: date("transferred_on", { mode: "string" }).notNull(),
+    recordedByPersonId: uuid("recorded_by_person_id").references(() => userProfile.personId),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("invoice_transfer_month_format", sql`${t.invoiceMonth} ~ ${MONTH_FORMAT}`),
+    check(
+      "invoice_transfer_amount_range",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_INVOICE_RECORD_CENTS))}`,
+    ),
+    unique("invoice_transfer_recorder_idempotency_key").on(t.recordedByPersonId, t.idempotencyKey),
+    index("invoice_transfer_card_month_idx").on(t.cardId, t.invoiceMonth),
+    index("invoice_transfer_card_month_guest_idx").on(t.cardId, t.invoiceMonth, t.guestPersonId),
   ],
 );
 

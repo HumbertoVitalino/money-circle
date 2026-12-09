@@ -110,6 +110,98 @@ As marcas (`app.balance_dirty_log`) só são acrescentadas: nunca atualize nem a
 
 Para recalcular todo mundo (depois de corrigir uma regra do cálculo, por exemplo), rode o mesmo sem o filtro de pessoa: `delete from app.balance_month_summary;` e `insert into app.balance_dirty_log (person_id, from_month) select person_id, null from app.user_profile;`. A primeira abertura do painel de cada pessoa depois disso é mais lenta (o cálculo de todos os meses), e as seguintes voltam ao normal. O patrimônio informado (`app.starting_wealth`) nunca é apagado para isso.
 
+## Cartões compartilhados (U5)
+
+A migração dos cartões compartilhados (intenção 261206, U5: `20261209091739_u5_shared_cards.sql`) acrescenta as tabelas `app.card_share` (convites e compartilhamentos), `app.invoice_payment` (pagamentos da fatura) e `app.invoice_transfer` (repasses da convidada ao dono), todas com Row Level Security ligado e forçado; as colunas de cartão de `app.transaction` e das compras parceladas; a coluna `app.transaction.counting_month` (o mês em que um lançamento conta: o mês da fatura, numa compra no cartão, ou o mês da data), preenchida pela própria migração; as funções novas do convite, da resposta, do fim, da fatura, do pagamento e do repasse; corpos novos, com as mesmas assinaturas e privilégios, para as funções de soma e de exclusão de conta; e os gatilhos do cartão. Ela não apaga nem renomeia nada, e nenhuma coluna existente muda de valor (NFR10.10).
+
+| Mudança                                  | Como voltar                                                                                                                                                                                                              | Depois                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Código de U5 (Vercel)                    | Produção: Instant Rollback, como em "Voltar o código (Vercel)". Homologação: apontar o endereço fixo para a publicação anterior, como o `deliver.yml` faz ao publicar (abaixo). Nos dois, conferir `/api/saude` e entrar | Rodar o passo SQL dos resumos (abaixo). Abrir o pull request de correção para `develop`  |
+| Migração de U5                           | Não é revertida. Nada de apagar tabelas, colunas, funções, políticas ou gatilhos à mão: o código anterior depende do gatilho do cartão para preencher `counting_month`                                                   | Uma migração nova corrige, compatível com o código atual e o anterior, pelo fluxo normal |
+| Semente do cartão                        | Nada a desfazer: os dados ficam na conta de teste de homologação, e a semente é idempotente                                                                                                                              | Se falhar, corrigir e rodar o fluxo de novo (Actions → deliver → Re-run)                 |
+| Lighthouse da fatura e etapa do `verify` | São código: voltam por pull request, como qualquer mudança. A saída de emergência do `deliver.yml` só pula a conferência do Auth, não a do Lighthouse                                                                    | —                                                                                        |
+| Registrador e documentos                 | Vão e voltam com o código                                                                                                                                                                                                | —                                                                                        |
+
+**O que muda para as pessoas enquanto o código anterior está no ar:**
+
+- as compras à vista no cartão aparecem nas listas do mês da data, sem o cartão, enquanto as somas do banco (Divisão e saldo) as contam no mês da fatura;
+- a convidada não vê os cartões compartilhados nem as faturas; os dados ficam guardados e voltam a aparecer com U5;
+- uma saída de organizador não encerra os compartilhamentos;
+- quem é ou foi convidada em algum `card_share`, ou lançou um repasse, não consegue excluir a conta: a exclusão falha inteira (nada é apagado pela metade) e volta a funcionar quando U5 é publicada de novo.
+
+Por isso a volta atrás deve ser curta.
+
+**Voltar o código em homologação.** O endereço fixo de homologação é um alias que o `deliver.yml` aponta para cada publicação nova. Para voltar, aponte-o de novo para a publicação anterior (o endereço `https://…vercel.app` dela está em Deployments na Vercel ou no registro do passo "publicar" do `deliver.yml`), com o token da Vercel na sua máquina:
+
+```sh
+npx --yes vercel@68.0.0 alias set <endereço da publicação anterior> orcabeto-homologacao.vercel.app --token="$VERCEL_TOKEN"
+curl -fsS https://orcabeto-homologacao.vercel.app/api/saude
+```
+
+A saúde deve responder `{"status":"ok"}`; depois entre com a conta de teste. Em produção, a volta é o Instant Rollback, seguido da mesma conferência no domínio de produção.
+
+**Passo SQL dos resumos (NFR10.11).** Rode como o dono do banco, numa transação só, logo depois de voltar o código e de novo logo depois de publicar U5 outra vez. É o procedimento "Apagar o resumo guardado de uma pessoa", acima, para as pessoas de organizadores com alguma compra cujo mês da fatura difere do mês da data:
+
+```sql
+begin;
+create temp table u5_people on commit drop as
+  select distinct x.person_id from app.transaction t
+  join (select organizer_id, person_id from app.membership where person_id is not null
+        union select organizer_id, person_id from app.membership_exit) x
+    on x.organizer_id = t.organizer_id
+  where t.counting_month <> date_trunc('month', t.occurred_on)::date;
+delete from app.balance_month_summary s using u5_people p where s.person_id = p.person_id;
+insert into app.balance_dirty_log (person_id, from_month) select person_id, null from u5_people;
+commit;
+```
+
+Nada se perde: a próxima abertura do painel de cada uma calcula tudo de novo e grava o resumo.
+
+**Compartilhamentos depois de publicar U5 de novo.** Rode, como o dono do banco e só em leitura, a conferência dos compartilhamentos (a mesma de `observabilidade.md`, "Cartões, fatura, pagamento e repasse"):
+
+```sql
+select s.status, count(*) as compartilhamentos
+from app.card_share s
+where s.status in ('invited', 'active')
+  and not exists (
+    select 1
+    from app.membership a
+    join app.membership b on b.organizer_id = a.organizer_id
+    join app.organizer o on o.id = a.organizer_id
+    where o.kind = 'shared'
+      and a.person_id = s.owner_person_id and a.status = 'active'
+      and b.person_id = s.guest_person_id and b.status = 'active')
+group by s.status;
+```
+
+Se ela achar algum, a correção é uma migração nova em `supabase/migrations/` (nunca um SQL rodado à mão), que roda como `postgres` pelo `supabase db push` e segue o fluxo normal. Ela faz o mesmo que o fim automático:
+
+```sql
+-- Ends the card shares whose two people no longer share an active shared organizer, as
+-- app.cards_on_membership_ended does (left behind by a rollback of the code of U5).
+with orphan as (
+  select s.id, s.status
+  from app.card_share s
+  where s.status in ('invited', 'active')
+    and not exists (
+      select 1
+      from app.membership a
+      join app.membership b on b.organizer_id = a.organizer_id
+      join app.organizer o on o.id = a.organizer_id
+      where o.kind = 'shared'
+        and a.person_id = s.owner_person_id and a.status = 'active'
+        and b.person_id = s.guest_person_id and b.status = 'active')
+)
+update app.card_share s
+set status = case when o.status = 'active' then 'ended' else 'cancelled' end,
+    end_reason = case when o.status = 'active' then 'no-shared-organizer' end,
+    ended_at = case when o.status = 'active' then now() end
+from orphan o
+where s.id = o.id;
+```
+
+A conferência precisa dar zero em homologação antes da promoção para `main`.
+
 ## Exclusão de conta
 
 A exclusão de conta não tem volta por desenho. Uma restauração de backup é sempre seguida de `ops:redelete` (`backup.md`), para não trazer de volta quem se excluiu.

@@ -14,7 +14,7 @@ import {
   type PendingOutcome,
 } from "@/ui-kit/PendingList/PendingList";
 import type { ActionResult } from "../app-handlers";
-import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
+import { APP_MESSAGES, CARD_TOASTS, LEDGER_TOASTS } from "../messages";
 import { PanelLink } from "../PanelLink";
 
 /** BR6.6: the ledger answers at most 100 items per list. */
@@ -33,6 +33,8 @@ export interface PendingScreenProps {
   deleteAction: (input: ExpenseInput & { scope?: "only" | "forward" }) => Answer;
   deletePurchaseAction: (input: ExpenseInput) => Answer;
   switchAction: (input: { organizerId: string }) => Promise<ActionResult<void>>;
+  /** Intent 261206, U5 (F5): [Aceitar] and [Recusar] of a card invitation. */
+  answerCardInviteAction: (input: { cardId: string; answer: "accept" | "refuse" }) => Answer;
 }
 
 /** The item PendingList shows for one expense of the ledger. */
@@ -69,6 +71,7 @@ export function PendingScreen({
   deleteAction,
   deletePurchaseAction,
   switchAction,
+  answerCardInviteAction,
 }: PendingScreenProps) {
   const router = useRouter();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -114,6 +117,13 @@ export function PendingScreen({
           toConfirm={data.toConfirm.map(pendingItemOf)}
           refused={data.refused.map(pendingItemOf)}
           waiting={data.waiting}
+          cardInvites={data.cardInvites}
+          onAnswerCardInvite={(invite, answer) =>
+            run(
+              () => answerCardInviteAction({ cardId: invite.cardId, answer }),
+              answer === "accept" ? CARD_TOASTS.accepted : CARD_TOASTS.refused,
+            )
+          }
           truncated={{
             toConfirm: data.toConfirm.length >= PENDING_LIMIT,
             refused: data.refused.length >= PENDING_LIMIT,

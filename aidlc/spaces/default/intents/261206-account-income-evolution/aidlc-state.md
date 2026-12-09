@@ -44,11 +44,26 @@
 - **Construction Iteration**: unit-major
 - **Construction Execution**: serial
 
-- **Construction Verification Command**: npm run verify
+- **Construction Verification Command**: gh pr checks --watch --required --interval 60
 
 - **Unit Ownership**: solo
 
 - **Skeleton Stance**: on
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -170,7 +185,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-08T20:16:09Z
+- **Last Updated**: 2026-12-09T02:44:57Z
 
 - **Construction Autonomy Mode**: autonomous
 

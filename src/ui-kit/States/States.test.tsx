@@ -96,7 +96,7 @@ describe("extension points (contract 8)", () => {
         href: "/perfil/exportar",
       },
       // U4, in the order of mockups.md (T13)
-      { id: "cards", label: "Cartões", order: 30, href: "/perfil/cartoes" },
+      { id: "cards", label: "Cartões", order: 30, href: "/cartoes" },
       // U2
       { id: "categories", label: "Categorias", order: 40, href: "/perfil/categorias" },
       // U4

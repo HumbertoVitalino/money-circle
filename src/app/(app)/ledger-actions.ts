@@ -41,6 +41,8 @@ function changed<T>(result: ActionResult<T>): ActionResult<T> {
     revalidatePath("/perfil/recorrentes");
     // U6: a changed amount or mark changes the split total of the month.
     revalidatePath("/divisao");
+    // Intent 261206, U5 (F10): a purchase on a card changes its invoice and the list of cards.
+    revalidatePath("/cartoes", "layout");
     // Intent 261206, U4 (NFR9.1): the panel and the Pendências (confirm, refuse, "de quem é").
     revalidateBalance();
   }
@@ -63,6 +65,8 @@ export async function editTransactionAction(input: {
   description: string | null;
   scope?: "only" | "forward";
   ownership?: OwnershipChoice;
+  /** Intent 261206, U5 (F9): absent keeps the card, null takes it off. */
+  cardId?: string | null;
 }): Promise<ActionResult<TransactionItem>> {
   return changed(await handleEditTransaction(input, await deps()));
 }

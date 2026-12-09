@@ -57,7 +57,7 @@ test("T4, T6, T9 e T11 sem violação AA", async ({ page }) => {
   await expect(page.getByTestId("edit-screen")).toBeVisible();
   await expectNoViolations(page, "edição (T6)");
 
-  await page.goto("/perfil/cartoes");
+  await page.goto("/cartoes");
   await page.getByTestId("new-card-button").click();
   await expect(page.getByTestId("card-dialog")).toBeVisible();
   await expectNoViolations(page, "cartões com o cadastro aberto (T9)");
@@ -72,8 +72,8 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
   const account = await confirmedAccount("Beto");
   await signIn(page, account);
 
-  // A card first, with the keyboard (T9).
-  await page.goto("/perfil/cartoes");
+  // A card first, with the keyboard (T9; intent 261206, U5: R10 at /cartoes).
+  await page.goto("/cartoes");
   await tabUntil(page, "new-card-button");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("card-name-input")).toBeFocused();
@@ -95,6 +95,10 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
   await page.keyboard.press("Space");
   await tabUntil(page, "more-options");
   await page.keyboard.press("Enter");
+  // Intent 261206, U5 (R-03): the card list starts at "Sem cartão"; the arrow chooses Nubank.
+  await tabUntil(page, "record-card");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("record-card")).toHaveValue(/[0-9a-f-]{36}/);
   await tabUntil(page, "record-installments");
   await page.keyboard.press("Space");
   await tabUntil(page, "installment-count");

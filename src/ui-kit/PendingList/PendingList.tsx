@@ -65,6 +65,19 @@ export interface PendingListProps {
   panelHref?: string;
   /** Where the focus goes when the last item leaves. */
   focusTitle?: () => void;
+  /** Intent 261206, U5 (F5, BR2.3): the card invitations she received. */
+  cardInvites?: readonly CardInviteItem[];
+  onAnswerCardInvite?: (
+    invite: CardInviteItem,
+    answer: "accept" | "refuse",
+  ) => Promise<PendingOutcome>;
+}
+
+/** Intent 261206, U5: an invitation, with only what she already sees elsewhere (NFR2.29). */
+export interface CardInviteItem {
+  cardId: string;
+  cardName: string;
+  ownerLabel: string;
 }
 
 export const PENDING_EMPTY = "Nada esperando por você.";
@@ -135,7 +148,29 @@ export function PendingList(props: PendingListProps) {
 
   const visibleConfirm = toConfirm.filter((i) => !gone.has(i.transactionId));
   const visibleRefused = refused.filter((i) => !gone.has(i.transactionId));
-  const empty = visibleConfirm.length === 0 && visibleRefused.length === 0 && waiting.length === 0;
+  const visibleInvites = (props.cardInvites ?? []).filter((i) => !gone.has(i.cardId));
+  const empty =
+    visibleConfirm.length === 0 &&
+    visibleRefused.length === 0 &&
+    waiting.length === 0 &&
+    visibleInvites.length === 0;
+
+  /** Intent 261206, U5: the answer of an invitation; a success removes it. */
+  async function answerInvite(invite: CardInviteItem, answer: "accept" | "refuse") {
+    if (!props.onAnswerCardInvite) return;
+    setBusy(invite.cardId);
+    setFailed((current) => ({ ...current, [invite.cardId]: "" }));
+    try {
+      const outcome = await props.onAnswerCardInvite(invite, answer);
+      setAnnounce(outcome.message);
+      if (outcome.ok) setGone((current) => new Set([...current, invite.cardId]));
+      else setFailed((current) => ({ ...current, [invite.cardId]: outcome.message }));
+    } catch {
+      setFailed((current) => ({ ...current, [invite.cardId]: PENDING_FAILED }));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   function focusAfter(transactionId: string) {
     const articles = [...(listRef.current?.querySelectorAll<HTMLElement>("article") ?? [])];
@@ -240,6 +275,58 @@ export function PendingList(props: PendingListProps) {
       <p role="status" aria-live="polite" className="sr-only" data-testid="pending-announce">
         {announce}
       </p>
+
+      {visibleInvites.length > 0 ? (
+        <section aria-labelledby="pending-card-invites" data-testid="pending-section-card-invites">
+          <h2 id="pending-card-invites" className="pb-2 text-lg font-semibold">
+            Convites para cartões
+          </h2>
+          <div className="flex flex-col gap-3">
+            {visibleInvites.map((invite) => (
+              <article
+                key={invite.cardId}
+                data-item-id={invite.cardId}
+                data-testid="pending-card-invite"
+                className="rounded-lg bg-card p-4 shadow-card"
+              >
+                <h3 className="text-[15px] font-medium">
+                  {invite.ownerLabel} convidou você para o cartão {invite.cardName}
+                </h3>
+                <div className="flex flex-wrap gap-2 pt-3">
+                  {busy === invite.cardId ? (
+                    <p className="text-sm text-muted-foreground" data-testid="pending-acting">
+                      Salvando…
+                    </p>
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        data-testid="pending-card-invite-accept"
+                        onClick={() => void answerInvite(invite, "accept")}
+                      >
+                        Aceitar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-testid="pending-card-invite-refuse"
+                        onClick={() => void answerInvite(invite, "refuse")}
+                      >
+                        Recusar
+                      </Button>
+                    </>
+                  )}
+                </div>
+                {failed[invite.cardId] ? (
+                  <p role="alert" className="pt-2 text-sm font-medium text-destructive">
+                    {failed[invite.cardId]}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {visibleConfirm.length > 0 ? (
         <section aria-labelledby="pending-confirm" data-testid="pending-section-confirm">

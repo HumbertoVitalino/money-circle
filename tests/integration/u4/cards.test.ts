@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createCardRepository } from "@/account/infrastructure/card-repository";
+import { createCardRepository } from "@/cards/infrastructure/card-repository";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
 import { closeDatabase } from "@/platform/db/client";
 import { type PersonSession, withPersonTransaction } from "@/platform/db/person-transaction";
@@ -15,6 +15,8 @@ import {
 
 // BR16.2, BR16.3, NFR3.18: the card repository against the local Supabase. The card's name only
 // goes back to its owner; an archived card leaves the active list and stays in its purchases.
+// Intent 261206, U5: the cards moved from Account to the Cards module; without a share, the
+// rules of U4 still hold through its repository (app.my_cards in place of listMine).
 const admin = adminSql();
 const appServer = appServerSql();
 
@@ -31,7 +33,7 @@ afterAll(async () => {
 });
 
 const cardsOf = (session: PersonSession) =>
-  withPersonTransaction(session, async (tx) => createCardRepository(tx).listMine(session.personId));
+  withPersonTransaction(session, async (tx) => createCardRepository(tx).myCards());
 
 async function createAnaCard(name: string, closingDay = 5) {
   return withPersonTransaction(ana, (tx) =>
@@ -61,9 +63,12 @@ describe("cards are only of their owner (BR16.2, NFR3.18)", () => {
 
     expect((await cardsOf(ana)).map((c) => c.name)).toContain(name);
     const seenByCaio = await withPersonTransaction(caio, async (tx) => ({
-      card: await createCardRepository(tx).findById(card.cardId),
-      list: await createCardRepository(tx).listMine(ana.id),
-      renamed: await createCardRepository(tx).rename(card.cardId, "Invasor"),
+      card: await createCardRepository(tx).closingDayOf(card.cardId),
+      list: await createCardRepository(tx).myCards(),
+      renamed: await createCardRepository(tx).update(card.cardId, {
+        name: "Invasor",
+        closingDay: 5,
+      }),
       purchase: await createInstallmentPurchaseRepository(tx).findWithInstallments(purchaseId),
     }));
     expect(seenByCaio.card).toBeNull();
@@ -93,7 +98,7 @@ describe("archive, restore, rename and closing day (BR16.1, BR16.3)", () => {
     );
     expect(archived?.archivedAt).toBeInstanceOf(Date);
     const listed = (await cardsOf(ana)).find((c) => c.cardId === card.cardId);
-    expect(listed?.archivedAt).not.toBeNull();
+    expect(listed?.archived).toBe(true);
     const [purchase] = await admin`select card_id from app.installment_purchase
                                    where id = ${purchaseId}`;
     expect(purchase?.card_id).toBe(card.cardId);
@@ -108,8 +113,8 @@ describe("archive, restore, rename and closing day (BR16.1, BR16.3)", () => {
     const card = await createAnaCard("Velho", 5);
     const changed = await withPersonTransaction(ana, async (tx) => {
       const cards = createCardRepository(tx);
-      await cards.rename(card.cardId, "Novo");
-      return cards.changeClosingDay(card.cardId, 31);
+      await cards.update(card.cardId, { name: "Novo", closingDay: 5 });
+      return cards.update(card.cardId, { name: "Novo", closingDay: 31 });
     });
     expect(changed).toMatchObject({ name: "Novo", closingDay: 31, archivedAt: null });
   });

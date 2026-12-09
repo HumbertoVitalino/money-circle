@@ -15,11 +15,13 @@ import {
   loadOrganizersBlock,
   loadPendingBlock,
 } from "@/app/_server/personal-balance-use-cases";
+import { loadCardListFor } from "@/app/_server/card-use-cases";
 import { loadMonthEntries } from "@/app/_server/personal-income-use-cases";
 import type { JoinedCategory } from "@/personal-balance/domain/category-key";
 import type { PersonSession } from "@/platform/db/person-transaction";
 import { BlockError } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
 import { buttonVariants } from "@/ui-kit/Button/Button";
+import { CardList } from "@/ui-kit/CardList/CardList";
 import type { CategoryBar } from "@/ui-kit/CategoryBars/CategoryBars";
 import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
@@ -48,6 +50,8 @@ export const BLOCK_MESSAGES = {
   organizers: "Não foi possível carregar os organizadores.",
   categories: "Não foi possível carregar as categorias.",
   expenses: "Não foi possível carregar os gastos.",
+  // Intent 261206, U5 (NFR3.42, NFR1.53).
+  cards: "Não foi possível carregar os cartões.",
 } as const;
 
 function failureDetail(result: { correlationId?: string }): string | undefined {
@@ -102,6 +106,8 @@ export function pendingCountLines(counts: {
   toConfirm: number;
   refused: number;
   waiting: number;
+  /** Intent 261206, U5 (F5): the card invitations she received. */
+  cardInvites?: number;
 }): string[] {
   const lines: string[] = [];
   if (counts.toConfirm > 0) {
@@ -121,7 +127,29 @@ export function pendingCountLines(counts: {
   if (counts.waiting > 0) {
     lines.push(countText(counts.waiting, "Divisão espera algo seu", "Divisões esperam algo seu"));
   }
+  if (counts.cardInvites && counts.cardInvites > 0) {
+    lines.push(countText(counts.cardInvites, "convite para um cartão", "convites para cartões"));
+  }
   return lines;
+}
+
+/**
+ * Intent 261206, U5 (F1, NFR1.48, NFR1.53, NFR3.42): the block "Cartões", her cards and the ones
+ * shared with her, not archived, with the invoice of the current month, in one read. Only when
+ * there is a card; its own Suspense and BlockErrorBoundary keep the panel going without it.
+ */
+export async function CardsBlock({ session }: Pick<BlockProps, "session">) {
+  const cards = await loadCardListFor(session);
+  if (!cards.ok) {
+    return <BlockError message={BLOCK_MESSAGES.cards} testId="block-error-cards" />;
+  }
+  const active = cards.value.filter((card) => !card.archived);
+  if (active.length === 0) return null;
+  return (
+    <BlockSection id="panel-cards" title="Cartões">
+      <CardList cards={active} testId="panel-card-list" />
+    </BlockSection>
+  );
 }
 
 /** F4.4 (BR6.6): only when something is pending. */

@@ -17,6 +17,7 @@ import {
   normalizeDescription,
   validateAmount,
   validateOccurredOn,
+  validateOptionalCard,
 } from "@/ledger/domain/transaction-rules";
 import type { InstallmentPurchaseRecord } from "@/ledger/infrastructure/installment-purchase-repository";
 import type { TransactionRecord } from "@/ledger/infrastructure/transaction-repository";
@@ -55,7 +56,7 @@ export type EditableTransaction = {
 
 export type EditDeps = Pick<
   LedgerDeps,
-  "organizers" | "categories" | "transactions" | "series" | "purchases" | "account" | "now"
+  "organizers" | "categories" | "transactions" | "series" | "purchases" | "cards" | "now"
 >;
 
 export const transactionNotFound = () => notFound<never>("transaction.not_found");
@@ -139,6 +140,11 @@ export interface EditTransactionInput {
   scope?: OccurrenceScope;
   /** U3: "de quem é", only for an expense of a shared organizer; the raw value is checked here. */
   ownership?: unknown;
+  /**
+   * Intent 261206, U5 (F9): the card of a single purchase; absent keeps it, null or "" takes it
+   * out. Another card must be one the caller uses (CardsPortV1, and the database, NFR2.34).
+   */
+  cardId?: unknown;
 }
 
 /** BR14.5, BR15.3, BR15.4: saves a single transaction or an occurrence. */
@@ -180,12 +186,15 @@ async function editChecked(
     requested: input.ownership,
   });
   if (!split.ok) return split;
+  const card = await askedCard(deps, record, input.cardId);
+  if (!card.ok) return card;
   const changes = {
     amountCents: amount.value.cents,
     categoryId: input.categoryId,
     occurredOn: date.value,
     description: description.value,
     ...split.value,
+    ...card.value,
   };
 
   let seriesWritten = false;
@@ -211,6 +220,26 @@ async function editChecked(
   // expected-error result would commit them half done, so throw to roll the whole edit back.
   if (seriesWritten) throw new ForwardEditInterruptedError();
   return transactionNotFound();
+}
+
+/**
+ * U5 (F9, BR3.1): the card change of a single purchase. Absent or the same card changes nothing;
+ * null takes it out; another card must be one the caller uses. An occurrence never has a card.
+ */
+async function askedCard(
+  deps: Pick<EditDeps, "cards">,
+  record: TransactionRecord,
+  requested: unknown,
+): Promise<Result<{ cardId?: string | null }>> {
+  if (requested === undefined) return ok({});
+  const card = validateOptionalCard(requested);
+  if (!card.ok) return card;
+  if (card.value === record.cardId) return ok({});
+  if (card.value === null) return ok({ cardId: null });
+  if (record.recurringSeriesId) return validation("cardId", "card.notRecurring");
+  const closing = await required(deps.cards, "the cards port").getClosingDay(card.value);
+  if (!closing.ok) return validation("cardId", "card.unusable");
+  return ok({ cardId: card.value });
 }
 
 /**
@@ -242,7 +271,7 @@ export interface EditPurchaseInput {
   purchasedOn: string;
   categoryId: string;
   description: string | null;
-  /** A new card: only one of the caller's own active cards (BR17.6). */
+  /** A new card: one the caller uses, hers or shared with her (BR17.6; U5 NFR2.34). */
   cardId?: string | null;
   /** U3: copied to every installment by app.write_installments (BR5.1). */
   ownership?: unknown;
@@ -297,7 +326,7 @@ async function editPurchaseChecked(
   let card: { cardId: string; closingDayUsed: number } | undefined;
   if (input.cardId && input.cardId !== purchase.cardId) {
     const closing = isUuid(input.cardId)
-      ? await required(deps.account, "the account port").getCardClosingDay(input.cardId)
+      ? await required(deps.cards, "the cards port").getClosingDay(input.cardId)
       : null;
     if (!closing?.ok) return validation("cardId", "installments.card");
     card = { cardId: input.cardId, closingDayUsed: closing.value.closingDay };

@@ -11,6 +11,7 @@
 //   balance.sum_mismatch with the month and the organizer ids, never a value, and the block fails
 //   with the request's correlation id (NFR7.19, NFR3.32).
 import { cache } from "react";
+import type { CardInviteV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
 import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
 import type { WaitingSplitV1 } from "@/income-split/contracts/income-split-port.v1";
@@ -432,25 +433,29 @@ export interface PendingData {
     months: string[];
     missing: ("income" | "consent")[];
   }[];
+  /** Intent 261206, U5 (F5, NFR2.29): the card invitations waiting for her answer. */
+  cardInvites: CardInviteV1[];
 }
 
-/** F8 (BR6.1 to BR6.3): the three lists of the Pendências, in one transaction. */
+/** F8 (BR6.1 to BR6.3): the lists of the Pendências, in one transaction. */
 export function loadPendingFor(
   session: PersonSession,
   options: BalanceOptions = {},
 ): Promise<Result<PendingData>> {
   return runBalance(session, options, async (balance, services) => {
     const range = await balance.personalBalance.waitingRange();
-    const [toConfirm, refused, waiting, mine] = await Promise.all([
+    const [toConfirm, refused, waiting, mine, cardInvites] = await Promise.all([
       services.ledger.listMyPendingConfirmations(),
       services.ledger.listMyRefusedExpenses(),
       balance.incomeSplit.listWaitingSplits(range.from, range.to),
       services.organizers.listMyOrganizers(),
+      services.cards.listMyCardInvites(),
     ]);
     if (!toConfirm.ok) return toConfirm;
     if (!refused.ok) return refused;
     if (!waiting.ok) return waiting;
     if (!mine.ok) return mine;
+    if (!cardInvites.ok) return cardInvites;
     const organizerNames = new Map(mine.value.map((o) => [o.organizerId, o.name]));
     const labels = await expenseLabels(services, [...toConfirm.value, ...refused.value]);
     const view = (e: ExpenseViewV2): PendingExpenseView => ({
@@ -464,6 +469,7 @@ export function loadPendingFor(
       toConfirm: toConfirm.value.map(view),
       refused: refused.value.map(view),
       waiting: waitingByOrganizer(waiting.value, organizerNames),
+      cardInvites: cardInvites.value,
     });
   });
 }
@@ -514,7 +520,7 @@ async function expenseLabels(
 export function loadPendingBlock(
   session: PersonSession,
   options: BalanceOptions = {},
-): Promise<Result<{ toConfirm: number; refused: number; waiting: number }>> {
+): Promise<Result<{ toConfirm: number; refused: number; waiting: number; cardInvites: number }>> {
   return readBlock("pending", options, async () => {
     const pending = await loadPendingFor(session, options);
     if (!pending.ok) return pending;
@@ -522,6 +528,7 @@ export function loadPendingBlock(
       toConfirm: pending.value.toConfirm.length,
       refused: pending.value.refused.length,
       waiting: pending.value.waiting.length,
+      cardInvites: pending.value.cardInvites.length,
     });
   });
 }

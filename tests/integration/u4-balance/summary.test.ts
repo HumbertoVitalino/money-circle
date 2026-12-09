@@ -241,15 +241,20 @@ describe("the invalidation, in the same command as the change (NFR9.1)", () => {
                   closing_day_used, idempotency_key, ownership)
                 values (${purchaseId}, ${casa.organizerId}, 2000, 2, ${cardId}, '2025-05-01', '2025-05',
                         ${casa.categoryId}, ${ana.membershipId}, 5, ${randomUUID()}, 'split')`;
-    for (const [number, day] of [
-      [1, "2025-05-10"],
-      [2, "2025-06-10"],
-    ] as const) {
-      await admin`insert into app.transaction (organizer_id, kind, amount_cents, category_id, occurred_on,
-                    author_membership_id, installment_purchase_id, installment_number, ownership)
-                  values (${casa.organizerId}, 'expense', 1000, ${casa.categoryId}, ${day},
-                          ${ana.membershipId}, ${purchaseId}, ${number}, 'split')`;
-    }
+    // Intent 261206, U5 (NFR2.34 (3)): an installment row is written only with the mark of
+    // app.write_installments, which the migration owner sets here as that function does.
+    await admin.begin(async (tx) => {
+      await tx`select set_config('app.installments_write', 'on', true)`;
+      for (const [number, day] of [
+        [1, "2025-05-10"],
+        [2, "2025-06-10"],
+      ] as const) {
+        await tx`insert into app.transaction (organizer_id, kind, amount_cents, category_id, occurred_on,
+                   author_membership_id, installment_purchase_id, installment_number, ownership)
+                 values (${casa.organizerId}, 'expense', 1000, ${casa.categoryId}, ${day},
+                         ${ana.membershipId}, ${purchaseId}, ${number}, 'split')`;
+      }
+    });
     await seed();
     await admin`update app.card set name = 'Cartão 2' where id = ${cardId}`;
     expect(await invalidated()).toEqual(UNTOUCHED);

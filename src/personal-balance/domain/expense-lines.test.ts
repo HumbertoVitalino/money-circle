@@ -26,6 +26,7 @@ function expense(
     ownership,
     recurring: false,
     installment: null,
+    card: null,
     ...extra,
   };
 }

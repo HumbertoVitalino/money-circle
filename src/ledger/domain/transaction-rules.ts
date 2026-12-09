@@ -11,7 +11,7 @@ import {
   isCivilDate,
   monthOfDate,
 } from "@/shared-kernel/month-ref";
-import { fail, ok, validation } from "@/shared-kernel/result";
+import { fail, isUuid, ok, validation } from "@/shared-kernel/result";
 
 /** Intent 261206, U1 (BR4.1): organizers hold only expenses. */
 export type TransactionKind = "expense";
@@ -126,6 +126,26 @@ export interface IdempotencyFacts {
   /** U4: compared only when the request names it (BR14.7). */
   occurredOn?: string;
   description?: string | null;
+  /** Intent 261206, U5: compared only when the request names it (null is "sem cartão"). */
+  cardId?: string | null;
+}
+
+/**
+ * Intent 261206, U5 (BR3.3, BR3.4; Q1): the month an expense counts in, the invoice month of a
+ * card purchase, else the month of its date. The database writes it (counting_month, NFR2.34
+ * (7)); this is the same rule for the in-memory doubles and the previews.
+ */
+export function countingMonthOf(occurredOn: CivilDate, invoiceMonth: string | null): string {
+  return invoiceMonth ?? monthOfDate(occurredOn);
+}
+
+/**
+ * Intent 261206, U5 (BR3.1): a purchase without installments may name a card; the card must be a
+ * uuid (whether the caller uses it is decided by CardsPortV1 and again by the database).
+ */
+export function validateOptionalCard(cardId: unknown): Result<string | null> {
+  if (cardId === undefined || cardId === null || cardId === "") return ok(null);
+  return isUuid(cardId) ? ok(cardId.toLowerCase()) : validation("cardId", "card.invalid");
 }
 
 /**
@@ -142,7 +162,8 @@ export function isSameRecord(existing: IdempotencyFacts, requested: IdempotencyF
     existing.categoryId === requested.categoryId &&
     (requested.occurredOn === undefined || existing.occurredOn === requested.occurredOn) &&
     (requested.description === undefined ||
-      (existing.description ?? null) === requested.description)
+      (existing.description ?? null) === requested.description) &&
+    (requested.cardId === undefined || (existing.cardId ?? null) === requested.cardId)
   );
 }
 

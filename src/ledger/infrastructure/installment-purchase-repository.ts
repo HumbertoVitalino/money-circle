@@ -1,6 +1,7 @@
 // Ledger infrastructure: InstallmentPurchase repository over `app.installment_purchase` and its
 // installments in `app.transaction`, inside the person's transaction (RLS: active members read,
-// change and delete; a purchase is inserted only by its author with an active card of her own).
+// change and delete; a purchase is inserted only by its author with an active card she uses: her
+// own or, since intent 261206 U5, one shared with her, NFR2.34).
 // The installments are written only by app.write_installments, which computes the months and
 // amounts from the purchase and copies its author (BR17.2, BR17.3, BR15.9) and, since intent
 // 261206 U3, its "de quem é" with the confirmation (BR5.1). The writes the database may refuse
@@ -49,6 +50,7 @@ export interface NewPurchase {
   categoryId: string;
   description: string | null;
   authorMembershipId: string;
+  /** Used for the first month the caller previews; the trigger writes the stored one (U5). */
   closingDayUsed: number;
   idempotencyKey: string;
   /** U3 (BR1.1): null in Pessoal. */
@@ -146,7 +148,9 @@ export function createInstallmentPurchaseRepository(tx: PersonTx): InstallmentPu
             categoryId: input.categoryId,
             description: input.description,
             authorMembershipId: input.authorMembershipId,
-            closingDayUsed: input.closingDayUsed,
+            // Intent 261206, U5 (NFR2.34): app.installment_purchase_card_guard writes the closing
+            // day of the card the caller uses; nothing is sent.
+            closingDayUsed: sql`null`,
             idempotencyKey: input.idempotencyKey,
             ...ownershipValues(input.ownership ?? null),
           })
@@ -214,9 +218,8 @@ export function createInstallmentPurchaseRepository(tx: PersonTx): InstallmentPu
             firstInstallmentMonth: changes.firstInstallmentMonth,
             categoryId: changes.categoryId,
             description: changes.description,
-            ...(changes.card
-              ? { cardId: changes.card.cardId, closingDayUsed: changes.card.closingDayUsed }
-              : {}),
+            // U5 (NFR2.34): only the card; the trigger writes its closing day.
+            ...(changes.card ? { cardId: changes.card.cardId } : {}),
             ...(changes.ownership !== undefined ? ownershipValues(changes.ownership) : {}),
           })
           .where(eq(installmentPurchase.id, purchaseId))

@@ -174,6 +174,26 @@ function distribute(total: bigint, weights: readonly bigint[], order: readonly n
 }
 
 /**
+ * Intent 261206, U5 (BR6.1; NFR3.35): distributes `totalCents` over the weights, floor of each
+ * weight's part, then the leftover cents one by one in `order` (indexes of the weights), as
+ * private.split_cents_by_shares does in SQL. The parts add up to the total; all weights at zero
+ * (or none) give zero parts.
+ */
+export function distributeInOrder(
+  totalCents: number,
+  weights: readonly number[],
+  order: readonly number[],
+): number[] {
+  if (!Number.isSafeInteger(totalCents) || totalCents < 0) throw new InvalidMoneyError();
+  for (const weight of weights) {
+    if (!Number.isSafeInteger(weight) || weight < 0) throw new InvalidMoneyError();
+  }
+  const big = weights.map((weight) => BigInt(weight));
+  if (big.reduce((acc, weight) => acc + weight, 0n) === 0n) return weights.map(() => 0);
+  return distribute(BigInt(totalCents), big, order).map((part) => Number(part));
+}
+
+/**
  * Intent 261206, U4 (BR3.6): distributes `totalCents` over the weights by the largest remainder,
  * exact in integers. Each part is floor(total × weight ÷ sum); the cents left go one by one to the
  * largest remainders (total × weight mod sum), ties by `tieBreak` over the indexes. The parts add

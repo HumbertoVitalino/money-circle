@@ -31,6 +31,8 @@ export async function recordTransactionAction(input: {
   description?: string | null;
   recurring?: boolean;
   installments?: { cardId: string; count: number } | null;
+  /** Intent 261206, U5 (F7): the card of a purchase without installments; null is "Sem cartão". */
+  cardId?: string | null;
   /** Intent 261206, U3 (BR1.1): only when it is not "Dividida". */
   ownership?: OwnershipChoice;
 }): Promise<ActionResult<TransactionItem>> {
@@ -40,6 +42,8 @@ export async function recordTransactionAction(input: {
   if (result.ok) {
     revalidatePath("/perfil/recorrentes");
     revalidatePath("/divisao");
+    // Intent 261206, U5 (F10): a purchase on a card changes its invoice and the list of cards.
+    revalidatePath("/cartoes", "layout");
     // Intent 261206, U4 (NFR9.1): the panel and the Pendências.
     revalidateBalance();
   }

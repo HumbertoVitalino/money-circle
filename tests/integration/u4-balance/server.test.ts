@@ -240,7 +240,7 @@ describe("the blocks of the panel, the Pendências and the top (F4 to F9)", () =
     ]);
     expect(await loadPendingBlock(evaId)).toEqual({
       ok: true,
-      value: { toConfirm: 1, refused: 0, waiting: 0 },
+      value: { toConfirm: 1, refused: 0, waiting: 0, cardInvites: 0 },
     });
 
     expect(

@@ -35,9 +35,9 @@ const eslintConfig = defineConfig([
     rules: restrictedPoolImports,
   },
   // Intent 261206, U4 (NFR3.24): money in the balance is integer cents; no floating-point parsing
-  // nor rounding to a fixed number of decimals.
+  // nor rounding to a fixed number of decimals. U5 (NFR3.35): the same in the Cards module.
   {
-    files: ["src/personal-balance/**/*.{ts,tsx}"],
+    files: ["src/personal-balance/**/*.{ts,tsx}", "src/cards/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-globals": [
         "error",

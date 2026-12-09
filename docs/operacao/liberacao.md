@@ -8,6 +8,9 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 
 - [ ] A verificação `entrega-homologacao` do último commit de `develop` está verde (saúde, `/api/saude/email`, `/api/saude/config`, páginas legais, retorno do Google sem código, Google do ambiente, ponta a ponta e Lighthouse).
 - [ ] A execução mais recente do `auth-config.yml` em `develop` está verde.
+- [ ] Intenção 261206, U5 (cartões compartilhados): a demonstração de B5 foi feita em homologação com duas contas: criar um cartão, convidar quem divide um organizador, aceitar em Pendências, lançar uma compra à vista depois do fechamento (entra na fatura do mês seguinte), abrir a fatura pelos dois lados (com a linha "Pessoal de [nome] (somado)" para quem não vê aquela compra), registrar um pagamento pelo dono e um repasse pela convidada, e conferir que o saldo do painel não mudou com eles.
+- [ ] O Lighthouse do `conferir` mediu o painel e a fatura do "Cartão (referência)", cada um com mediana de LCP até 3.000 ms (NFR1.40, NFR1.52), e o `lighthouse-landed.mjs` não acusou nenhuma medida fora da página pedida.
+- [ ] A conferência dos compartilhamentos de `volta-atras.md` ("Cartões compartilhados (U5)"), rodada em homologação como o dono do banco, deu zero.
 
 ### Login real pelo Google em homologação
 

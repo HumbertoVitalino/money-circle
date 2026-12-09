@@ -185,7 +185,8 @@ describe("volume: 10.000 transactions in 3 organizers over 10 years", () => {
     expect(result.sums.reduce((total, s) => total + s.expenseCents, 0)).toBe(rows!.total);
   });
 
-  it("answers both reads through transaction_organizer_list_idx, never a sequential scan", async () => {
+  // Intent 261206, U5 (Step 6): both reads go by the counting month, through its index.
+  it("answers both reads through transaction_counting_month_list_idx, never a sequential scan", async () => {
     const plans = await as(vera, async (tx) => {
       const explain = async (query: { sql: string; params: unknown[] }) =>
         JSON.stringify(await tx.execute(explainOf(query)));
@@ -196,8 +197,8 @@ describe("volume: 10.000 transactions in 3 organizers over 10 years", () => {
         ),
       };
     });
-    expect(plans.range).toContain("transaction_organizer_list_idx");
-    expect(plans.sums).toContain("transaction_organizer_list_idx");
+    expect(plans.range).toContain("transaction_counting_month_list_idx");
+    expect(plans.sums).toContain("transaction_counting_month_list_idx");
     for (const plan of Object.values(plans)) expect(plan).not.toContain('"Seq Scan"');
   });
 });

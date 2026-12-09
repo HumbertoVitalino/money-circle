@@ -75,6 +75,9 @@ const recordInput = z.object({
   description: z.string().max(1_000).nullable().optional(),
   recurring: z.boolean().optional(),
   installments: z.object({ cardId: z.uuid(), count: z.number().int() }).nullable().optional(),
+  // Intent 261206, U5 (F7, BR3.1): the card of a purchase without installments; never with
+  // "Repetir todo mês" (the use case refuses it) and absent or null for "Sem cartão".
+  cardId: z.uuid().nullable().optional(),
   // Intent 261206, U3 (BR1.1, ADR-014): sent only when it is not "Dividida", the default.
   ownership: z
     .object({ ownership: z.enum(OWNERSHIP_KINDS), ownerMembershipId: z.uuid().nullable() })

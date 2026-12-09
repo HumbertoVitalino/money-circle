@@ -199,13 +199,15 @@ describe("the plans of U4 (NFR1.39)", () => {
     expect(seqScans).toEqual([]);
   });
 
-  it("the month list of all her organizers keeps transaction_organizer_list_idx (BR5.4)", async () => {
+  // U5 (BR3.4) moved the month list to counting_month, read through
+  // transaction_counting_month_list_idx.
+  it("the month list of all her organizers is read by transaction_counting_month_list_idx (BR5.4)", async () => {
     const { fromDate, toDate } = monthBounds(volume.month);
     const explain = await withPersonTransaction(volume.person, (tx) =>
       tx.execute(explainOf(buildMyMonthExpensesQuery(tx, fromDate, toDate).toSQL())),
     );
     const plan = summary(explain);
     expect(plan.seqScans, JSON.stringify(plan)).toEqual([]);
-    expect(plan.indexes, JSON.stringify(plan)).toContain("transaction_organizer_list_idx");
+    expect(plan.indexes, JSON.stringify(plan)).toContain("transaction_counting_month_list_idx");
   });
 });

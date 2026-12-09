@@ -14,7 +14,8 @@ import {
 } from "@/ui-kit/QuickAdd/sections";
 
 export const U4_PROFILE_ITEMS: readonly ProfileItemV1[] = [
-  { id: "cards", label: "Cartões", order: 30, href: "/perfil/cartoes" },
+  // Intent 261206, U5: the cards have their own screen, R10 (/perfil/cartoes redirects there).
+  { id: "cards", label: "Cartões", order: 30, href: "/cartoes" },
   { id: "recurring", label: "Lançamentos recorrentes", order: 50, href: "/perfil/recorrentes" },
 ];
 

@@ -88,6 +88,8 @@ export function OrganizerSwitcher({
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // Set when the list closes to open "Criar organizador": the dialog owns the focus then.
+  const openingDialog = useRef(false);
   const current = organizers.find((o) => o.organizerId === currentId);
   const hasShared = organizers.some((o) => o.kind === "shared");
   const balances = useBalances(
@@ -173,6 +175,14 @@ export function OrganizerSwitcher({
                 items.find((item) => item.getAttribute("aria-selected") === "true") ?? items[0]
               )?.focus();
             }}
+            onCloseAutoFocus={(event) => {
+              // Returning the focus to the trigger while the dialog opens would pull it out of
+              // the name field and drop the first keys typed there.
+              if (openingDialog.current) {
+                openingDialog.current = false;
+                event.preventDefault();
+              }
+            }}
             className="z-30 w-[min(432px,calc(100vw-48px))] rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-card"
           >
             <ul
@@ -242,6 +252,7 @@ export function OrganizerSwitcher({
                 className="justify-start"
                 data-testid="create-organizer"
                 onClick={() => {
+                  openingDialog.current = true;
                   setOpen(false);
                   setCreating(true);
                 }}

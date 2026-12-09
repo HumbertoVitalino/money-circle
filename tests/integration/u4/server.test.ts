@@ -14,7 +14,7 @@ import {
   handleCreateCard,
   handleRestoreCard,
   handleUpdateCard,
-} from "@/app/(app)/perfil/cartoes/card-handlers";
+} from "@/app/(app)/cartoes/card-handlers";
 import { loadEditFor } from "@/app/_server/ledger-use-cases";
 import { activateSignedInPerson, loadHome } from "@/app/_server/use-cases";
 import type { Identity } from "@/platform/auth/identity";
@@ -283,27 +283,31 @@ describe("the flows of T4, T6 and T9 through the actions", () => {
     await handleRestoreCard({ cardId }, deps(ana));
     await handleDeletePurchase({ organizerId: ana.organizerId, transactionId }, deps(ana));
 
+    // Intent 261206, U5 (NFR7.22): the card's id goes on the lines of the card.* codes, and only
+    // there; the line of the quick record and of the purchase keep none.
     const written = lines.join("");
     for (const secret of [
       SECRET_CARD,
       SECRET_DESCRIPTION,
       String(SECRET_AMOUNT),
-      cardId,
       transactionId,
       ana.organizerId,
     ]) {
       expect(written).not.toContain(secret);
     }
+    const withCard = lines.filter((line) => line.includes(cardId));
+    expect(withCard.length).toBeGreaterThan(0);
+    for (const line of withCard) expect(line).toMatch(/"route":"card\./);
     await vi.waitFor(async () => {
       const routes = await admin<{ route: string }[]>`
         select distinct route from private.request_metric
-        where route in ('transaction.record', 'card.create', 'card.rename', 'card.archive',
+        where route in ('transaction.record', 'card.create', 'card.update', 'card.archive',
                         'card.restore', 'installment.delete')`;
       expect(routes.map((r) => r.route).sort()).toEqual([
         "card.archive",
         "card.create",
-        "card.rename",
         "card.restore",
+        "card.update",
         "installment.delete",
         "transaction.record",
       ]);

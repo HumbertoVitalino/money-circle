@@ -3,7 +3,26 @@
 // organizers where she has an active membership. Used only by tests.
 import { randomUUID } from "node:crypto";
 import type { AccountDeletionRepository } from "@/account/infrastructure/account-deletion-repository";
-import type { CardRecord, CardRepository } from "@/account/infrastructure/card-repository";
+import type { CardShareEndReason } from "@/cards/domain/card-share";
+import {
+  type GuestShareItem,
+  guestShare,
+  type SplitMemberShare,
+  type SplitSubtotal,
+} from "@/cards/domain/guest-share";
+import {
+  countingMonth as countingMonthOf,
+  invoiceMonth as invoiceMonthOf,
+} from "@/cards/domain/invoice-month";
+import type { CardRecord, CardRepository, MyCardRow } from "@/cards/infrastructure/card-repository";
+import type { CardShareRepository } from "@/cards/infrastructure/card-share-repository";
+import { CardsRefusedError, cardsErrorOf } from "@/cards/infrastructure/cards-errors";
+import type { InvoiceRecordRepository } from "@/cards/infrastructure/invoice-record-repository";
+import {
+  type InvoiceItemRow,
+  type InvoiceRepository,
+  InvoiceSumMismatchError,
+} from "@/cards/infrastructure/invoice-repository";
 import type {
   PolicyAcceptanceRecord,
   PolicyAcceptanceRepository,
@@ -72,7 +91,6 @@ import {
   addMonths,
   civilDateInSaoPaulo,
   dateInMonth,
-  monthBounds,
   monthOf,
   monthRange,
 } from "@/shared-kernel/month-ref";
@@ -125,6 +143,45 @@ interface StoredInvitation extends InvitationRecord {
 
 interface StoredCard extends CardRecord {
   personId: string;
+  createdAt: Date;
+}
+
+/** Intent 261206, U5: app.card_share. */
+export interface StoredCardShare {
+  id: string;
+  cardId: string;
+  ownerPersonId: string;
+  /** Null only once ended by the guest's account deletion. */
+  guestPersonId: string | null;
+  status: "invited" | "active" | "refused" | "cancelled" | "ended";
+  endReason: CardShareEndReason | null;
+  /** A logical clock, for the order of the invitations. */
+  invitedAt: number;
+}
+
+/** Intent 261206, U5: app.invoice_payment. */
+export interface StoredInvoicePayment {
+  id: string;
+  cardId: string;
+  invoiceMonth: string;
+  amountCents: number;
+  paidOn: string;
+  recordedByPersonId: string;
+  idempotencyKey: string;
+  createdAt: number;
+}
+
+/** Intent 261206, U5: app.invoice_transfer. */
+export interface StoredInvoiceTransfer {
+  id: string;
+  cardId: string;
+  invoiceMonth: string;
+  guestPersonId: string | null;
+  amountCents: number;
+  transferredOn: string;
+  recordedByPersonId: string | null;
+  idempotencyKey: string;
+  createdAt: number;
 }
 
 export interface InMemoryStore {
@@ -138,6 +195,10 @@ export interface InMemoryStore {
   series: RecurringSeriesRecord[];
   purchases: InstallmentPurchaseRecord[];
   cards: StoredCard[];
+  /** Intent 261206, U5. */
+  cardShares: StoredCardShare[];
+  invoicePayments: StoredInvoicePayment[];
+  invoiceTransfers: StoredInvoiceTransfer[];
   /** Intent 261206, U1: the income sources of each person (app.income_source and amounts). */
   incomeSources: StoredIncomeSource[];
   incomeAmounts: IncomeSourceAmount[];
@@ -236,6 +297,9 @@ export function createInMemoryStore(): InMemoryStore {
     series: [],
     purchases: [],
     cards: [],
+    cardShares: [],
+    invoicePayments: [],
+    invoiceTransfers: [],
     incomeSources: [],
     incomeAmounts: [],
     incomeAdjustments: [],
@@ -267,7 +331,11 @@ export interface InMemoryRepositories {
   series: RecurringSeriesRepository;
   purchases: InstallmentPurchaseRepository;
   cleanup: LedgerCleanup;
+  /** Intent 261206, U5: the Cards module. */
   cards: CardRepository;
+  cardShares: CardShareRepository;
+  invoices: InvoiceRepository;
+  invoiceRecords: InvoiceRecordRepository;
   /** U7. */
   acceptances: PolicyAcceptanceRepository;
   deletion: AccountDeletionRepository;
@@ -813,13 +881,59 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         m.personId === personId &&
         m.status === "active",
     );
+  // Intent 261206, U5 (BR3.4; Q1): every month reader counts an expense in its counting month,
+  // as countingIn of the repository: the first day of that month inside [fromDate, toDate).
+  const countingIn = (t: TransactionRecord, fromDate: string, toDate: string) => {
+    const first = `${countingMonthOfRecord(t)}-01`;
+    return first >= fromDate && first < toDate;
+  };
   const inPeriod = (
     t: TransactionRecord,
     input: { organizerId: string; fromDate: string; toDate: string },
-  ) =>
-    t.organizerId === input.organizerId &&
-    t.occurredOn >= input.fromDate &&
-    t.occurredOn < input.toDate;
+  ) => t.organizerId === input.organizerId && countingIn(t, input.fromDate, input.toDate);
+
+  // --- Intent 261206, U5: stands for the card policies and app.transaction_card_guard ---
+  /** The policy of app.card: the owner, or the guest of an active share (NFR2.30). */
+  const readableCard = (cardId: string | null) =>
+    store.cards.find(
+      (c) =>
+        c.cardId === cardId &&
+        (c.personId === personId || isActiveCardGuest(store, c.cardId, personId)),
+    );
+  /** A card the caller uses, not archived (steps (3) and (4) of the two card triggers). */
+  const usableCard = (cardId: string | null) => {
+    const card = readableCard(cardId);
+    return card && card.archivedAt === null ? card : undefined;
+  };
+  /** app.card_closing_day_for: a card already used in the organizer, by an active member. */
+  const closingDayFor = (cardId: string, organizerId: string) => {
+    if (!isMember(organizerId)) return null;
+    const used =
+      store.transactions.some((t) => t.cardId === cardId && t.organizerId === organizerId) ||
+      store.purchases.some((p) => p.cardId === cardId && p.organizerId === organizerId);
+    return used ? (store.cards.find((c) => c.cardId === cardId)?.closingDay ?? null) : null;
+  };
+  /** Steps (4) to (6) of app.transaction_card_guard, for a row that is not an installment. */
+  function cardGuarded(
+    old: TransactionRecord | null,
+    next: TransactionRecord,
+  ): Pick<TransactionRecord, "cardId" | "invoiceMonth"> {
+    if (next.cardId !== null && (old === null || next.cardId !== old.cardId)) {
+      const card = usableCard(next.cardId);
+      if (!card) throw ledgerRefusal("42501");
+      return {
+        cardId: card.cardId,
+        invoiceMonth: invoiceMonthOf(next.occurredOn, card.closingDay),
+      };
+    }
+    if (old !== null && next.cardId !== null && next.occurredOn !== old.occurredOn) {
+      const closing = closingDayFor(next.cardId, next.organizerId);
+      if (closing === null) throw ledgerRefusal("42501");
+      return { cardId: next.cardId, invoiceMonth: invoiceMonthOf(next.occurredOn, closing) };
+    }
+    if (old === null || next.cardId === null) return { cardId: null, invoiceMonth: null };
+    return { cardId: old.cardId, invoiceMonth: old.invoiceMonth };
+  }
 
   const transactions: TransactionRepository = {
     async insertIdempotent(input) {
@@ -835,24 +949,27 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           t.idempotencyKey === input.idempotencyKey,
       );
       if (clash) return null;
-      const { ownership, ...rest } = input;
+      const { ownership, cardId, ...rest } = input;
+      const draft: TransactionRecord = {
+        ...rest,
+        description: input.description ?? null,
+        createdAt: createdNow(),
+        recurringSeriesId: input.recurringSeriesId ?? null,
+        occurrenceMonth: input.occurrenceMonth ?? null,
+        installmentPurchaseId: null,
+        installmentNumber: null,
+        installmentCount: null,
+        ...ownershipValues(ownership),
+        confirmationStatus: null,
+        confirmationAnsweredAt: null,
+        confirmationRevision: 0,
+        ownerEnded: false,
+        cardId: cardId ?? null,
+        invoiceMonth: null,
+      };
       const record: TransactionRecord = guarded(
         null,
-        {
-          ...rest,
-          description: input.description ?? null,
-          createdAt: createdNow(),
-          recurringSeriesId: input.recurringSeriesId ?? null,
-          occurrenceMonth: input.occurrenceMonth ?? null,
-          installmentPurchaseId: null,
-          installmentNumber: null,
-          installmentCount: null,
-          ...ownershipValues(ownership),
-          confirmationStatus: null,
-          confirmationAnsweredAt: null,
-          confirmationRevision: 0,
-          ownerEnded: false,
-        },
+        { ...draft, ...cardGuarded(null, draft) },
         false,
       );
       store.transactions.push(record);
@@ -935,11 +1052,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const mine = new Set(myActiveMemberships().map((m) => m.organizerId));
       return store.transactions
         .filter(
-          (t) =>
-            mine.has(t.organizerId) &&
-            t.kind === "expense" &&
-            t.occurredOn >= fromDate &&
-            t.occurredOn < toDate,
+          (t) => mine.has(t.organizerId) && t.kind === "expense" && countingIn(t, fromDate, toDate),
         )
         .sort(
           (a, b) =>
@@ -996,11 +1109,21 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     async update(transactionId, changes) {
       const found = visibleTransaction(transactionId);
       if (!found) return null;
-      const { ownership, ...rest } = changes;
+      const { ownership, cardId, ...rest } = changes;
+      const next: TransactionRecord = {
+        ...found,
+        ...withoutUndefined(rest),
+        ...(cardId !== undefined ? { cardId } : {}),
+      };
+      // U5 (NFR2.34): an installment never changes its card outside its purchase.
+      const card = found.installmentPurchaseId
+        ? { cardId: found.cardId, invoiceMonth: found.invoiceMonth }
+        : cardGuarded(found, next);
       writeGuarded(
         found,
         {
           ...withoutUndefined(rest),
+          ...card,
           ...(ownership !== undefined ? ownershipValues(ownership) : {}),
         },
         ["amountCents", "occurredOn"],
@@ -1037,7 +1160,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       if (isMember(input.organizerId)) {
         for (const t of store.transactions) {
           if (!inPeriod(t, input) || !counted(t)) continue;
-          const month = t.occurredOn.slice(0, 7);
+          const month = countingMonthOfRecord(t);
           const entry = byMonth.get(month) ?? { expenseCents: 0 };
           entry.expenseCents += t.amountCents;
           byMonth.set(month, entry);
@@ -1048,36 +1171,41 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         .map(([month, totals]) => ({ month, ...totals }));
     },
     async listForExport({ organizerIds, fromDate, toDate }) {
-      return store.transactions
-        .filter(
-          (t) =>
-            organizerIds.includes(t.organizerId) &&
-            isMember(t.organizerId) &&
-            t.occurredOn >= fromDate &&
-            t.occurredOn < toDate,
-        )
-        .sort(
-          (a, b) =>
-            a.organizerId.localeCompare(b.organizerId) ||
-            a.occurredOn.localeCompare(b.occurredOn) ||
-            a.createdAt.localeCompare(b.createdAt),
-        )
-        .map(withCount);
+      return (
+        store.transactions
+          .filter(
+            (t) =>
+              organizerIds.includes(t.organizerId) &&
+              isMember(t.organizerId) &&
+              countingIn(t, fromDate, toDate),
+          )
+          .sort(
+            (a, b) =>
+              a.organizerId.localeCompare(b.organizerId) ||
+              a.occurredOn.localeCompare(b.occurredOn) ||
+              a.createdAt.localeCompare(b.createdAt),
+          )
+          // U5 (NFR2.37): the card's name through the left join, only when the caller reads it.
+          .map((t) => ({ ...withCount(t), cardName: readableCard(t.cardId)?.name ?? null }))
+      );
     },
     async findMonthRange(organizerIds) {
-      const dates = store.transactions
-        .filter((t) => organizerIds.includes(t.organizerId) && isMember(t.organizerId))
-        .map((t) => t.occurredOn)
-        .sort();
-      const firstDate = dates[0];
-      const lastDate = dates.at(-1);
+      const rows = store.transactions.filter(
+        (t) => organizerIds.includes(t.organizerId) && isMember(t.organizerId),
+      );
+      const firstDate = rows.map((t) => t.occurredOn).sort()[0];
+      // U5 (BR3.4): the last end is the newest counting month (its first day).
+      const lastDate = rows
+        .map((t) => `${countingMonthOfRecord(t)}-01`)
+        .sort()
+        .at(-1);
       return firstDate && lastDate ? { firstDate, lastDate } : null;
     },
     async sumByOrganizer(organizerIds, fromDate, toDate) {
       const totals = new Map<string, { expenseCents: number; outsideTotalCents: number }>();
       for (const t of store.transactions) {
         if (!organizerIds.includes(t.organizerId) || !isMember(t.organizerId)) continue;
-        if (t.occurredOn < fromDate || t.occurredOn >= toDate || t.kind !== "expense") continue;
+        if (!countingIn(t, fromDate, toDate) || t.kind !== "expense") continue;
         const entry = totals.get(t.organizerId) ?? { expenseCents: 0, outsideTotalCents: 0 };
         // Intent 261206, U4 (BR7.4): pending and refused stay out of the total, apart.
         if (counted(t)) entry.expenseCents += t.amountCents;
@@ -1099,9 +1227,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const key = (t: { occurredOn: string; createdAt: string; transactionId: string }) =>
         `${t.occurredOn}|${t.createdAt}|${t.transactionId}`;
       return store.transactions
-        .filter(
-          (t) => t.organizerId === organizerId && t.occurredOn >= fromDate && t.occurredOn < toDate,
-        )
+        .filter((t) => t.organizerId === organizerId && countingIn(t, fromDate, toDate))
         .filter((t) => !position || key(t) < key(position))
         .sort((a, b) => (key(a) < key(b) ? 1 : -1))
         .slice(0, limit)
@@ -1292,6 +1418,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
             // U3 (BR5.1): the restricted copy keeps the series' decision.
             ...copiedOwnership(s),
             ownerEnded: false,
+            // U5 (BR3.1): an occurrence of a series never has a card.
+            cardId: null,
+            invoiceMonth: null,
           });
           written += 1;
         }
@@ -1303,22 +1432,18 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
 
   const visiblePurchase = (id: string) =>
     store.purchases.find((p) => p.purchaseId === id && isMember(p.organizerId));
-  const ownActiveCard = (cardId: string | null) =>
-    store.cards.find(
-      (c) => c.cardId === cardId && c.personId === personId && c.archivedAt === null,
-    );
-
   const purchases: InstallmentPurchaseRepository = {
     async insertIdempotent(input) {
-      const card = ownActiveCard(input.cardId);
       if (
         !isMember(input.organizerId) ||
-        !isOwnActiveMembership(input.organizerId, input.authorMembershipId) ||
-        !card ||
-        card.closingDay !== input.closingDayUsed
+        !isOwnActiveMembership(input.organizerId, input.authorMembershipId)
       ) {
         throw refused();
       }
+      // U5 (NFR2.34): app.installment_purchase_card_guard (3) — a card the caller uses, not
+      // archived; the closing day is the card's, whatever was sent.
+      const card = usableCard(input.cardId);
+      if (!card) throw ledgerRefusal("42501");
       const clash = store.purchases.some(
         (p) =>
           p.authorMembershipId === input.authorMembershipId &&
@@ -1330,6 +1455,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         null,
         {
           ...rest,
+          closingDayUsed: card.closingDay,
           createdAt: createdNow(),
           ...ownershipValues(ownership),
           confirmationStatus: null,
@@ -1371,18 +1497,31 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     async update(purchaseId, changes) {
       const found = visiblePurchase(purchaseId);
       if (!found) return false;
-      if (changes.card) {
-        const card = store.cards.find(
-          (c) => c.cardId === changes.card?.cardId && c.personId === personId,
-        );
-        if (!card || card.closingDay !== changes.card.closingDayUsed) throw refused();
-      }
       const { card, ownership, ...rest } = changes;
+      // U5 (NFR2.34): app.installment_purchase_card_guard — another card is one the caller uses,
+      // with its closing day (3); a new date takes the card's current closing day (4); else the
+      // card and the closing day are kept (5).
+      let cardValues: { cardId: string | null; closingDayUsed: number };
+      if (card && card.cardId !== found.cardId) {
+        const used = usableCard(card.cardId);
+        if (!used) throw ledgerRefusal("42501");
+        cardValues = { cardId: used.cardId, closingDayUsed: used.closingDay };
+      } else if (
+        rest.purchasedOn !== undefined &&
+        rest.purchasedOn !== found.purchasedOn &&
+        found.cardId !== null
+      ) {
+        const closing = closingDayFor(found.cardId, found.organizerId);
+        if (closing === null) throw ledgerRefusal("42501");
+        cardValues = { cardId: found.cardId, closingDayUsed: closing };
+      } else {
+        cardValues = { cardId: found.cardId, closingDayUsed: found.closingDayUsed };
+      }
       writeGuarded(
         found,
         {
           ...withoutUndefined(rest),
-          ...(card ? { cardId: card.cardId, closingDayUsed: card.closingDayUsed } : {}),
+          ...cardValues,
           ...(ownership !== undefined ? ownershipValues(ownership) : {}),
         },
         PURCHASE_REOPEN,
@@ -1439,6 +1578,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           // U3 (BR5.1): the restricted copy keeps the purchase's decision.
           ...copiedOwnership(purchase),
           ownerEnded: false,
+          // U5 (NFR2.34 (2)): the purchase's card and the month of the installment's own date.
+          cardId: purchase.cardId,
+          invoiceMonth: installment.occurredOn.slice(0, 7),
         });
       }
       return schedule.length;
@@ -1455,62 +1597,13 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     },
   };
 
-  // Stands for the card policies: only the owner reads, creates and changes her cards.
-  const ownCard = (cardId: string) =>
-    store.cards.find((c) => c.cardId === cardId && c.personId === personId);
-  const cardRecord = (card: StoredCard): CardRecord => ({
-    cardId: card.cardId,
-    name: card.name,
-    closingDay: card.closingDay,
-    archivedAt: card.archivedAt,
-    createdAt: card.createdAt,
-  });
-  const changeCard = (cardId: string, values: Partial<CardRecord>) => {
-    const found = ownCard(cardId);
-    if (!found) return null;
-    Object.assign(found, values);
-    return cardRecord(found);
-  };
-
-  const cards: CardRepository = {
-    async insert({ cardId, personId: owner, name, closingDay }) {
-      if (owner !== personId) throw refused();
-      const card: StoredCard = {
-        cardId,
-        personId: owner,
-        name,
-        closingDay,
-        archivedAt: null,
-        createdAt: new Date(store.now().getTime() + tick()),
-      };
-      store.cards.push(card);
-      return cardRecord(card);
-    },
-    async listMine(owner) {
-      return owner === personId
-        ? store.cards.filter((c) => c.personId === owner).map(cardRecord)
-        : [];
-    },
-    async findById(cardId) {
-      const found = ownCard(cardId);
-      return found ? cardRecord(found) : null;
-    },
-    rename: async (cardId, name) => changeCard(cardId, { name }),
-    changeClosingDay: async (cardId, closingDay) => changeCard(cardId, { closingDay }),
-    archive: async (cardId, at) => changeCard(cardId, { archivedAt: at }),
-    restore: async (cardId) => changeCard(cardId, { archivedAt: null }),
-    // Stands for app.delete_my_cards_on_account_deletion: only with the account deletion mark.
-    async deleteMineOnAccountDeletion() {
-      if (!accountDeleting) throw refused();
-      const mine = store.cards.filter((c) => c.personId === personId).map((c) => c.cardId);
-      for (const p of store.purchases) if (p.cardId && mine.includes(p.cardId)) p.cardId = null;
-      store.cards = store.cards.filter((c) => c.personId !== personId);
-      return mine.length;
-    },
-    async callerPersonId() {
-      return personId;
-    },
-  };
+  // Intent 261206, U5: the Cards module (card, card_share, invoice_payment, invoice_transfer and
+  // their functions), over the same store, with the same rules (NFR8.11).
+  const { cards, cardShares, invoices, invoiceRecords } = inMemoryCards(
+    store,
+    personId,
+    () => accountDeleting,
+  );
 
   // Stands for the invitation policies: active members only, in their own name, shared only.
   const visibleInvitations = (organizerId: string) =>
@@ -1694,6 +1787,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     purchases,
     cleanup,
     cards,
+    cardShares,
+    invoices,
+    invoiceRecords,
     acceptances,
     deletion,
   };
@@ -1798,7 +1894,8 @@ export function myShareInputs(
     if (lo > hi) continue;
     for (const t of store.transactions) {
       if (t.organizerId !== w.organizerId || t.kind !== "expense") continue;
-      const month = t.occurredOn.slice(0, 7);
+      // Intent 261206, U5 (BR3.4): the month of each expense is its counting month.
+      const month = countingMonthOfRecord(t);
       if (month < lo || month > hi) continue;
       const row: ShareInputRow = {
         organizerId: w.organizerId,
@@ -1974,9 +2071,16 @@ const WATCHED: WatchedTable[] = [
       r.ownerMembershipId,
       r.confirmationStatus,
       r.authorMembershipId,
+      // Intent 261206, U5: the card columns are watched too, and the month is the counting one.
+      r.cardId,
+      r.invoiceMonth,
     ],
     invalidate: (s, r) =>
-      invalidateOrganizer(s, String(r.organizerId), String(r.occurredOn).slice(0, 7)),
+      invalidateOrganizer(
+        s,
+        String(r.organizerId),
+        countingMonthOfRecord(r as unknown as TransactionRecord),
+      ),
   },
   {
     rows: (s) => s.cards as unknown as WatchedRow[],
@@ -2467,6 +2571,18 @@ function oneOffView(o: StoredOneOff): OneOffIncome {
 export interface InMemoryIncomeSplit {
   settings: SharingSettingsRepository;
   split: SplitRepository;
+  /**
+   * Intent 261206, U5: stands for private.month_split_core, without the caller guard, with the
+   * internal key leftoverRank (NFR2.31), for the invoice's guest share.
+   */
+  core(organizerId: string, month: string): SplitCoreAnswer;
+}
+
+/** What private.month_split_core answers that the guest share reads (U5). */
+export interface SplitCoreAnswer {
+  status: string;
+  splitTotalCents: number;
+  members: SplitMemberShare[];
 }
 
 /**
@@ -2495,13 +2611,12 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
   const isFrozen = (organizerId: string, month: string) =>
     store.snapshots.some((s) => s.organizerId === organizerId && s.month === month);
   const splitTotal = (organizerId: string, month: string) => {
-    const { fromDate, toDate } = monthBounds(month);
     return store.transactions
       .filter(
         (t) =>
           t.organizerId === organizerId &&
-          t.occurredOn >= fromDate &&
-          t.occurredOn < toDate &&
+          // Intent 261206, U5 (BR3.4): private.split_expense_total by counting_month.
+          countingMonthOfRecord(t) === month &&
           t.kind === "expense" &&
           // Intent 261206, U3 (BR7.1): private.split_expense_total counts only Dividida.
           t.ownership === "split",
@@ -2867,5 +2982,749 @@ export function inMemoryIncomeSplit(store: InMemoryStore, personId: string): InM
     },
   };
 
-  return { settings, split };
+  /**
+   * U5: private.month_split_core with leftoverRank: in an open month the order of the CTE `c`
+   * (largest income, earliest consent, membership id); in a frozen month the order of its
+   * shares (proportion desc, membership id).
+   */
+  function core(organizerId: string, month: string): SplitCoreAnswer {
+    const snapshot = store.snapshots.find(
+      (s) => s.organizerId === organizerId && s.month === month,
+    );
+    if (snapshot) {
+      const ordered = [...snapshot.shares].sort(
+        (a, b) =>
+          b.proportionBasisPoints - a.proportionBasisPoints ||
+          (a.membershipId < b.membershipId ? -1 : a.membershipId > b.membershipId ? 1 : 0),
+      );
+      return {
+        status: "frozen",
+        splitTotalCents: snapshot.splitTotalCents,
+        members: ordered.map((s, index) => ({
+          membershipId: s.membershipId,
+          shareCents: s.shareCents,
+          proportionBasisPoints: s.proportionBasisPoints,
+          leftoverRank: index + 1,
+        })),
+      };
+    }
+    const live = liveAnswer(organizerId, month);
+    const consentOf = (id: string) => settingsOf(id)?.consentAcceptedAt.toISOString() ?? null;
+    const ranked = [...live.members].sort((a, b) => {
+      const income = incomeOf(b.membershipId, month) - incomeOf(a.membershipId, month);
+      if (income !== 0) return income;
+      const ca = consentOf(a.membershipId);
+      const cb = consentOf(b.membershipId);
+      if (ca !== cb) return ca === null ? 1 : cb === null ? -1 : ca < cb ? -1 : 1;
+      return a.membershipId < b.membershipId ? -1 : a.membershipId > b.membershipId ? 1 : 0;
+    });
+    return {
+      status: live.status,
+      splitTotalCents: live.splitTotalCents,
+      members: ranked.map((m, index) => ({
+        membershipId: m.membershipId,
+        shareCents: m.shareCents,
+        proportionBasisPoints: m.proportionBasisPoints,
+        leftoverRank: index + 1,
+      })),
+    };
+  }
+
+  return { settings, split, core };
+}
+
+// --- Cards (intent 261206, U5) ---------------------------------------------------------------
+
+/** Intent 261206, U5 (BR3.4; Q1): the counting month of a stored expense, as the trigger's (7). */
+export function countingMonthOfRecord(t: Pick<TransactionRecord, "occurredOn" | "invoiceMonth">) {
+  return countingMonthOf(t.occurredOn, t.invoiceMonth);
+}
+
+/** Stands for app.is_active_card_guest. */
+export function isActiveCardGuest(store: InMemoryStore, cardId: string, personId: string) {
+  return store.cardShares.some(
+    (s) => s.cardId === cardId && s.guestPersonId === personId && s.status === "active",
+  );
+}
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Stands for private.person_label: her name in a shared organizer of both, by name then id. */
+function personLabel(store: InMemoryStore, viewer: string, person: string): string | null {
+  const organizerOf = (id: string) => store.organizers.find((o) => o.id === id);
+  const found = store.memberships
+    .filter(
+      (them) =>
+        them.personId === person &&
+        them.status === "active" &&
+        organizerOf(them.organizerId)?.kind === "shared" &&
+        store.memberships.some(
+          (me) =>
+            me.organizerId === them.organizerId && me.personId === viewer && me.status === "active",
+        ),
+    )
+    .sort((a, b) => {
+      const oa = organizerOf(a.organizerId)!;
+      const ob = organizerOf(b.organizerId)!;
+      return byText(oa.name, ob.name) || byText(oa.id, ob.id);
+    })[0];
+  if (!found) return null;
+  return (
+    found.displayName ?? store.profiles.find((p) => p.personId === person)?.displayName ?? null
+  );
+}
+
+/** Stands for private.card_eligible_guests: the other active members of her shared organizers. */
+function eligibleGuestsOf(store: InMemoryStore, owner: string) {
+  const rows: { personId: string; displayName: string; organizerId: string; name: string }[] = [];
+  for (const mine of store.memberships) {
+    if (mine.personId !== owner || mine.status !== "active") continue;
+    const organizer = store.organizers.find((o) => o.id === mine.organizerId);
+    if (organizer?.kind !== "shared") continue;
+    for (const other of store.memberships) {
+      if (
+        other.organizerId !== organizer.id ||
+        other.status !== "active" ||
+        !other.personId ||
+        other.personId === owner
+      ) {
+        continue;
+      }
+      rows.push({
+        personId: other.personId,
+        displayName:
+          other.displayName ??
+          store.profiles.find((p) => p.personId === other.personId)?.displayName ??
+          "",
+        organizerId: organizer.id,
+        name: organizer.name,
+      });
+    }
+  }
+  return rows;
+}
+
+/** A refusal of a Cards function as the repositories raise it, translated (NFR7.25). */
+function cardsRefusal(code: string, message = ""): CardsRefusedError {
+  return new CardsRefusedError(cardsErrorOf(Object.assign(new Error(message), { code }))!);
+}
+
+const isMonthText = (value: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+
+/**
+ * Intent 261206, U5 (NFR8.11): the Cards repositories over the store, with the rules of the
+ * policies and functions of the migration: the card's policy (the owner writes, the owner and the
+ * active guest read), the share functions with their states, app.my_cards, app.card_invoice built
+ * with the domain (guestShare over private.month_split_core), the payment and the transfer with
+ * their keys, and the two reactions. Refusals come translated, as cardsRefusalsTranslated does;
+ * the reactions' refusals are not (they are not translated in the database path either).
+ */
+export function inMemoryCards(
+  store: InMemoryStore,
+  personId: string,
+  accountDeleting: () => boolean,
+): {
+  cards: CardRepository;
+  cardShares: CardShareRepository;
+  invoices: InvoiceRepository;
+  invoiceRecords: InvoiceRecordRepository;
+} {
+  const tick = () => (store.clock += 1);
+  const ownCard = (cardId: string) =>
+    store.cards.find((c) => c.cardId === cardId && c.personId === personId);
+  const readable = (cardId: string) =>
+    store.cards.find(
+      (c) =>
+        c.cardId === cardId &&
+        (c.personId === personId || isActiveCardGuest(store, cardId, personId)),
+    );
+  const record = (card: StoredCard): CardRecord => ({
+    cardId: card.cardId,
+    name: card.name,
+    closingDay: card.closingDay,
+    archivedAt: card.archivedAt,
+  });
+  const change = (cardId: string, values: Partial<CardRecord>) => {
+    const found = ownCard(cardId);
+    if (!found) return null;
+    Object.assign(found, values);
+    return record(found);
+  };
+  const membershipActive = (organizerId: string, who: string) =>
+    store.memberships.some(
+      (m) => m.organizerId === organizerId && m.personId === who && m.status === "active",
+    );
+  const monthTotal = (cardId: string, month: string) =>
+    store.transactions
+      .filter((t) => t.cardId === cardId && t.invoiceMonth === month)
+      .reduce((sum, t) => sum + t.amountCents, 0);
+  const monthPaid = (cardId: string, month: string) =>
+    store.invoicePayments
+      .filter((p) => p.cardId === cardId && p.invoiceMonth === month)
+      .reduce((sum, p) => sum + p.amountCents, 0);
+  const statusOf = (paid: number, total: number) =>
+    paid === 0 ? "open" : paid < total ? "partially-paid" : "paid";
+
+  /** Stands for private.card_guest_share, through the domain's guestShare (NFR8.11). */
+  function guestShareOf(
+    cardId: string,
+    month: string,
+    owner: string,
+    guest: string | null,
+    reader: string,
+  ) {
+    if (guest === null) return guestShare(false, [], []);
+    const exitsOf = (organizerId: string) =>
+      store.membershipExits.filter((e) => e.organizerId === organizerId && e.personId === guest);
+    const guestMemberships = (organizerId: string) => [
+      ...store.memberships
+        .filter((m) => m.organizerId === organizerId && m.personId === guest)
+        .map((m) => m.id),
+      ...exitsOf(organizerId).map((e) => e.membershipId),
+    ];
+    const items: (GuestShareItem & { authorExempt: boolean })[] = [];
+    for (const t of store.transactions) {
+      if (t.cardId !== cardId || t.invoiceMonth !== month) continue;
+      const organizer = store.organizers.find((o) => o.id === t.organizerId);
+      if (!organizer) continue;
+      const mine = guestMemberships(t.organizerId);
+      const ownerActive = membershipActive(t.organizerId, owner);
+      const authorIsGuest = mine.includes(t.authorMembershipId);
+      items.push({
+        organizerId: t.organizerId,
+        organizerKind: organizer.kind,
+        amountCents: t.amountCents,
+        ownership: t.ownership,
+        confirmationStatus: t.confirmationStatus,
+        guestInOrganizer:
+          membershipActive(t.organizerId, guest) ||
+          exitsOf(t.organizerId).some((e) => e.endedMonth >= month),
+        guestPersonal: organizer.kind === "personal" && organizer.personalOwnerId === guest,
+        ownerActiveInOrganizer: ownerActive,
+        authorIsGuest,
+        namedIsGuest: t.ownerMembershipId !== null && mine.includes(t.ownerMembershipId),
+        authorExempt: !ownerActive && authorIsGuest,
+      });
+    }
+    const subtotals = new Map<string, number>();
+    for (const item of items) {
+      if (
+        item.organizerKind === "shared" &&
+        item.ownership === "split" &&
+        item.guestInOrganizer &&
+        !item.authorExempt
+      ) {
+        subtotals.set(item.organizerId, (subtotals.get(item.organizerId) ?? 0) + item.amountCents);
+      }
+    }
+    const split = inMemoryIncomeSplit(store, reader);
+    const splits: SplitSubtotal[] = [...subtotals]
+      .sort(([a], [b]) => byText(a, b))
+      .map(([organizerId, subtotalCents]) => {
+        const answer = split.core(organizerId, month);
+        const active = store.memberships.find(
+          (m) => m.organizerId === organizerId && m.personId === guest && m.status === "active",
+        );
+        let guestMembershipId = active?.id ?? null;
+        if (answer.status === "frozen") {
+          const ended = new Set(exitsOf(organizerId).map((e) => e.membershipId));
+          const inSnapshot = answer.members
+            .filter((m) => m.membershipId === guestMembershipId || ended.has(m.membershipId))
+            .sort((a, b) =>
+              a.membershipId === guestMembershipId
+                ? -1
+                : b.membershipId === guestMembershipId
+                  ? 1
+                  : 0,
+            )[0];
+          guestMembershipId = inSnapshot?.membershipId ?? null;
+        }
+        return {
+          organizerId,
+          name: store.organizers.find((o) => o.id === organizerId)?.name ?? "",
+          subtotalCents,
+          splitStatus: answer.status,
+          splitTotalCents: answer.splitTotalCents,
+          members: answer.members,
+          activeMembers: store.memberships.filter(
+            (m) => m.organizerId === organizerId && m.status === "active",
+          ).length,
+          guestMembershipId,
+          readerActive: membershipActive(organizerId, reader),
+        };
+      });
+    return guestShare(true, items, splits);
+  }
+
+  const cards: CardRepository = {
+    async insert({ cardId, personId: owner, name, closingDay }) {
+      if (owner !== personId) throw cardsRefusal("42501");
+      if (closingDay < 1 || closingDay > 31) throw cardsRefusal("23514");
+      const card: StoredCard = {
+        cardId,
+        personId: owner,
+        name,
+        closingDay,
+        archivedAt: null,
+        createdAt: new Date(store.now().getTime() + tick()),
+      };
+      store.cards.push(card);
+      return record(card);
+    },
+    update: async (cardId, { name, closingDay }) => change(cardId, { name, closingDay }),
+    archive: async (cardId, at) => change(cardId, { archivedAt: at }),
+    restore: async (cardId) => change(cardId, { archivedAt: null }),
+    // Stands for app.my_cards: her own (with the open share) and the ones she is the active
+    // guest of, each with the invoice of the current month; own first, archived last.
+    async myCards() {
+      const month = monthOf(store.now());
+      const rows: MyCardRow[] = [];
+      for (const card of store.cards) {
+        let role: "owner" | "guest";
+        let share: StoredCardShare | undefined;
+        if (card.personId === personId) {
+          role = "owner";
+          share = store.cardShares.find(
+            (s) => s.cardId === card.cardId && (s.status === "invited" || s.status === "active"),
+          );
+        } else {
+          role = "guest";
+          share = store.cardShares.find(
+            (s) =>
+              s.cardId === card.cardId && s.guestPersonId === personId && s.status === "active",
+          );
+          if (!share) continue;
+        }
+        const partner = role === "owner" ? (share?.guestPersonId ?? null) : card.personId;
+        const total = monthTotal(card.cardId, month);
+        rows.push({
+          cardId: card.cardId,
+          name: card.name,
+          closingDay: card.closingDay,
+          archived: card.archivedAt !== null,
+          role,
+          shareStatus: share ? (share.status as "invited" | "active") : null,
+          partnerLabel: partner ? personLabel(store, personId, partner) : null,
+          invoiceMonth: month,
+          invoiceTotalCents: total,
+          invoiceStatus: statusOf(monthPaid(card.cardId, month), total),
+        });
+      }
+      return rows.sort(
+        (a, b) =>
+          Number(a.archived) - Number(b.archived) ||
+          Number(a.role !== "owner") - Number(b.role !== "owner") ||
+          byText(a.name.toLowerCase(), b.name.toLowerCase()) ||
+          byText(a.cardId, b.cardId),
+      );
+    },
+    async closingDayOf(cardId) {
+      const card = readable(cardId);
+      return card && card.archivedAt === null ? card.closingDay : null;
+    },
+    // Stands for app.cards_on_membership_ended (BR2.6): the person from the mark of the end.
+    async onMembershipEnded(membershipId) {
+      const target = store.memberships.find((m) => m.id === membershipId);
+      if (!target || target.status !== "ended") throw refused();
+      const person =
+        store.endMarks[membershipId] ??
+        store.membershipExits.find((e) => e.membershipId === membershipId)?.personId;
+      if (!person) throw refused();
+      const shareOrganizer = (owner: string, guest: string | null) =>
+        store.memberships.some(
+          (a) =>
+            a.personId === owner &&
+            a.status === "active" &&
+            store.organizers.find((o) => o.id === a.organizerId)?.kind === "shared" &&
+            store.memberships.some(
+              (b) =>
+                b.organizerId === a.organizerId && b.personId === guest && b.status === "active",
+            ),
+        );
+      let count = 0;
+      for (const s of store.cardShares) {
+        if (s.status !== "invited" && s.status !== "active") continue;
+        if (s.ownerPersonId !== person && s.guestPersonId !== person) continue;
+        if (shareOrganizer(s.ownerPersonId, s.guestPersonId)) continue;
+        if (s.status === "active") {
+          Object.assign(s, { status: "ended", endReason: "no-shared-organizer" });
+        } else {
+          s.status = "cancelled";
+        }
+        count += 1;
+      }
+      return count;
+    },
+    // Stands for app.cards_on_account_deleted (BR8.2, BR3.6), in its order.
+    async onAccountDeleted() {
+      if (!accountDeleting()) throw refused();
+      for (const s of store.cardShares) {
+        if (s.guestPersonId !== personId) continue;
+        Object.assign(s, {
+          status: "ended",
+          endReason: s.endReason ?? "account-deleted",
+          guestPersonId: null,
+        });
+      }
+      for (const x of store.invoiceTransfers) {
+        if (x.recordedByPersonId === personId) x.recordedByPersonId = null;
+        if (x.guestPersonId === personId) x.guestPersonId = null;
+      }
+      const mine = new Set(store.cards.filter((c) => c.personId === personId).map((c) => c.cardId));
+      // The purchases lose the card and keep their month (step (1) of the two triggers).
+      for (const t of store.transactions) if (t.cardId && mine.has(t.cardId)) t.cardId = null;
+      for (const p of store.purchases) if (p.cardId && mine.has(p.cardId)) p.cardId = null;
+      store.cardShares = store.cardShares.filter((s) => !mine.has(s.cardId));
+      store.invoicePayments = store.invoicePayments.filter((p) => !mine.has(p.cardId));
+      store.invoiceTransfers = store.invoiceTransfers.filter((x) => !mine.has(x.cardId));
+      store.cards = store.cards.filter((c) => !mine.has(c.cardId));
+      return mine.size;
+    },
+    async callerPersonId() {
+      return personId;
+    },
+  };
+
+  const cardShares: CardShareRepository = {
+    // Stands for app.invite_to_card (BR2.1, BR2.2).
+    async invite(cardId, guestPersonId) {
+      const card = ownCard(cardId);
+      if (!card || card.archivedAt !== null) throw cardsRefusal("P0002");
+      if (!eligibleGuestsOf(store, personId).some((g) => g.personId === guestPersonId)) {
+        throw cardsRefusal("P0002");
+      }
+      const open = store.cardShares.some(
+        (s) => s.cardId === cardId && (s.status === "invited" || s.status === "active"),
+      );
+      if (open) throw cardsRefusal("23505");
+      const id = randomUUID();
+      store.cardShares.push({
+        id,
+        cardId,
+        ownerPersonId: personId,
+        guestPersonId,
+        status: "invited",
+        endReason: null,
+        invitedAt: tick(),
+      });
+      return id;
+    },
+    // Stands for app.answer_card_invite (BR2.3): her latest invitation of the card.
+    async answer(cardId, accept) {
+      const share = store.cardShares
+        .filter((s) => s.cardId === cardId && s.guestPersonId === personId)
+        .sort((a, b) => b.invitedAt - a.invitedAt || byText(b.id, a.id))[0];
+      if (!share) throw cardsRefusal("P0002");
+      if (share.status !== "invited") throw cardsRefusal("23505");
+      share.status = accept ? "active" : "refused";
+    },
+    // Stands for app.cancel_card_invite (BR2.4).
+    async cancel(cardId) {
+      const share = store.cardShares.find(
+        (s) =>
+          s.cardId === cardId &&
+          s.ownerPersonId === personId &&
+          (s.status === "invited" || s.status === "active"),
+      );
+      if (!share) throw cardsRefusal("P0002");
+      if (share.status !== "invited") throw cardsRefusal("23505");
+      share.status = "cancelled";
+    },
+    // Stands for app.end_card_share (BR2.5).
+    async end(cardId) {
+      const share = store.cardShares.find(
+        (s) =>
+          s.cardId === cardId &&
+          s.status === "active" &&
+          (s.ownerPersonId === personId || s.guestPersonId === personId),
+      );
+      if (!share) throw cardsRefusal("P0002");
+      Object.assign(share, {
+        status: "ended",
+        endReason: share.ownerPersonId === personId ? "owner-stopped" : "guest-left",
+      });
+    },
+    // Stands for app.my_card_invites (NFR2.29): only with the owner's name as she sees it.
+    async myInvites() {
+      return store.cardShares
+        .filter((s) => s.guestPersonId === personId && s.status === "invited")
+        .sort((a, b) => b.invitedAt - a.invitedAt || byText(a.id, b.id))
+        .flatMap((s) => {
+          const card = store.cards.find((c) => c.cardId === s.cardId);
+          const ownerLabel = personLabel(store, personId, s.ownerPersonId);
+          return card && ownerLabel
+            ? [{ cardId: card.cardId, cardName: card.name, ownerLabel }]
+            : [];
+        });
+    },
+    // Stands for app.my_card_eligible_guests (NFR2.36): once per person, first organizer by name.
+    async eligibleGuests(cardId) {
+      if (!ownCard(cardId)) throw cardsRefusal("P0002");
+      const byPerson = new Map<string, { personId: string; displayName: string; o: string[] }>();
+      const sorted = eligibleGuestsOf(store, personId).sort(
+        (a, b) => byText(a.name, b.name) || byText(a.organizerId, b.organizerId),
+      );
+      for (const g of sorted) {
+        if (!byPerson.has(g.personId)) {
+          byPerson.set(g.personId, {
+            personId: g.personId,
+            displayName: g.displayName,
+            o: [g.name],
+          });
+        }
+      }
+      return [...byPerson.values()]
+        .sort(
+          (a, b) =>
+            byText(a.displayName.toLowerCase(), b.displayName.toLowerCase()) ||
+            byText(a.personId, b.personId),
+        )
+        .map((g) => ({ personId: g.personId, displayName: g.displayName, organizerName: g.o[0]! }));
+    },
+  };
+
+  const invoices: InvoiceRepository = {
+    // Stands for app.card_invoice (contract 13), with the invariant of the total (NFR3.34).
+    async read(cardId, month) {
+      if (!isMonthText(month)) throw cardsRefusal("22023");
+      const card = store.cards.find((c) => c.cardId === cardId);
+      if (!card || (card.personId !== personId && !isActiveCardGuest(store, cardId, personId))) {
+        throw cardsRefusal("42501");
+      }
+      const owner = card.personId;
+      const guest =
+        store.cardShares.find((s) => s.cardId === cardId && s.status === "active")?.guestPersonId ??
+        null;
+      const rows = store.transactions.filter(
+        (t) => t.cardId === cardId && t.invoiceMonth === month,
+      );
+      const visible = rows.filter((t) => membershipActive(t.organizerId, personId));
+      const totalCents = rows.reduce((sum, t) => sum + t.amountCents, 0);
+      const notVisibleSumCents = rows
+        .filter((t) => !visible.includes(t))
+        .reduce((sum, t) => sum + t.amountCents, 0);
+      const organizerOf = (id: string) => store.organizers.find((o) => o.id === id)!;
+      const visibleItems: InvoiceItemRow[] = visible
+        .sort((a, b) => {
+          const oa = organizerOf(a.organizerId);
+          const ob = organizerOf(b.organizerId);
+          return (
+            byText(ob.kind, oa.kind) ||
+            byText(oa.name, ob.name) ||
+            byText(oa.id, ob.id) ||
+            byText(b.occurredOn, a.occurredOn) ||
+            byText(b.createdAt, a.createdAt) ||
+            byText(b.transactionId, a.transactionId)
+          );
+        })
+        .map((t) => {
+          const organizer = organizerOf(t.organizerId);
+          const shared = organizer.kind === "shared";
+          const count = t.installmentPurchaseId
+            ? store.purchases.find((p) => p.purchaseId === t.installmentPurchaseId)
+                ?.installmentCount
+            : undefined;
+          return {
+            transactionId: t.transactionId,
+            occurredOn: t.occurredOn,
+            description: t.description,
+            categoryId: t.categoryId,
+            amountCents: t.amountCents,
+            installment:
+              t.installmentPurchaseId && t.installmentNumber !== null && count !== undefined
+                ? { number: t.installmentNumber, count }
+                : null,
+            organizerId: organizer.id,
+            organizerName: organizer.name,
+            organizerKind: organizer.kind,
+            ownership: shared ? t.ownership : null,
+            ownerDisplayName:
+              shared && t.ownership === "member"
+                ? (store.memberships.find((m) => m.id === t.ownerMembershipId)?.displayName ?? null)
+                : null,
+            confirmationStatus: shared ? t.confirmationStatus : null,
+          };
+        });
+      const itemsSum = visibleItems.reduce((sum, item) => sum + item.amountCents, 0);
+      if (totalCents !== itemsSum + notVisibleSumCents) throw new InvoiceSumMismatchError();
+      const payments = store.invoicePayments
+        .filter((p) => p.cardId === cardId && p.invoiceMonth === month)
+        .sort(
+          (a, b) => byText(b.paidOn, a.paidOn) || b.createdAt - a.createdAt || byText(b.id, a.id),
+        );
+      const transfers = store.invoiceTransfers
+        .filter(
+          (x) =>
+            x.cardId === cardId &&
+            x.invoiceMonth === month &&
+            (owner === personId || x.guestPersonId === personId),
+        )
+        .sort(
+          (a, b) =>
+            byText(b.transferredOn, a.transferredOn) ||
+            b.createdAt - a.createdAt ||
+            byText(b.id, a.id),
+        );
+      const paidCents = payments.reduce((sum, p) => sum + p.amountCents, 0);
+      const share = guestShareOf(cardId, month, owner, guest, personId);
+      return {
+        totalCents,
+        visibleItems,
+        notVisibleSumCents,
+        guestShareCents: share.shareCents,
+        guestSharePartial: share.partial,
+        waitingOrganizers: share.waitingOrganizers,
+        paidCents,
+        transferredCents: transfers
+          .filter((x) => guest !== null && x.guestPersonId === guest)
+          .reduce((sum, x) => sum + x.amountCents, 0),
+        status: statusOf(paidCents, totalCents),
+        payments: payments.map((p) => ({
+          paymentId: p.id,
+          paidOn: p.paidOn,
+          amountCents: p.amountCents,
+          mine: p.recordedByPersonId === personId,
+        })),
+        transfers: transfers.map((x) => ({
+          transferId: x.id,
+          transferredOn: x.transferredOn,
+          amountCents: x.amountCents,
+          recordedByLabel:
+            x.recordedByPersonId === null || x.recordedByPersonId === personId
+              ? null
+              : personLabel(store, personId, x.recordedByPersonId),
+          mine: x.recordedByPersonId === personId,
+          current: guest !== null && x.guestPersonId === guest,
+        })),
+      };
+    },
+  };
+
+  /** The checks the two record functions share (NFR2.32, NFR2.33). */
+  function checkRecord(input: { invoiceMonth: string; amountCents: number; on: string }) {
+    if (!isMonthText(input.invoiceMonth)) throw cardsRefusal("22023");
+    if (
+      !Number.isSafeInteger(input.amountCents) ||
+      input.amountCents < 1 ||
+      input.amountCents > 9_999_999_999
+    ) {
+      throw cardsRefusal("22023");
+    }
+    if (input.on > todayIn(store)) throw cardsRefusal("22023", "date.future");
+  }
+
+  const invoiceRecords: InvoiceRecordRepository = {
+    // Stands for app.record_invoice_payment (BR5.1, BR5.2).
+    async recordPayment(input) {
+      checkRecord(input);
+      if (!ownCard(input.cardId)) throw cardsRefusal("P0002");
+      const existing = store.invoicePayments.find(
+        (p) => p.recordedByPersonId === personId && p.idempotencyKey === input.idempotencyKey,
+      );
+      let recordId: string;
+      if (existing) {
+        if (
+          existing.cardId !== input.cardId ||
+          existing.invoiceMonth !== input.invoiceMonth ||
+          existing.amountCents !== input.amountCents ||
+          existing.paidOn !== input.on
+        ) {
+          throw cardsRefusal("22023", "idempotency.mismatch");
+        }
+        recordId = existing.id;
+      } else {
+        recordId = randomUUID();
+        store.invoicePayments.push({
+          id: recordId,
+          cardId: input.cardId,
+          invoiceMonth: input.invoiceMonth,
+          amountCents: input.amountCents,
+          paidOn: input.on,
+          recordedByPersonId: personId,
+          idempotencyKey: input.idempotencyKey,
+          createdAt: tick(),
+        });
+      }
+      const over =
+        monthPaid(input.cardId, input.invoiceMonth) - monthTotal(input.cardId, input.invoiceMonth);
+      return { recordId, replayed: existing !== undefined, overCents: Math.max(0, over) };
+    },
+    // Stands for app.delete_invoice_payment (BR5.3): only the owner of the card.
+    async deletePayment(paymentId) {
+      const found = store.invoicePayments.find(
+        (p) => p.id === paymentId && ownCard(p.cardId) !== undefined,
+      );
+      if (!found) throw cardsRefusal("P0002");
+      store.invoicePayments = store.invoicePayments.filter((p) => p !== found);
+    },
+    // Stands for app.record_invoice_transfer (BR6.3, BR6.5): always of the active guest.
+    async recordTransfer(input) {
+      checkRecord(input);
+      const share = store.cardShares.find(
+        (s) =>
+          s.cardId === input.cardId &&
+          s.status === "active" &&
+          (s.ownerPersonId === personId || s.guestPersonId === personId),
+      );
+      if (!share) throw cardsRefusal("P0002");
+      const existing = store.invoiceTransfers.find(
+        (x) => x.recordedByPersonId === personId && x.idempotencyKey === input.idempotencyKey,
+      );
+      let recordId: string;
+      if (existing) {
+        if (
+          existing.cardId !== input.cardId ||
+          existing.invoiceMonth !== input.invoiceMonth ||
+          existing.amountCents !== input.amountCents ||
+          existing.transferredOn !== input.on
+        ) {
+          throw cardsRefusal("22023", "idempotency.mismatch");
+        }
+        recordId = existing.id;
+      } else {
+        recordId = randomUUID();
+        store.invoiceTransfers.push({
+          id: recordId,
+          cardId: input.cardId,
+          invoiceMonth: input.invoiceMonth,
+          guestPersonId: share.guestPersonId,
+          amountCents: input.amountCents,
+          transferredOn: input.on,
+          recordedByPersonId: personId,
+          idempotencyKey: input.idempotencyKey,
+          createdAt: tick(),
+        });
+      }
+      const transferred = store.invoiceTransfers
+        .filter(
+          (x) =>
+            x.cardId === input.cardId &&
+            x.invoiceMonth === input.invoiceMonth &&
+            x.guestPersonId === share.guestPersonId,
+        )
+        .reduce((sum, x) => sum + x.amountCents, 0);
+      const guestPart = guestShareOf(
+        input.cardId,
+        input.invoiceMonth,
+        share.ownerPersonId,
+        share.guestPersonId,
+        personId,
+      ).shareCents;
+      return {
+        recordId,
+        replayed: existing !== undefined,
+        overCents: Math.max(0, transferred - guestPart),
+      };
+    },
+    // Stands for app.delete_invoice_transfer (BR6.6): only who recorded it.
+    async deleteTransfer(transferId) {
+      const found = store.invoiceTransfers.find(
+        (x) => x.id === transferId && x.recordedByPersonId === personId,
+      );
+      if (!found) throw cardsRefusal("P0002");
+      store.invoiceTransfers = store.invoiceTransfers.filter((x) => x !== found);
+    },
+  };
+
+  return { cards, cardShares, invoices, invoiceRecords };
 }

@@ -159,7 +159,7 @@ describe("event bus", () => {
         );
         tx.writes.push("organizer deleted");
       }),
-      subscribe("AccountDeleted", "Ledger (U4)", async (_event, { tx }) => {
+      subscribe("AccountDeleted", "Cards (U5)", async (_event, { tx }) => {
         tx.writes.push("cards");
       }),
       subscribe("OrganizerDeleted", "Categories (U2)", async (_event, { tx }) => {

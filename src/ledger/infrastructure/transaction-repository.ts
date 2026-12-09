@@ -11,6 +11,10 @@
 // share inputs of BR7.4 and the refusal at the exit (BR6.1). The totals leave out pending and
 // refused (BR7.2) and the split sum counts only "split" (BR7.1). The writes that the database may
 // refuse run in a savepoint and their SQLSTATE is translated (NFR7.14, ledger-errors.ts).
+// Intent 261206, U5: the card on a purchase without installments (`card_id`, checked and
+// completed by app.transaction_card_guard, NFR2.34), the month readers by `counting_month` (BR3.4;
+// Q1, NFR1.51) with the order inside the month by date, and the export with the card's name
+// (NFR2.37).
 import { and, asc, count, eq, gte, inArray, lt, type SQL, sql } from "drizzle-orm";
 import type {
   ConfirmationAnswer,
@@ -19,8 +23,9 @@ import type {
   OwnershipChoice,
 } from "@/ledger/domain/ownership-kinds";
 import type { PersonTx } from "@/platform/db/person-transaction";
-import { installmentPurchase, membership, transaction } from "@/platform/db/schema";
+import { card, installmentPurchase, membership, transaction } from "@/platform/db/schema";
 import { centsFromDb } from "@/shared-kernel/money";
+import { monthBounds } from "@/shared-kernel/month-ref";
 import { refusalsTranslated } from "./ledger-errors";
 
 /** Intent 261206, U1 (BR4.1): organizers hold only expenses; the column stays for the category key. */
@@ -53,7 +58,16 @@ export interface TransactionRecord {
   confirmationRevision: number;
   /** U3 (BR6.3): the named membership has ended. */
   ownerEnded: boolean;
+  /**
+   * Intent 261206, U5 (contract 12; BR3.3): the card of the purchase and its invoice month, also
+   * on a purchase without installments; both null without a card. Written by the card trigger.
+   */
+  cardId: string | null;
+  invoiceMonth: string | null;
 }
+
+/** U5 (NFR2.37): an exported row, with the card's name when the exporter reads the card. */
+export type ExportTransactionRecord = TransactionRecord & { cardName: string | null };
 
 export interface NewTransaction {
   transactionId: string;
@@ -71,6 +85,11 @@ export interface NewTransaction {
   occurrenceMonth?: string | null;
   /** U3 (BR1.1): null in Pessoal. */
   ownership?: OwnershipChoice | null;
+  /**
+   * Intent 261206, U5 (BR3.1): a purchase without installments on a card the caller uses; the
+   * trigger checks it and writes the closing day and the invoice month (NFR2.34).
+   */
+  cardId?: string | null;
 }
 
 /** The fields any active member may change (BR14.5, security-design.md). */
@@ -81,6 +100,11 @@ export interface TransactionChanges {
   description: string | null;
   /** U3: changed only when given. */
   ownership?: OwnershipChoice;
+  /**
+   * Intent 261206, U5 (F9): changed only when given; null takes the card out. Another card must
+   * be one the caller uses (NFR2.34 (4)); a new date recomputes the invoice month (5).
+   */
+  cardId?: string | null;
 }
 
 /** U3 (contract 12): the row a confirmation answers. */
@@ -216,7 +240,7 @@ export interface TransactionRepository {
     organizerIds: string[];
     fromDate: string;
     toDate: string;
-  }): Promise<TransactionRecord[]>;
+  }): Promise<ExportTransactionRecord[]>;
   /**
    * U5. The oldest and the newest occurredOn of the organizers' transactions, or null when they
    * have none (BR19.8, NFR10.12): one index probe at each end of each organizer.
@@ -259,6 +283,8 @@ const ownColumns = {
   confirmationStatus: transaction.confirmationStatus,
   confirmationAnsweredAt: transaction.confirmationAnsweredAt,
   confirmationRevision: transaction.confirmationRevision,
+  cardId: transaction.cardId,
+  invoiceMonth: transaction.invoiceMonth,
 };
 
 /** The row's own columns plus the purchase's count, for the "n/N" mark (BR14.8). */
@@ -359,6 +385,9 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
             recurringSeriesId: input.recurringSeriesId ?? null,
             occurrenceMonth: input.occurrenceMonth ?? null,
             ...ownershipValues(input.ownership ?? null),
+            cardId: input.cardId ?? null,
+            // U5 (Q1, NFR2.34 (7)): the card trigger always writes the counting month.
+            countingMonth: sql`null`,
           })
           .onConflictDoNothing({
             target: [transaction.authorMembershipId, transaction.idempotencyKey],
@@ -397,6 +426,7 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
             occurredOn: changes.occurredOn,
             description: changes.description,
             ...(changes.ownership !== undefined ? ownershipValues(changes.ownership) : {}),
+            ...(changes.cardId !== undefined ? { cardId: changes.cardId } : {}),
           })
           .where(eq(transaction.id, transactionId))
           .returning({ transactionId: transaction.id }),
@@ -532,21 +562,25 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
 
     async listForExport({ organizerIds, fromDate, toDate }) {
       if (organizerIds.length === 0) return [];
-      const rows = await selectWithMarks(tx)
-        .where(
-          and(
-            inArray(transaction.organizerId, organizerIds),
-            gte(transaction.occurredOn, fromDate),
-            lt(transaction.occurredOn, toDate),
-          ),
+      // U5 (NFR2.37): the card's name through the RLS of app.card, so it comes only when the
+      // exporter reads the card (the owner or the active guest); otherwise empty.
+      const rows = await tx
+        .select({ ...columns, cardName: card.name })
+        .from(transaction)
+        .leftJoin(
+          installmentPurchase,
+          eq(installmentPurchase.id, transaction.installmentPurchaseId),
         )
+        .leftJoin(card, eq(card.id, transaction.cardId))
+        .where(and(inArray(transaction.organizerId, organizerIds), countingIn(fromDate, toDate)))
         .orderBy(
           asc(transaction.organizerId),
           asc(transaction.occurredOn),
           asc(transaction.createdAt),
           asc(transaction.id),
         );
-      return withOwnerStatus(tx, rows);
+      const withStatus = await withOwnerStatus(tx, rows);
+      return withStatus.map((row, index) => ({ ...row, cardName: rows[index]?.cardName ?? null }));
     },
 
     async findMonthRange(organizerIds) {
@@ -568,9 +602,11 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
 
 /**
  * U5 (BR19.8, NFR10.12): the first and the last date of the organizers' transactions. Each end is
- * one probe of transaction_organizer_list_idx per organizer (`organizer_id`, `occurred_on desc
- * nulls last`): the newest row by a forward scan, the oldest by a backward one, whose order is
- * `asc nulls first`. Exported so the integration test can EXPLAIN the very same SQL.
+ * one index probe per organizer: the oldest date by a backward scan of
+ * transaction_organizer_list_idx (`organizer_id`, `occurred_on desc nulls last`), whose order is
+ * `asc nulls first`. Intent 261206, U5 (BR3.4): the last end is the newest counting month, by a
+ * backward scan of transaction_counting_month_list_idx, so a card purchase that counts in the next
+ * month is in the range. Exported so the integration test can EXPLAIN the very same SQL.
  */
 export function buildMonthRangeQuery(organizerIds: string[]): SQL {
   const ids = sql.join(
@@ -588,9 +624,9 @@ export function buildMonthRangeQuery(organizerIds: string[]): SQL {
       limit 1
     ) oldest on true
     left join lateral (
-      select t.occurred_on from app.transaction t
+      select t.counting_month as occurred_on from app.transaction t
       where t.organizer_id = wanted.organizer_id
-      order by t.occurred_on desc nulls last
+      order by t.counting_month desc
       limit 1
     ) newest on true`;
 }
@@ -617,19 +653,28 @@ export function buildSumByOrganizerQuery(
     .where(
       and(
         inArray(transaction.organizerId, input.organizerIds),
-        gte(transaction.occurredOn, input.fromDate),
-        lt(transaction.occurredOn, input.toDate),
+        countingIn(input.fromDate, input.toDate),
       ),
     )
     .groupBy(transaction.organizerId);
 }
 
+/**
+ * Intent 261206, U5 (BR3.4; Q1, NFR1.51): every month reader counts an expense in its counting
+ * month (the invoice month of a card purchase, else the month of its date), read through
+ * transaction_counting_month_list_idx. A single month, which is what the readers ask for, is an
+ * equality on the month, so the order by date inside it comes from the index; a longer period is
+ * a range of months. `fromDate` and `toDate` are first days of months (monthBounds).
+ */
+export function countingIn(fromDate: string, toDate: string): SQL | undefined {
+  const single = fromDate.endsWith("-01") && monthBounds(fromDate.slice(0, 7)).toDate === toDate;
+  return single
+    ? eq(transaction.countingMonth, fromDate)
+    : and(gte(transaction.countingMonth, fromDate), lt(transaction.countingMonth, toDate));
+}
+
 function inPeriod({ organizerId, fromDate, toDate }: PeriodInput) {
-  return and(
-    eq(transaction.organizerId, organizerId),
-    gte(transaction.occurredOn, fromDate),
-    lt(transaction.occurredOn, toDate),
-  );
+  return and(eq(transaction.organizerId, organizerId), countingIn(fromDate, toDate));
 }
 
 /**
@@ -679,6 +724,8 @@ interface RawListRow extends Record<string, unknown> {
   confirmation_status: ConfirmationStatus | null;
   confirmation_answered_at: string | null;
   confirmation_revision: number;
+  card_id: string | null;
+  invoice_month: string | null;
 }
 
 function fromRawListRow(row: RawListRow): CountedRow {
@@ -703,6 +750,8 @@ function fromRawListRow(row: RawListRow): CountedRow {
     confirmationStatus: row.confirmation_status,
     confirmationAnsweredAt: row.confirmation_answered_at,
     confirmationRevision: Number(row.confirmation_revision),
+    cardId: row.card_id,
+    invoiceMonth: row.invoice_month,
   };
 }
 
@@ -725,7 +774,7 @@ export function buildMyListQuery(status: "pending" | "refused"): SQL {
              t.recurring_series_id, t.occurrence_month, t.installment_purchase_id,
              t.installment_number, p.installment_count, t.ownership, t.owner_membership_id,
              t.confirmation_status, t.confirmation_answered_at::text as confirmation_answered_at,
-             t.confirmation_revision
+             t.confirmation_revision, t.card_id, t.invoice_month
       from app.transaction t
       left join app.installment_purchase p on p.id = t.installment_purchase_id
       where t.confirmation_status = ${status}
@@ -816,8 +865,7 @@ export function buildMyMonthExpensesQuery(tx: PersonTx, fromDate: string, toDate
               ),
             ),
         ),
-        gte(transaction.occurredOn, fromDate),
-        lt(transaction.occurredOn, toDate),
+        countingIn(fromDate, toDate),
         eq(transaction.kind, "expense"),
       ),
     )
@@ -830,7 +878,7 @@ export function buildMyMonthExpensesQuery(tx: PersonTx, fromDate: string, toDate
 
 /** The totals per month, in one grouped query (NFR1.15); exported for the EXPLAIN test. */
 export function buildSumByMonthQuery(tx: PersonTx, input: PeriodInput) {
-  const month = sql<string>`to_char(${transaction.occurredOn}, 'YYYY-MM')`;
+  const month = sql<string>`to_char(${transaction.countingMonth}, 'YYYY-MM')`;
   return tx
     .select({ month, expenseCents: amountSum("expense") })
     .from(transaction)
@@ -873,15 +921,9 @@ export function buildListBetweenQuery(
     tx
       .select(ownColumns)
       .from(transaction)
-      .where(
-        and(
-          eq(transaction.organizerId, organizerId),
-          gte(transaction.occurredOn, fromDate),
-          lt(transaction.occurredOn, toDate),
-          after,
-        ),
-      )
-      // Same order and null placement as transaction_organizer_list_idx (NFR1.4, NFR10.3).
+      .where(and(eq(transaction.organizerId, organizerId), countingIn(fromDate, toDate), after))
+      // Same order and null placement as transaction_counting_month_list_idx after the month
+      // (NFR1.4, NFR10.3; U5 NFR1.51).
       .orderBy(
         sql`${transaction.occurredOn} desc nulls last`,
         sql`${transaction.createdAt} desc nulls last`,

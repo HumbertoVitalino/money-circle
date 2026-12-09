@@ -31,6 +31,7 @@ function data(type: "single" | "occurrence" | "installment"): EditScreenData {
     ownership: null,
     recurring: type === "occurrence",
     installment: type === "installment" ? { number: 3, count: 10 } : null,
+    card: type === "installment" ? { cardId: "c", invoiceMonth: "2026-03" } : null,
   };
   const base = { transaction, createdAt: "2026-03-10T15:00:00.000Z" };
   const editable =

@@ -109,12 +109,15 @@ export async function mirrorStore(
         owner: string | null;
         status: ConfirmationStatus | null;
         revision: number;
+        card_id: string | null;
+        invoice_month: string | null;
       }[]
     >`
       select id, organizer_id, amount_cents, category_id,
              to_char(occurred_on, 'YYYY-MM-DD') as occurred_on, author_membership_id as author,
              created_at::text as created_at, ownership, owner_membership_id as owner,
-             confirmation_status as status, confirmation_revision as revision
+             confirmation_status as status, confirmation_revision as revision,
+             card_id, invoice_month
       from app.transaction where organizer_id = any(${organizers}::uuid[])`
   ).map((t) => ({
     transactionId: t.id,
@@ -138,6 +141,116 @@ export async function mirrorStore(
     confirmationAnsweredAt: null,
     confirmationRevision: t.revision,
     ownerEnded: false,
+    // Intent 261206, U5: the card of the purchase and its invoice month.
+    cardId: t.card_id,
+    invoiceMonth: t.invoice_month,
+  }));
+
+  // Intent 261206, U5 (NFR8.11): the cards of the people, their shares, payments and transfers.
+  store.cards = (
+    await admin<
+      {
+        id: string;
+        person_id: string;
+        name: string;
+        closing_day: number;
+        archived_at: Date | null;
+        created_at: Date;
+      }[]
+    >`
+      select id, person_id, name, closing_day, archived_at, created_at from app.card
+      where person_id = any(${people}::uuid[])`
+  ).map((c) => ({
+    cardId: c.id,
+    personId: c.person_id,
+    name: c.name,
+    closingDay: c.closing_day,
+    archivedAt: c.archived_at,
+    createdAt: c.created_at,
+  }));
+  const cardIds = store.cards.map((c) => c.cardId);
+  store.cardShares = (
+    await admin<
+      {
+        id: string;
+        card_id: string;
+        owner_person_id: string;
+        guest_person_id: string | null;
+        status: "invited" | "active" | "refused" | "cancelled" | "ended";
+        end_reason:
+          "owner-stopped" | "guest-left" | "no-shared-organizer" | "account-deleted" | null;
+        invited: number;
+      }[]
+    >`
+      select id, card_id, owner_person_id, guest_person_id, status, end_reason,
+             extract(epoch from invited_at)::float8 as invited
+      from app.card_share where card_id = any(${cardIds}::uuid[])`
+  ).map((s) => ({
+    id: s.id,
+    cardId: s.card_id,
+    ownerPersonId: s.owner_person_id,
+    guestPersonId: s.guest_person_id,
+    status: s.status,
+    endReason: s.end_reason,
+    invitedAt: Number(s.invited),
+  }));
+  store.invoicePayments = (
+    await admin<
+      {
+        id: string;
+        card_id: string;
+        invoice_month: string;
+        amount_cents: string;
+        paid_on: string;
+        recorded_by: string;
+        idempotency_key: string;
+        created: number;
+      }[]
+    >`
+      select id, card_id, invoice_month, amount_cents::text as amount_cents,
+             to_char(paid_on, 'YYYY-MM-DD') as paid_on, recorded_by_person_id as recorded_by,
+             idempotency_key, extract(epoch from created_at)::float8 as created
+      from app.invoice_payment where card_id = any(${cardIds}::uuid[])`
+  ).map((p) => ({
+    id: p.id,
+    cardId: p.card_id,
+    invoiceMonth: p.invoice_month,
+    amountCents: Number(p.amount_cents),
+    paidOn: p.paid_on,
+    recordedByPersonId: p.recorded_by,
+    idempotencyKey: p.idempotency_key,
+    createdAt: Number(p.created),
+  }));
+  store.invoiceTransfers = (
+    await admin<
+      {
+        id: string;
+        card_id: string;
+        invoice_month: string;
+        guest: string | null;
+        amount_cents: string;
+        transferred_on: string;
+        recorded_by: string | null;
+        idempotency_key: string;
+        created: number;
+      }[]
+    >`
+      select id, card_id, invoice_month, guest_person_id as guest,
+             amount_cents::text as amount_cents,
+             to_char(transferred_on, 'YYYY-MM-DD') as transferred_on,
+             recorded_by_person_id as recorded_by, idempotency_key,
+             extract(epoch from created_at)::float8 as created
+      from app.invoice_transfer where card_id = any(${cardIds}::uuid[])`
+  ).map((x) => ({
+    id: x.id,
+    cardId: x.card_id,
+    invoiceMonth: x.invoice_month,
+    guestPersonId: x.guest,
+    amountCents: Number(x.amount_cents),
+    transferredOn: x.transferred_on,
+    recordedByPersonId: x.recorded_by,
+    idempotencyKey: x.idempotency_key,
+    createdAt: Number(x.created),
   }));
 
   store.incomeSettings = (

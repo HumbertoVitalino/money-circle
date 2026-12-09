@@ -25,7 +25,8 @@ test("cadastra o cartão por cima, parcela com prévia, edita e exclui a compra"
   await page.getByTestId("card-closing-day-input").fill("31");
   await page.getByTestId("card-save").click();
   await expect(page.getByTestId("card-dialog")).toBeHidden();
-  await expect(page.getByTestId("installment-card")).toHaveValue(/[0-9a-f-]{36}/);
+  // Intent 261206, U5: one card list for every purchase, with the new card chosen.
+  await expect(page.getByTestId("record-card")).toHaveValue(/[0-9a-f-]{36}/);
   await expect(page.getByTestId("amount-input")).toHaveValue("1.500");
 
   await page.getByTestId("installment-count").selectOption("10");

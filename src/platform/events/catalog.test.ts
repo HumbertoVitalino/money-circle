@@ -103,21 +103,28 @@ describe("event catalog (contract 5)", () => {
     ]);
   });
 
-  it("delivers MembershipEnded to IncomeSplit (U6), then to the Ledger (U3) (BR20.9; intent 261206 BR6.1)", () => {
-    expect(eventBus.subscribersOf("MembershipEnded")).toEqual(["IncomeSplit (U6)", "Ledger (U3)"]);
+  it("delivers MembershipEnded to IncomeSplit (U6), then to the Ledger (U3), then to Cards (U5) (BR20.9; intent 261206 BR6.1, BR2.6)", () => {
+    expect(UNITS_WITH_SUBSCRIBERS).toContain("U5");
+    expect(eventBus.subscribersOf("MembershipEnded")).toEqual([
+      "IncomeSplit (U6)",
+      "Ledger (U3)",
+      "Cards (U5)",
+    ]);
     expect(catalog.get("MembershipEnded")?.subscribers).toEqual([
       { name: "IncomeSplit (U6)", unit: "U6" },
       { name: "Ledger (U3)", unit: "U3" },
+      { name: "Cards (U5)", unit: "U5" },
     ]);
   });
 
-  it("delivers AccountDeleted to Organizers (U3), then to the Ledger (U4), then to PersonalIncome (U1), then to PersonalBalance (U4), and states the order of OrganizerDeleted", () => {
+  it("delivers AccountDeleted to Organizers (U3), then to Cards (U5), then to PersonalIncome (U1), then to PersonalBalance (U4), and states the order of OrganizerDeleted", () => {
     expect(UNITS_WITH_SUBSCRIBERS).toContain("U3");
-    // Intent 261206 (BR5.4, ADR-018, NFR3.4): Organizers always before PersonalIncome; U4 (BR8.4,
-    // NFR3.33): PersonalBalance last, after both.
+    // Intent 261206 (BR5.4, ADR-018, NFR3.4): Organizers always before PersonalIncome; U5
+    // (contract 10): Cards right after Organizers, in place of the Account reaction; U4 (BR8.4,
+    // NFR3.33): PersonalBalance last.
     expect(eventBus.subscribersOf("AccountDeleted")).toEqual([
       "Organizers (U3)",
-      "Ledger (U4)",
+      "Cards (U5)",
       "PersonalIncome (U1)",
       "PersonalBalance (U4)",
     ]);
@@ -130,7 +137,7 @@ describe("event catalog (contract 5)", () => {
   it("reads the folded and quoted subscriber entries", () => {
     expect(catalog.get("AccountDeleted")?.subscribers.map((s) => s.name)).toEqual([
       "Organizers (U3)",
-      "Ledger (U4)",
+      "Cards (U5)",
       "PersonalIncome (U1)",
       "PersonalBalance (U4)",
     ]);

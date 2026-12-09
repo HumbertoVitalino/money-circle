@@ -23,7 +23,28 @@ export interface LogEntry {
   month?: string;
   /** Intent 261206, U4 (NFR7.19): the organizers of a balance defect, only ids, at most 20. */
   organizerIds?: string[];
+  /** Intent 261206, U5 (NFR7.22): the card of a Cards code, only its id. */
+  cardId?: string;
+  /** Intent 261206, U5 (NFR7.23): the answer of card_share.answer. */
+  accepted?: boolean;
+  /** Intent 261206, U5 (NFR7.23): a payment or transfer repeated by the same key. */
+  replayed?: boolean;
+  /** Intent 261206, U5 (NFR7.23): why a share ended (card_share.end, card_share.auto_end). */
+  endReason?: CardShareEndReasonLogged;
 }
+
+/** Intent 261206, U5: the reasons a share ends (BR2.5, BR2.6, BR8.2). */
+export type CardShareEndReasonLogged =
+  "owner-stopped" | "guest-left" | "no-shared-organizer" | "account-deleted";
+
+const END_REASONS = new Set<string>([
+  "owner-stopped",
+  "guest-left",
+  "no-shared-organizer",
+  "account-deleted",
+]);
+/** Intent 261206, U5 (NFR7.22): the prefixes of the Cards codes. */
+const CARDS_ROUTE = /^(card|card_share|invoice|invoice_payment|invoice_transfer)\./;
 
 /** Intent 261206, U4 (NFR7.18): the five blocks of the panel. */
 export type DashboardBlock = "balance" | "organizers" | "categories" | "expenses" | "pending";
@@ -52,9 +73,14 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // code the logs show before U3), "transaction.confirm" and "transaction.refuse". U4 (NFR7.18)
 // adds the starting_wealth, welcome, dashboard and balance prefixes: "starting_wealth.set",
 // "welcome.defer", "dashboard.read", "balance.sum_mismatch" and "balance.overflow"; the stored
-// summary of ADR-012 adds "balance.summary_save_failed".
+// summary of ADR-012 adds "balance.summary_save_failed". U5 (NFR7.23) adds the card_share,
+// invoice, invoice_payment and invoice_transfer prefixes: "card_share.invite",
+// "card_share.answer", "card_share.cancel", "card_share.end", "card_share.auto_end",
+// "invoice.read", "invoice.sum_mismatch", "invoice_payment.record", "invoice_payment.delete",
+// "invoice_transfer.record" and "invoice_transfer.delete"; "card.update" replaces the
+// "card.rename" of the first delivery (the code the logs show before U5).
 const ROUTE =
-  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance)\.[a-z_]{1,40})$/;
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
 const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
 /** Outcomes that carry the type of their error. */
@@ -117,8 +143,30 @@ export function sanitizeLogEntry(input: Record<string, unknown>): LogEntry {
     entry.created = input.created;
   }
   const defect = route.startsWith("balance.");
-  if (defect && typeof input.month === "string" && MONTH.test(input.month)) {
+  const cards = CARDS_ROUTE.test(route);
+  if ((defect || cards) && typeof input.month === "string" && MONTH.test(input.month)) {
     entry.month = input.month;
+  }
+  // Intent 261206, U5 (NFR7.22, NFR7.23): only on the Cards codes; never an amount, a name or a
+  // person's id.
+  if (cards && typeof input.cardId === "string" && UUID.test(input.cardId)) {
+    entry.cardId = input.cardId;
+  }
+  if (route === "card_share.answer" && typeof input.accepted === "boolean") {
+    entry.accepted = input.accepted;
+  }
+  if (
+    (route === "invoice_payment.record" || route === "invoice_transfer.record") &&
+    typeof input.replayed === "boolean"
+  ) {
+    entry.replayed = input.replayed;
+  }
+  if (
+    (route === "card_share.end" || route === "card_share.auto_end") &&
+    typeof input.endReason === "string" &&
+    END_REASONS.has(input.endReason)
+  ) {
+    entry.endReason = input.endReason as CardShareEndReasonLogged;
   }
   if (
     defect &&
