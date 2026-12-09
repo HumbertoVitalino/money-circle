@@ -131,7 +131,9 @@ describe("the volume (Q1)", () => {
 });
 
 describe("the plans as the person (NFR1.25)", () => {
-  it("the month list keeps transaction_organizer_list_idx, and the owner status is read by key (NFR1.19)", async () => {
+  // U5 (BR3.4) moved the month list to counting_month, read through
+  // transaction_counting_month_list_idx.
+  it("the month list is read by transaction_counting_month_list_idx, and the owner status is read by key (NFR1.19)", async () => {
     const reader = volume.people[3]!;
     const { fromDate, toDate } = monthBounds(volume.month);
     const list = summary(
@@ -146,7 +148,7 @@ describe("the plans as the person (NFR1.25)", () => {
       ),
     );
     expect(list.seqScans, JSON.stringify(list)).toEqual([]);
-    expect(list.indexes, JSON.stringify(list)).toContain("transaction_organizer_list_idx");
+    expect(list.indexes, JSON.stringify(list)).toContain("transaction_counting_month_list_idx");
     const owners = volume.people.map((p) => p.membershipId);
     const status = summary(
       await explainAs(

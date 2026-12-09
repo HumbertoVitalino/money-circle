@@ -128,6 +128,8 @@
     { "path": "tests/integration/u1-income/plans.test.ts" },
     { "path": "tests/integration/u1/repositories.test.ts" },
     { "path": "tests/integration/u1/rls.test.ts" },
+    { "path": "tests/integration/u3-ownership/plans.test.ts" },
+    { "path": "tests/integration/u4-balance/plans.test.ts" },
     { "path": "tests/integration/u4-balance/server.test.ts" },
     { "path": "tests/integration/u4-balance/summary.test.ts" },
     { "path": "tests/integration/u4/atomic.test.ts" },
