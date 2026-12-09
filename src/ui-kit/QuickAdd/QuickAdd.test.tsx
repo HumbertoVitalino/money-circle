@@ -293,6 +293,8 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(screen.getByRole("textbox", { name: "Valor em reais" })).toHaveAttribute("id", "amount");
     await userEvent.click(screen.getByTestId("more-options"));
     await userEvent.click(screen.getByTestId("record-installments"));
+    // Intent 261206, U5 (R-03): the card is chosen, the list starts at "Sem cartão".
+    await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
     // "Valor total" comes checked, as today.
     expect(screen.getByTestId("installment-amount-mode-total")).toBeChecked();
@@ -460,11 +462,16 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("record-installments"));
     expect(screen.getByTestId("record-recurring")).not.toBeChecked();
     await userEvent.type(screen.getByTestId("amount-input"), "100");
+    // Intent 261206, U5 (R-03): the list starts at "Sem cartão", also for installments.
+    expect(screen.getByTestId("record-card")).toHaveValue("");
+    expect(screen.getByText("Escolha o cartão das parcelas")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    expect(screen.getByTestId("record-button")).toBeDisabled();
+    await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
     const preview = screen.getByTestId("installment-preview");
     expect(preview).toHaveAttribute("aria-live", "polite");
     expect(preview).toHaveTextContent("3 parcelas de R$ 33,33 (a última R$ 33,34)");
-    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
       expect(record).toHaveBeenCalledWith(
@@ -472,6 +479,49 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
       ),
     );
     expect(record.mock.calls[0]![0]).not.toHaveProperty("recurring");
+  });
+
+  it("opens without a card and sends no card on a purchase without one (intent 261206, U5: R-03)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    expect(screen.getByTestId("record-card")).toHaveValue("");
+    expect(screen.getByTestId("record-invoice-preview")).toHaveTextContent("");
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() => expect(record).toHaveBeenCalled());
+    const sent = record.mock.calls[0]![0];
+    expect(sent).not.toHaveProperty("cardId");
+    expect(sent).not.toHaveProperty("installments");
+  });
+
+  it("sends the card of a purchase without installments and previews its invoice (F7, BR3.3)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
+    // Today is 2026-11-20 and the card closes on the 5th: the purchase goes to December.
+    expect(screen.getByTestId("record-invoice-preview")).toHaveTextContent(
+      "Entra na fatura de dezembro",
+    );
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ cardId: CARD.cardId })),
+    );
+  });
+
+  it("hides the card on a recurring expense and forgets the one chosen (BR3.1)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
+    await userEvent.click(screen.getByTestId("record-recurring"));
+    expect(screen.queryByTestId("record-card")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() => expect(record).toHaveBeenCalled());
+    expect(record.mock.calls[0]![0]).not.toHaveProperty("cardId");
   });
 
   it("opens the card sheet without a card and comes back with it chosen and the rest typed (BR17.5)", async () => {
@@ -489,9 +539,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("card-save"));
     await waitFor(() => expect(screen.queryByTestId("card-dialog")).not.toBeInTheDocument());
     expect(createCard).toHaveBeenCalledWith({ name: "Inter", closingDay: 20 });
-    expect(screen.getByTestId("installment-card")).toHaveValue(
-      "00000000-0000-4000-8000-0000000000ee",
-    );
+    expect(screen.getByTestId("record-card")).toHaveValue("00000000-0000-4000-8000-0000000000ee");
     expect(screen.getByTestId("amount-input")).toHaveValue("300");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));

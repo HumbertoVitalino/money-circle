@@ -156,7 +156,7 @@ export interface PersonalIncomePortV1 {
   - `getCategoryUsage` sem `kind`.
 - **U3:** `ownership`, `confirmation`, `listMyPendingConfirmations`, `listMyRefusedExpenses` e `getMyShareInputs`.
 - **U4:** `listMyMonthExpenses(month)` (BR5.4); `getMyShareInputs` passa a incluir os meses dos organizadores deixados até o mês da saída, sem categoria, com `ShareInputV2.leftOrganizer` e `categoryId` nulo nessas linhas; as somas saem de `app.my_share_inputs`, e `ensureMonth` não roda para organizadores deixados (BR3.3; NFR2.23, NFR2.24).
-- **U5:** `card` e `invoiceMonth` em cada gasto.
+- **U5:** `card` e `invoiceMonth` em cada gasto, também nas compras à vista (não só nas parcelas); `ShareInputV2.month` é o mês da fatura nas compras com cartão; os leitores de mês (totais, categorias, lista do mês, `listMyMonthExpenses`, `getMyShareInputs` e o total Dividido) usam a coluna `counting_month` (Q1 do desenho não funcional de U5), e a ordem dentro do mês continua pela data. O registro rápido valida o cartão por `CardsPortV1.canUseCard` e `getClosingDay`, no lugar de `AccountPortV1.getCardClosingDay`.
 - **U7:** `paidWithBenefitId` e `getBenefitUsage`.
 
 **Quem consome:**
@@ -410,62 +410,94 @@ freeze (Step 22; NFR1.7, NFR1.16): the triggers of app.split_snapshot, app.split
 **Para que serve:** os cartões, o compartilhamento, o pagamento e o repasse, e o que o Ledger precisa ao registrar uma compra. Oferecida por U5 (ADR-013).
 
 ```typescript
-// cards/contracts/cards-port.v1.ts — owner: Cards
+// cards/contracts/cards-port.v1.ts — owner: Cards (U5; o arquivo em src/ é a fonte da verdade)
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import type { MonthRef } from "@/ledger/contracts/ledger-port.v2";
 
 export type CardId = string; // UUID
+export type InvoiceStatusV1 = "open" | "partially-paid" | "paid"; // shown as text (NFR6)
+export type CardShareStatusV1 = "invited" | "active" | "ended"; // refused and cancelled never appear
 
 export interface CardV1 {
   cardId: CardId;
   name: string; // 1..40
   closingDay: number; // 1..31
   role: "owner" | "guest";
-  share: { status: "invited" | "active" | "ended"; otherPersonLabel: string } | null;
+  share: { status: CardShareStatusV1; otherPersonLabel: string } | null;
   archived: boolean;
+  currentInvoice: { invoiceMonth: MonthRef; totalCents: number; status: InvoiceStatusV1 }; // NFR1.48, NFR2.38
 }
 
-export type InvoiceStatusV1 = "open" | "partially-paid" | "paid"; // shown as text (NFR6)
+export interface CardInviteV1 { cardId: CardId; cardName: string; ownerLabel: string } // NFR2.29
+export interface EligibleGuestV1 { personId: string; displayName: string; organizerName: string } // R11, NFR2.36
+
+export interface InvoiceItemV1 { // BR4.6
+  transactionId: string; occurredOn: string; description: string | null; categoryId: string;
+  amountCents: number; installment: { number: number; count: number } | null;
+  organizerId: string; organizerName: string; organizerKind: "personal" | "shared";
+  ownership: "split" | "author" | "member" | null; ownerDisplayName: string | null; // only in member
+  confirmationStatus: "pending" | "confirmed" | "refused" | null;
+}
+export interface InvoicePaymentV1 { paymentId: string; paidOn: string; amountCents: number; mine: boolean }
+export interface InvoiceTransferV1 { transferId: string; transferredOn: string; amountCents: number; recordedByLabel: string; mine: boolean; current: boolean }
 
 export interface InvoiceV1 {
   cardId: CardId;
   invoiceMonth: MonthRef;
+  cardName: string;
+  role: "owner" | "guest";
+  activeShareLabel: string | null; // the other person of the active share; null without one
   totalCents: number;
-  visibleItems: { transactionId: string; occurredOn: string; description: string | null; categoryId: string; amountCents: number; installment: { number: number; count: number } | null }[];
-  notVisibleSumCents: number; // one sum of every purchase the caller cannot see: the other person's Pessoal (FR12.2) and organizers the caller is not an active member of; totalCents = sum(visibleItems) + notVisibleSumCents
-  guestShareCents: number; // what the guest owes the owner (FR13.4; rule closed in U5 functional design)
+  visibleItems: InvoiceItemV1[];
+  notVisibleSumCents: number; // totalCents = sum(visibleItems) + notVisibleSumCents (NFR3.34)
+  guestShareCents: number; // BR6.1 (revisto em 2026-12-09); 0 without an active share
+  guestSharePartial: boolean; // BR6.2
+  waitingOrganizers: { organizerId: string; name: string }[]; // only organizers the caller sees
   paidCents: number;
-  transferredCents: number;
+  transferredCents: number; // only the active share's guest (BR6.4)
   status: InvoiceStatusV1;
+  leftToPayCents: number; // max(0, …) (NFR3.36)
+  leftToTransferCents: number;
+  payments: InvoicePaymentV1[];
+  transfers: InvoiceTransferV1[]; // the active guest's, plus the history for the owner
+  canRecordPayment: boolean; // BR5.1: only the owner
+  canRecordTransfer: boolean; // BR6.3: owner or guest, only with an active share
 }
 
+export interface InvoiceRecordOutcomeV1 { recordId: string; replayed: boolean; overCents: number } // NFR3.36, NFR3.37
+
 export interface CardsPortV1 {
-  /** Ledger, when recording a purchase. NOT_FOUND when the caller cannot use the card. */
-  getClosingDay(cardId: CardId): Promise<Result<{ closingDay: number }>>;
-  /** Ledger. true for the owner and the guest of an active share. */
-  canUseCard(cardId: CardId): Promise<Result<boolean>>;
-  listMyCards(): Promise<Result<CardV1[]>>;
+  getClosingDay(cardId: CardId): Promise<Result<{ closingDay: number }>>; // Ledger; NOT_FOUND when the caller cannot use the card
+  canUseCard(cardId: CardId): Promise<Result<boolean>>; // Ledger; owner or active guest, not archived
+  listMyCards(): Promise<Result<CardV1[]>>; // one read (app.my_cards)
+  listMyCardInvites(): Promise<Result<CardInviteV1[]>>; // app.my_card_invites
   createCard(input: { name: string; closingDay: number }): Promise<Result<CardV1>>;
-  updateCard(cardId: CardId, input: { name?: string; closingDay?: number }): Promise<Result<CardV1>>;
+  updateCard(cardId: CardId, input: { name: string; closingDay: number }): Promise<Result<CardV1>>;
   archiveCard(cardId: CardId): Promise<Result<void>>;
   restoreCard(cardId: CardId): Promise<Result<void>>;
-  /** NOT_FOUND unless guest shares an active shared organizer with the owner (FR11.1). Invites never expire. */
-  inviteToCard(cardId: CardId, guestPersonId: string): Promise<Result<void>>;
-  answerCardInvite(cardId: CardId, answer: "accept" | "refuse"): Promise<Result<void>>;
-  /** Owner stops sharing, or guest leaves (FR11.3). */
-  endShare(cardId: CardId): Promise<Result<void>>;
-  listMyCardInvites(): Promise<Result<{ cardId: CardId; cardName: string; ownerLabel: string }[]>>;
-  getInvoice(cardId: CardId, invoiceMonth: MonthRef): Promise<Result<InvoiceV1>>;
-  /** Never changes the balance (FR13.3). */
-  recordPayment(cardId: CardId, invoiceMonth: MonthRef, input: { amountCents: number; paidOn: string; idempotencyKey: string }): Promise<Result<void>>;
-  recordTransfer(cardId: CardId, invoiceMonth: MonthRef, input: { amountCents: number; transferredOn: string; idempotencyKey: string }): Promise<Result<void>>;
+  listEligibleGuests(cardId: CardId): Promise<Result<EligibleGuestV1[]>>; // only the owner
+  inviteToCard(cardId: CardId, guestPersonId: string): Promise<Result<void>>; // BR2.1, BR2.2
+  answerCardInvite(cardId: CardId, answer: "accept" | "refuse"): Promise<Result<void>>; // BR2.3
+  cancelInvite(cardId: CardId): Promise<Result<void>>; // BR2.4
+  endCardShare(cardId: CardId): Promise<Result<void>>; // BR2.5: owner stops, guest leaves
+  getInvoice(cardId: CardId, invoiceMonth: MonthRef): Promise<Result<InvoiceV1>>; // contract 13
+  recordPayment(cardId: CardId, invoiceMonth: MonthRef, input: { amountCents: number; paidOn: string; idempotencyKey: string }): Promise<Result<InvoiceRecordOutcomeV1>>;
+  deletePayment(paymentId: string): Promise<Result<void>>;
+  recordTransfer(cardId: CardId, invoiceMonth: MonthRef, input: { amountCents: number; transferredOn: string; idempotencyKey: string }): Promise<Result<InvoiceRecordOutcomeV1>>;
+  deleteTransfer(transferId: string): Promise<Result<void>>;
 }
 ```
 
 **Falhas:**
-- `NOT_FOUND` para um cartão que a pessoa não pode ver.
-- `VALIDATION` para nome, dia de fechamento ou valor inválidos.
-- `CONFLICT` para convidar quando já há compartilhamento ativo ou convite pendente.
+- `NOT_FOUND` para um cartão, compartilhamento, pagamento ou repasse que a pessoa não pode ver ou mudar (BR1.3, BR2.1, BR4.4, BR5.1, BR6.6).
+- `VALIDATION` para nome, dia de fechamento, valor, data no futuro (`date.future`) ou cartão arquivado (`card.archived`).
+- `CONFLICT` para convidar quando já há compartilhamento ativo ou convite pendente, para responder, cancelar ou encerrar um estado que já mudou (NFR3.38) e para uma chave de idempotência repetida com outro conteúdo (`idempotency.mismatch`, NFR3.37).
+
+**Decidido no desenho e na geração de código de U5** (tudo acrescenta; nada quebra):
+- `cancelInvite`, `deletePayment`, `deleteTransfer` e `listEligibleGuests` entram; `endShare` passa a se chamar `endCardShare`.
+- `CardV1.currentInvoice` traz o total e a situação da fatura do mês atual na mesma leitura (NFR1.48, NFR2.38).
+- `InvoiceV1` ganha os campos de BR4.6 em cada item, `payments`, `transfers`, `guestSharePartial`, `waitingOrganizers`, `canRecordPayment`, e, para a tela abrir com uma leitura, `cardName`, `role`, `activeShareLabel`, `leftToPayCents`, `leftToTransferCents` e `canRecordTransfer`.
+- `recordPayment` e `recordTransfer` devolvem `{ recordId, replayed, overCents }`, para os avisos de BR5.2 e BR6.5.
 
 ## 7. Porta de Account (`AccountPortV2`)
 
@@ -485,6 +517,8 @@ export interface AccountPortV2 {
 ```
 
 `listMyCards` e `getCardClosingDay` passam para `CardsPortV1`. A `AccountPortV1` sai quando o Ledger e o WebApp deixarem de usá-la, em U5.
+
+**Em U5 (geração de código):** `getCardClosingDay` e `listMyCards` saem da `AccountPortV1`, com `manage-cards.ts`, `domain/card.ts` e `card-repository.ts`, que passam para `src/cards/`. Como ninguém mais usa os cartões pela porta do Account, a V1 fica só com `getCurrentPerson`, `getWelcomeState` e `deferWelcome`, que são exatamente as operações da V2; o arquivo `account-port.v2.ts` não é criado nesta unidade.
 
 U4 acrescenta `getWelcomeState` e `deferWelcome` à `AccountPortV1`. Esse acréscimo não quebra nada, e a V2 os herda. A gravação passa por `app.defer_my_welcome()` (`coalesce(welcome_deferred_at, now())`, só da própria pessoa) e a marca nunca volta a vazio (BR2.1, BR2.3).
 
@@ -594,6 +628,10 @@ components:
 
 O congelamento de U1 não depende desse campo. Ele lê a pessoa que saiu da marca que o `app.end_membership` deixa na própria transação (contrato 16), porque uma função restrita não confia numa pessoa recebida de quem chama.
 
+**Em U5 (geração de código):** os assinantes do Cards entram no catálogo e no código com os nomes `Cards (U5)`:
+- em `AccountDeleted`, no lugar de `Ledger (U4): apaga os cartões da pessoa`, logo depois do Organizers, chamando `app.cards_on_account_deleted()` (ordem do ADR-018);
+- em `MembershipEnded`, depois do IncomeSplit e do Ledger, chamando `app.cards_on_membership_ended(membershipId)`, que lê a pessoa da marca do contrato 16, como o congelamento. Por isso o Cards também não usa o campo `personId` do evento, que continua opcional e fora dos registros.
+
 **Falhas:** a falha de qualquer assinante desfaz a transação inteira, inclusive a exclusão de conta. Um teste do registro confere a ordem com `subscribersOf("AccountDeleted")`.
 
 ## 11. Renda na Divisão (`app.month_split`, `app.freeze_split_on_exit`)
@@ -683,8 +721,13 @@ columns:   # app.transaction, app.recurring_series, app.installment_purchase
   confirmation_status: text check (confirmation_status in ('pending','confirmed','refused')) null   # non-null iff ownership = 'member'
   confirmation_answered_at: timestamptz null
   confirmation_revision: integer not null default 0   # U3 (NFR3.16): +1 when ownership, owner_membership_id or a reopen column changes (NFR3.23)
-  card_id: uuid null          # U5 (installment purchases already had it)
-  invoice_month: text null    # U5; 'YYYY-MM' computed from the card closing day
+  card_id: uuid null          # U5 (installment purchases already had it); app.transaction: references app.card on delete set null
+  closing_day_used: integer null   # U5, app.transaction only: check 1..31; the closing day of the card when written
+  invoice_month: text null    # U5; 'YYYY-MM' computed from the card closing day (app.invoice_month), written only by the card trigger
+  counting_month: date not null    # U5, app.transaction only (Q1 of the U5 NFR design): coalesce(invoice_month, month of occurred_on); written only by the card trigger
+  u5_checks: (closing_day_used is null) = (invoice_month is null); card_id is null or closing_day_used is not null
+  u5_privileges: grant update (card_id) on app.transaction to authenticated; closing_day_used, invoice_month and counting_month are always overwritten by app.transaction_card_guard
+  u5_triggers: app.transaction_card_guard and app.installment_purchase_card_guard (security invoker; steps (1) to (7) and (1) to (5) of NFR2.34), replacing installment_purchase_card_change
   paid_with_benefit_id: uuid null   # U7
 migration_u3: split_mode 'split' -> ownership 'split'; 'individual' -> 'author'; split_mode dropped after the code stops reading it (a later delivery); while it exists, a trigger keeps split_mode and ownership in step, ownership wins (BR8.4)
 privileges: >
@@ -740,15 +783,24 @@ security: security definer, search_path '', stable
 callers: authenticated who is the card owner, or the guest of an active share (else 42501; invited, refused and ended shares get 42501)
 input_errors: invalid month -> 22023
 reads: Ledger purchases with card_id = p_card_id and invoice_month = p_invoice_month in every organizer; Cards payments and transfers
-returns:
+returns:   # U5 (NFR2.31): a closed list of keys; the integration test compares the answer's keys with it
   totalCents: integer
   visibleItems:   # purchases in shared organizers the caller is an active member of, plus the caller's own Pessoal
-    - transactionId, occurredOn, description, categoryId, amountCents, installment
+    - transactionId, occurredOn, description, categoryId, amountCents, installment, organizerId, organizerName, organizerKind, ownership, ownerDisplayName, confirmationStatus
   notVisibleSumCents: integer      # one sum of every purchase not in visibleItems: the other person's Pessoal and organizers the caller is not an active member of
-  guestShareCents: integer         # rule fixed in U5 functional design (FR13.4)
+  guestShareCents: integer         # BR6.1, revised 2026-12-09; 0 without an active share
+  guestSharePartial: boolean       # BR6.2
+  waitingOrganizers:               # BR6.2: only organizers the caller is an active member of
+    - organizerId, name
   paidCents: integer
-  transferredCents: integer
+  transferredCents: integer        # only the active share's guest (BR6.4)
   status: open | partially-paid | paid
+  payments:
+    - paymentId, paidOn, amountCents, mine
+  transfers:                       # the active guest's; the owner also gets the history (current false)
+    - transferId, transferredOn, amountCents, recordedByLabel, mine, current
+internal: private.month_split_core (the body of app.month_split without the caller guard, with leftoverRank) and private.split_cents_by_shares (NFR3.35), never granted to a client role
+sum_mismatch: raises P0003 when totalCents differs from the visible items plus notVisibleSumCents (NFR7.24)
 invariant: totalCents = sum(visibleItems.amountCents) + notVisibleSumCents
 never_returns: description, category, date, organizer, amount per item, count or any breakdown of the purchases inside notVisibleSumCents (FR12.2); never which other organizers exist
 ```
@@ -799,7 +851,8 @@ functions:
   - app.delete_my_balance_summary_on_account_deletion()  # U4 (PersonalBalance, ADR-012): the stored summary and the invalidation marks (app.balance_dirty_log, Step 22); first step of the PersonalBalance reaction, before the starting wealth
   - app.delete_my_starting_wealth_on_account_deletion()  # U4 (PersonalBalance)
   - app.delete_my_membership_exits_on_account_deletion() # U4 (Organizers): step (5) of the Organizers reaction, after ending the memberships
-  - app.delete_my_cards_on_account_deletion()            # U5 moves it to Cards and also ends the person's shares
+  - app.delete_my_cards_on_account_deletion()            # U5 leaves it in the database without a caller (NFR10.10); replaced by app.cards_on_account_deleted()
+  - app.cards_on_account_deleted()                       # U5 (Cards, NFR2.35): ends the shares where the person is the guest (account-deleted, guest emptied), empties her transfers' person columns, then deletes her cards with their shares, payments and transfers
   - app.delete_my_savings_on_account_deletion()          # U6
   - app.delete_my_benefits_on_account_deletion()         # U7
 security: security definer, search_path ''

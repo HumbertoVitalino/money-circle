@@ -12,6 +12,7 @@ import {
   deleteTransactionAction,
   refuseExpenseAction,
 } from "../ledger-actions";
+import { answerCardInviteAction } from "../cartoes/actions";
 import { switchOrganizerAction } from "../organizer-actions";
 import { PendingScreen } from "./PendingScreen";
 
@@ -37,6 +38,7 @@ export default async function PendingPage() {
       deleteAction={deleteTransactionAction}
       deletePurchaseAction={deletePurchaseAction}
       switchAction={switchOrganizerAction}
+      answerCardInviteAction={answerCardInviteAction}
     />
   );
 }

@@ -85,6 +85,13 @@
       "when": 1796722080399,
       "tag": "20261208092800_u4_balance_dirty_log",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796807859907,
+      "tag": "20261209091739_u5_shared_cards",
+      "breakpoints": true
     }
   ]
 }

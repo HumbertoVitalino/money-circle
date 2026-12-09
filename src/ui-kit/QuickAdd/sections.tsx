@@ -125,8 +125,40 @@ export function InstallmentsSection({ ctx }: { ctx: unknown }) {
   const cardId = useId();
   const countId = useId();
   if (!isRecordFormContext(ctx) || ctx.kind !== "expense") return null;
+  // Intent 261206, U5 (F7, R-03): the card of any purchase, starting at "Sem cartão"; never on a
+  // recurring expense (BR3.1).
+  const cardChoice =
+    ctx.cards.length > 0 && !ctx.recurring ? (
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={cardId} className="text-[13px] font-medium">
+          Cartão
+        </label>
+        <select
+          id={cardId}
+          value={ctx.cardId ?? ""}
+          data-testid="record-card"
+          onChange={(event) => ctx.setCardId(event.target.value === "" ? null : event.target.value)}
+          className={SELECT}
+        >
+          <option value="">Sem cartão</option>
+          {ctx.cards.map((card) => (
+            <option key={card.cardId} value={card.cardId}>
+              {card.name}
+            </option>
+          ))}
+        </select>
+        <p
+          aria-live="polite"
+          data-testid="record-invoice-preview"
+          className="text-[13px] text-muted-foreground"
+        >
+          {ctx.installments ? "" : (ctx.invoicePreview ?? "")}
+        </p>
+      </div>
+    ) : null;
   return (
     <div className="flex flex-col gap-3">
+      {cardChoice}
       <label className={CHECK}>
         <input
           type="checkbox"
@@ -139,24 +171,6 @@ export function InstallmentsSection({ ctx }: { ctx: unknown }) {
       {ctx.installments && ctx.cards.length > 0 ? (
         <div className="flex flex-col gap-3 pl-8">
           <div className="flex gap-3">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <label htmlFor={cardId} className="text-[13px] font-medium">
-                Cartão
-              </label>
-              <select
-                id={cardId}
-                value={ctx.cardId ?? ""}
-                data-testid="installment-card"
-                onChange={(event) => ctx.setCardId(event.target.value)}
-                className={SELECT}
-              >
-                {ctx.cards.map((card) => (
-                  <option key={card.cardId} value={card.cardId}>
-                    {card.name}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="flex w-28 flex-col gap-1.5">
               <label htmlFor={countId} className="text-[13px] font-medium">
                 Parcelas

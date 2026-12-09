@@ -51,6 +51,8 @@ async function setup() {
       confirmationAnsweredAt: null,
       confirmationRevision: 0,
       ownerEnded: false,
+      cardId: null,
+      invoiceMonth: null,
     });
   return { store, organizerId, ledgerFor, add };
 }

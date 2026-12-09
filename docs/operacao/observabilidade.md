@@ -16,7 +16,7 @@ A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda
 ```
 
 - **Campos (lista fechada):** `ts`, `level`, `correlationId`, `route`, `outcome` (`ok`, o código do erro de domínio, `RATE_LIMITED`, `email_failed` ou `unexpected`), `errorType` (só em `unexpected` e `email_failed`), `durationMs` e `count` (só um número: na U4, em `month.ensure`; na U5, em `overview.export`; na U6, em `split.freeze`). Qualquer outro campo é descartado antes de escrever.
-- **Códigos da U4:** `transaction.record` (antes `action:recordTransaction`), `transaction.undo`, `transaction.edit`, `transaction.delete`, `series.edit`, `series.end`, `installment.edit`, `installment.delete`, `card.create`, `card.rename` (nome e dia de fechamento), `card.archive`, `card.restore` e `month.ensure`. Nenhum leva nome de cartão, descrição, valor ou identificador de lançamento, série, compra, cartão ou organizador (NFR7.10, NFR13.11).
+- **Códigos da U4:** `transaction.record` (antes `action:recordTransaction`), `transaction.undo`, `transaction.edit`, `transaction.delete`, `series.edit`, `series.end`, `installment.edit`, `installment.delete`, `card.create`, `card.rename` (nome e dia de fechamento; desde a intenção 261206, U5, chama-se `card.update`, e o histórico de 90 dias de `private.request_metric` guarda os dois nomes), `card.archive`, `card.restore` e `month.ensure`. Nenhum leva nome de cartão, descrição, valor ou identificador de lançamento, série, compra, cartão ou organizador (NFR7.10, NFR13.11).
 - **Garantir o mês (`month.ensure`):** a linha só aparece quando alguma série estava atrasada e traz em `count` quantas ocorrências foram gravadas. Acima de 500 ocorrências numa chamada, a linha sai com `"level":"warn"`: é uma série parada há muito tempo. Para achá-las, filtre os registros da Vercel por `"route":"month.ensure"` e `"level":"warn"`.
 - **Códigos da U5:** `overview.month` (o início com o saldo do mês e o Resumo, inclusive a troca de mês), `overview.balances` (os saldos do seletor) e `overview.export` (a exportação em CSV). A linha de `overview.export` traz em `count` só a quantidade de lançamentos do arquivo; o nome do arquivo não é registrado. Nenhum leva valor, saldo, nome de organizador, categoria ou pessoa, descrição ou identificador, e o mês da navegação também não (NFR7.12, NFR13.12).
 - **Exportação sem arquivo:** uma falha da exportação aparece como `"route":"overview.export"` com `outcome` igual ao código do erro de domínio ou `unexpected` (com o `errorType`); a pessoa vê "Não foi possível exportar." e nenhum arquivo é entregue pela metade (NFR9.24).
@@ -270,6 +270,63 @@ order by day desc;
 **Por bloco:** nos registros da Vercel (Logs), filtre por `"route":"dashboard.read"` e `"outcome":"unexpected"`; cada linha diz o bloco em `block`. Para a taxa de um bloco, compare a contagem com o filtro `"block":"balance"` (ou `pending`, `organizers`, `categories`, `expenses`) com e sem `"outcome":"unexpected"`. Para um defeito do cálculo, filtre por `"route":"balance.` e leia `month` e `organizerIds` da linha (NFR7.19, NFR7.21).
 
 As metas de U4 (o saldo do mês em até 1 s no servidor em 95% das vezes com 36 meses e 3 organizadores, NFR1.32; os blocos de 300 ms a 600 ms, NFR1.33 a NFR1.38; o LCP do painel em até 3.000 ms, NFR1.40) são aplicadas no CI, nos testes de desempenho (`tests/integration/u4-balance/performance.test.ts`) e na etapa "painel (Lighthouse)" do `npm run verify`, e em homologação, no Lighthouse do `conferir` sobre a conta de teste semeada. Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `dashboard.read` acima de 1.000 ms por dois dias seguidos, `unexpected` em qualquer quantidade, ou qualquer `balance.sum_mismatch` ou `balance.overflow` pedem investigação.
+
+#### Cartões, fatura, pagamento e repasse (intenção 261206, U5)
+
+Os cartões saíram do Perfil para a tela Cartões (`/cartoes`), e cada cartão tem a sua fatura (`/cartoes/<id>/fatura?mes=AAAA-MM`). As ações e a leitura da fatura gravam uma linha de registro e uma métrica cada (NFR7.22, NFR7.23).
+
+| Código                                               | Quando                                                                   | Campos próprios                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `card.create`                                        | criar um cartão                                                          | `cardId`                                                |
+| `card.update`                                        | alterar nome ou dia de fechamento (antes `card.rename`)                  | `cardId`                                                |
+| `card.archive`, `card.restore`                       | arquivar e reativar                                                      | `cardId`                                                |
+| `card_share.invite`                                  | convidar alguém para o cartão                                            | `cardId`                                                |
+| `card_share.answer`                                  | aceitar ou recusar o convite                                             | `cardId`, `accepted` (`true` ou `false`)                |
+| `card_share.cancel`                                  | o dono cancela o convite                                                 | `cardId`                                                |
+| `card_share.end`                                     | o dono para de compartilhar ou a convidada sai                           | `cardId`, `endReason` (`owner-stopped` ou `guest-left`) |
+| `card_share.auto_end`                                | o fim automático quando as duas pessoas deixam de dividir um organizador | `cardId`, `endReason` (`no-shared-organizer`)           |
+| `invoice.read`                                       | abrir a fatura de um mês                                                 | `cardId`, `month`                                       |
+| `invoice_payment.record`, `invoice_payment.delete`   | registrar e apagar um pagamento                                          | `cardId`, `month`; `replayed` só no registro            |
+| `invoice_transfer.record`, `invoice_transfer.delete` | registrar e apagar um repasse                                            | `cardId`, `month`; `replayed` só no registro            |
+
+- **O que nunca vai para o registro:** valores, nome de cartão, de pessoa ou de organizador, descrição, e identificador de pessoa, organizador, lançamento, pagamento ou repasse. `cardId` e `month` são os únicos identificadores, e só nos códigos acima; em qualquer outra rota o registrador os descarta (NFR7.22, NFR13).
+- **Resultados:** `ok`, `VALIDATION`, `NOT_FOUND`, `CONFLICT` e `unexpected` (com o `errorType`), como nas outras unidades (NFR7.25).
+- **Como ler `CONFLICT`:** num convite, o cartão já tem um convite ou compartilhamento aberto; numa resposta, o convite já não estava esperando (foi cancelado ou já respondido em outra aba). Num registro de pagamento ou repasse, `CONFLICT` é a mesma chave de idempotência usada com outros dados (`idempotency.mismatch`), o que indica um defeito da tela, não um clique repetido.
+- **Como ler `replayed`:** `"replayed":true` em `invoice_payment.record` ou `invoice_transfer.record` é o mesmo envio chegando de novo (dois toques, rede que repetiu o pedido); o banco devolveu o registro que já existia e nada foi gravado duas vezes. Muitos `replayed` seguidos de uma pessoa só pedem olhar a tela, não o banco.
+- **Fatura que não fecha (NFR7.24):** a leitura sai como `invoice.read` com `unexpected`, e o defeito aparece numa linha de nível `error` com `"route":"invoice.sum_mismatch"`, o `cardId` e o `month`, com o mesmo identificador de correlação. Ela é só linha de registro, sem métrica própria. Nos registros da Vercel, a busca por texto `invoice.sum_mismatch` acha o defeito.
+- **Fim automático:** filtre os registros da Vercel por `"route":"card_share.auto_end"` para ver os compartilhamentos encerrados porque as duas pessoas deixaram de dividir um organizador.
+
+```sql
+-- Taxa de unexpected e p95 da fatura e das ações de U5, por dia, nos últimos 14 dias.
+select day, route,
+  count(*) filter (where outcome = 'unexpected') as unexpected,
+  count(*) as pedidos,
+  round(100.0 * count(*) filter (where outcome = 'unexpected') / count(*), 2) as taxa_pct,
+  percentile_cont(0.95) within group (order by duration_ms) as p95_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and (route like 'invoice%' or route like 'card.%' or route like 'card_share.%')
+group by day, route order by day desc, route;
+```
+
+**Conferência dos compartilhamentos depois de uma volta atrás.** Rodada pelo dono do banco, só em leitura, depois de publicar U5 de novo (ver `volta-atras.md`, "Cartões compartilhados (U5)"). Conta os `card_share` `invited` ou `active` cujas duas pessoas já não dividem um organizador compartilhado ativo. Fora de uma volta atrás, o resultado é sempre zero, porque o fim automático roda na mesma transação da saída do organizador.
+
+```sql
+select s.status, count(*) as compartilhamentos
+from app.card_share s
+where s.status in ('invited', 'active')
+  and not exists (
+    select 1
+    from app.membership a
+    join app.membership b on b.organizer_id = a.organizer_id
+    join app.organizer o on o.id = a.organizer_id
+    where o.kind = 'shared'
+      and a.person_id = s.owner_person_id and a.status = 'active'
+      and b.person_id = s.guest_person_id and b.status = 'active')
+group by s.status;
+```
+
+As metas de U5 (a fatura em até 1 s no servidor em 95% das vezes, para o dono e a convidada, com 300 compras e 36 meses, NFR1.47; a lista de cartões, NFR1.48; a conferência do cartão ao lançar, NFR1.49; as ações, NFR1.50; Pendências com convites em até 600 ms, NFR1.37; o LCP da fatura em até 3.000 ms, NFR1.52) são aplicadas no CI, nos testes de desempenho (`tests/integration/u5-cards/performance.test.ts`) e na etapa "painel e fatura (Lighthouse)" do `npm run verify`, e em homologação, no Lighthouse do `conferir` sobre o "Cartão (referência)" da conta de teste semeada. Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `invoice.read` acima de 1.000 ms por dois dias seguidos, `unexpected` em qualquer quantidade, qualquer `invoice.sum_mismatch` ou uma conferência dos compartilhamentos diferente de zero pedem investigação.
 
 ### Acesso, sessão e exclusão de conta (U7)
 

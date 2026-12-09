@@ -19,7 +19,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { CardItem } from "@/account/application/manage-cards";
+import type { CardV1 } from "@/cards/contracts/cards-port.v1";
 import type { RecordOptions } from "@/app/_server/ledger-use-cases";
 import type { OrganizerTopData } from "@/app/_server/personal-balance-use-cases";
 import type { HomeData, TransactionItem, TransactionPage } from "@/app/_server/use-cases";
@@ -72,7 +72,7 @@ export interface HomeScreenProps {
   /** U4 (BR14.2): the categories of the organizer chosen in "Hoje · Casa". */
   recordOptionsAction?: (input: { organizerId: string }) => Promise<ActionResult<RecordOptions>>;
   /** U4 (BR17.5): the card sheet on top of the quick record. */
-  createCardAction?: (input: CardDraft) => Promise<ActionResult<CardItem>>;
+  createCardAction?: (input: CardDraft) => Promise<ActionResult<CardV1>>;
 }
 
 interface Recorded {

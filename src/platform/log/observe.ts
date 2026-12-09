@@ -9,7 +9,21 @@ import { errorTypeOf, type LogEntry, writeLog, type LogSink } from "./logger";
 export type Outcome = "ok" | "unexpected" | string;
 
 /** Intent 261206, U4 (NFR7.18, NFR7.19): the extra fields a line may carry, each validated. */
-export type LogFields = Partial<Pick<LogEntry, "block" | "created" | "month" | "organizerIds">>;
+export type LogFields = Partial<
+  Pick<
+    LogEntry,
+    // Intent 261206, U5 (NFR7.22, NFR7.23): the Cards fields; the logger keeps each one only on
+    // its codes.
+    | "block"
+    | "created"
+    | "month"
+    | "organizerIds"
+    | "cardId"
+    | "accepted"
+    | "replayed"
+    | "endReason"
+  >
+>;
 
 export interface ObserveOptions {
   /** Defaults to next/server `after`; falls back to a microtask outside a request scope. */

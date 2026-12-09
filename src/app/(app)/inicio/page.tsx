@@ -16,7 +16,7 @@ import {
 import { recordOptionsAction, undoTransactionAction } from "../ledger-actions";
 import { createOrganizerAction, switchOrganizerAction } from "../organizer-actions";
 import { switcherBalancesAction } from "../overview-actions";
-import { createCardAction } from "../perfil/cartoes/actions";
+import { createCardAction } from "../cartoes/actions";
 import { SwitchArea } from "../SwitchArea";
 import { HomeScreen } from "./HomeScreen";
 import { SpaceNotReady } from "./SpaceNotReady";

@@ -11,14 +11,25 @@
 //   - keeps 3 shared organizers of fixed names with the account as the only member and the
 //     product's default categories, without changing the account's current organizer;
 //   - fills each organizer up to about 100 expenses a month, only on days before today, so no
-//     seeded expense goes above the R$ 50,00 the delivery check records today.
+//     seeded expense goes above the R$ 50,00 the delivery check records today;
+//   - intent 261206, U5 (NFR1.52 (1)): keeps "Cartão (referência)" (closing day 25) with about
+//     50 purchases in the invoice of app.invoice_month(ontem, 25), checks the invoice month the
+//     database wrote, and gives `card_id` and `invoice_month` to $GITHUB_OUTPUT. No guest: the
+//     homologation has no second test account and no new secret is created (NFR5.5).
 // Organizers, the source and the expenses are written with the account's session (role
 // `authenticated` and its `sub`), so the RLS and the triggers apply as in the product.
 //
 // It refuses to run without the homologação project reference (HOMOLOGACAO_PROJECT_REF) and a
 // database URL of that project (SEED_DATABASE_URL, the pooler in session mode). It never prints
 // the URL nor the password.
+import { appendFileSync } from "node:fs";
 import postgres from "postgres";
+
+const CARD_NAME = "Cartão (referência)";
+const CARD_CLOSING_DAY = 25;
+const CARD_PURCHASES = 50;
+/** Written by the card step, read for $GITHUB_OUTPUT. */
+let cardOutput = null;
 
 const ORGANIZERS = ["Casa (referência)", "Viagem (referência)", "Trabalho (referência)"];
 /** The product's default categories (src/categories/domain/default-categories.ts). */
@@ -171,9 +182,74 @@ try {
         inserted += result.count;
       }
     }
+
+    // Intent 261206, U5 (NFR1.52 (1)): "Cartão (referência)", closing day 25, with about 50
+    // purchases without installments in the invoice of yesterday's month, spread over the three
+    // organizers and her Pessoal, only on days up to yesterday. The card trigger writes their
+    // invoice month; the invoice measured is the one of yesterday, app.invoice_month(ontem, 25).
+    let [card] = await tx`
+      select id from app.card
+      where person_id = ${person.id} and name = ${CARD_NAME} and archived_at is null`;
+    if (!card) {
+      [card] = await tx`
+        insert into app.card (person_id, name, closing_day)
+        values (${person.id}, ${CARD_NAME}, ${CARD_CLOSING_DAY}) returning id`;
+      console.log("semear: cartão de referência criado.");
+    }
+    const [{ yesterday, invoice_month: invoiceMonth }] = await tx`
+      select to_char(d, 'YYYY-MM-DD') as yesterday,
+             app.invoice_month(d, ${CARD_CLOSING_DAY}) as invoice_month
+      from (select ((now() at time zone 'America/Sao_Paulo')::date - 1) as d) as y`;
+    const [{ count: onCard }] = await tx`
+      select count(*)::int as count from app.transaction
+      where card_id = ${card.id} and invoice_month = ${invoiceMonth}`;
+    const missingOnCard = CARD_PURCHASES - onCard;
+    if (missingOnCard > 0) {
+      const places = await tx`
+        select o.id as organizer_id, m.id as membership_id,
+               (select c.id from app.category c
+                where c.organizer_id = o.id and c.kind = 'expense'
+                order by c.sort_order limit 1) as category_id
+        from app.organizer o
+        join app.membership m on m.organizer_id = o.id
+        where m.person_id = ${person.id} and m.status = 'active'
+          and (o.personal_owner_id = ${person.id} or o.name = any(${ORGANIZERS}))`;
+      if (places.length === 0) fail("a conta não tem organizadores para o cartão.");
+      // The purchases go on the days before yesterday that fall in the same invoice.
+      const days = (
+        await tx`
+          select to_char(d, 'YYYY-MM-DD') as day
+          from generate_series(${yesterday}::date - 40, ${yesterday}::date, interval '1 day') as d
+          where app.invoice_month(d::date, ${CARD_CLOSING_DAY}) = ${invoiceMonth}`
+      ).map((row) => row.day);
+      for (let index = 0; index < missingOnCard; index += 1) {
+        const place = places[index % places.length];
+        await tx`
+          insert into app.transaction (organizer_id, kind, amount_cents, category_id, occurred_on,
+                                       author_membership_id, idempotency_key, ownership, card_id)
+          values (${place.organizer_id}, 'expense', ${500 + ((index * 7919) % 20000)},
+                  ${place.category_id}, ${days[index % days.length]}::date,
+                  ${place.membership_id}, gen_random_uuid(), 'split', ${card.id})`;
+      }
+    }
+    const [{ count: written }] = await tx`
+      select count(*)::int as count from app.transaction
+      where card_id = ${card.id} and invoice_month = ${invoiceMonth}`;
+    if (written < CARD_PURCHASES) {
+      fail(`a fatura ${invoiceMonth} do cartão de referência ficou com ${written} compras.`);
+    }
+    cardOutput = { cardId: card.id, invoiceMonth };
   });
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
   console.log(`semear: ${inserted} gastos acrescentados, em ${seconds} s.`);
+  // deliver.yml (job "conferir"): the invoice the Lighthouse measures.
+  if (process.env.GITHUB_OUTPUT && cardOutput) {
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `card_id=${cardOutput.cardId}\ninvoice_month=${cardOutput.invoiceMonth}\n`,
+    );
+  }
+  console.log(`semear: fatura de referência ${cardOutput?.invoiceMonth ?? "ausente"}.`);
 } catch (error) {
   // Only the code and the message: never the connection string.
   console.error(`semear: falhou (${error?.code ?? "sem código"}): ${error?.message ?? error}`);

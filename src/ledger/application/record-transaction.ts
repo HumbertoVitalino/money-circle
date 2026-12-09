@@ -13,7 +13,7 @@
 // (BR5.1). The database decides the confirmation (BR3.6) and refuses a named membership that is
 // not valid, which comes back as VALIDATION (NFR7.14).
 import { randomUUID } from "node:crypto";
-import type { AccountPortV1 } from "@/account/contracts/account-port.v1";
+import type { CardsPortV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoriesPortU1 } from "@/categories/application/categories-port";
 import type { ExpenseViewV2, OwnershipV2 } from "@/ledger/contracts/ledger-port.v2";
 import { firstInstallmentMonth, validateInstallments } from "@/ledger/domain/installment-rules";
@@ -26,6 +26,7 @@ import {
   validateAmount,
   validateKind,
   validateOccurredOn,
+  validateOptionalCard,
 } from "@/ledger/domain/transaction-rules";
 import type {
   InstallmentPurchaseRecord,
@@ -66,6 +67,11 @@ export interface RecordTransactionInput {
   recurring?: boolean;
   /** U4: "Parcelar no cartão" (BR17.1). */
   installments?: { cardId: string; count: number } | null;
+  /**
+   * Intent 261206, U5 (BR3.1): the card of a purchase without installments; absent or null is
+   * "Sem cartão". Not with "Repetir todo mês".
+   */
+  cardId?: unknown;
   /** U3: "Dividida" by default in a shared organizer (BR1.1); the raw value is checked here. */
   ownership?: unknown;
 }
@@ -79,8 +85,11 @@ export interface LedgerDeps {
   transactions: TransactionRepository;
   series?: RecurringSeriesRepository;
   purchases?: InstallmentPurchaseRepository;
-  /** The closing day of the caller's own active card (contract 4). */
-  account?: Pick<AccountPortV1, "getCardClosingDay">;
+  /**
+   * Intent 261206, U5 (contract 6): the closing day of a card the caller uses, hers or shared with
+   * her (in place of AccountPortV1.getCardClosingDay). The database checks it again (NFR2.34).
+   */
+  cards?: Pick<CardsPortV1, "getClosingDay">;
   now?: () => Date;
   newId?: () => string;
 }
@@ -128,6 +137,10 @@ export function toExpenseView(record: TransactionRecord): ExpenseViewV2 {
     installment:
       record.installmentNumber !== null && record.installmentCount !== null
         ? { number: record.installmentNumber, count: record.installmentCount }
+        : null,
+    card:
+      record.cardId !== null && record.invoiceMonth !== null
+        ? { cardId: record.cardId, invoiceMonth: record.invoiceMonth }
         : null,
   };
 }
@@ -227,12 +240,20 @@ async function recordChecked(
   if (input.recurring && input.installments) {
     return validation("installments", "installments.notRecurring");
   }
+  // U5 (BR3.1): a card on a purchase without installments; never on a recurring one.
+  const card = validateOptionalCard(input.installments ? null : input.cardId);
+  if (!card.ok) return card;
+  if (card.value !== null && input.recurring) return validation("cardId", "card.notRecurring");
+  if (card.value !== null) {
+    const closing = await required(deps.cards, "the cards port").getClosingDay(card.value);
+    if (!closing.ok) return validation("cardId", "card.unusable");
+  }
 
   const recorded = input.installments
     ? await recordPurchase(valid.value, input, deps)
     : input.recurring
       ? await recordSeries(valid.value, input, deps)
-      : await recordSingle(valid.value, input, deps);
+      : await recordSingle(valid.value, input, deps, card.value);
   if (!recorded.ok) return recorded;
 
   const lastUsed = await deps.organizers.setLastUsedOrganizer(input.organizerId);
@@ -258,10 +279,12 @@ async function recordSingle(
   valid: Validated,
   input: RecordTransactionInput,
   deps: LedgerDeps,
+  cardId: string | null,
 ): Promise<Result<TransactionRecord>> {
   const inserted = await deps.transactions.insertIdempotent({
     ...valid,
     transactionId: (deps.newId ?? randomUUID)(),
+    cardId,
   });
   if (inserted) return ok(inserted);
   const existing = await deps.transactions.findByIdempotencyKey(
@@ -269,7 +292,8 @@ async function recordSingle(
     valid.idempotencyKey,
   );
   if (!existing || existing.recurringSeriesId || existing.installmentPurchaseId) return conflict();
-  return isSameRecord(existing, facts(valid, input)) ? ok(existing) : conflict();
+  const requested = { ...facts(valid, input), ...(input.cardId !== undefined ? { cardId } : {}) };
+  return isSameRecord(existing, requested) ? ok(existing) : conflict();
 }
 
 function isSameSeries(existing: RecurringSeriesRecord, valid: Validated): boolean {
@@ -353,7 +377,7 @@ async function recordPurchase(
 ): Promise<Result<TransactionRecord>> {
   const installments = input.installments!;
   const purchases = required(deps.purchases, "the purchase repository");
-  const account = required(deps.account, "the account port");
+  const cards = required(deps.cards, "the cards port");
   const checked = validateInstallments({
     kind: valid.kind,
     totalAmountCents: valid.amountCents,
@@ -361,7 +385,7 @@ async function recordPurchase(
   });
   if (!checked.ok) return checked;
   if (!isUuid(installments.cardId)) return validation("cardId", "installments.card");
-  const closing = await account.getCardClosingDay(installments.cardId);
+  const closing = await cards.getClosingDay(installments.cardId);
   if (!closing.ok) return validation("cardId", "installments.card");
 
   const purchaseId = (deps.newId ?? randomUUID)();

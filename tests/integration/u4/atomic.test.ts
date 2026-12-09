@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createAccountPort } from "@/account/application/account-port";
-import { createCardRepository } from "@/account/infrastructure/card-repository";
-import { createUserProfileRepository } from "@/account/infrastructure/user-profile-repository";
+import { createCardsPort } from "@/cards/application/cards-port";
+import { createCardRepository } from "@/cards/infrastructure/card-repository";
+import { createCardShareRepository } from "@/cards/infrastructure/card-share-repository";
+import { createInvoiceRecordRepository } from "@/cards/infrastructure/invoice-record-repository";
+import { createInvoiceRepository } from "@/cards/infrastructure/invoice-repository";
 import { createCategoriesPort } from "@/categories/application/categories-port";
 import { createCategoryRepository } from "@/categories/infrastructure/category-repository";
 import { editPurchase, editTransaction } from "@/ledger/application/edit-transaction";
@@ -61,10 +63,13 @@ function depsOver(tx: PersonTx, override: (deps: Required<LedgerDeps>) => void):
     transactions: createTransactionRepository(tx),
     series: createRecurringSeriesRepository(tx),
     purchases: createInstallmentPurchaseRepository(tx),
-    account: createAccountPort({
+    // Intent 261206, U5: the closing day comes from CardsPortV1.
+    cards: createCardsPort({
       personId: ana.id,
-      profiles: createUserProfileRepository(tx),
       cards: createCardRepository(tx),
+      shares: createCardShareRepository(tx),
+      invoices: createInvoiceRepository(tx),
+      records: createInvoiceRecordRepository(tx),
     }),
     now: () => new Date(),
     newId: randomUUID,

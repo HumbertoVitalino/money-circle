@@ -317,8 +317,9 @@ describe("volume: 10.000 transactions (NFR1.14, NFR1.15, NFR10.9)", () => {
         behind: await explain(buildSeriesBehindQuery(tx, ana.space.organizerId, "2025-08")),
       };
     });
-    expect(plans.month).toContain("transaction_organizer_list_idx");
-    expect(plans.months).toContain("transaction_organizer_list_idx");
+    // Intent 261206, U5 (Step 6): the totals read by the counting month.
+    expect(plans.month).toContain("transaction_counting_month_list_idx");
+    expect(plans.months).toContain("transaction_counting_month_list_idx");
     expect(plans.behind).toContain("recurring_series_organizer_last_idx");
     for (const plan of Object.values(plans)) expect(plan).not.toContain('"Seq Scan"');
   });

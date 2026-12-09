@@ -12,6 +12,10 @@
 // app.my_share_inputs and includes the organizers the caller left, up to the exit month, without
 // category (ShareInputV2.leftOrganizer, BR3.3); getMonthTotalsByOrganizer answers
 // outsideTotalCents, the pending and refused expenses left out of the total (BR7.4).
+// U5 (contract 2, additive): ExpenseViewV2.card, also on a purchase without installments
+// (`cardId` and `invoiceMonth`); every month reader counts a card purchase in its invoice month
+// (`counting_month`, BR3.4), so ShareInputV2.month is the invoice month of a card purchase. The
+// card is checked through CardsPortV1 (canUseCard, getClosingDay) and again by the database.
 import type { CategoryId, CategoryUsageV1 } from "@/categories/contracts/categories-port.v1";
 import type { MembershipId, OrganizerId } from "@/organizers/contracts/organizers-port.v1";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
@@ -44,7 +48,15 @@ export interface ExpenseViewV2 {
   ownership: OwnershipV2 | null;
   recurring: boolean;
   installment: { number: number; count: number } | null; // "n/N"
+  /**
+   * Intent 261206, U5 (BR3.1, BR3.3): the card of a purchase, with or without installments, and
+   * its invoice month, the month it counts in (BR3.4); null without a card.
+   */
+  card: { cardId: string; invoiceMonth: MonthRef } | null;
 }
+
+/** U5 (NFR2.37): an exported expense, with the card's name only when the exporter reads it. */
+export type ExportExpenseViewV2 = ExpenseViewV2 & { cardName: string | null };
 
 export interface MonthTotalsV2 {
   /** Pending and refused expenses excluded (BR7.2), also in the per-category totals. */
@@ -59,7 +71,7 @@ export interface MonthTotalsV2 {
 export interface ShareInputV2 {
   organizerId: OrganizerId;
   organizerKind: "personal" | "shared";
-  /** The month the expense counts in (occurredOn; U5 brings the invoice month). */
+  /** The month the expense counts in: the invoice month of a card purchase (U5), else occurredOn. */
   month: MonthRef;
   /** U4: null only on the rows of an organizer the caller left (BR3.3). */
   categoryId: CategoryId | null;
@@ -102,7 +114,7 @@ export interface LedgerPortV2 {
     organizerIds: OrganizerId[],
     from: MonthRef,
     to: MonthRef,
-  ): Promise<Result<ExpenseViewV2[]>>;
+  ): Promise<Result<ExportExpenseViewV2[]>>;
   /** Sum of the "split" expenses of the month (U3, BR7.1). */
   getSplitExpensesTotal(
     organizerId: OrganizerId,

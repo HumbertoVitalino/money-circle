@@ -265,7 +265,8 @@ describe("month list", () => {
       );
       return JSON.stringify(rows);
     });
-    expect(plan).toContain("transaction_organizer_list_idx");
+    // Intent 261206, U5 (NFR1.51, Step 6): the month list reads by the counting month.
+    expect(plan).toContain("transaction_counting_month_list_idx");
     expect(plan).not.toContain('"Seq Scan"');
   });
 

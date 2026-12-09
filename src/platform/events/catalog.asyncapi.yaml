@@ -40,7 +40,11 @@ channels:
         (4) apaga os convites pendentes para o email da pessoa;
         (5) por fim apaga as linhas de app.membership_exit da pessoa
         (intenção 261206, U4; contrato 15).
-      - 'Ledger (U4): apaga os cartões da pessoa'
+      - >
+        Cards (U5): encerra os compartilhamentos em que a pessoa é convidada, esvazia a pessoa
+        dos repasses e apaga os cartões dela com os compartilhamentos, pagamentos e repasses
+        (app.cards_on_account_deleted; intenção 261206, NFR2.35), logo depois de Organizers;
+        substitui 'Ledger (U4): apaga os cartões da pessoa'
       - >
         PersonalIncome (U1): apaga as fontes de rendimento da pessoa e os seus valores
         (intenção 261206, BR5.4), sempre depois de Organizers, para que cada MembershipEnded
@@ -57,6 +61,7 @@ channels:
     x-subscribers:
       - 'IncomeSplit (U6): congela os meses fechados prontos com a renda do perfil e então apaga o consentimento e a preferência de visibilidade da participação'
       - 'Ledger (U3): depois do IncomeSplit, recusa os gastos, séries e compras que esperam a confirmação da participação que saiu (intenção 261206, BR6.1)'
+      - 'Cards (U5): depois do Ledger, encerra o compartilhamento ativo (no-shared-organizer) e cancela o convite pendente quando dono e convidada deixam de dividir um organizador ativo (app.cards_on_membership_ended; intenção 261206, BR2.6, NFR2.35)'
   OrganizerDeleted:
     address: organizers.organizer-deleted.v1
     messages:

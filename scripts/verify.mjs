@@ -8,13 +8,16 @@ const stages = [
   { name: "tipos", command: "npx tsc --noEmit" },
   { name: "lint", command: "npx eslint . --max-warnings=0" },
   { name: "formatação", command: "npx prettier --check ." },
-  { name: "unidade", command: "npx vitest run --project unit" },
-  { name: "integração", command: "npx vitest run --project integration" },
+  // Unit and integration run once, both projects together, with the 80% line-coverage floor of
+  // vitest.config.ts (NFR11.1). They used to run on their own and then again for the coverage,
+  // which took the job past the CI's 45 minutes once the integration reached about 19 (PR #11).
+  // `npx vitest run --project unit` and `--project integration` still run one of them alone.
+  { name: "unidade e integração, com cobertura", command: "npx vitest run --coverage" },
   { name: "ponta a ponta", command: "npx playwright test" },
   // Intent 261206, U4 (NFR1.40 (2)): the LCP of the panel with the reference volume, over the
-  // build of the end-to-end stage.
-  { name: "painel (Lighthouse)", command: "node scripts/lighthouse-dashboard.mjs" },
-  { name: "cobertura", command: "npx vitest run --coverage" },
+  // build of the end-to-end stage; U5 (NFR1.52 (2)): and of the invoice, for the owner and the
+  // guest of the reference card.
+  { name: "painel e fatura (Lighthouse)", command: "node scripts/lighthouse-dashboard.mjs" },
 ];
 
 const results = [];

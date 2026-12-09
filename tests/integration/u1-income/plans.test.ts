@@ -191,8 +191,15 @@ describe("the volume (NFR1.6)", () => {
 
 describe("app.month_split reads the incomes by index (NFR1.6)", () => {
   it("app.month_split reads the members' incomes only through app.person_month_incomes", async () => {
-    const [row] = await admin<{ body: string }[]>`
+    // Intent 261206, U5: app.month_split keeps its guard and delegates the computation, unchanged,
+    // to private.month_split_core, which is the body that reads the incomes.
+    const [outer] = await admin<{ body: string }[]>`
       select prosrc as body from pg_proc where oid = 'app.month_split(uuid, text)'::regprocedure`;
+    expect(outer!.body).toContain("private.month_split_core(");
+    expect(outer!.body).not.toMatch(/app\.income_source/);
+    const [row] = await admin<{ body: string }[]>`
+      select prosrc as body from pg_proc
+      where oid = 'private.month_split_core(uuid, text)'::regprocedure`;
     expect(row!.body).toContain("app.person_month_incomes(");
     expect(row!.body).not.toMatch(/app\.income_source/);
     // And the month of the volume has every member with income (the reader really runs).

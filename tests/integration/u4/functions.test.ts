@@ -166,9 +166,12 @@ describe("app.write_installments (BR17.6, BR15.9, NFR3.20)", () => {
     expect(await installmentsOf(admin, purchaseId)).toHaveLength(3);
   });
 
-  it("lets only the new card's owner change the card and the kept closing day (BR17.6)", async () => {
+  // Intent 261206, U5 (NFR2.34, app.installment_purchase_card_guard): the closing day is no longer
+  // sent; the trigger keeps it, or writes the closing day of a card the caller uses.
+  it("lets only a user of the new card change the card; the closing day is the trigger's (BR17.6)", async () => {
     const { purchaseId } = await casaPurchase();
     const caioCard = await arrangeCard(appServer, caio, { closingDay: 20 });
+    const betoCard = await arrangeCard(appServer, beto, { closingDay: 12 });
     // Caio edits the total keeping Ana's card: allowed.
     await asPerson(
       appServer,
@@ -176,28 +179,27 @@ describe("app.write_installments (BR17.6, BR15.9, NFR3.20)", () => {
       (tx) =>
         tx`update app.installment_purchase set total_amount_cents = 12000 where id = ${purchaseId}`,
     );
-    // Caio puts Ana's card back with another closing day, or his own with a wrong one: refused.
+    // A closing day sent alone is kept as it was (step 5).
+    await asPerson(
+      appServer,
+      caio.id,
+      (tx) =>
+        tx`update app.installment_purchase set closing_day_used = 20 where id = ${purchaseId}`,
+    );
+    // Another person's card, which Caio does not use: refused.
     await refused(
       asPerson(
         appServer,
         caio.id,
         (tx) =>
-          tx`update app.installment_purchase set closing_day_used = 20 where id = ${purchaseId}`,
+          tx`update app.installment_purchase set card_id = ${betoCard} where id = ${purchaseId}`,
       ),
     );
-    await refused(
-      asPerson(
-        appServer,
-        caio.id,
-        (tx) => tx`update app.installment_purchase set card_id = ${caioCard}, closing_day_used = 5
-                   where id = ${purchaseId}`,
-      ),
-    );
-    // His own card with its closing day: allowed.
+    // His own card, with a wrong closing day sent: allowed, with the card's closing day.
     await asPerson(
       appServer,
       caio.id,
-      (tx) => tx`update app.installment_purchase set card_id = ${caioCard}, closing_day_used = 20
+      (tx) => tx`update app.installment_purchase set card_id = ${caioCard}, closing_day_used = 5
                  where id = ${purchaseId}`,
     );
     const [row] = await admin`select card_id, closing_day_used, total_amount_cents

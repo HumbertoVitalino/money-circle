@@ -21,8 +21,14 @@ export interface RecordFormContext {
   installments: boolean;
   setInstallments: (value: boolean) => void;
   cards: QuickAddCard[];
+  /** Intent 261206, U5 (R-03): null is "Sem cartão", where the form always starts. */
   cardId: string | null;
-  setCardId: (value: string) => void;
+  setCardId: (value: string | null) => void;
+  /**
+   * Intent 261206, U5 (F7, BR3.3): "Entra na fatura de [mês]" for a purchase without
+   * installments on a card, or null.
+   */
+  invoicePreview?: string | null;
   installmentCount: number;
   setInstallmentCount: (value: number) => void;
   /** The text of BR17.4, or null while the amount or the card is missing. */

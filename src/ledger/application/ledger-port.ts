@@ -184,7 +184,8 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV2 {
       const current = monthOf(now());
       for (const organizerId of ids) await ensure(organizerId, current);
       const rows = await deps.transactions.listForExport({ organizerIds: ids, ...range.value });
-      return ok(rows.map(toExpenseView));
+      // U5 (NFR2.37): the card's name only when the exporter reads the card.
+      return ok(rows.map((row) => ({ ...toExpenseView(row), cardName: row.cardName })));
     },
 
     async getSplitExpensesTotal(organizerId, month) {

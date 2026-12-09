@@ -34,6 +34,10 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
 
   await page.getByTestId("fab-add").click();
   await page.getByTestId("amount-input").fill("50");
+  // Intent 261206 (U5, R-03): the quick record opens without a card, even with the seeded
+  // "Cartão (referência)", so the R$ 50,00 never go on it.
+  await page.getByTestId("more-options").click();
+  await expect(page.getByTestId("record-card")).toHaveValue("");
   await page.getByTestId("category-chip-Alimentação").click();
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");

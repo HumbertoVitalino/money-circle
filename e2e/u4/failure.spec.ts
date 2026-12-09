@@ -46,10 +46,11 @@ test("rede cortada ao salvar a edição mantém o que foi digitado", async ({ pa
 test("rede cortada ao salvar o cartão mantém o que foi digitado", async ({ page }) => {
   const account = await confirmedAccount("Eva");
   await signIn(page, account);
-  await page.goto("/perfil/cartoes");
+  // Intent 261206, U5: the cards have their own screen, R10.
+  await page.goto("/cartoes");
 
   const state = { cut: true };
-  await cutActions(page, "**/perfil/cartoes", state);
+  await cutActions(page, "**/cartoes", state);
   await page.getByTestId("new-card-button").click();
   await page.getByTestId("card-name-input").fill("Inter");
   await page.getByTestId("card-closing-day-input").fill("20");
