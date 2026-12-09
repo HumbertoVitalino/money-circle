@@ -44,7 +44,7 @@
 - **Construction Iteration**: unit-major
 - **Construction Execution**: serial
 
-- **Construction Verification Command**: npm run verify
+- **Construction Verification Command**: gh pr checks --watch --required --interval 60
 
 - **Unit Ownership**: solo
 
@@ -110,6 +110,18 @@
 
 
 
+
+
+
+
+
+
+- **Parked**: 2026-12-09T00:18:22Z
+
+- **Parked At Stage**: functional-design
+
+- **Parked By**: person
+
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
 
@@ -170,7 +182,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-08T20:16:09Z
+- **Last Updated**: 2026-12-09T00:18:22Z
 
 - **Construction Autonomy Mode**: autonomous
 

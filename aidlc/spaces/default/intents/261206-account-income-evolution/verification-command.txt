@@ -1,1 +1,1 @@
-npm run verify
+gh pr checks --watch --required --interval 60
