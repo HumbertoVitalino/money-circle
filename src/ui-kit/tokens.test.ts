@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 // the two dark blocks (device preference and "Escuro") stay equal, and none of the old greens is
 // left in src/ outside the invitation email, which keeps its colours in this delivery.
 const SRC = join(process.cwd(), "src");
+const TEMPLATES = join(process.cwd(), "supabase", "templates");
 const TOKENS = readFileSync(join(SRC, "ui-kit", "tokens.css"), "utf8");
 
 type Tokens = Record<string, string>;
@@ -70,6 +71,11 @@ const TEXT_PAIRS: [string, string][] = [
   ["--destructive", "--background"],
   ["--income", "--card"],
   ["--expense", "--card"],
+  ["--card-foreground", "--card-hero"],
+  ["--muted-foreground", "--card-hero"],
+  ["--gold-ink", "--card-hero"],
+  ["--income", "--card-hero"],
+  ["--expense", "--card-hero"],
 ];
 
 /** Non-text pairs (field borders, focus ring, chart bars) need 3:1 (WCAG 1.4.11). */
@@ -99,6 +105,7 @@ describe("Grafite e coral tokens (intent 261209, FR1)", () => {
   it("uses the approved palette in the dark theme (FR1.2)", () => {
     expect(resolve(dark, "--background")).toBe("#141416");
     expect(resolve(dark, "--card")).toBe("#1d1d20");
+    expect(resolve(dark, "--card-hero")).toBe("#2c2c31");
     expect(resolve(dark, "--foreground")).toBe("#f2f1ee");
     expect(resolve(dark, "--gold")).toBe("#ff8a65");
     expect(resolve(dark, "--accent")).toBe("#3a221b");
@@ -135,10 +142,9 @@ describe("Grafite e coral tokens (intent 261209, FR1)", () => {
     expect(() => resolve(light, "--does-not-exist")).toThrow("token not declared");
   });
 
-  it("leaves none of the old greens in src/, outside the invitation email (FR1.4)", () => {
+  it("leaves none of the old greens in src/ nor in the Auth email templates (FR1.4)", () => {
     // Built from parts, so this file does not hold the colours it looks for.
     const oldGreens = ["0f5a47", "4cc29a", "0b3d31"].map((hex) => `#${hex}`);
-    const outOfScope = new Set(["organizers/infrastructure/invitation-mailer.ts"]);
     const files = (function walk(dir: string): string[] {
       return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);
@@ -149,11 +155,14 @@ describe("Grafite e coral tokens (intent 261209, FR1)", () => {
     expect(files.length).toBeGreaterThan(100);
     const offenders = files
       .map((file) => relative(SRC, file).replaceAll("\\", "/"))
-      .filter((file) => !outOfScope.has(file))
       .filter((file) => {
         const text = readFileSync(join(SRC, file), "utf8").toLowerCase();
         return oldGreens.some((green) => text.includes(green));
       });
     expect(offenders).toEqual([]);
+    for (const name of ["confirmation.html", "recovery.html"]) {
+      const text = readFileSync(join(TEMPLATES, name), "utf8").toLowerCase();
+      expect(oldGreens.filter((green) => text.includes(green))).toEqual([]);
+    }
   });
 });
