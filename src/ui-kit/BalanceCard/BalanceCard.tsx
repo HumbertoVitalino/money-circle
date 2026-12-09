@@ -41,7 +41,7 @@ export function BalanceCard({
     <section
       aria-label={`Resumo de ${monthName(month)}`}
       data-testid="balance-card"
-      className="mt-6 rounded-lg bg-card p-4 shadow-card"
+      className="mt-6 rounded-lg bg-card-hero p-4 shadow-card"
     >
       <dl className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-4">

@@ -33,6 +33,8 @@
   --foreground: #1c1c1e;
   --card: #ffffff;
   --card-foreground: var(--foreground);
+  /* The balance cards: the card itself in the light theme, a lighter graphite in the dark one. */
+  --card-hero: var(--card);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
   --primary: #26262a;
@@ -80,6 +82,7 @@
     --background: #141416;
     --foreground: #f2f1ee;
     --card: #1d1d20;
+    --card-hero: #2c2c31;
     --popover: #1d1d20;
     --primary: #f2f1ee;
     --primary-foreground: #141416;
@@ -112,6 +115,7 @@
   --background: #141416;
   --foreground: #f2f1ee;
   --card: #1d1d20;
+  --card-hero: #2c2c31;
   --popover: #1d1d20;
   --primary: #f2f1ee;
   --primary-foreground: #141416;
