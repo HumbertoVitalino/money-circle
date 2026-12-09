@@ -127,16 +127,30 @@ async function loadVolume(personId) {
       "reference.card_purchases": String(CARDS_SIZE.cardPurchases),
       "reference.background_purchases": String(CARDS_SIZE.backgroundPurchases),
     });
-    // The guest ("Membro 1") signs in with a local password of this run only.
+    // The guest ("Membro 1") signs in with a local password of this run only. The generator makes
+    // her a bare auth.users row (id, aud, role, email), which the local Auth refuses to sign in
+    // ("Invalid login credentials"): she also needs the default instance and the token columns
+    // as empty text, as the admin API writes them.
     const guest = {
       email: `${tag}-membro-1@teste.local`,
       password: `Senha${randomUUID().slice(0, 8)}9`,
     };
-    await sql`
+    const [signable] = await sql`
       update auth.users
       set encrypted_password = extensions.crypt(${guest.password}, extensions.gen_salt('bf')),
-          email_confirmed_at = now()
-      where email = ${guest.email}`;
+          email_confirmed_at = now(),
+          instance_id = '00000000-0000-0000-0000-000000000000',
+          confirmation_token = coalesce(confirmation_token, ''),
+          recovery_token = coalesce(recovery_token, ''),
+          email_change_token_new = coalesce(email_change_token_new, ''),
+          email_change_token_current = coalesce(email_change_token_current, ''),
+          email_change = coalesce(email_change, ''),
+          phone_change = coalesce(phone_change, ''),
+          phone_change_token = coalesce(phone_change_token, ''),
+          reauthentication_token = coalesce(reauthentication_token, '')
+      where email = ${guest.email}
+      returning id`;
+    if (!signable) throw new Error(`a convidada ${guest.email} não foi gravada.`);
     const [card] = await sql`
       select id from app.card where person_id = ${personId} and name = 'Cartão (referência)'`;
     if (!card) throw new Error("o cartão de referência não foi gravado.");
