@@ -29,7 +29,8 @@ export function monthlyPoints(totals: readonly MonthlyTotals[]): MonthlyTotals[]
 
 /**
  * BR19.6: the month of the address ("?mes=YYYY-MM"). A missing or malformed month, or one after
- * the current month of São Paulo, falls back to the current month.
+ * the current month of São Paulo, falls back to the current month. Still the rule of the Divisão
+ * and of every screen other than the Início and the Resumo (intent 261209, FR3.3).
  */
 export function resolveMonth(requested: unknown, now: Date): string {
   const current = monthOf(now);
@@ -37,12 +38,38 @@ export function resolveMonth(requested: unknown, now: Date): string {
   return monthDistance(requested, current) >= 0 ? requested : current;
 }
 
+/**
+ * Intent 261209 (FR3.1): the last month ">" reaches in the Início and the Resumo, the later of the
+ * month after the current one and the last month with a transaction or an installment of the
+ * organizer (`LedgerPortV2.getTransactionMonthRange`). A last month in the past, or none, never
+ * pulls the limit before the month after the current one.
+ */
+export function futureLimit(current: string, lastTransactionMonth: string | null): string {
+  const next = addMonths(current, 1);
+  if (!isMonthRef(lastTransactionMonth)) return next;
+  return monthDistance(next, lastTransactionMonth) > 0 ? lastTransactionMonth : next;
+}
+
+/**
+ * Intent 261209 (FR3.2): the month of the address of the Início and the Resumo. A valid month up
+ * to `limit` (see futureLimit) opens; a missing or malformed month, or one after `limit`, falls
+ * back to the current month of São Paulo.
+ */
+export function resolveMonthUpTo(requested: unknown, now: Date, limit: string): string {
+  const current = monthOf(now);
+  if (!isMonthRef(requested)) return current;
+  return monthDistance(requested, limit) >= 0 ? requested : current;
+}
+
 /** "<": always one month back. */
 export function previousMonth(month: string): string {
   return addMonths(month, -1);
 }
 
-/** ">": one month ahead, or null in the current month (the arrow is disabled). */
+/**
+ * ">": one month ahead, or null at `current`, the limit (the arrow is disabled). Since intent
+ * 261209 (FR3.1) the Início and the Resumo pass their `futureLimit` as the limit.
+ */
 export function nextMonth(month: string, current: string): string | null {
   return monthDistance(month, current) > 0 ? addMonths(month, 1) : null;
 }

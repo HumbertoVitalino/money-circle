@@ -21,13 +21,14 @@ import {
   recordTransaction,
   type RecordTransactionInput,
 } from "@/ledger/application/record-transaction";
-import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
+import type { ExpenseViewV2, LedgerPortV2 } from "@/ledger/contracts/ledger-port.v2";
 import { FORMER_MEMBER } from "@/ledger/domain/ownership";
 import { MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
 import { createRecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
 import { createTransactionRepository } from "@/ledger/infrastructure/transaction-repository";
 import { type MonthSummary, readMonthSummary } from "@/monthly-overview/application/month-overview";
+import { futureLimit, resolveMonthUpTo } from "@/monthly-overview/domain/month-window";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
@@ -144,7 +145,7 @@ export interface TransactionPage {
  * in a shared organizer and only of its own memberships, with the viewer's own membership.
  */
 export async function authorsOf(
-  services: Services,
+  services: Pick<Services, "organizers">,
   organizerId: string,
   views: ExpenseViewV2[],
 ): Promise<{ labels: Map<string, string>; viewerMembershipId: string } | null> {
@@ -182,7 +183,7 @@ export function rowOwnership(
 }
 
 export async function toItems(
-  services: Services,
+  services: Pick<Services, "categories" | "organizers">,
   organizerId: string,
   views: ExpenseViewV2[],
 ): Promise<TransactionItem[]> {
@@ -216,8 +217,13 @@ export interface HomeData {
   cards?: CardV1[];
   /** U5: the BalanceCard of the month, read in the same transaction (F1, BR19.1, NFR1.17). */
   balance?: MonthSummary;
-  /** U5: the current month of São Paulo, where the month navigation stops (BR19.6). */
+  /** U5: the current month of São Paulo (BR19.6). */
   currentMonth?: string;
+  /**
+   * Intent 261209 (FR3.1): the last month the navigation of the Início reaches, the later of the
+   * month after the current one and the last month with a transaction or an installment.
+   */
+  lastMonth?: string;
   /** Intent 261206, U3: who "De quem é" is said for, in a shared organizer (BR1.4). */
   people?: PeopleOfOrganizer | null;
 }
@@ -230,7 +236,7 @@ export interface PeopleOfOrganizer {
 
 /** The people of a shared organizer for "De quem é"; null in Pessoal or for a non-member. */
 export async function peopleOf(
-  services: Services,
+  services: Pick<Services, "organizers">,
   organizerId: string,
 ): Promise<PeopleOfOrganizer | null> {
   const membership = await services.organizers.requireActiveMembership(organizerId);
@@ -254,7 +260,7 @@ export async function peopleOf(
 export async function loadHome(
   session: PersonSession,
   now: Date = new Date(),
-  options: { correlationId?: string; month?: string } = {},
+  options: { correlationId?: string; month?: unknown } = {},
 ): Promise<Result<HomeData>> {
   const home = await readHome(session, now, options);
   if (!home.ok) return home;
@@ -268,57 +274,90 @@ export async function loadHome(
 }
 
 /**
+ * Intent 261209 (FR3.1, FR3.2, NFR3, NFR4): the month of the address of the Início and the
+ * Resumo, checked on the server. One read, the existing `getTransactionMonthRange` of the organizer,
+ * gives the limit (futureLimit); a month after it, or a malformed one, falls back to the current
+ * month, so it never reaches `ensureMonth` and nothing is written for it.
+ */
+export async function forwardMonthOf(
+  ledger: Pick<LedgerPortV2, "getTransactionMonthRange">,
+  organizerId: string,
+  requested: unknown,
+  now: Date,
+): Promise<Result<{ month: string; lastMonth: string }>> {
+  const range = await ledger.getTransactionMonthRange([organizerId]);
+  if (!range.ok) return range;
+  const lastMonth = futureLimit(monthOf(now), range.value?.last ?? null);
+  return ok({ month: resolveMonthUpTo(requested, now, lastMonth), lastMonth });
+}
+
+/** The ports the home reads (servicesFor in production, the in-memory doubles in unit tests). */
+export type HomeServices = Pick<Services, "account" | "organizers" | "categories" | "ledger">;
+
+/**
  * Everything the home reads in one transaction; the categories still in the default order. The
  * month is ensured before the list, so the occurrences of the series are in it (BR14.8, F4).
  * U5: the month may be one chosen in the navigation (BR19.6), and the BalanceCard's totals are
- * summed in the same transaction (F1, NFR1.17).
+ * summed in the same transaction (F1, NFR1.17). Intent 261209 (FR3.1, FR3.2, FR3.4): the month of
+ * the address may be a future one up to the limit (forwardMonthOf), resolved before
+ * `ensureMonth`, which then writes the recurring bills of that month as it does for any month.
  */
+export async function readHomeWith(
+  services: HomeServices,
+  now: Date,
+  options: { month?: unknown } = {},
+): Promise<Result<HomeData>> {
+  const person = await services.account.getCurrentPerson();
+  if (!person.ok) return person;
+  const lastUsed = await services.organizers.getLastUsedOrganizer();
+  if (!lastUsed.ok) return lastUsed;
+  const organizers = await services.organizers.listMyOrganizers();
+  const organizer = organizers.ok
+    ? organizers.value.find((o) => o.organizerId === lastUsed.value)
+    : undefined;
+  if (!organizer) return notFound();
+
+  const currentMonth = monthOf(now);
+  const resolved = await forwardMonthOf(services.ledger, organizer.organizerId, options.month, now);
+  if (!resolved.ok) return resolved;
+  const { month, lastMonth } = resolved.value;
+  const ensured = await services.ledger.ensureMonth(organizer.organizerId, month);
+  if (!ensured.ok) return ensured;
+  const [categories, list, cards, balance] = [
+    await services.categories.orderForQuickRecord(organizer.organizerId, "expense", []),
+    await services.ledger.listMonthExpenses(organizer.organizerId, month, {
+      limit: MONTH_PAGE_SIZE,
+    }),
+    await services.account.listMyCards(),
+    await readMonthSummary({ ledger: services.ledger }, organizer.organizerId, month),
+  ];
+  if (!categories.ok) return categories;
+  if (!list.ok) return list;
+  const items = await toItems(services, organizer.organizerId, list.value.items);
+  const people = await peopleOf(services, organizer.organizerId);
+  return ok({
+    people,
+    person: person.value,
+    organizer,
+    month,
+    currentMonth,
+    lastMonth,
+    ...(balance.ok ? { balance: balance.value } : {}),
+    categories: categories.value,
+    cards: cards.ok ? cards.value : [],
+    page: { items, nextCursor: list.value.nextCursor },
+    organizers: organizers.ok ? organizers.value : [organizer],
+  });
+}
+
 function readHome(
   session: PersonSession,
   now: Date,
-  options: { correlationId?: string; month?: string },
+  options: { correlationId?: string; month?: unknown },
 ): Promise<Result<HomeData>> {
-  return withPersonTransaction(session, async (tx) => {
-    const services = servicesFor(tx, session.personId, options.correlationId);
-    const person = await services.account.getCurrentPerson();
-    if (!person.ok) return person;
-    const lastUsed = await services.organizers.getLastUsedOrganizer();
-    if (!lastUsed.ok) return lastUsed;
-    const organizers = await services.organizers.listMyOrganizers();
-    const organizer = organizers.ok
-      ? organizers.value.find((o) => o.organizerId === lastUsed.value)
-      : undefined;
-    if (!organizer) return notFound();
-
-    const currentMonth = monthOf(now);
-    const month = options.month ?? currentMonth;
-    const ensured = await services.ledger.ensureMonth(organizer.organizerId, month);
-    if (!ensured.ok) return ensured;
-    const [categories, list, cards, balance] = [
-      await services.categories.orderForQuickRecord(organizer.organizerId, "expense", []),
-      await services.ledger.listMonthExpenses(organizer.organizerId, month, {
-        limit: MONTH_PAGE_SIZE,
-      }),
-      await services.account.listMyCards(),
-      await readMonthSummary({ ledger: services.ledger }, organizer.organizerId, month),
-    ];
-    if (!categories.ok) return categories;
-    if (!list.ok) return list;
-    const items = await toItems(services, organizer.organizerId, list.value.items);
-    const people = await peopleOf(services, organizer.organizerId);
-    return ok({
-      people,
-      person: person.value,
-      organizer,
-      month,
-      currentMonth,
-      ...(balance.ok ? { balance: balance.value } : {}),
-      categories: categories.value,
-      cards: cards.ok ? cards.value : [],
-      page: { items, nextCursor: list.value.nextCursor },
-      organizers: organizers.ok ? organizers.value : [organizer],
-    });
-  });
+  return withPersonTransaction(session, (tx) =>
+    readHomeWith(servicesFor(tx, session.personId, options.correlationId), now, options),
+  );
 }
 
 /** Next 50 of the month list (BR4.8). */

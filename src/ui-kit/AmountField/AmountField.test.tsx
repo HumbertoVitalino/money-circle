@@ -61,6 +61,32 @@ describe("AmountField (BR4.2, AC2.1.3)", () => {
     expect(input).toHaveValue("12");
   });
 
+  it("keeps 'amount' and 'Valor em reais' by default (intent 261209, FR4.4)", () => {
+    render(<Harness />);
+    expect(screen.getByRole("textbox", { name: "Valor em reais" })).toHaveAttribute("id", "amount");
+  });
+
+  it("takes its own id and accessible label, so two fields never repeat them (FR4.4)", () => {
+    render(
+      <>
+        <AmountField value="" onValueChange={vi.fn()} />
+        <AmountField
+          id="installment-amount"
+          label="Valor da parcela em reais"
+          value="100,00"
+          onValueChange={vi.fn()}
+        />
+      </>,
+    );
+    const installment = screen.getByRole("textbox", { name: "Valor da parcela em reais" });
+    expect(installment).toHaveAttribute("id", "installment-amount");
+    expect(installment).toHaveValue("100,00");
+    expect(screen.getAllByRole("textbox").map((input) => input.id)).toEqual([
+      "amount",
+      "installment-amount",
+    ]);
+  });
+
   it("moves on with Enter", async () => {
     const onEnter = vi.fn();
     render(<Harness onEnter={onEnter} />);

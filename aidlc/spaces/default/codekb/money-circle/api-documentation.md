@@ -9,10 +9,12 @@ Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, a
 | Arquivo | Ações | Caso de uso |
 | --- | --- | --- |
 | `src/app/(app)/actions.ts` | `recordTransactionAction`, `loadMoreTransactionsAction`, `retryActivationAction` | registrar lançamento; próxima página do mês (cursor opaco); repetir ativação |
-| `src/app/(app)/ledger-actions.ts` | `undoTransactionAction`, `editTransactionAction`, `changeSplitModeAction`, `editPurchaseAction`, `deleteTransactionAction`, `deletePurchaseAction`, `endSeriesAction`, `recordOptionsAction` | desfazer (10 s no servidor), editar (só este mês ou este e os próximos), mudar a marca, editar compra parcelada, excluir, encerrar série, opções do registro (categorias ordenadas, cartões) |
+| `src/app/(app)/ledger-actions.ts` | `undoTransactionAction`, `editTransactionAction`, `changeOwnershipAction`, `confirmExpenseAction`, `refuseExpenseAction`, `decideRefusedAction`, `editPurchaseAction`, `deleteTransactionAction`, `deletePurchaseAction`, `endSeriesAction`, `recordOptionsAction` | desfazer (10 s no servidor), editar (só este mês ou este e os próximos), mudar "de quem é", confirmar ou recusar um gasto "Só de [nome]", decidir um recusado, editar compra parcelada (pelo total), excluir, encerrar série, opções do registro (categorias ordenadas, pessoas) |
 | `src/app/(app)/organizer-actions.ts` | `createOrganizerAction`, `switchOrganizerAction`, `deleteOrganizerAction`, `leaveOrganizerAction`, `removeMemberAction`, `inviteAction`, `resendInvitationAction`, `cancelInvitationAction` | organizadores, membros e convites |
-| `src/app/(app)/overview-actions.ts` | `monthOverviewAction`, `switcherBalancesAction` | resumo do mês; saldos do seletor |
-| `src/app/(app)/split-actions.ts` | `splitMonthAction`, `saveIncomeAction`, `chooseVisibilityAction`, `withdrawConsentAction` | Divisão do mês; renda; visibilidade; parar de usar a renda (revalidam `/divisao` e `/inicio`) |
+| `src/app/(app)/overview-actions.ts` | `monthOverviewAction`, `switcherBalancesAction` | resumo do mês (mês por `resolveMonth`, com o topo do organizador); totais do seletor |
+| `src/app/(app)/split-actions.ts` | `splitMonthAction`, `giveConsentAction`, `chooseVisibilityAction`, `withdrawConsentAction` | Divisão do mês; consentimento; visibilidade; parar de usar a renda (o `saveIncomeAction` saiu com a renda por vínculo) |
+| `src/app/(app)/balance-actions.ts` | `setStartingWealthAction`, `deferWelcomeAction` | patrimônio inicial; "Fazer depois" das boas-vindas (U4 de 261206) |
+| `src/app/(app)/perfil/rendimentos/actions.ts` | `createIncomeSourceAction`, `changeIncomeSourceAction`, `endIncomeSourceAction`, `deleteIncomeSourceAction`, `saveMonthIncomeAction`, `clearAdjustmentAction`, `addOneOffAction`, `removeOneOffAction` | fontes de renda da pessoa, ajustes do mês e entradas avulsas (U1 e U2 de 261206) |
 | `src/app/(app)/perfil/account-actions.ts` | `signOutAction`, `setThemeAction`, `deleteAccountAction` | sair, tema, excluir conta |
 | `src/app/(app)/perfil/cartoes/actions.ts` | `createCardAction`, `updateCardAction`, `archiveCardAction`, `restoreCardAction` | cartões da pessoa |
 | `src/app/(app)/perfil/categorias/actions.ts` | `createCategoryAction`, `renameCategoryAction`, `archiveCategoryAction`, `restoreCategoryAction` | categorias do organizador atual |
@@ -26,17 +28,17 @@ Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, a
 Exemplos de contrato (entrada):
 
 ```ts
-// recordTransactionAction (handleRecordTransaction, zod)
+// recordTransactionAction (handleRecordTransaction em app-handlers.ts, zod), em 2026-12-09
 { organizerId: uuid; amountCents: int; categoryId: uuid; idempotencyKey: uuid;
-  kind?: "expense" | "income"; occurredOn?: "YYYY-MM-DD"; description?: string | null;
-  recurring?: boolean; installments?: { cardId: uuid; count: int } | null;
-  splitMode?: "split" | "individual" | null }
-
-// saveIncomeAction
-{ organizerId: string; month: "YYYY-MM"; amountCents: number;
-  visibility?: "proportion" | "amount"; acceptConsent?: boolean }
-// → { month, amountCents, visibility }
+  kind?: "expense" | "income";        // "income" e recusado depois com kind.expenseOnly
+  occurredOn?: "YYYY-MM-DD";          // ate 12 meses a frente (date.tooFar)
+  description?: string | null;
+  recurring?: boolean;
+  installments?: { cardId: uuid; count: int } | null;   // com parcelas, amountCents e o TOTAL
+  ownership?: { ownership: "split" | "author" | "member"; ownerMembershipId: uuid | null } }
 ```
+
+Na compra parcelada, o contrato só conhece o total: `amountCents` vira `installment_purchase.total_amount_cents`, e o banco escreve as parcelas (`app.write_installments`). Recusas próprias: `installments.count` (fora de 2 a 24), `installments.tooSmall` (total menor que o número de parcelas), `amount.max` (total acima de R$ 9.999.999,99), `installments.card`, `installments.notRecurring`. `editPurchaseAction` também recebe `totalAmountCents` e `installmentCount`. Aceitar o valor da parcela (pedido 4 da intenção 261209) pode ficar só na tela, convertendo `parcela × N` para o total, ou mudar este contrato; ver `code-quality-assessment.md`.
 
 ## 2. Route handlers HTTP
 
@@ -55,7 +57,19 @@ Exemplos de contrato (entrada):
 
 ## 3. Páginas
 
-`/` (redireciona para `/inicio`), `/inicio`, `/resumo`, `/divisao`, `/membros`, `/lancamentos/[id]`, `/perfil`, `/perfil/cartoes`, `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador recebem o mês por `?mes=YYYY-MM`.
+`/` (redireciona para `/painel` desde a U4 de 261206), `/painel`, `/painel/gastos`, `/pendencias`, `/boas-vindas`, `/inicio`, `/resumo`, `/divisao`, `/membros`, `/lancamentos/[id]`, `/perfil`, `/perfil/rendimentos`, `/perfil/cartoes`, `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador levam o mês por `?mes=YYYY-MM` (`OrganizerTabs`, só quando não é o mês atual).
+
+Regra do mês do endereço, por tela (verificada em 2026-12-09; o fluxo está em `architecture.md`, Interação 8):
+
+| Tela | Resolução de `?mes=` | Mês futuro | Seta "Próximo mês" |
+| --- | --- | --- | --- |
+| `/inicio` | `resolveMonth` em `loadHomeFor` | vira o mês atual | desativada no mês atual (`MonthNav`) |
+| `/resumo` (e `monthOverviewAction`) | `resolveMonth` em `loadSummaryFor` | vira o mês atual | idem |
+| `/divisao` (e `splitMonthAction`) | `resolveMonth` em `loadSplitFor`; `loadSplitMonth` | vira o mês atual; o caso de uso recusa com `income.futureMonth` | idem |
+| `/painel`, `/painel/gastos` | `panelMonthOf` | vira o mês atual; o cálculo recusa com `month.invalid` (`checkPanelMonth`, `checkBalanceMonth`) | idem no `/painel` (`PanelMonthNav`); `/painel/gastos` não tem setas |
+| `/perfil/rendimentos` | `entriesMonthOf` (2000-01 até o mês atual) | vira o mês atual | idem, e `goTo` repete o limite |
+
+A data de um lançamento vai até o mesmo dia 12 meses à frente (`validateOccurredOn`, `date.tooFar`, "Escolha uma data até 12 meses à frente"); as parcelas, escritas pelo banco, podem cair até 24 meses à frente.
 
 ## 4. Portas internas entre módulos (contratos versionados)
 
@@ -67,10 +81,13 @@ Exemplos de contrato (entrada):
 | `AccountPortV1` (`src/account/contracts/account-port.v1.ts`) | Account | `getCurrentPerson`, `listMyCards` (só os da pessoa), `getCardClosingDay` |
 | `MonthlyOverviewPortV1` (`src/monthly-overview/contracts/monthly-overview-port.v1.ts`) | MonthlyOverview | `getMonthBalances(organizerIds, month)` (ignora organizadores sem vínculo ativo) |
 | `Result` (`src/shared-kernel/contracts/result.v1.ts`) | SharedKernel | códigos `NOT_FOUND`, `FORBIDDEN`, `VALIDATION`, `CONFLICT`; `reason` estável; `fields` para validação |
+| `LedgerPortV2` (`src/ledger/contracts/ledger-port.v2.ts`, intenção 261206) | Ledger | substitui o V1 sem entradas: `ensureMonth`, `listMonthExpenses`, `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listExpensesForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange` (primeiro e último mês com lançamento dos organizadores, parcelas futuras incluídas), `getMonthTotalsByOrganizer`, `getMyShareInputs`, `listMyMonthExpenses`, `listMyPendingConfirmations`, `listMyRefusedExpenses` |
+| `MonthlyOverviewPortV2` (`src/monthly-overview/contracts/monthly-overview-port.v2.ts`) | MonthlyOverview | `getMonthExpenseTotals(organizerIds, month)` com `expenseCents` e `outsideTotalCents`; o V1 fica sem uso |
+| `PersonalBalancePortV1` (`src/personal-balance/contracts/personal-balance-port.v1.ts`) | PersonalBalance | `getStartingWealth`, `setStartingWealth`, `getMonthBalance`, `getMyMonthBreakdown`, `getMyMonthExpenses`, `getMyOrganizerShare`, `getTotalWealth`; mês futuro é `month.invalid`, antes do início é `month.beforeStart` |
 
-`TransactionViewV1` (linha da lista) traz `splitMode: "split" | "individual" | null`, `recurring` e `installment: { number, count } | null`.
+`TransactionViewV1` (linha da lista) trazia `splitMode: "split" | "individual" | null`, `recurring` e `installment: { number, count } | null`; a vista do V2 (`ExpenseViewV2`) troca `splitMode` por `ownership` (com confirmação e nomes) e mantém `recurring` e `installment`.
 
-O IncomeSplit **não tem porta pública**: só as telas da Divisão e a faixa da Início o usam, por `src/app/_server/income-split-deps.ts`. O MonthlyOverview nunca lê o IncomeSplit (ADR-005).
+Na primeira entrega o IncomeSplit não tinha porta pública; desde a U4 de 261206 ele oferece `getMyShares` e `listWaitingSplits` ao PersonalBalance (por `src/app/_server/personal-balance-deps.ts`; não varrido a fundo). O MonthlyOverview nunca lê o IncomeSplit (ADR-005).
 
 ## 5. Eventos de domínio (contrato 5)
 
@@ -132,9 +149,9 @@ Mês congelado acrescenta `status: "frozen"`, `frozenAt`, `reason`, `reasonMembe
 | Contrato | Registros atuais |
 | --- | --- |
 | `OrganizerTabV1 { id, label, order, href?, visibleWhen({organizerKind, activeMemberCount}) }` | Lançamentos (10, `/inicio`), Resumo (20, `/resumo`), Divisão (30, `/divisao`, só compartilhado com 2+), Membros (40, `/membros`, só compartilhado) |
-| `ProfileItemV1 { id, label, order, href, destructive? }` | Nome e email (10), Exportar meus dados (20), Cartões (30), Categorias (40), Lançamentos recorrentes (50), Tema (60), Privacidade e dados (70), Sair (80), Excluir minha conta (90) |
-| `TransactionFormSectionV1 { id, order, visibleWhen({organizerKind, activeMemberCount, mode}), Component }` | description (10), recurring (20, criar), installments (30, criar), split-mode (40, compartilhado com 2+) |
-| `TransactionMarkV1 { id, render(tx) }` | recorrente, n/N, dividida/individual |
+| `ProfileItemV1 { id, label, order, href, destructive? }` | Nome e email (10), Rendimentos (15, desde 261206), Exportar meus dados (20), Cartões (30), Categorias (40), Lançamentos recorrentes (50), Tema (60), Privacidade e dados (70), Sair (80), Excluir minha conta (90) |
+| `TransactionFormSectionV1 { id, order, visibleWhen({organizerKind, activeMemberCount, mode}), Component }` | description (10), recurring (20, criar), installments (30, criar; um só campo de valor, o total), ownership "De quem é" (40, todo compartilhado; substituiu split-mode) |
+| `TransactionMarkV1 { id, render(tx) }` | recorrente, n/N, texto de "de quem é" do ponto de vista de quem vê (`rowMark`; Dividida e Pessoal sem marca) |
 | `OrganizerSwitcherBalanceSlotV1 { getBalances(ids) }` | preenchido pelo U5 |
 
 ## 8. Integrações externas

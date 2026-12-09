@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkUndo,
   decodeCursor,
+  defaultDateInMonth,
   encodeCursor,
   isSameRecord,
   MONTH_PAGE_SIZE,
@@ -56,6 +57,27 @@ describe("BR14.2 date", () => {
       error: { reason: "date.invalid" },
     });
     expect(validateOccurredOn(undefined, today)).toMatchObject({ ok: false });
+  });
+});
+
+describe("the default date of a future month (intent 261209, FR3.5)", () => {
+  it("is the same day in the month shown, or its last day when the month is shorter", () => {
+    expect(defaultDateInMonth("2026-12", "2026-11-20")).toBe("2026-12-20");
+    expect(defaultDateInMonth("2027-02", "2026-11-30")).toBe("2027-02-28");
+  });
+
+  it("is null for the current month and for a past one (the form starts with today)", () => {
+    expect(defaultDateInMonth("2026-11", "2026-11-20")).toBeNull();
+    expect(defaultDateInMonth("2026-01", "2026-11-20")).toBeNull();
+  });
+
+  it("never goes past the 12 months of BR14.2", () => {
+    expect(defaultDateInMonth("2027-11", "2026-11-20")).toBe("2027-11-20");
+    expect(defaultDateInMonth("2028-03", "2026-11-20")).toBe("2027-11-20");
+    expect(validateOccurredOn(defaultDateInMonth("2028-03", "2026-11-20"), "2026-11-20")).toEqual({
+      ok: true,
+      value: "2027-11-20",
+    });
   });
 });
 

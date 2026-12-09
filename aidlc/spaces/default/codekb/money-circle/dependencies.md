@@ -35,6 +35,13 @@ flowchart LR
   Server --> Ledger
   Server --> IncomeSplit["income-split"]
   Server --> Overview["monthly-overview"]
+  Server --> PB["personal-balance"]
+  Server --> PI["personal-income"]
+  PB --> Ledger
+  PB --> IncomeSplit
+  PB --> PI
+  PB --> Organizers
+  UiKit -.->|so domain e contracts| Ledger
   Ledger --> Organizers
   Ledger --> Categories
   Ledger --> Account
@@ -55,14 +62,15 @@ flowchart LR
   UiKit --> SK
 ```
 
-Texto alternativo: `src/app` chama a composição `_server`, que monta Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview. Ledger depende das portas de Organizers, Categories e Account; Categories depende de Organizers; IncomeSplit depende de Organizers e Ledger; MonthlyOverview depende de Ledger, Categories e Organizers; Organizers usa a contagem de lançamentos do Ledger. Todos usam Platform, que usa o SharedKernel; a UI usa o UiKit.
+Texto alternativo: `src/app` chama a composição `_server`, que monta Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview. Ledger depende das portas de Organizers, Categories e Account; Categories depende de Organizers; IncomeSplit depende de Organizers e Ledger; MonthlyOverview depende de Ledger, Categories e Organizers; Organizers usa a contagem de lançamentos do Ledger. Todos usam Platform, que usa o SharedKernel; a UI usa o UiKit. Desde a intenção 261206, a composição também monta PersonalBalance e PersonalIncome; o PersonalBalance usa as portas do Ledger, do IncomeSplit, do PersonalIncome e do Organizers. O UiKit importa, além do SharedKernel, só funções puras e tipos de outros módulos (linha pontilhada): `@/ledger/domain` (5 importações, por exemplo `ownership` no `QuickAdd`), `@/income-split/domain` (3), `@/account/legal` e `@/account/domain`, `@/personal-income/contracts` e `@/organizers/domain`; a Início importa `installment-rules` para a prévia das parcelas.
 
 Regras de dependência observadas:
 
 - Um módulo importa de outro **apenas** o contrato (`contracts/*.v1.ts`) ou, no caso de portas parciais da primeira entrega, o tipo `*PortU1` de `application/*-port.ts`; nunca o repositório ou a tabela do outro.
 - `src/platform/events/registry.ts` é o único ponto que importa reações (`on-*.ts`) e repositórios de vários módulos, para montar as assinaturas.
-- `src/app/_server/income-split-deps.ts` importa `Services` só como tipo, para que as composições de U6 e da Início não se importem em tempo de execução.
-- A única leitura cruzada de tabelas é feita pelas políticas RLS e pelas funções restritas no banco (por exemplo, `app.is_active_member` lê `membership`; `app.month_split` lê `membership`, `monthly_income`, `income_sharing_settings` e, por `private.split_expense_total`, `transaction`).
+- `src/app/_server/income-split-deps.ts` importa `Services` só como tipo, para que as composições de U6 e da Início não se importem em tempo de execução; `src/app/_server/personal-balance-deps.ts` segue a mesma regra para as portas do saldo da pessoa (U4 de 261206).
+- A regra "nunca mês futuro" não tem dono único: está no MonthlyOverview (`resolveMonth`), no UiKit (`MonthNav`), no PersonalBalance (`checkPanelMonth`, `checkBalanceMonth`), no IncomeSplit (`income.futureMonth`), na camada web (`panelMonthOf`, `entriesMonthOf`) e no banco (`app.ensure_series_month` só garante até 12 meses à frente). Quem mudar o limite toca esses donos; ver `architecture.md`, Interação 8.
+- A única leitura cruzada de tabelas é feita pelas políticas RLS e pelas funções restritas no banco (por exemplo, `app.is_active_member` lê `membership`; `app.month_split` lê `membership`, `monthly_income`, `income_sharing_settings` e, por `private.split_expense_total`, `transaction`). Nota de 2026-12-09: `monthly_income` não existe mais no schema Drizzle (`src/platform/db/schema.ts`); a renda veio para `income_source`, `income_source_amount`, `income_source_adjustment` e `income_one_off` (PersonalIncome), e o saldo da pessoa usa `starting_wealth` e `balance_month_*`. As funções SQL e as chaves estrangeiras abaixo não foram revarridas.
 - Não há dependência circular entre módulos de domínio em tempo de execução: Organizers ↔ Ledger se resolve porque Organizers recebe só `countOrganizerTransactions` por injeção e Ledger recebe `OrganizersPortV1` por injeção.
 
 ## Dependências de dados (chaves estrangeiras relevantes)

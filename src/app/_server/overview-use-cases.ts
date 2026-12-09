@@ -3,6 +3,8 @@
 // check and RLS (NFR3.23); none uses a service key.
 // - F1: the home with the BalanceCard of the month (loadHomeFor).
 // - F2, F3: the summary of /resumo?mes=YYYY-MM (loadSummaryFor, loadSummaryPage).
+//   Intent 261209 (FR3.1, FR3.2): both reach future months up to the organizer's limit
+//   (forwardMonthOf in use-cases.ts); the Divisão, the Painel and Rendimentos keep the current one.
 // - F4: the balances of the switcher (loadSwitcherBalancesFor).
 // - F5: the CSV of "Exportar meus dados" (exportTransactionsFor) and its log line (reportExport).
 // Logs and metrics use the codes overview.month, overview.balances and overview.export, never an
@@ -16,7 +18,6 @@ import {
   readMonthOverview,
 } from "@/monthly-overview/application/month-overview";
 import { createMonthlyOverviewPortV2 } from "@/monthly-overview/application/monthly-overview-port";
-import { resolveMonth } from "@/monthly-overview/domain/month-window";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import {
   type PersonSession,
@@ -30,7 +31,7 @@ import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { monthOf } from "@/shared-kernel/month-ref";
 import { notFound, ok } from "@/shared-kernel/result";
 import { loadOrganizerTopFor, type OrganizerTopData } from "./personal-balance-use-cases";
-import { type HomeData, loadHome, servicesFor } from "./use-cases";
+import { forwardMonthOf, type HomeData, loadHome, type Services, servicesFor } from "./use-cases";
 
 export const OVERVIEW_ROUTES = {
   month: "overview.month",
@@ -49,7 +50,11 @@ function outcomeOf<T>(result: Result<T>): string {
   return result.ok ? "ok" : result.error.code;
 }
 
-/** F1: the home of the month in the address (BR19.6), logged as overview.month. */
+/**
+ * F1: the home of the month in the address (BR19.6), logged as overview.month. Intent 261209
+ * (FR3.1, FR3.2): the month is resolved inside the home's transaction, up to the future limit of
+ * the organizer (forwardMonthOf), so a future month up to the limit opens.
+ */
 export function loadHomeFor(
   session: PersonSession,
   input: { month?: unknown },
@@ -62,7 +67,7 @@ export function loadHomeFor(
     () =>
       loadHome(session, now, {
         correlationId: options.correlationId,
-        month: resolveMonth(input.month, now),
+        month: input.month,
       }),
     outcomeOf,
   );
@@ -74,9 +79,49 @@ export interface SummaryData {
   organizers: OrganizerSummaryV1[];
   month: string;
   currentMonth: string;
+  /** Intent 261209 (FR3.1): the last month the navigation of the Resumo reaches. */
+  lastMonth: string;
   overview: MonthOverview;
   /** Intent 261206, U4 (F9): "Saídas do mês", "Minha parte" and what stayed out (R8). */
   top?: OrganizerTopData;
+}
+
+/** The ports the summary reads (servicesFor in production, the in-memory doubles in unit tests). */
+export type SummaryServices = Pick<Services, "organizers" | "categories" | "ledger">;
+
+/**
+ * F2, F3: the summary of the current organizer over `services`. Intent 261209 (FR3.1, FR3.2): the
+ * month of the address may be a future one up to the limit of the organizer (forwardMonthOf),
+ * resolved before the 6 months of the window are ensured; any other falls back to the current one.
+ */
+export async function readSummaryWith(
+  services: SummaryServices,
+  input: { month?: unknown },
+  now: Date,
+): Promise<Result<SummaryData>> {
+  const current = await services.organizers.getLastUsedOrganizer();
+  if (!current.ok) return current;
+  const organizers = await services.organizers.listMyOrganizers();
+  if (!organizers.ok) return organizers;
+  const organizer = organizers.value.find((o) => o.organizerId === current.value);
+  if (!organizer) return notFound();
+  const resolved = await forwardMonthOf(services.ledger, organizer.organizerId, input.month, now);
+  if (!resolved.ok) return resolved;
+  const { month, lastMonth } = resolved.value;
+  const overview = await readMonthOverview(
+    { ledger: services.ledger, categories: services.categories },
+    organizer.organizerId,
+    month,
+  );
+  if (!overview.ok) return overview;
+  return ok({
+    organizer,
+    organizers: organizers.value,
+    month,
+    currentMonth: monthOf(now),
+    lastMonth,
+    overview: overview.value,
+  });
 }
 
 /** F2, F3: the summary of the current organizer in one transaction (BR19.14, NFR1.18). */
@@ -86,31 +131,9 @@ export function loadSummaryFor(
   options: OverviewOptions = {},
 ): Promise<Result<SummaryData>> {
   const now = options.now ?? new Date();
-  const month = resolveMonth(input.month, now);
   return withPersonTransaction(
     session,
-    async (tx) => {
-      const services = servicesFor(tx, session.personId, options.correlationId);
-      const current = await services.organizers.getLastUsedOrganizer();
-      if (!current.ok) return current;
-      const organizers = await services.organizers.listMyOrganizers();
-      if (!organizers.ok) return organizers;
-      const organizer = organizers.value.find((o) => o.organizerId === current.value);
-      if (!organizer) return notFound();
-      const overview = await readMonthOverview(
-        { ledger: services.ledger, categories: services.categories },
-        organizer.organizerId,
-        month,
-      );
-      if (!overview.ok) return overview;
-      return ok({
-        organizer,
-        organizers: organizers.value,
-        month,
-        currentMonth: monthOf(now),
-        overview: overview.value,
-      });
-    },
+    (tx) => readSummaryWith(servicesFor(tx, session.personId, options.correlationId), input, now),
     { database: options.database },
   );
 }

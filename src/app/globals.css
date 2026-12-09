@@ -47,6 +47,7 @@
   --color-income: var(--income);
   --color-expense: var(--expense);
   --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
   --color-gold-ink: var(--gold-ink);
 
   --radius-sm: 6px;
@@ -55,6 +56,15 @@
   --radius-xl: calc(var(--radius) * 1.4);
 
   --shadow-card: var(--shadow-card);
+}
+
+/* Intent 261209 (FR2.1, FR2.2): a sheet or dialog with fields never grows past the visible area
+   (`--app-vh`, written by src/ui-kit/ViewportFit from `visualViewport`, which shrinks when the
+   phone's keyboard opens) and scrolls inside, without scrolling the page behind it. */
+@utility sheet-fit {
+  max-height: var(--app-vh, 100dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 @layer base {

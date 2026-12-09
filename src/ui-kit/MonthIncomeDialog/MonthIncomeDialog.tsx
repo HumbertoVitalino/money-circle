@@ -158,7 +158,7 @@ export function MonthIncomeDialog(props: MonthIncomeDialogProps) {
               props.returnFocus();
             }
           }}
-          className="fixed inset-x-0 bottom-0 z-[70] mx-auto flex max-h-[90dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-lg bg-card shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
+          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto flex w-full max-w-[480px] flex-col rounded-t-lg bg-card shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
         >
           <MonthIncomeBody {...props} firstField={firstField} />
         </Dialog.Content>

@@ -33,6 +33,10 @@ flowchart TD
   Server --> Ledger["Ledger"]
   Server --> IncomeSplit["IncomeSplit"]
   Server --> Overview["MonthlyOverview"]
+  Server --> PB["PersonalBalance"]
+  Server --> PI["PersonalIncome"]
+  PB -->|LedgerPortV2 e IncomeSplit| Ledger
+  PB --> PI
   IncomeSplit -->|OrganizersPortV1| Organizers
   IncomeSplit -->|LedgerPortV1.ensureMonth| Ledger
   Ledger -->|OrganizersPortV1| Organizers
@@ -54,7 +58,7 @@ flowchart TD
   Pages --> UiKit["UiKit e registro de extensoes"]
 ```
 
-Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão, aceite) e chega às páginas e Server Actions de `src/app`. As ações chamam handlers, que validam a entrada com zod e chamam a composição de `src/app/_server`. A composição abre a transação da pessoa e monta repositórios e portas de Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview sobre ela. IncomeSplit usa Organizers e o `ensureMonth` do Ledger; Ledger usa Organizers, Categories e o dia de fechamento do cartão do Account; MonthlyOverview lê só Ledger e Categories, nunca IncomeSplit. Account e Organizers publicam eventos; o barramento entrega a Organizers, Categories, Ledger, IncomeSplit e Account. O limitador e as métricas usam o caminho sem pessoa. As páginas desenham com o UiKit e o registro de extensões.
+Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão, aceite) e chega às páginas e Server Actions de `src/app`. As ações chamam handlers, que validam a entrada com zod e chamam a composição de `src/app/_server`. A composição abre a transação da pessoa e monta repositórios e portas de Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview sobre ela. IncomeSplit usa Organizers e o `ensureMonth` do Ledger; Ledger usa Organizers, Categories e o dia de fechamento do cartão do Account; MonthlyOverview lê só Ledger e Categories, nunca IncomeSplit. Account e Organizers publicam eventos; o barramento entrega a Organizers, Categories, Ledger, IncomeSplit e Account. O limitador e as métricas usam o caminho sem pessoa. As páginas desenham com o UiKit e o registro de extensões. Desde a intenção 261206 (U1 a U4), a composição também monta PersonalIncome (fontes de renda da pessoa) e PersonalBalance (patrimônio inicial e saldo do mês da pessoa), que lê os gastos e as cotas pelo `LedgerPortV2` e pela porta do IncomeSplit e as rendas pela porta do PersonalIncome; os contratos V2 (`LedgerPortV2`, `MonthlyOverviewPortV2`) substituíram os V1 nas leituras de organizador.
 
 ### Data Flow
 
@@ -76,6 +80,9 @@ Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão
 - **Vínculo encerrado sem dados pessoais**: `end_membership` zera `person_id`, `display_name` e `last_used_at`; a renda do vínculo é apagada depois do congelamento.
 - **Exclusão de conta tudo ou nada** numa única transação, com `AccountDeleted` encadeando `OrganizerDeleted` e `MembershipEnded` e marcando `app.account_deleting` para liberar os caminhos de limpeza.
 - **Publicação só pelo GitHub Actions** (`deliver.yml`): migração antes do deploy, deploy por CLI com `--environment` explícito, conferência depois.
+- **Tema por tokens semânticos**: `src/ui-kit/tokens.css` define as variáveis (`--primary`, `--accent`, `--chart-1..5` e outras) para o claro (`:root`), para o escuro do aparelho (`@media (prefers-color-scheme: dark) :root:not(.light)`) e para o escuro escolhido (`:root.dark`); `src/app/globals.css` as expõe ao Tailwind (`@theme inline`) e define a variante `dark`. O tema escolhido ("Claro", "Escuro", "Automático") vive só no cookie `theme`, lido no servidor por `src/app/layout.tsx`, que põe `.light` ou `.dark` em `<html>` antes da primeira pintura (BR21.15). Os componentes usam as classes semânticas; poucas exceções usam as cores de marca diretamente (ver `technology-stack.md`).
+- **Diálogos e folhas pelo Radix** (`Dialog`, `AlertDialog`): no celular, folha inferior fixa (`fixed inset-x-0 bottom-0`), a partir de `md` centralizada; confirmações sempre centralizadas. Diálogo empilhado sobe o `z-index` (40/50, 60/70, 80/90).
+- **Meses navegáveis até o atual**: toda tela com `?mes=YYYY-MM` trata mês futuro como inválido ou como o mês atual (BR19.6, BR5.6, BR1.3); a data digitada de um lançamento vai até 12 meses à frente (BR14.2) e as parcelas podem cair até 24 meses à frente. Ver Interação 8.
 
 ### Improvement Opportunities
 
@@ -83,7 +90,9 @@ Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão
 - Reduzir o custo dos dublês em memória (`src/testing/in-memory.ts`) com mais testes de integração contra o Supabase local nas áreas de SQL pesado.
 - Separar a composição `servicesFor` por área, para não montar todos os repositórios em cada transação.
 - Tratar o `split_mode` como domínio de valores único (tipo, check, zod, UI) antes de acrescentar novos modos.
-- Introduzir uma leitura agregada por pessoa (vários organizadores) como porta própria, em vez de a Início depender sempre do "último organizador usado".
+- Introduzir uma leitura agregada por pessoa (vários organizadores) como porta própria, em vez de a Início depender sempre do "último organizador usado" (feito em parte pela U4 de 261206: o Painel e o `PersonalBalancePortV1`).
+- Concentrar a regra "até que mês se navega" numa política única (hoje são sete funções e o `MonthNav`, ver Interação 8), recebendo o limite superior como dado em vez de fixar o mês atual.
+- Extrair uma folha inferior comum (`Sheet`) para os nove diálogos com campos, com o tratamento do teclado virtual num lugar só (ver Interação 7).
 
 ## Interaction Diagrams
 
@@ -110,9 +119,10 @@ sequenceDiagram
   L->>O: requireActiveMembership
   O->>DB: le membership ativa
   L->>C: validateForTransaction
-  L->>L: valida valor, data, descricao, split_mode
+  L->>L: valida gasto, valor, data ate 12 meses, descricao, ownership
   alt parcelado
-    L->>DB: insere installment_purchase e chama app.write_installments
+    Note over UI,L: amountCents e o TOTAL da compra
+    L->>DB: insere installment_purchase com total_amount_cents e chama app.write_installments
   else recorrente
     L->>DB: insere recurring_series e a primeira ocorrencia
   else simples
@@ -124,6 +134,8 @@ sequenceDiagram
 ```
 
 Texto alternativo: a tela envia a entrada à Server Action; o handler confere a origem e valida; o caso de uso abre a transação da pessoa (papel, claims e sessão viva num comando). O Ledger exige vínculo ativo, valida a categoria pela porta de Categories e as regras do lançamento, e escreve: compra parcelada (o banco escreve as parcelas), série recorrente (com a primeira ocorrência) ou lançamento simples idempotente. Marca o organizador como último usado e confirma a transação; a tela mostra o item e o toast com "Desfazer".
+
+Detalhes verificados em 2026-12-09 (intenção 261209): o registro rápido só aceita gasto (U1 de 261206) e envia `ownership` apenas quando não é "Dividida" (U3). Na compra parcelada, o único valor digitado é o **total** (`AmountField` do `QuickAdd`, enviado como `amountCents`); `validateInstallments` exige 2 a 24 parcelas, total até `MAX_TRANSACTION_CENTS` e total ≥ número de parcelas; `firstInstallmentMonth` decide o mês da primeira parcela pelo dia de fechamento; o banco divide o total com a mesma regra de `splitCents` (parcelas iguais e a diferença na última). A prévia "N parcelas de R$ X, de mmm/aaaa a mmm/aaaa" (`installmentPreview`) é calculada no navegador a partir do total. A edição de uma parcela (`EditScreen.tsx`) abre a compra inteira e também edita o total.
 
 ### 2. Abrir a Divisão de um mês
 
@@ -155,6 +167,8 @@ sequenceDiagram
 Texto alternativo: a página carrega o organizador atual e a lista; o IncomeSplit exige vínculo ativo num organizador compartilhado com dois ou mais membros, garante o mês (o banco escreve ocorrências pendentes), lê a renda própria do mês e do mês anterior (para sugerir) e a preferência própria, e chama `app.month_split`, que devolve o estado, o total dos gastos divididos e, por membro, se informou, a proporção, a cota e a renda só de quem escolheu mostrar. Os nomes de ex-membros vêm de `getMembershipLabels`.
 
 ### 3. Informar a renda do mês
+
+Histórico: este fluxo (renda por vínculo pelo `IncomeDialog`) foi substituído pela renda da pessoa em Perfil > Rendimentos (U1 e U2 de 261206; `IncomeDialog` e `saveIncomeAction` não existem mais). O fluxo novo não foi varrido a fundo nesta execução.
 
 ```mermaid
 sequenceDiagram
@@ -247,17 +261,65 @@ sequenceDiagram
 
 Texto alternativo: depois da confirmação, a conta é travada; `AccountDeleted` faz o Organizers marcar a exclusão e, para cada vínculo ativo, ou apagar o organizador em que a pessoa é a única participante (publicando `OrganizerDeleted`, que limpa categorias, lançamentos e dados de renda nessa ordem), ou passar a posse e encerrar o vínculo (publicando `MembershipEnded`, que congela a divisão). Depois os convites pendentes e os cartões são apagados, e `app.delete_my_account` remove aceites, perfil e a pessoa do Auth, deixando só o identificador no registro de exclusões por 35 dias.
 
-### 6. Início com saldo e renda pendente
+### 6. Início de um organizador com o topo do mês
 
 ```mermaid
 flowchart LR
-  A["inicio/page.tsx"] --> B["loadHomeFor"]
+  A["inicio/page.tsx"] --> B["loadHomeFor com resolveMonth"]
   B --> C["getLastUsedOrganizer"]
-  C --> D["ensureMonth e lista paginada"]
-  C --> E["readMonthSummary saldo do organizador"]
-  C --> F["pendingIncomeOf faixa da renda"]
-  B --> G["listMyOrganizers para o seletor"]
-  G --> H["getMonthBalances saldos no seletor"]
+  C --> D["ensureMonth e lista paginada de gastos"]
+  C --> E["readMonthSummary"]
+  B --> G["listMyOrganizers e cartoes"]
+  A --> T["loadOrganizerTopFor"]
+  T --> K["computeMonthFor Minha parte so em compartilhado"]
+  T --> M["MonthlyOverviewPortV2 Saidas do mes"]
+  A --> H["HomeScreen com MonthNav, BalanceCard, lista e QuickAdd"]
 ```
 
-Texto alternativo: a Início resolve o último organizador usado e, nele, garante o mês, carrega a primeira página de lançamentos, o saldo do mês (entradas menos gastos dos lançamentos) e a faixa de renda pendente (só em compartilhado com 2 ou mais membros). O seletor lista os organizadores da pessoa e pede os saldos de todos numa consulta agrupada.
+Texto alternativo: a Início (atualizada pela U4 de 261206; quem entra cai primeiro no Painel) resolve o mês do endereço com `resolveMonth`, abre a transação da pessoa, resolve o último organizador usado e, nele, garante o mês, lê a primeira página de gastos, o resumo do mês, as categorias, os cartões e as pessoas de "De quem é". Depois, em transação própria, `loadOrganizerTopFor` lê "Saídas do mês" (fora pendentes e recusados) e, em organizador compartilhado, "Minha parte" pelo cálculo do saldo da pessoa; uma falha no topo deixa só o resumo da Início. A tela desenha o `MonthNav`, o `BalanceCard`, a lista e o botão (+) do `QuickAdd`. A faixa de renda pendente saiu com a renda por vínculo.
+
+### 7. Folha inferior com campo de texto no celular (intenção 261209)
+
+```mermaid
+sequenceDiagram
+  participant P as Pessoa no celular
+  participant B as Botao que abre
+  participant R as Radix Dialog
+  participant S as Dialog.Content folha
+  participant K as Teclado virtual
+  P->>B: toca no botao
+  B->>R: open true
+  R->>S: Portal, Overlay fixed inset-0 e trava a rolagem da pagina
+  Note over S: fixed inset-x-0 bottom-0, max-h-100dvh, overflow-y-auto
+  P->>S: toca no campo de valor ou texto
+  S->>K: foco abre o teclado
+  Note over K,S: o teclado cobre a viewport de layout, dvh nao encolhe e a base da folha fica atras dele
+  Note over S: nenhum codigo reage a visualViewport ou interactiveWidget
+```
+
+Texto alternativo: o botão abre o `Dialog` do Radix, que põe o conteúdo num portal com o fundo escurecido e trava a rolagem da página. A folha fica presa à base da tela (`fixed inset-x-0 bottom-0`), com altura máxima de `100dvh` e rolagem interna (no `QuickAdd`, `IncomeSourceForm`, `OneOffIncomeForm` e `StartingWealthForm`), de `90dvh` com rodapé fixo (`MonthIncomeDialog`) ou sem limite e sem rolagem (`CardDialog`, `InviteDialog`, `CategoryDialog`, folha de criação do `OrganizerSwitcher`). Ao focar um campo, o teclado abre. Hipótese a confirmar em aparelho: no Chrome do Android (padrão `interactive-widget=resizes-visual`) e no Safari do iOS o teclado cobre a viewport de layout sem mudá-la; `dvh` não desconta o teclado, então a base da folha, onde ficam o botão principal e às vezes o campo focado, fica atrás do teclado. `src/app/layout.tsx` não define `interactiveWidget` no `viewport` e nada em `src/` usa `visualViewport`, `env(keyboard-inset-*)` ou `scrollIntoView`. Os diálogos centralizados (`ConfirmDialog`, usado com campo pelo `DeleteAccountDialog`) usam `top-1/2 -translate-y-1/2` sem limite de altura.
+
+### 8. Navegação de mês e seus limites (intenção 261209)
+
+```mermaid
+flowchart TD
+  U["?mes=YYYY-MM no endereco"] --> RM["resolveMonth: futuro vira mes atual"]
+  RM --> IN["/inicio loadHomeFor"]
+  RM --> RS["/resumo loadSummaryFor e monthOverviewAction"]
+  RM --> DV["/divisao loadSplitFor"]
+  DV --> LS["loadSplitMonth recusa futuro income.futureMonth"]
+  U --> PM["panelMonthOf: futuro vira mes atual"]
+  PM --> PA["/painel e /painel/gastos"]
+  PA --> CP["checkPanelMonth e checkBalanceMonth: futuro e month.invalid"]
+  U --> EM["entriesMonthOf: de 2000-01 ao mes atual"]
+  EM --> RE["/perfil/rendimentos"]
+  NAV["MonthNav: seta proximo desativada quando month igual ou depois de currentMonth"] --> IN
+  NAV --> RS
+  NAV --> DV
+  NAV --> PA
+  NAV --> RE
+  IN --> EN["ensureMonth grava ocorrencias de series ate o mes pedido, no maximo 12 meses a frente"]
+  LR["getTransactionMonthRange: primeiro e ultimo mes com lancamento"] -.-> NAV
+```
+
+Texto alternativo: o mês vem do endereço (`?mes=YYYY-MM`). Início, Resumo e Divisão passam por `resolveMonth` (`src/monthly-overview/domain/month-window.ts`), que troca mês ausente, malformado ou futuro pelo mês atual de São Paulo; a Divisão ainda recusa mês futuro no caso de uso (`income.futureMonth`). O Painel e "Gastos do mês" usam `panelMonthOf`, e o cálculo do saldo da pessoa recusa mês futuro (`checkPanelMonth`, `checkBalanceMonth`, `month.invalid`). Rendimentos usa `entriesMonthOf` (de 2000-01 ao mês atual) e um `goTo` que repete o limite. Todas essas telas usam o mesmo `MonthNav` (`src/ui-kit/MonthNav/MonthNav.tsx`), que desativa "Próximo mês" a partir de `currentMonth`; `nextMonth` de `month-window.ts` existe mas só os testes a usam. Abrir um mês na Início garante o mês (`ensureMonth`), e `app.ensure_series_month` grava as ocorrências das séries recorrentes até ele, desde que não passe de 12 meses à frente. Já existe a leitura que daria o novo limite: `LedgerPortV2.getTransactionMonthRange(organizerIds)` devolve o primeiro e o último mês com lançamento (parcelas futuras incluídas); a linha pontilhada indica que ela ainda não alimenta o `MonthNav`. Riscos desse desenho em `code-quality-assessment.md`.

@@ -11,7 +11,9 @@
 // opens and kept until success, so "Tentar de novo" never duplicates (BR14.7, NFR9.1). Intent
 // 261206, U3: "De quem é" (OwnershipChoice) replaces the "Dividida / Individual" of U6 in "Mais
 // opções" of a shared organizer, with "Dividida" checked (BR1.1, BR9.1); the minimal path sends
-// nothing new (NFR2.5).
+// nothing new (NFR2.5). Intent 261209: "Valor total | Valor da parcela" in "Parcelar no cartão",
+// with the total shown and sent (FR4.1, FR4.2); the date of a future month shown in the Início
+// (`defaultDate`, FR3.5); and the sheet capped to the visible area above the keyboard (FR2).
 import { Dialog } from "radix-ui";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { cn } from "@/lib/utils";
@@ -21,6 +23,8 @@ import {
   ownershipOptions,
   SPLIT,
 } from "@/ledger/domain/ownership";
+import { totalFromInstallment } from "@/ledger/domain/installment-rules";
+import { formatBRL } from "@/shared-kernel/format-brl";
 import { addMonths, dateInMonth, dayOfDate, monthOfDate } from "@/shared-kernel/month-ref";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
@@ -28,7 +32,7 @@ import { CardDialog, type CardDialogResult, type CardDraft } from "@/ui-kit/Card
 import { formSections } from "@/ui-kit/extension-registry";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
 import { dayLabel } from "@/ui-kit/TransactionRow/group-by-day";
-import type { QuickAddCard, RecordFormContext } from "./form-context";
+import type { AmountMode, QuickAddCard, RecordFormContext } from "./form-context";
 
 export type { QuickAddCard } from "./form-context";
 
@@ -82,6 +86,11 @@ export interface QuickAddProps<T> {
   returnFocusTo?: RefObject<HTMLElement | null>;
   /** U4: today in São Paulo; with it the chosen date is sent (BR14.2). */
   today?: string;
+  /**
+   * Intent 261209 (FR3.5): the date the form starts with, when the Início shows a future month;
+   * `today` still sets the latest date that can be typed. Today when absent.
+   */
+  defaultDate?: string;
   /** U4: the organizers the person can choose in "Hoje · Casa" (BR14.2). */
   organizers?: QuickAddOrganizer[];
   /** U4: the expense categories of another organizer; U3 of intent 261206: and its people. */
@@ -126,7 +135,7 @@ export function QuickAdd<T>(props: QuickAddProps<T>) {
               returnFocusTo.current.focus();
             }
           }}
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[100dvh] w-full max-w-[480px] overflow-y-auto rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
+          className="sheet-fit fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
         >
           {open ? <QuickAddForm {...props} /> : null}
         </Dialog.Content>
@@ -174,6 +183,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     createCard,
     previewOf,
   } = props;
+  const startDate = (today && props.defaultDate) || today || "";
   const [amountText, setAmountText] = useState("");
   const [amountCents, setAmountCents] = useState(0);
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -190,7 +200,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const [ordered, setOrdered] = useState(props.categories);
   const [organizerId, setOrganizerId] = useState(props.organizerId);
   const [loadingOptions, setLoadingOptions] = useState(false);
-  const [date, setDate] = useState(today ?? "");
+  const [date, setDate] = useState(startDate);
   const [contextOpen, setContextOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [description, setDescription] = useState("");
@@ -199,6 +209,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const [cards, setCards] = useState<QuickAddCard[]>(props.cards ?? []);
   const [cardId, setCardId] = useState<string | null>(props.cards?.[0]?.cardId ?? null);
   const [installmentCount, setInstallmentCount] = useState(2);
+  const [amountMode, setAmountMode] = useState<AmountMode>("total");
   const [cardSheet, setCardSheet] = useState(false);
   const cardChosen = useRef(false);
   const installmentsRef = useRef<HTMLDivElement>(null);
@@ -221,25 +232,57 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const organizer = organizers.find((o) => o.organizerId === organizerId);
   const visible = showAll ? ordered : ordered.slice(0, QUICK_RECORD_VISIBLE);
   const hidden = ordered.length - QUICK_RECORD_VISIBLE;
-  const tooLarge = amountCents > MAX_CENTS;
+  // Intent 261209 (FR4.1 to FR4.3, NFR5): in "Valor da parcela" the field holds each installment's
+  // value and the total sent is that value times the count, in integer cents.
+  const perInstallment = installments && amountMode === "installment";
+  const total = perInstallment
+    ? totalFromInstallment(amountCents, installmentCount)
+    : { ok: true as const, value: amountCents };
+  const totalCents = total.ok ? total.value : null;
+  const tooLarge = perInstallment
+    ? !total.ok && total.error.reason === "amount.max"
+    : amountCents > MAX_CENTS;
   const needsCard = installments && cardId === null;
   const canRecord =
-    amountCents > 0 && !tooLarge && categoryId !== null && !saving && !loadingOptions && !needsCard;
+    amountCents > 0 &&
+    totalCents !== null &&
+    !tooLarge &&
+    categoryId !== null &&
+    !saving &&
+    !loadingOptions &&
+    !needsCard;
   const hint =
-    amountCents === 0 ? "Digite um valor" : tooLarge ? "O valor máximo é R$ 9.999.999,99" : null;
+    amountCents === 0
+      ? "Digite um valor"
+      : tooLarge
+        ? perInstallment
+          ? "O total das parcelas passa do valor máximo de R$ 9.999.999,99"
+          : "O valor máximo é R$ 9.999.999,99"
+        : null;
 
   const card = cards.find((c) => c.cardId === cardId) ?? null;
   const preview = useMemo(() => {
-    if (!installments || !card || !previewOf || amountCents < installmentCount || tooLarge) {
+    if (
+      !installments ||
+      !card ||
+      !previewOf ||
+      totalCents === null ||
+      totalCents < installmentCount ||
+      tooLarge
+    ) {
       return null;
     }
     return previewOf({
       purchasedOn: date || today || "",
       closingDay: card.closingDay,
-      totalAmountCents: amountCents,
+      totalAmountCents: totalCents,
       installmentCount,
     });
-  }, [installments, card, previewOf, amountCents, installmentCount, tooLarge, date, today]);
+  }, [installments, card, previewOf, totalCents, installmentCount, tooLarge, date, today]);
+  const totalText =
+    perInstallment && totalCents !== null && amountCents > 0
+      ? `Total: ${formatBRL(totalCents)}`
+      : null;
 
   async function chooseOrganizer(next: string) {
     if (next === organizerId || !loadOptions) return;
@@ -285,6 +328,9 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     installmentCount,
     setInstallmentCount,
     preview,
+    amountMode,
+    setAmountMode,
+    totalText,
     addCard: () => setCardSheet(true),
     ownershipOptions: choices,
     ownership,
@@ -299,8 +345,14 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     sections.some((section) => section.id === "ownership") && choices.length > 0;
 
   function inputOf(): QuickAddInput | null {
-    if (!canRecord || categoryId === null) return null;
-    const input: QuickAddInput = { organizerId, amountCents, categoryId, idempotencyKey };
+    if (!canRecord || categoryId === null || totalCents === null) return null;
+    // FR4.2: the server always receives the total.
+    const input: QuickAddInput = {
+      organizerId,
+      amountCents: totalCents,
+      categoryId,
+      idempotencyKey,
+    };
     if (today) input.occurredOn = date || today;
     if (description.trim()) input.description = description.trim();
     if (recurring) input.recurring = true;
@@ -351,6 +403,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       <Dialog.Title className="text-lg leading-[26px] font-semibold">Novo gasto</Dialog.Title>
 
       <AmountField
+        label={perInstallment ? "Valor da parcela em reais" : undefined}
         value={amountText}
         onValueChange={(text, cents) => {
           setAmountText(text);
@@ -433,7 +486,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
                 max={maxDate(today)}
                 required
                 data-testid="record-date"
-                onChange={(event) => setDate(event.target.value || today)}
+                onChange={(event) => setDate(event.target.value || startDate)}
                 className="h-11 rounded-md border border-input bg-card px-3 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
@@ -512,6 +565,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
         ) : null}
         <Button
           type="submit"
+          variant="cta"
           block
           disabled={!canRecord}
           aria-disabled={!canRecord}

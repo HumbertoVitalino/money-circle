@@ -1,13 +1,17 @@
 "use client";
 
 // Amount field of the quick record (BR4.2, AC2.1.3): numeric keyboard, typed in reais with a
-// comma for the cents, never more than two decimals. What is shown is what is stored.
+// comma for the cents, never more than two decimals. What is shown is what is stored. Intent
+// 261209 (FR4.4): each field can have its own `id` and accessible `label` ("Valor da parcela em
+// reais" when the value typed is the installment's), "amount" and "Valor em reais" by default.
 import { forwardRef, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { normalizeAmountInput, parseAmountInput } from "@/shared-kernel/amount-input";
 
 export interface AmountFieldProps {
   id?: string;
+  /** The accessible name of the field. */
+  label?: string;
   value: string;
   onValueChange: (text: string, cents: number) => void;
   onEnter?: () => void;
@@ -17,7 +21,16 @@ export interface AmountFieldProps {
 }
 
 export const AmountField = forwardRef<HTMLInputElement, AmountFieldProps>(function AmountField(
-  { id = "amount", value, onValueChange, onEnter, describedBy, invalid = false, className },
+  {
+    id = "amount",
+    label = "Valor em reais",
+    value,
+    onValueChange,
+    onEnter,
+    describedBy,
+    invalid = false,
+    className,
+  },
   ref,
 ) {
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -39,7 +52,7 @@ export const AmountField = forwardRef<HTMLInputElement, AmountFieldProps>(functi
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        aria-label="Valor em reais"
+        aria-label={label}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         placeholder="0,00"

@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditScreenData } from "@/app/_server/ledger-use-cases";
-import { centsToInput, EditScreen, type EditScreenProps } from "./EditScreen";
+import { centsToInput, EditScreen, type EditScreenProps, installmentShare } from "./EditScreen";
 
 const push = vi.fn();
 const refresh = vi.fn();
@@ -225,6 +225,61 @@ describe("EditScreen of an installment (BR17.6, BR17.7)", () => {
     expect(screen.getByTestId("delete-dialog")).toHaveTextContent("Excluir compra (10 parcelas)?");
     await userEvent.click(screen.getByTestId("delete-dialog-confirm"));
     await waitFor(() => expect(props.deletePurchaseAction).toHaveBeenCalled());
+  });
+
+  it("in 'Valor da parcela', shows each installment and saves the total (intent 261209, FR4.1, FR4.2)", async () => {
+    const props = setup("installment");
+    expect(screen.getByTestId("edit-amount-mode-total")).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Valor em reais" })).toHaveValue("1.500,00");
+    await userEvent.click(screen.getByTestId("edit-amount-mode-installment"));
+    const field = screen.getByRole("textbox", { name: "Valor da parcela em reais" });
+    expect(field).toHaveAttribute("id", "edit-amount");
+    expect(field).toHaveValue("150,00");
+    expect(screen.getByTestId("edit-installment-total")).toHaveTextContent("Total: R$ 1.500,00");
+    expect(screen.queryByTestId("edit-installment-rest")).not.toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, "200");
+    expect(screen.getByTestId("edit-installment-total")).toHaveTextContent("Total: R$ 2.000,00");
+    await userEvent.click(screen.getByTestId("edit-save"));
+    await waitFor(() =>
+      expect(props.editPurchaseAction).toHaveBeenCalledWith(
+        expect.objectContaining({ installmentCount: 10, totalAmountCents: 200_000 }),
+      ),
+    );
+  });
+
+  it("says the rest goes to the last installment and goes back to the total (FR4.1, NFR5)", async () => {
+    setup("installment");
+    await userEvent.selectOptions(screen.getByTestId("edit-installment-count"), "7");
+    await userEvent.click(screen.getByTestId("edit-amount-mode-installment"));
+    // R$ 1.500,00 in 7: 214,28 each, 0,04 left for the last one.
+    expect(screen.getByTestId("amount-input")).toHaveValue("214,28");
+    expect(screen.getByTestId("edit-installment-rest")).toHaveTextContent(
+      "Parcelas de R$ 214,28; o resto, R$ 0,04, fica na última parcela.",
+    );
+    expect(screen.getByTestId("edit-installment-total")).toHaveTextContent("Total: R$ 1.500,00");
+    await userEvent.click(screen.getByTestId("edit-amount-mode-total"));
+    expect(screen.getByRole("textbox", { name: "Valor em reais" })).toHaveValue("1.500,00");
+  });
+
+  it("refuses a total over the maximum typed by installment (FR4.3)", async () => {
+    const props = setup("installment");
+    await userEvent.click(screen.getByTestId("edit-amount-mode-installment"));
+    await userEvent.clear(screen.getByTestId("amount-input"));
+    await userEvent.type(screen.getByTestId("amount-input"), "1000000");
+    expect(screen.getByTestId("edit-amount-hint")).toHaveTextContent(
+      "O total das parcelas passa do valor máximo de R$ 9.999.999,99",
+    );
+    expect(screen.getByTestId("amount-input")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("edit-save")).toBeDisabled();
+    expect(props.editPurchaseAction).not.toHaveBeenCalled();
+  });
+
+  it("splits a total into installments rounded down in integer cents", () => {
+    expect(installmentShare(150_000, 7)).toEqual({ cents: 21_428, rest: 4 });
+    expect(installmentShare(30_000, 3)).toEqual({ cents: 10_000, rest: 0 });
+    expect(installmentShare(100, 0)).toEqual({ cents: 0, rest: 0 });
+    expect(installmentShare(Number.NaN, 3)).toEqual({ cents: 0, rest: 0 });
   });
 
   it("writes the amount field from integer cents", () => {

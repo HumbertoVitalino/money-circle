@@ -10,7 +10,10 @@
 // (U1: BR4.1, F11): expenses only, and the pending-income band is gone with the income per
 // membership; U3: the marks of "de quem é" (BR7.3) and the people of "De quem é" for the quick
 // record (BR1.4); U4: the top shows "Saídas do mês", "Minha parte" in a shared organizer and what
-// stayed out of the total (R8, BR7.1 to BR7.4), and "< Painel" goes back to the panel.
+// stayed out of the total (R8, BR7.1 to BR7.4), and "< Painel" goes back to the panel. Intent
+// 261209: ">" reaches future months up to `lastMonth` (FR3.1), and in a future month the quick
+// record starts with a date of that month (FR3.5); the (+) and "Registrar" are the coral call to
+// action of "Grafite e coral" (FR1.4).
 import { Plus, User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -21,6 +24,7 @@ import type { RecordOptions } from "@/app/_server/ledger-use-cases";
 import type { OrganizerTopData } from "@/app/_server/personal-balance-use-cases";
 import type { HomeData, TransactionItem, TransactionPage } from "@/app/_server/use-cases";
 import { installmentPreview, installmentSchedule } from "@/ledger/domain/installment-rules";
+import { defaultDateInMonth } from "@/ledger/domain/transaction-rules";
 import { BalanceCard } from "@/ui-kit/BalanceCard/BalanceCard";
 import { Button } from "@/ui-kit/Button/Button";
 import type { CardDraft } from "@/ui-kit/CardDialog/CardDialog";
@@ -238,6 +242,7 @@ export function HomeScreen({
         <MonthNav
           month={data.month}
           currentMonth={currentMonth}
+          lastMonth={data.lastMonth}
           onChange={(month) =>
             router.push(month === currentMonth ? "/inicio" : `/inicio?mes=${month}`)
           }
@@ -263,6 +268,7 @@ export function HomeScreen({
       <div className="fixed inset-x-0 bottom-6 z-30 mx-auto flex w-full max-w-[480px] justify-end px-6">
         <Button
           ref={fabRef}
+          variant="cta"
           size="fab"
           aria-label="Registrar lançamento"
           data-testid="fab-add"
@@ -282,6 +288,7 @@ export function HomeScreen({
         people={data.people ?? null}
         cards={data.cards}
         today={today}
+        defaultDate={defaultDateInMonth(data.month, today) ?? undefined}
         loadOptions={recordOptionsAction ? loadOptions : undefined}
         createCard={createCardAction ? createCard : undefined}
         previewOf={previewOf}

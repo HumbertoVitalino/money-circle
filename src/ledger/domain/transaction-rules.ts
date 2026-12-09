@@ -66,6 +66,18 @@ export function validateOccurredOn(
 }
 
 /**
+ * Intent 261209 (FR3.5): the date the quick record starts with when the Início shows a month after
+ * today's: the same day in that month, or its last day when the month is shorter, never past the
+ * window of BR14.2. Null for the current month or a past one, where it starts with today.
+ */
+export function defaultDateInMonth(month: string, today: CivilDate): CivilDate | null {
+  if (month <= monthOfDate(today)) return null;
+  const date = dateInMonth(month, dayOfDate(today));
+  const latest = shiftCivilDate(today, DATE_WINDOW_MONTHS);
+  return date > latest ? latest : date;
+}
+
+/**
  * BR14.3: trimmed at both ends, without line breaks, up to 140 characters; empty becomes absent.
  */
 export function normalizeDescription(text: unknown): Result<string | null> {
