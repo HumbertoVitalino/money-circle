@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   exportWindows,
+  futureLimit,
   monthlyPoints,
   nextMonth,
   previousMonth,
   resolveMonth,
+  resolveMonthUpTo,
   sixMonthWindow,
 } from "./month-window";
 
@@ -48,6 +50,45 @@ describe("the month of the address (BR19.6)", () => {
     expect(nextMonth("2025-12", "2026-11")).toBe("2026-01");
     expect(nextMonth("2026-10", "2026-11")).toBe("2026-11");
     expect(nextMonth("2026-11", "2026-11")).toBeNull();
+  });
+});
+
+describe("the future months of the Início and the Resumo (intent 261209, FR3.1, FR3.2)", () => {
+  it("reaches the month after the current one when nothing is dated in the future", () => {
+    expect(futureLimit("2026-11", null)).toBe("2026-12");
+    expect(futureLimit("2026-12", "2026-12")).toBe("2027-01");
+  });
+
+  it("reaches the month of the last installment, 3 months ahead, across the year", () => {
+    expect(futureLimit("2026-11", "2027-02")).toBe("2027-02");
+    expect(futureLimit("2026-11", "2026-12")).toBe("2026-12");
+  });
+
+  it("never pulls the limit back for a last month in the past or a malformed one", () => {
+    expect(futureLimit("2026-11", "2026-03")).toBe("2026-12");
+    expect(futureLimit("2026-11", "2026-3")).toBe("2026-12");
+  });
+
+  it("opens a past or future month of the address up to the limit", () => {
+    expect(resolveMonthUpTo("2025-01", NOV_30_LATE, "2027-02")).toBe("2025-01");
+    expect(resolveMonthUpTo("2026-12", NOV_30_LATE, "2027-02")).toBe("2026-12");
+    expect(resolveMonthUpTo("2027-02", NOV_30_LATE, "2027-02")).toBe("2027-02");
+    expect(resolveMonthUpTo(undefined, NOV_30_LATE, "2027-02")).toBe("2026-11");
+  });
+
+  it("goes back to the current month for a month after the limit", () => {
+    expect(resolveMonthUpTo("2027-03", NOV_30_LATE, "2027-02")).toBe("2026-11");
+    expect(resolveMonthUpTo("2099-01", NOV_30_LATE, "2026-12")).toBe("2026-11");
+  });
+
+  it("goes back to the current month for a malformed month", () => {
+    for (const wrong of ["2026-13", "2026-1", "dezembro", ["2026-12"], 5, null]) {
+      expect(resolveMonthUpTo(wrong, NOV_30_LATE, "2027-02")).toBe("2026-11");
+    }
+  });
+
+  it("keeps the old rule for the other screens (FR3.3)", () => {
+    expect(resolveMonth("2026-12", NOV_30_LATE)).toBe("2026-11");
   });
 });
 

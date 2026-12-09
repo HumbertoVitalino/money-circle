@@ -1,5 +1,7 @@
 // Button of the Orçabeto design system: the shadcn variants with the brand colours and one
-// rule, a single `primary` action per screen. `gold` is reserved for premium (one per screen).
+// rule, a single `primary` action per screen. `gold` is reserved for premium (one per screen):
+// since intent 261209 (FR1.4) a graphite button with coral border and text. `cta` is the coral
+// call to action of "Grafite e coral" (the floating "+" and "Registrar" of the quick record).
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
@@ -10,6 +12,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+        cta: "bg-gold text-gold-foreground hover:bg-gold/90",
         secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
         outline: "border border-input bg-transparent text-foreground hover:bg-accent",
         ghost: "bg-transparent text-foreground hover:bg-accent",

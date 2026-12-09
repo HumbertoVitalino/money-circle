@@ -43,6 +43,34 @@ export function validateInstallments(input: {
 }
 
 /**
+ * Intent 261209 (FR4.2, FR4.3, NFR5): the total of a purchase typed by the value of each
+ * installment, `installmentCents × installmentCount`, in integer cents only. The server and the
+ * database keep receiving the total, so the existing checks of validateInstallments still apply to
+ * it; here a total over R$ 9.999.999,99 is refused with `amount.max`, a count outside 2 to 24 with
+ * `installments.count`, and an installment that is not a whole number of cents of at least 1 with
+ * `amount.invalid` or `amount.zero`.
+ */
+export function totalFromInstallment(
+  installmentCents: number,
+  installmentCount: number,
+): Result<number> {
+  if (
+    !Number.isInteger(installmentCount) ||
+    installmentCount < MIN_INSTALLMENTS ||
+    installmentCount > MAX_INSTALLMENTS
+  ) {
+    return validation("installmentCount", "installments.count");
+  }
+  if (!Number.isSafeInteger(installmentCents)) return validation("amountCents", "amount.invalid");
+  if (installmentCents < 1) return validation("amountCents", "amount.zero");
+  const total = installmentCents * installmentCount;
+  if (!Number.isSafeInteger(total) || total > MAX_TRANSACTION_CENTS) {
+    return validation("amountCents", "amount.max");
+  }
+  return ok(total);
+}
+
+/**
  * BR17.2: the first installment is in the purchase's month when its day is up to the effective
  * closing day of that month (the closing day, or the month's last day); otherwise in the next.
  */

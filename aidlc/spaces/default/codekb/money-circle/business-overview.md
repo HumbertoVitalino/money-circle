@@ -4,7 +4,7 @@
 
 O money-circle (nome do produto: **Orçabeto**) é um organizador financeiro pessoal e de casal que torna registrar um gasto tão simples quanto anotar um lembrete. Cada pessoa tem um espaço pessoal ("Pessoal") e pode criar organizadores compartilhados, convidar outras pessoas por email e controlar o dinheiro em conjunto. A interface é em português do Brasil, os valores são em reais (BRL) e os dados dos usuários ficam no Brasil (Supabase em `sa-east-1`, funções da Vercel em `gru1`).
 
-A primeira entrega (intenção anterior, sete unidades U1 a U7) está publicada em homologação desde 2026-12-05; a produção ainda depende dos passos listados em `docs/operacao/ambientes.md`, seção 8.
+A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em homologação desde 2026-12-05; a intenção 261206-account-income-evolution acrescentou as unidades U1 a U4 da fatia 1 ("Núcleo"), integradas em `develop` (commit `03d7278`). A produção ainda depende dos passos listados em `docs/operacao/ambientes.md`, seção 8.
 
 ## Conceitos do domínio
 
@@ -45,9 +45,27 @@ A primeira entrega (intenção anterior, sete unidades U1 a U7) está publicada 
 - O CSV de exportação nunca leva dados de renda (FR9.1).
 - Eventos de domínio carregam só identificadores, nunca nome, email ou valor.
 
-## Lacunas em relação à intenção 261206-account-income-evolution
+## Evolução da intenção 261206-account-income-evolution (U1 a U4, já no código)
 
-A intenção leva renda, patrimônio, saldo, investimentos e VR/VA para o nível da pessoa, cria um painel geral, cartões compartilhados com pagamento de fatura e repasse, e "de quem é o gasto" (dividido, só meu, só da outra pessoa, com confirmação). No código atual:
+Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.md`). Onde a tabela "Conceitos do domínio" acima fala em lançamento de entrada, renda por vínculo, marca `split`/`individual` e saldo "entradas menos gastos", vale o que segue:
+
+- **U1, renda da pessoa**: os organizadores guardam só gastos (`TransactionKind = "expense"`; `validateKind` recusa entrada com `kind.expenseOnly`); o registro rápido não tem mais "Saída / Entrada". A renda passou a ser da pessoa, em Perfil > Rendimentos (`src/personal-income/`: fontes de renda com valor padrão por mês).
+- **U2, ajustes do mês**: entradas do mês, ajustes por fonte e entradas avulsas na tela de Rendimentos (`MonthIncomeDialog`, `OneOffIncomeForm`).
+- **U3, "De quem é"**: a marca `split`/`individual` deu lugar a `ownership` (`split` "Dividida", `author` "Só de quem lançou", `member` "Só de [nome]", com confirmação `pending`/`confirmed`/`refused` decidida pelo banco), escolhida em `OwnershipChoice` dentro de "Mais opções"; Pendências decide os gastos recusados ou pendentes.
+- **U4, saldo da pessoa e painel**: patrimônio inicial (`StartingWealthForm`), saldo do mês da pessoa (`src/personal-balance/`), Painel (`/painel`) com blocos por organizador e categoria, "Gastos do mês" (`/painel/gastos`), Pendências (`/pendencias`) e boas-vindas (`/boas-vindas`). O topo de cada organizador mostra "Saídas do mês" e "Minha parte".
+
+## Contexto para a intenção 261209-homologation-quick-wins
+
+Pedido da pessoa: ajustes rápidos de homologação numa entrega curta. Cada achado está registrado uma vez, no artefato indicado:
+
+1. **Nova identidade visual "Grafite e coral"** (temas claro e escuro, no lugar do verde): a paleta não existe em nenhum arquivo do repositório; o verde está nos tokens de `src/ui-kit/tokens.css` e em poucas exceções cruas. Ver `technology-stack.md` (Tokens e temas) e `code-quality-assessment.md` (Riscos para a intenção 261209).
+2. **Campos de modais escondidos pelo teclado do celular**: todas as folhas inferiores com campos usam o mesmo posicionamento fixo, sem tratamento de teclado virtual. Ver `architecture.md` (Interação 7) e `component-inventory.md` (UiKit).
+3. **Navegar para meses futuros até o mês da última parcela ou lançamento**: hoje toda tela para no mês atual (`resolveMonth`, `MonthNav` e mais cinco regras próprias). Ver `architecture.md` (Interação 8) e `api-documentation.md` (seção 3).
+4. **Compra parcelada informando o valor da parcela ou o total**: hoje só o total é digitado e guardado. Ver `architecture.md` (Interação 1) e `api-documentation.md` (seção 1).
+
+## Lacunas registradas antes da intenção 261206-account-income-evolution (histórico)
+
+A intenção leva renda, patrimônio, saldo, investimentos e VR/VA para o nível da pessoa, cria um painel geral, cartões compartilhados com pagamento de fatura e repasse, e "de quem é o gasto" (dividido, só meu, só da outra pessoa, com confirmação). No código daquele momento (commit `51408f3`; renda por pessoa, patrimônio inicial e saldo, painel e "de quem é" foram tratados pelas U1 a U4 acima; investimentos, VR/VA, fatura e cartão compartilhado ficam para as próximas fatias, conforme o comentário de `src/app/(app)/painel/page.tsx`):
 
 - não há renda por pessoa: a renda é por vínculo e organizador, e só existe em organizador compartilhado com 2 ou mais membros ativos;
 - não há patrimônio, saldo de conta, investimentos nem benefício VR/VA (nenhuma tabela, tipo ou tela);

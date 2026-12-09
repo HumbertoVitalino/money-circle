@@ -4,8 +4,49 @@ import {
   installmentPreview,
   installmentSchedule,
   shortMonth,
+  totalFromInstallment,
   validateInstallments,
 } from "./installment-rules";
+
+describe("the total typed by the value of each installment (intent 261209, FR4.2, FR4.3)", () => {
+  it("multiplies in integer cents: R$ 100,00 × 3 = R$ 300,00", () => {
+    expect(totalFromInstallment(10_000, 3)).toEqual({ ok: true, value: 30_000 });
+    expect(totalFromInstallment(1, 24)).toEqual({ ok: true, value: 24 });
+    // 33,33 × 3 stays exact in cents.
+    expect(totalFromInstallment(3_333, 3)).toEqual({ ok: true, value: 9_999 });
+  });
+
+  it("accepts the maximum total and refuses one cent more with amount.max", () => {
+    expect(totalFromInstallment(333_333_333, 3)).toEqual({ ok: true, value: 999_999_999 });
+    expect(totalFromInstallment(500_000_000, 2)).toMatchObject({
+      ok: false,
+      error: { reason: "amount.max", fields: [{ field: "amountCents", reason: "amount.max" }] },
+    });
+    expect(totalFromInstallment(Number.MAX_SAFE_INTEGER, 24)).toMatchObject({
+      error: { reason: "amount.max" },
+    });
+  });
+
+  it.each([
+    [10_000, 1, "installments.count"],
+    [10_000, 25, "installments.count"],
+    [10_000, 2.5, "installments.count"],
+    [0, 3, "amount.zero"],
+    [100.5, 3, "amount.invalid"],
+    [Number.NaN, 3, "amount.invalid"],
+  ])("refuses %s cents in %s installments with %s", (cents, count, reason) => {
+    expect(totalFromInstallment(cents, count)).toMatchObject({ ok: false, error: { reason } });
+  });
+
+  it("gives a total the existing checks accept", () => {
+    const total = totalFromInstallment(10_000, 3);
+    expect(total.ok).toBe(true);
+    if (!total.ok) return;
+    expect(
+      validateInstallments({ kind: "expense", totalAmountCents: total.value, installmentCount: 3 }),
+    ).toEqual({ ok: true, value: { totalAmountCents: 30_000, installmentCount: 3 } });
+  });
+});
 
 // Intl writes a no-break space after "R$".
 const NBSP = " ";

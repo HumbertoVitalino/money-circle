@@ -17,12 +17,15 @@
 │   ├── account/                 # domain/, application/, infrastructure/, contracts/, legal/
 │   ├── organizers/              # domain/, application/, infrastructure/, contracts/
 │   ├── categories/              # domain/, application/, infrastructure/, contracts/
-│   ├── ledger/                  # domain/, application/, infrastructure/, contracts/
+│   ├── ledger/                  # domain/ (inclui ownership*.ts), application/, infrastructure/, contracts/ (ledger-port.v2.ts)
 │   ├── income-split/            # domain/, application/, infrastructure/
-│   ├── monthly-overview/        # domain/, application/, contracts/
-│   ├── app/                     # App Router
+│   ├── monthly-overview/        # domain/ (month-window.ts), application/, contracts/ (v1 sem uso, v2)
+│   ├── personal-income/         # 261206 U1/U2: fontes de renda da pessoa (domain/, application/, infrastructure/, contracts/)
+│   ├── personal-balance/        # 261206 U4: patrimônio inicial e saldo da pessoa (domain/, application/, infrastructure/, contracts/)
+│   ├── app/                     # App Router (layout.tsx com fontes, viewport e tema; globals.css)
 │   │   ├── _server/             # composição por requisição (casos de uso sobre a transação)
-│   │   ├── (app)/               # telas autenticadas: inicio, resumo, divisao, membros, lancamentos/[id], perfil/*
+│   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, lancamentos/[id], perfil/* (com rendimentos)
+│   │   ├── boas-vindas/         # 261206 U4: boas-vindas antes do painel
 │   │   ├── (auth)/              # entrar, criar-conta, recuperar-senha
 │   │   ├── auth/                # confirmar, google, recuperar, sair (route handlers)
 │   │   ├── convite/, antes-de-comecar/, nova-senha/
@@ -54,21 +57,23 @@ Cada módulo segue o mesmo esqueleto (organização por funcionalidade, não por
 | `infrastructure/` | Repository/DAO | Repositórios Drizzle criados sobre `PersonTx` (`createXRepository(tx)`), SQL cru quando os privilégios por coluna exigem listar só as colunas permitidas, e chamadas às funções restritas. |
 | `contracts/` | Model (contrato) | Interfaces `*PortV1` versionadas, consumidas pelos outros módulos. |
 
-Tamanho aproximado (linhas sem testes) e testes de unidade por módulo:
+Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontados em 2026-12-09 no commit `03d7278`:
 
 | Módulo | Linhas | Arquivos de teste |
 | --- | --- | --- |
-| `src/app` | 10.117 | 32 |
-| `src/ui-kit` | 3.608 | 17 |
-| `src/ledger` | 2.673 | 12 |
-| `src/platform` | 2.261 | 12 |
-| `src/testing` | 1.846 | 0 (é suporte) |
-| `src/organizers` | 1.591 | 8 |
-| `src/account` | 1.535 | 19 |
-| `src/income-split` | 901 | 6 |
-| `src/categories` | 638 | 5 |
-| `src/monthly-overview` | 623 | 8 |
-| `src/shared-kernel` | 378 | 6 |
+| `src/app` | 14.002 | 36 |
+| `src/ui-kit` | 6.272 | 25 |
+| `src/ledger` | 3.959 | 16 |
+| `src/testing` | 3.412 | 0 (é suporte) |
+| `src/platform` | 2.592 | 12 |
+| `src/personal-balance` | 1.620 | 11 |
+| `src/organizers` | 1.606 | 8 |
+| `src/account` | 1.446 | 19 |
+| `src/personal-income` | 1.272 | 6 |
+| `src/income-split` | 1.188 | 7 |
+| `src/monthly-overview` | 676 | 8 |
+| `src/categories` | 637 | 5 |
+| `src/shared-kernel` | 487 | 7 |
 
 ## Classificação dos arquivos
 
@@ -96,7 +101,16 @@ Tamanho aproximado (linhas sem testes) e testes de unidade por módulo:
 - **Rastreabilidade em comentário**: cabeçalho de cada arquivo cita a unidade e as regras (BR, FR, NFR, ADR) que implementa.
 - **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
 
-## Arquivos centrais para a intenção 261206-account-income-evolution
+## Arquivos centrais para a intenção 261209-homologation-quick-wins
+
+| Assunto | Arquivos |
+| --- | --- |
+| Paleta e temas | `src/ui-kit/tokens.css` (valores claro, escuro do aparelho e `.dark`), `src/app/globals.css` (`@theme inline`, variante `dark`), `src/app/layout.tsx` (`themeColor`, fontes Fraunces e Inter), `src/account/domain/theme.ts` (cookie `theme`), exceções cruas em `src/ui-kit/AppShell/AppShell.tsx` (marca), `src/ui-kit/Button/Button.tsx` (variante `gold`), `src/ui-kit/PersonBalanceCard/PersonBalanceCard.tsx` (`text-gold-ink`); fora do conjunto varrido: `src/organizers/infrastructure/invitation-mailer.ts`, `supabase/templates/*.html`, `design-system/Orçabeto/` |
+| Folhas e diálogos com campos | `src/ui-kit/QuickAdd/QuickAdd.tsx`, `src/ui-kit/IncomeSourceForm/IncomeSourceForm.tsx`, `src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.tsx`, `src/ui-kit/StartingWealthForm/StartingWealthForm.tsx`, `src/ui-kit/MonthIncomeDialog/MonthIncomeDialog.tsx`, `src/ui-kit/CardDialog/CardDialog.tsx`, `src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.tsx`, `src/ui-kit/ConfirmDialog/ConfirmDialog.tsx` (com `DeleteAccountDialog`), `src/app/(app)/membros/InviteDialog.tsx`, `src/app/(app)/perfil/categorias/CategoryDialog.tsx`; o `viewport` em `src/app/layout.tsx` |
+| Limites de mês | `src/monthly-overview/domain/month-window.ts` (`resolveMonth`, `nextMonth`), `src/ui-kit/MonthNav/MonthNav.tsx`, `src/app/(app)/painel/panel-month.ts`, `src/personal-balance/application/month-computation.ts` (`checkPanelMonth`), `src/personal-balance/domain/starting-wealth.ts` (`checkBalanceMonth`), `src/app/_server/personal-income-use-cases.ts` (`entriesMonthOf`), `src/income-split/application/read-split.ts` (`income.futureMonth`), telas `inicio/HomeScreen.tsx`, `resumo/SummaryScreen.tsx`, `divisao/SplitScreen.tsx`, `painel/PanelClient.tsx`, `perfil/rendimentos/IncomeSourcesScreen.tsx`; datas: `src/ledger/domain/transaction-rules.ts` (`validateOccurredOn`, `DATE_WINDOW_MONTHS`) e `maxDate` em `QuickAdd.tsx` e `lancamentos/[id]/EditScreen.tsx`; limite novo possível: `LedgerPortV2.getTransactionMonthRange` (`src/ledger/application/ledger-port.ts`, `buildMonthRangeQuery` em `transaction-repository.ts`) |
+| Entrada da compra parcelada | `src/ui-kit/QuickAdd/QuickAdd.tsx` e `sections.tsx` (`InstallmentsSection`), `src/ui-kit/AmountField/AmountField.tsx`, `src/shared-kernel/amount-input.ts`, `src/ledger/domain/installment-rules.ts`, `src/shared-kernel/money.ts` (`splitCents`), `src/ledger/application/record-transaction.ts` (`recordPurchase`), `src/ledger/application/edit-transaction.ts` (`editPurchase`), `src/app/(app)/lancamentos/[id]/EditScreen.tsx`, `src/app/(app)/inicio/HomeScreen.tsx` (`previewOf`); no banco, `app.write_installments` |
+
+## Arquivos centrais para a intenção 261206-account-income-evolution (histórico)
 
 | Assunto | Arquivos |
 | --- | --- |

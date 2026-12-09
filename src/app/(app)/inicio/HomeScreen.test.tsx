@@ -113,6 +113,55 @@ describe("HomeScreen (T3/T5, F5)", () => {
     expect(push).toHaveBeenLastCalledWith("/inicio?mes=2026-09");
   });
 
+  it("intent 261209: goes to a future month up to lastMonth, and records there by default (FR3.1, FR3.5, FR3.7)", async () => {
+    const recordAction = vi.fn(async (): Promise<ActionResult<TransactionItem>> => ({
+      ok: true,
+      value: { ...item(8, "2027-02-28"), categoryName: "Alimentação" },
+    }));
+    const future = {
+      ...data([]),
+      month: "2027-02",
+      currentMonth: "2026-11",
+      lastMonth: "2027-03",
+    };
+    render(
+      <HomeScreen
+        data={future}
+        today="2026-11-30"
+        recordAction={recordAction}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("month-future")).toHaveTextContent("Futuro");
+    await userEvent.click(screen.getByTestId("month-next"));
+    expect(push).toHaveBeenLastCalledWith("/inicio?mes=2027-03");
+
+    // The 30th does not exist in February: the last day of the month.
+    await userEvent.click(screen.getByTestId("fab-add"));
+    await userEvent.type(await screen.findByTestId("amount-input"), "80");
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("28/02 · Pessoal");
+    await userEvent.click(screen.getByTestId("record-button"));
+    expect(recordAction).toHaveBeenCalledWith(
+      expect.objectContaining({ occurredOn: "2027-02-28", amountCents: 8_000 }),
+    );
+    // The row is of the month shown, so it joins the list.
+    await screen.findByTestId("toast");
+    expect(screen.getAllByTestId("transaction-row")).toHaveLength(1);
+  });
+
+  it("intent 261209: stops '>' at lastMonth (FR3.1)", () => {
+    render(
+      <HomeScreen
+        data={{ ...data([]), month: "2027-03", currentMonth: "2026-11", lastMonth: "2027-03" }}
+        today="2026-11-30"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("month-next")).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("groups the month by day, most recent first (BR4.8)", () => {
     render(
       <HomeScreen

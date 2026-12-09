@@ -12,7 +12,8 @@
 // [Confirmar] and [Recusar], at the revision she read, and the author decides a refused one with
 // [Fica só minha], [Dividir] and [Apagar] (BR9.2, BR4.1); in a series, "só este mês" or "este e
 // os próximos" (BR5.3). Recusar and Apagar ask first; the result is said in a Toast and in an
-// aria-live region.
+// aria-live region. Intent 261209: in a purchase, "Valor total | Valor da parcela" (FR4.1, FR4.2;
+// the total is still what is sent), and the scope dialog capped to the visible area (FR2).
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
@@ -21,7 +22,7 @@ import type { EditScreenData } from "@/app/_server/ledger-use-cases";
 import type { TransactionItem } from "@/app/_server/use-cases";
 import type { DeletedWhat } from "@/ledger/application/delete-transaction";
 import type { PurchaseSummary } from "@/ledger/application/edit-transaction";
-import { shortMonth } from "@/ledger/domain/installment-rules";
+import { shortMonth, totalFromInstallment } from "@/ledger/domain/installment-rules";
 import {
   needsReconfirm,
   optionKey,
@@ -36,7 +37,8 @@ import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import { OwnershipChoice } from "@/ui-kit/OwnershipChoice/OwnershipChoice";
-import { DescriptionField } from "@/ui-kit/QuickAdd/sections";
+import type { AmountMode } from "@/ui-kit/QuickAdd/form-context";
+import { AmountModeChoice, DescriptionField } from "@/ui-kit/QuickAdd/sections";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
 import { LEDGER_TOASTS, REFUSE_CONFIRMATION, SAVE_FAILED, memberGoneMessage } from "../../messages";
@@ -133,6 +135,21 @@ export function centsToInput(cents: number): string {
   return normalizeAmountInput(`${reais},${String(centavos).padStart(2, "0")}`);
 }
 
+/**
+ * Intent 261209 (FR4.1, NFR5): the value of each installment shown for a total, rounded down in
+ * integer cents; the rest goes to the last installment, as the database splits it (splitCents).
+ */
+export function installmentShare(
+  totalCents: number,
+  count: number,
+): { cents: number; rest: number } {
+  if (!Number.isSafeInteger(totalCents) || !Number.isInteger(count) || count < 1) {
+    return { cents: 0, rest: 0 };
+  }
+  const rest = totalCents % count;
+  return { cents: (totalCents - rest) / count, rest };
+}
+
 function maxDate(today: string): string {
   return dateInMonth(addMonths(monthOfDate(today), 12), dayOfDate(today));
 }
@@ -177,7 +194,13 @@ export function EditScreen(props: EditScreenProps) {
     [purchase, tx],
   );
   const [amountText, setAmountText] = useState(initial.amountText);
-  const [amountCents, setAmountCents] = useState(purchase?.totalAmountCents ?? tx.amountCents);
+  const [typedCents, setAmountCents] = useState(purchase?.totalAmountCents ?? tx.amountCents);
+  // Intent 261209 (FR4.1, FR4.2): in a purchase, "Valor da parcela" shows the total divided by the
+  // count (rounded down) until the person types a value of her own; then the total is that value
+  // times the count. The total keeps being what is sent and compared.
+  const [amountMode, setAmountMode] = useState<AmountMode>("total");
+  const [installmentText, setInstallmentText] = useState("");
+  const [installmentCents, setInstallmentCents] = useState<number | null>(null);
   const [category, setCategory] = useState(initial.categoryId);
   const [date, setDate] = useState(initial.date);
   const [description, setDescription] = useState(initial.description);
@@ -206,6 +229,16 @@ export function EditScreen(props: EditScreenProps) {
   const saveRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+
+  const perInstallment = purchase !== null && amountMode === "installment";
+  const typedTotal =
+    perInstallment && installmentCents !== null
+      ? totalFromInstallment(installmentCents, count)
+      : null;
+  // The total of the form, in integer cents; NaN never: an invalid total is null.
+  const total = typedTotal ? (typedTotal.ok ? typedTotal.value : null) : typedCents;
+  const amountCents = total ?? 0;
+  const shownInstallment = installmentShare(typedCents, count);
 
   const fieldsDirty =
     amountCents !== (purchase?.totalAmountCents ?? tx.amountCents) ||
@@ -240,7 +273,26 @@ export function EditScreen(props: EditScreenProps) {
     stored?.ownership === "member" &&
     stored.confirmationStatus === "refused" &&
     stored.authorMembershipId === viewer;
-  const amountValid = amountCents > 0 && amountCents <= 999_999_999;
+  const amountValid = total !== null && amountCents > 0 && amountCents <= 999_999_999;
+  // FR4.3: the message says which value is wrong.
+  const amountHint = amountValid
+    ? null
+    : perInstallment && typedTotal && !typedTotal.ok && typedTotal.error.reason === "amount.max"
+      ? "O total das parcelas passa do valor máximo de R$ 9.999.999,99"
+      : amountCents > 999_999_999
+        ? "O valor máximo é R$ 9.999.999,99"
+        : "Digite um valor";
+
+  function chooseAmountMode(mode: AmountMode) {
+    if (mode === amountMode) return;
+    if (mode === "total" && total !== null) {
+      setAmountText(centsToInput(total));
+      setAmountCents(total);
+    }
+    setInstallmentCents(null);
+    setInstallmentText("");
+    setAmountMode(mode);
+  }
   const canSave = dirty && amountValid && date !== "" && !saving;
 
   function leave() {
@@ -518,32 +570,80 @@ export function EditScreen(props: EditScreenProps) {
 
         <AmountField
           id="edit-amount"
-          value={amountText}
+          label={perInstallment ? "Valor da parcela em reais" : undefined}
+          value={
+            perInstallment
+              ? installmentCents !== null
+                ? installmentText
+                : centsToInput(shownInstallment.cents)
+              : amountText
+          }
           onValueChange={(text, cents) => {
-            setAmountText(text);
-            setAmountCents(cents);
+            if (perInstallment) {
+              setInstallmentText(text);
+              setInstallmentCents(cents);
+            } else {
+              setAmountText(text);
+              setAmountCents(cents);
+            }
           }}
+          describedBy={amountHint ? "edit-amount-hint" : undefined}
           invalid={!amountValid}
         />
+        {amountHint ? (
+          <p
+            id="edit-amount-hint"
+            data-testid="edit-amount-hint"
+            className="-mt-4 text-xs text-muted-foreground"
+          >
+            {amountHint}
+          </p>
+        ) : null}
 
         {purchase ? (
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={countId} className="text-[13px] font-medium">
-              Parcelas
-            </label>
-            <select
-              id={countId}
-              value={count}
-              data-testid="edit-installment-count"
-              onChange={(event) => setCount(Number(event.target.value))}
-              className={SELECT}
-            >
-              {COUNTS.map((value) => (
-                <option key={value} value={value}>
-                  {value}x
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={countId} className="text-[13px] font-medium">
+                Parcelas
+              </label>
+              <select
+                id={countId}
+                value={count}
+                data-testid="edit-installment-count"
+                onChange={(event) => setCount(Number(event.target.value))}
+                className={SELECT}
+              >
+                {COUNTS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}x
+                  </option>
+                ))}
+              </select>
+            </div>
+            <AmountModeChoice
+              value={amountMode}
+              onChange={chooseAmountMode}
+              testId="edit-amount-mode"
+              disabled={saving}
+            />
+            {perInstallment ? (
+              <div aria-live="polite" className="flex flex-col gap-1 text-[13px]">
+                {total !== null ? (
+                  <p
+                    data-testid="edit-installment-total"
+                    className="text-[15px] font-semibold tabular-nums"
+                  >
+                    Total: {formatBRL(total)}
+                  </p>
+                ) : null}
+                {installmentCents === null && shownInstallment.rest > 0 ? (
+                  <p data-testid="edit-installment-rest" className="text-muted-foreground">
+                    Parcelas de {formatBRL(shownInstallment.cents)}; o resto,{" "}
+                    {formatBRL(shownInstallment.rest)}, fica na última parcela.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -810,7 +910,7 @@ function ScopeDialog({
             event.preventDefault();
             returnFocus();
           }}
-          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-48px)] max-w-[432px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-6 shadow-card"
+          className="sheet-fit fixed top-1/2 left-1/2 z-50 w-[calc(100%-48px)] max-w-[432px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-6 shadow-card"
         >
           <Dialog.Title className="text-lg leading-[26px] font-semibold">{title}</Dialog.Title>
           <ScopeChoice scope={scope} onScope={onScope} name="save-scope" />
