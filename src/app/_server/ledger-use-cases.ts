@@ -1,7 +1,8 @@
 // Composition of the U4 ledger use cases for the screens (server only). Every call opens the
 // person's transaction (path 1) and builds the repositories and ports over that `tx`
 // (servicesFor), so each action writes everything or nothing (NFR9.18). Intent 261206, U5: the
-// card use cases moved to card-use-cases.ts, over CardsPortV1.
+// card use cases moved to card-use-cases.ts, over CardsPortV1. Work 261209-usability-quick-wins
+// (FR3): what the (+) of the panel reads before it opens the quick record.
 import type { CardV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
 import {
@@ -104,6 +105,38 @@ export async function loadRecordOptionsFor(
       { correlationId: options.correlationId },
     ),
   });
+}
+
+/**
+ * Work 261209-usability-quick-wins (FR3.1, FR3.2): what the (+) of the panel needs before it opens
+ * the quick record, read through the existing ports (no new query, NFR3): the person's organizers,
+ * her Pessoal (where the form opens without a remembered organizer) and her active cards.
+ */
+export interface PanelRecordContext {
+  organizers: OrganizerSummaryV1[];
+  personalOrganizerId: string;
+  cards: CardV1[];
+}
+
+export async function panelRecordWith(services: {
+  organizers: Pick<Services["organizers"], "listMyOrganizers">;
+  cards: Pick<Services["cards"], "listMyCards">;
+}): Promise<Result<PanelRecordContext>> {
+  const organizers = await services.organizers.listMyOrganizers();
+  if (!organizers.ok) return organizers;
+  const personal = organizers.value.find((o) => o.kind === "personal");
+  if (!personal) return notFound("organizer.not_found");
+  const cards = await services.cards.listMyCards();
+  if (!cards.ok) return cards;
+  return ok({
+    organizers: organizers.value,
+    personalOrganizerId: personal.organizerId,
+    cards: cards.value.filter((card) => !card.archived),
+  });
+}
+
+export function loadPanelRecordFor(session: PersonSession): Promise<Result<PanelRecordContext>> {
+  return run(session, (services) => panelRecordWith(services));
 }
 
 /** F2, BR14.4: "Desfazer" in the toast. */

@@ -9,6 +9,8 @@
 // Only the blocks of slice 1 show: cartões, investimentos and VR/VA come with their slices
 // (BR5.8). Without "?mes=",
 // a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
+// Work 261209-usability-quick-wins (FR3, NFR2): the (+) of the quick record, outside the blocks
+// and their Suspense; the form's code loads only when it is tapped.
 import { User } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -28,6 +30,13 @@ import { BrandLockup } from "@/ui-kit/AppShell/AppShell";
 import { BlockErrorBoundary } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
 import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
 import { LoadingRows } from "@/ui-kit/States/States";
+import { recordTransactionAction } from "../actions";
+import { createCardAction } from "../cartoes/actions";
+import {
+  panelRecordContextAction,
+  recordOptionsAction,
+  undoTransactionAction,
+} from "../ledger-actions";
 import {
   BalanceBlock,
   BLOCK_MESSAGES,
@@ -40,6 +49,7 @@ import {
 } from "./blocks";
 import { PanelMonthNav } from "./PanelClient";
 import { panelMonthOf } from "./panel-month";
+import { PanelQuickAdd } from "./PanelQuickAdd";
 
 export const metadata: Metadata = { title: "Painel · Orçabeto" };
 export const dynamic = "force-dynamic";
@@ -132,6 +142,15 @@ export default async function PanelPage({
           </BlockErrorBoundary>
         </BlockSection>
       </main>
+
+      <PanelQuickAdd
+        today={today}
+        contextAction={panelRecordContextAction}
+        recordOptionsAction={recordOptionsAction}
+        recordAction={recordTransactionAction}
+        undoAction={undoTransactionAction}
+        createCardAction={createCardAction}
+      />
     </>
   );
 }

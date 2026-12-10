@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readLastRecord, rememberLastRecord } from "./device-memory";
 import { QuickAdd, type QuickAddInput, type QuickAddResult } from "./QuickAdd";
+
+// Work 261209-usability-quick-wins (FR3.2, FR6.2): each test starts with nothing remembered.
+beforeEach(() => window.localStorage.clear());
 
 const CATEGORIES = [
   "Alimentação",
@@ -66,7 +70,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     expect(screen.getByTestId("record-button")).toBeDisabled();
     await userEvent.type(screen.getByTestId("amount-input"), "10");
     expect(screen.getByTestId("record-button")).toBeEnabled();
-    expect(screen.queryByTestId("amount-hint")).not.toBeInTheDocument();
+    expect(screen.getByTestId("amount-hint")).toBeEmptyDOMElement();
   });
 
   it("keeps Registrar disabled without a category", async () => {
@@ -100,7 +104,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     });
     resolve({ ok: true, value: "recorded" });
     await waitFor(() =>
-      expect(onRecorded).toHaveBeenCalledWith("recorded", { organizerId: "org" }),
+      expect(onRecorded).toHaveBeenCalledWith("recorded", { organizerId: "org", card: null }),
     );
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -261,7 +265,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
       }),
     );
     expect(record.mock.calls[0]![0]).not.toHaveProperty("kind");
-    expect(onRecorded).toHaveBeenCalledWith("ok", { organizerId: "org" });
+    expect(onRecorded).toHaveBeenCalledWith("ok", { organizerId: "org", card: null });
   });
 
   it("changes the date and the organizer in Hoje · Casa, loading its categories (BR14.2)", async () => {
@@ -293,7 +297,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(screen.getByRole("textbox", { name: "Valor em reais" })).toHaveAttribute("id", "amount");
     await userEvent.click(screen.getByTestId("more-options"));
     await userEvent.click(screen.getByTestId("record-installments"));
-    // Intent 261206, U5 (R-03): the card is chosen, the list starts at "Sem cartão".
+    // Intent 261206, U5 (R-03): the card is chosen, the chip starts at "Sem cartão".
     await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
     // "Valor total" comes checked, as today.
@@ -462,10 +466,12 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("record-installments"));
     expect(screen.getByTestId("record-recurring")).not.toBeChecked();
     await userEvent.type(screen.getByTestId("amount-input"), "100");
-    // Intent 261206, U5 (R-03): the list starts at "Sem cartão", also for installments.
+    // Intent 261206, U5 (R-03): the chip starts at "Sem cartão", also for installments; work
+    // 261209-usability-quick-wins (FR5.2): the category is asked for before the card.
     expect(screen.getByTestId("record-card")).toHaveValue("");
-    expect(screen.getByText("Escolha o cartão das parcelas")).toBeInTheDocument();
+    expect(screen.getByTestId("amount-hint")).toHaveTextContent("Escolha uma categoria");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    expect(screen.getByTestId("amount-hint")).toHaveTextContent("Escolha o cartão das parcelas");
     expect(screen.getByTestId("record-button")).toBeDisabled();
     await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
@@ -511,12 +517,13 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     );
   });
 
-  it("hides the card on a recurring expense and forgets the one chosen (BR3.1)", async () => {
+  it("keeps the chip at Sem cartão and disabled on a recurring expense, forgetting the card (BR3.1)", async () => {
     const { record } = full();
     await userEvent.click(screen.getByTestId("more-options"));
     await userEvent.selectOptions(screen.getByTestId("record-card"), CARD.cardId);
     await userEvent.click(screen.getByTestId("record-recurring"));
-    expect(screen.queryByTestId("record-card")).not.toBeInTheDocument();
+    expect(screen.getByTestId("record-card")).toHaveValue("");
+    expect(screen.getByTestId("record-card")).toBeDisabled();
     await userEvent.type(screen.getByTestId("amount-input"), "50");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
@@ -564,5 +571,155 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(await screen.findByTestId("quick-add-retry"));
     await waitFor(() => expect(onRecorded).toHaveBeenCalled());
     expect(record.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([KEY, KEY]);
+  });
+});
+
+// Work 261209-usability-quick-wins.
+describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
+  const NUBANK = { cardId: "00000000-0000-4000-8000-0000000000cc", name: "Nubank", closingDay: 5 };
+  const INTER = { cardId: "00000000-0000-4000-8000-0000000000ee", name: "Inter", closingDay: 20 };
+
+  function quick(
+    overrides: Partial<React.ComponentProps<typeof QuickAdd<string>>> = {},
+    record = vi.fn<(input: QuickAddInput) => Promise<QuickAddResult<string>>>(async () => ({
+      ok: true,
+      value: "ok",
+    })),
+  ) {
+    const onRecorded = vi.fn();
+    render(
+      <QuickAdd<string>
+        open
+        onOpenChange={vi.fn()}
+        organizerId="org"
+        organizerName="Pessoal"
+        categories={CATEGORIES}
+        today="2026-12-09"
+        cards={[NUBANK, INTER]}
+        record={record}
+        onRecorded={onRecorded}
+        newKey={() => KEY}
+        {...overrides}
+      />,
+    );
+    return { record, onRecorded };
+  }
+
+  it("FR5: says Digite um valor, then Escolha uma categoria, and clears it when nothing is missing", async () => {
+    quick();
+    const hint = screen.getByTestId("amount-hint");
+    const button = screen.getByTestId("record-button");
+    // FR5.3: announced and tied to "Registrar".
+    expect(hint).toHaveAttribute("aria-live", "polite");
+    expect(button).toHaveAttribute("aria-describedby", "amount-hint");
+    expect(hint).toHaveTextContent("Digite um valor");
+    // FR5.1: no category comes checked.
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    await userEvent.type(screen.getByTestId("amount-input"), "45,90");
+    expect(hint).toHaveTextContent("Escolha uma categoria");
+    expect(button).toBeDisabled();
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    expect(hint).toBeEmptyDOMElement();
+    expect(button).toBeEnabled();
+  });
+
+  it("FR6.1: shows the card chip on the line of Hoje · Pessoal, named Cartão, without Mais opções", () => {
+    quick();
+    const chip = screen.getByRole("combobox", { name: "Cartão" });
+    expect(chip).toHaveAttribute("data-testid", "record-card");
+    expect(chip).toHaveValue("");
+    expect(chip.parentElement).toContainElement(screen.getByTestId("quick-add-context"));
+    expect(screen.getByTestId("more-options")).toHaveAttribute("aria-expanded", "false");
+    expect(
+      Array.from((chip as HTMLSelectElement).options).map((option) => option.textContent),
+    ).toEqual(["Sem cartão", "Nubank", "Inter"]);
+  });
+
+  it("FR6.2: starts at the card remembered on this device", () => {
+    rememberLastRecord({ organizerId: "org", cardId: NUBANK.cardId });
+    quick();
+    expect(screen.getByTestId("record-card")).toHaveValue(NUBANK.cardId);
+    expect(screen.getByTestId("record-invoice-preview")).toHaveTextContent(
+      "Entra na fatura de janeiro",
+    );
+  });
+
+  it("FR6.2: starts at Sem cartão when the remembered card is no longer active (archived)", () => {
+    rememberLastRecord({ organizerId: "org", cardId: "00000000-0000-4000-8000-0000000000ff" });
+    quick();
+    expect(screen.getByTestId("record-card")).toHaveValue("");
+  });
+
+  it("FR6.3: shows no chip without cards", () => {
+    quick({ cards: [] });
+    expect(screen.queryByTestId("record-card")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Cartão" })).not.toBeInTheDocument();
+  });
+
+  it("FR6.4: Parcelar no cartão uses the card of the chip, and FR1.1 tells it to onRecorded", async () => {
+    const { record, onRecorded } = quick();
+    await userEvent.selectOptions(screen.getByTestId("record-card"), NUBANK.cardId);
+    await userEvent.click(screen.getByTestId("more-options"));
+    expect(screen.getAllByTestId("record-card")).toHaveLength(1);
+    await userEvent.click(screen.getByTestId("record-installments"));
+    await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
+    await userEvent.type(screen.getByTestId("amount-input"), "600");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    expect(screen.getByTestId("amount-hint")).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amountCents: 60_000,
+          installments: { cardId: NUBANK.cardId, count: 3 },
+        }),
+      ),
+    );
+    // The Nubank closes on the 5th: on 09/12/2026 the first installment is in January 2027.
+    expect(onRecorded).toHaveBeenCalledWith("ok", {
+      organizerId: "org",
+      card: { cardId: NUBANK.cardId, invoiceMonth: "2027-01", installmentCount: 3 },
+    });
+    // FR3.2, FR6.2: the organizer and the card of this record are remembered.
+    expect(readLastRecord()).toEqual({ organizerId: "org", cardId: NUBANK.cardId });
+  });
+
+  it("FR1.1: tells the invoice month of a purchase without installments", async () => {
+    const { onRecorded } = quick();
+    await userEvent.selectOptions(screen.getByTestId("record-card"), INTER.cardId);
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    // The Inter closes on the 20th: on 09/12/2026 the purchase is in December.
+    await waitFor(() =>
+      expect(onRecorded).toHaveBeenCalledWith("ok", {
+        organizerId: "org",
+        card: { cardId: INTER.cardId, invoiceMonth: "2026-12", installmentCount: null },
+      }),
+    );
+  });
+
+  it("FR6.2: remembers Sem cartão after a record without a card", async () => {
+    rememberLastRecord({ organizerId: "org", cardId: NUBANK.cardId });
+    const { onRecorded } = quick();
+    await userEvent.selectOptions(screen.getByTestId("record-card"), "");
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(onRecorded).toHaveBeenCalledWith("ok", { organizerId: "org", card: null }),
+    );
+    expect(readLastRecord()).toEqual({ organizerId: "org", cardId: null });
+  });
+
+  it("does not remember anything when the record fails", async () => {
+    const record = vi.fn(async () => ({ ok: false as const, message: "Escolha um cartão" }));
+    quick({}, record);
+    await userEvent.selectOptions(screen.getByTestId("record-card"), NUBANK.cardId);
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Escolha um cartão");
+    expect(readLastRecord()).toEqual({ organizerId: null, cardId: null });
   });
 });

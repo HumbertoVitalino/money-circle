@@ -3,7 +3,9 @@
 // The welcome (intent 261206, U4; R2, F1, F2, BR2.1 to BR2.3): it tells that the income and the
 // starting wealth now live in the profile, and offers [Configurar rendimentos] or "Fazer depois".
 // "Fazer depois" is written once (BR2.3) and leads to the panel in its empty state; a failure keeps
-// her here with the message and [Tentar de novo]. The screen loads no data.
+// her here with the message and [Tentar de novo]. The screen loads no data. Work
+// 261209-usability-quick-wins (FR4.1): a text for whoever just arrived, in place of the text about
+// the move of the income to the profile.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -11,7 +13,9 @@ import type { ActionResult } from "@/app/(app)/app-handlers";
 import { APP_MESSAGES } from "@/app/(app)/messages";
 import { Button, buttonVariants } from "@/ui-kit/Button/Button";
 
-export const WELCOME_TITLE = "Bem-vindo ao novo Orçabeto";
+export const WELCOME_TITLE = "Bem-vindo ao Orçabeto";
+export const WELCOME_TEXT =
+  "Conte como você recebe e quanto você tem hoje para ver quanto sobra no mês. Leva 1 minuto.";
 
 export function WelcomeScreen({ deferAction }: { deferAction: () => Promise<ActionResult<void>> }) {
   const router = useRouter();
@@ -43,12 +47,8 @@ export function WelcomeScreen({ deferAction }: { deferAction: () => Promise<Acti
       <h1 id="welcome-title" className="text-[22px] leading-[28px] font-semibold">
         {WELCOME_TITLE}
       </h1>
-      <p className="text-[15px] leading-[22px]">
-        Agora sua renda e seu patrimônio ficam no seu perfil e valem para todos os seus
-        organizadores.
-      </p>
-      <p className="text-[15px] leading-[22px]">
-        Conte como você recebe e quanto você tem hoje. Leva 1 minuto.
+      <p data-testid="welcome-text" className="text-[15px] leading-[22px]">
+        {WELCOME_TEXT}
       </p>
       <div className="flex flex-col gap-2 pt-4">
         <Link

@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { openMoreOptions, openQuickAdd, recordAndWait } from "../support/ledger";
+import {
+  cardToast,
+  currentMonth,
+  openMoreOptions,
+  openQuickAdd,
+  recordAndWait,
+} from "../support/ledger";
 import { expectNoViolations } from "../support/month-income";
 import { confirmedAccount, resetAuthAttempts, signIn } from "../support/organizers";
 import { monthFromNow } from "../support/overview";
@@ -35,7 +41,8 @@ test("lança R$ 100,00 por parcela em 3x e grava o total de R$ 300,00 (FR4)", as
   await expect(page.getByTestId("installment-preview")).toContainText("3 parcelas de R$ 100,00");
   await page.getByTestId("category-chip-Mercado").click();
   await expectNoViolations(page, "Parcelar pelo valor da parcela");
-  await recordAndWait(page);
+  // Work 261209-usability-quick-wins (FR1.1): the toast names the invoice of the first one.
+  await recordAndWait(page, cardToast(currentMonth(), 3));
 
   // R$ 100,00 in each of the 3 months.
   for (const [offset, label] of [

@@ -1,5 +1,7 @@
 // What the sections of "Mais opções" (contract 8, TransactionFormSectionV1) receive as `ctx` from
 // the quick record (T4) and from the edit screen (T6). Typed by U4, which owns these sections.
+// Work 261209-usability-quick-wins (FR1.1, FR6): the card recorded, told to `onRecorded`; the
+// card is chosen in the chip of the quick record, no longer in a section.
 import type { OwnershipChoice, OwnershipOption } from "@/ledger/domain/ownership";
 
 /** Intent 261209 (FR4.1): the amount typed is the purchase's total or each installment's value. */
@@ -9,6 +11,18 @@ export interface QuickAddCard {
   cardId: string;
   name: string;
   closingDay: number;
+}
+
+/**
+ * Work 261209-usability-quick-wins (FR1.1): the card of a recorded expense, told to `onRecorded`
+ * so the toast can name the invoice it went to; null without a card.
+ */
+export interface RecordedCard {
+  cardId: string;
+  /** "YYYY-MM": the invoice of the purchase, or of its first installment (BR3.3, BR17.2). */
+  invoiceMonth: string;
+  /** The number of installments, or null for a purchase without installments. */
+  installmentCount: number | null;
 }
 
 export interface RecordFormContext {
@@ -21,14 +35,13 @@ export interface RecordFormContext {
   installments: boolean;
   setInstallments: (value: boolean) => void;
   cards: QuickAddCard[];
-  /** Intent 261206, U5 (R-03): null is "Sem cartão", where the form always starts. */
+  /**
+   * Intent 261206, U5 (R-03): null is "Sem cartão". Work 261209-usability-quick-wins (FR6): the
+   * card is chosen in the chip of the quick record, which also shows "Entra na fatura de [mês]";
+   * "Parcelar no cartão" uses it (FR6.4).
+   */
   cardId: string | null;
   setCardId: (value: string | null) => void;
-  /**
-   * Intent 261206, U5 (F7, BR3.3): "Entra na fatura de [mês]" for a purchase without
-   * installments on a card, or null.
-   */
-  invoicePreview?: string | null;
   installmentCount: number;
   setInstallmentCount: (value: number) => void;
   /** The text of BR17.4, or null while the amount or the card is missing. */

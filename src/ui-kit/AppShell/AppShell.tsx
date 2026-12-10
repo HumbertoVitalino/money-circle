@@ -1,10 +1,11 @@
 // Central column of up to 480 px on larger screens, with the mobile side margin (FR10.2,
-// mockups "Computador").
+// mockups "Computador"). Work 261209-usability-quick-wins (FR2.4): the bottom space grows by the
+// height of the bottom navigation bar when it is on the page (`--bottom-nav-offset`).
 import type { ReactNode } from "react";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-6 pb-28">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-6 pb-[calc(7rem+var(--bottom-nav-offset,0px))]">
       {children}
     </div>
   );

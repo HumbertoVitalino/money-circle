@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { openMoreOptions, openQuickAdd, recordAndWait } from "../support/ledger";
+import {
+  cardToast,
+  currentMonth,
+  openMoreOptions,
+  openQuickAdd,
+  recordAndWait,
+} from "../support/ledger";
 import { confirmedAccount, resetAuthAttempts, signIn } from "../support/organizers";
 
 // F1, F3, F6 (BR16.1, BR17.1–BR17.7): the card sheet on top of the quick record, the preview,
@@ -25,14 +31,16 @@ test("cadastra o cartão por cima, parcela com prévia, edita e exclui a compra"
   await page.getByTestId("card-closing-day-input").fill("31");
   await page.getByTestId("card-save").click();
   await expect(page.getByTestId("card-dialog")).toBeHidden();
-  // Intent 261206, U5: one card list for every purchase, with the new card chosen.
+  // Intent 261206, U5: one card list for every purchase, with the new card chosen; work
+  // 261209-usability-quick-wins (FR6.1): it is the chip of the quick record.
   await expect(page.getByTestId("record-card")).toHaveValue(/[0-9a-f-]{36}/);
   await expect(page.getByTestId("amount-input")).toHaveValue("1.500");
 
   await page.getByTestId("installment-count").selectOption("10");
   await expect(page.getByTestId("installment-preview")).toContainText("10 parcelas de R$ 150,00");
   await page.getByTestId("category-chip-Alimentação").click();
-  await recordAndWait(page);
+  // FR1.1: the toast names the invoice where the installments start.
+  await recordAndWait(page, cardToast(currentMonth(), 10));
 
   const row = page.getByTestId("transaction-row").first();
   await expect(row).toContainText("1/10");

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomeData, TransactionItem } from "@/app/_server/use-cases";
 import type { ActionResult } from "../app-handlers";
 import { HomeScreen } from "./HomeScreen";
@@ -377,5 +377,82 @@ describe("HomeScreen (T3/T5, F5)", () => {
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Não encontrado.");
+  });
+});
+
+// Work 261209-usability-quick-wins (FR1.1 to FR1.3).
+describe("HomeScreen toast of a purchase on a card (FR1)", () => {
+  const NUBANK = "00000000-0000-4000-8000-0000000000cc";
+  const withCard: HomeData = {
+    ...data([]),
+    month: "2026-12",
+    cards: [
+      {
+        cardId: NUBANK,
+        name: "Nubank",
+        closingDay: 5,
+        role: "owner",
+        share: null,
+        archived: false,
+        currentInvoice: { invoiceMonth: "2026-12", totalCents: 0, status: "open" },
+      },
+    ],
+  };
+  const recordAction = () =>
+    vi.fn(async (): Promise<ActionResult<TransactionItem>> => ({
+      ok: true,
+      value: { ...item(7, "2026-12-09", 20_000), categoryName: "Alimentação" },
+    }));
+
+  beforeEach(() => window.localStorage.clear());
+
+  it("names the invoice of the installments and links to it next to Desfazer (FR1.1, FR1.2)", async () => {
+    render(
+      <HomeScreen
+        data={withCard}
+        today="2026-12-09"
+        recordAction={recordAction()}
+        loadMoreAction={vi.fn()}
+        undoAction={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("fab-add"));
+    await userEvent.selectOptions(await screen.findByTestId("record-card"), NUBANK);
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
+    await userEvent.type(screen.getByTestId("amount-input"), "600");
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    await userEvent.click(screen.getByTestId("record-button"));
+
+    expect(await screen.findByTestId("toast")).toHaveTextContent(
+      "3 parcelas a partir da fatura de jan/2027.",
+    );
+    expect(screen.getByTestId("toast-invoice")).toHaveAttribute(
+      "href",
+      `/cartoes/${NUBANK}/fatura?mes=2027-01`,
+    );
+    expect(screen.getByTestId("toast-invoice")).toHaveTextContent("Ver fatura");
+    expect(screen.getByTestId("toast-undo")).toHaveTextContent("Desfazer");
+  });
+
+  it("keeps Gasto registrado. without Ver fatura for an expense without a card (FR1.3)", async () => {
+    render(
+      <HomeScreen
+        data={withCard}
+        today="2026-12-09"
+        recordAction={recordAction()}
+        loadMoreAction={vi.fn()}
+        undoAction={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("fab-add"));
+    expect(await screen.findByTestId("record-card")).toHaveValue("");
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    expect(await screen.findByTestId("toast")).toHaveTextContent("Gasto registrado.");
+    expect(screen.queryByTestId("toast-invoice")).not.toBeInTheDocument();
+    expect(screen.getByTestId("toast-undo")).toBeInTheDocument();
   });
 });

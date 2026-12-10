@@ -5,7 +5,8 @@
 // "Parcelar no cartão" with the card, the count and the preview read as a live region (BR17.1,
 // BR17.4, BR17.5, NFR8.4). Intent 261209 (FR4.1, FR4.2, NFR2): in "Parcelar no cartão", the
 // choice "Valor total | Valor da parcela" (AmountModeChoice, also used by the edit screen) and, in
-// "Valor da parcela", the total computed before saving.
+// "Valor da parcela", the total computed before saving. Work 261209-usability-quick-wins (FR6.4):
+// the card left "Mais opções" for the chip of the quick record; the installments use it.
 import { useId } from "react";
 import { type AmountMode, isRecordFormContext } from "./form-context";
 
@@ -122,43 +123,12 @@ const SELECT =
   "h-11 rounded-md border border-input bg-card px-3 text-[15px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function InstallmentsSection({ ctx }: { ctx: unknown }) {
-  const cardId = useId();
   const countId = useId();
   if (!isRecordFormContext(ctx) || ctx.kind !== "expense") return null;
-  // Intent 261206, U5 (F7, R-03): the card of any purchase, starting at "Sem cartão"; never on a
-  // recurring expense (BR3.1).
-  const cardChoice =
-    ctx.cards.length > 0 && !ctx.recurring ? (
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={cardId} className="text-[13px] font-medium">
-          Cartão
-        </label>
-        <select
-          id={cardId}
-          value={ctx.cardId ?? ""}
-          data-testid="record-card"
-          onChange={(event) => ctx.setCardId(event.target.value === "" ? null : event.target.value)}
-          className={SELECT}
-        >
-          <option value="">Sem cartão</option>
-          {ctx.cards.map((card) => (
-            <option key={card.cardId} value={card.cardId}>
-              {card.name}
-            </option>
-          ))}
-        </select>
-        <p
-          aria-live="polite"
-          data-testid="record-invoice-preview"
-          className="text-[13px] text-muted-foreground"
-        >
-          {ctx.installments ? "" : (ctx.invoicePreview ?? "")}
-        </p>
-      </div>
-    ) : null;
+  // Work 261209-usability-quick-wins (FR6.4): the card is the one of the chip, on the line of
+  // "Hoje · Casa"; here stay "Parcelar no cartão", the count, the amount mode and the new card.
   return (
     <div className="flex flex-col gap-3">
-      {cardChoice}
       <label className={CHECK}>
         <input
           type="checkbox"

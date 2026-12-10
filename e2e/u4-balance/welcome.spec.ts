@@ -23,7 +23,14 @@ test("aceite, boas-vindas e Fazer depois levam ao painel vazio (BR2.1 a BR2.4)",
   await submitSignIn(page, account, /\/antes-de-comecar$/);
   await acceptOnBeforeYouStart(page);
   await expect(page).toHaveURL(/\/boas-vindas$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bem-vindo ao novo Orçabeto");
+  // Work 261209-usability-quick-wins (FR4.1): a text for whoever just arrived.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bem-vindo ao Orçabeto");
+  await expect(page.getByTestId("welcome-text")).toHaveText(
+    "Conte como você recebe e quanto você tem hoje para ver quanto sobra no mês. Leva 1 minuto.",
+  );
+  await expect(page.getByTestId("welcome")).not.toContainText("Agora sua renda");
+  // FR2.3: no bottom navigation bar on the welcome.
+  await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
   await expect(page.getByTestId("welcome-configure")).toHaveAttribute(
     "href",
     "/perfil/rendimentos",
