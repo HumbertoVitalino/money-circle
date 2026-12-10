@@ -26,6 +26,8 @@ import { createBalanceSummaryRepository } from "@/personal-balance/infrastructur
 import { createStartingWealthRepository } from "@/personal-balance/infrastructure/starting-wealth-repository";
 import { createIncomeSourceRepository } from "@/personal-income/infrastructure/income-source-repository";
 import type { PersonTx } from "@/platform/db/person-transaction";
+import { onAccountDeletedSavings } from "@/savings/application/on-account-deleted";
+import { createSavingsRepository } from "@/savings/infrastructure/savings-repository";
 import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import { createEventBus, subscribe, type EventBus, type Subscription } from "./bus";
 
@@ -91,6 +93,12 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
       summary: createBalanceSummaryRepository(tx),
       wealth: createStartingWealthRepository(tx),
     }),
+  ),
+  // AccountDeleted → deletes the person's savings movements and then her boxes (intent 261206,
+  // U6; BR3.3, NFR2.42), right after PersonalBalance (U4), in the order of ADR-018 (NFR3.47). It
+  // marks no balance.
+  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Savings (U6)", (event, { tx }) =>
+    onAccountDeletedSavings(event, { savings: createSavingsRepository(tx) }),
   ),
   // OrganizerDeleted → deletes the categories of the organizer (BR8.3). Publish it while the
   // caller is still an active owner, before deleting the memberships and the organizer.

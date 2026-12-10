@@ -33,6 +33,8 @@ export const WEALTH_TOO_LARGE = "Digite um valor até R$ 99.999.999,99";
 export const WEALTH_REQUIRED = "Digite um valor em reais";
 export const WEALTH_NEGATIVE = "O patrimônio não pode ser negativo. Lance dívidas como gastos.";
 const SAVE_FAILED = "Não foi possível salvar. O que você digitou continua aqui.";
+/** Intent 261206, U6 (BR1.3, F9): the boxes are not part of the starting wealth. */
+export const SAVINGS_HINT = "Não conte o que está nas caixinhas: elas entram no patrimônio total.";
 
 /** BR1.4: the warning before saving a change. */
 export function changeWarning(startMonth: string): string {
@@ -79,6 +81,7 @@ function WealthForm({ current, save, onSaved, onClose }: StartingWealthFormProps
   const amountId = useId();
   const errorId = useId();
   const hintId = useId();
+  const savingsHintId = useId();
 
   async function submit() {
     if (saving) return;
@@ -127,7 +130,9 @@ function WealthForm({ current, save, onSaved, onClose }: StartingWealthFormProps
           id={amountId}
           value={text}
           invalid={Boolean(fieldError)}
-          describedBy={[fieldError ? errorId : null, hintId].filter(Boolean).join(" ")}
+          describedBy={[fieldError ? errorId : null, hintId, savingsHintId]
+            .filter(Boolean)
+            .join(" ")}
           onValueChange={(next, value) => {
             setText(next);
             setCents(value);
@@ -148,6 +153,13 @@ function WealthForm({ current, save, onSaved, onClose }: StartingWealthFormProps
           {current
             ? changeWarning(current.startMonth)
             : "Seu saldo começa neste mês, com este valor. Dívidas entram como gastos."}
+        </p>
+        <p
+          id={savingsHintId}
+          className="text-xs text-muted-foreground"
+          data-testid="starting-wealth-savings-hint"
+        >
+          {SAVINGS_HINT}
         </p>
       </div>
 

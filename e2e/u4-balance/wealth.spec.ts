@@ -62,12 +62,14 @@ test("informar e mudar o patrimônio, e o saldo do mês acompanha (BR1.1 a BR1.4
   await expect(balanceLine(page, "balance-my-expenses")).toContainText("R$ 0,00");
   await expect(balanceLine(page, "balance-closing")).toContainText("R$ 15.000,00");
 
-  // A change: the warning is part of the field's description (BR1.4); the start stays.
+  // A change: the warning is part of the field's description (BR1.4); the start stays. Intent
+  // 261206, U6 (BR1.3, F9): so is the sentence about the boxes.
   await page.goto("/perfil/rendimentos");
   await page.getByTestId("wealth-edit").click();
   await expect(page.getByTestId("amount-input")).toHaveValue("10.000,00");
   await expect(page.getByTestId("amount-input")).toHaveAccessibleDescription(
-    `Mudar o patrimônio muda o saldo de todos os meses desde ${monthWithYear(month)}.`,
+    `Mudar o patrimônio muda o saldo de todos os meses desde ${monthWithYear(month)}. ` +
+      "Não conte o que está nas caixinhas: elas entram no patrimônio total.",
   );
   await expectNoViolations(page, "Patrimônio, mudança (R3)");
   await page.getByTestId("amount-input").fill("12000");

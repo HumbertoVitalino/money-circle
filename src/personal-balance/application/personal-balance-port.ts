@@ -18,9 +18,12 @@ import type { OrganizersPortV1 } from "@/organizers/contracts/organizers-port.v1
 import type { StartingWealthRepository } from "@/personal-balance/infrastructure/starting-wealth-repository";
 import { usableStoredMonths } from "@/personal-balance/domain/summary";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
+import type { SavingsPortV1 } from "@/savings/contracts/savings-port.v1";
+import { addCents } from "@/shared-kernel/money";
 import { addMonths, monthDistance, monthOf } from "@/shared-kernel/month-ref";
-import { notFound, ok } from "@/shared-kernel/result";
+import { notFound, ok, validation } from "@/shared-kernel/result";
 import {
+  BalanceOverflow,
   breakdownOf,
   checkPanelMonth,
   computeMonth,
@@ -29,11 +32,19 @@ import {
   type MonthComputationDeps,
 } from "./month-computation";
 
-export interface PersonalBalanceDeps extends Omit<MonthComputationDeps, "wealth" | "ledger"> {
+export interface PersonalBalanceDeps extends Omit<
+  MonthComputationDeps,
+  "wealth" | "ledger" | "savings"
+> {
   wealth: StartingWealthRepository;
   ledger: Pick<LedgerPortV2, "getMyShareInputs" | "listMyMonthExpenses">;
   organizers: Pick<OrganizersPortV1, "listMyOrganizers" | "requireActiveMembership">;
+  /** U6 (contract 8): the movements of each month and the total of the boxes. */
+  savings?: Pick<SavingsPortV1, "getMonthlyMovements" | "getBoxesTotal">;
 }
+
+/** U6 (BR2.3, Q4): the total wealth exists only in the current month. */
+export const MONTH_NOT_CURRENT = "month.notCurrent";
 
 /** The port plus the month computation the composition shares among the blocks (NFR1.36). */
 export interface PersonalBalancePort extends PersonalBalancePortV1 {
@@ -165,11 +176,22 @@ export function createPersonalBalancePort(deps: PersonalBalanceDeps): PersonalBa
       });
     },
 
-    /** Until U6 brings the savings boxes, the closing balance of the month. */
+    /**
+     * U6 (BR2.3, FR14.5; Q4): only the current month, the closing balance plus the current value
+     * of every box. Another month is VALIDATION month.notCurrent: no history of the box values is
+     * kept. A sum outside the safe integer range is a defect (BalanceOverflow).
+     */
     async getTotalWealth(month) {
+      const format = checkPanelMonth(month, now());
+      if (!format.ok) return format;
+      if (month !== monthOf(now())) return validation("month", MONTH_NOT_CURRENT);
       const balance = await getMonthBalance(month);
       if (!balance.ok) return balance;
-      return ok({ totalCents: balance.value.closingCents });
+      const boxes = deps.savings ? await deps.savings.getBoxesTotal() : ok({ totalCents: 0 });
+      if (!boxes.ok) return boxes;
+      const total = addCents(balance.value.closingCents, boxes.value.totalCents);
+      if (!total.ok) throw new BalanceOverflow(month, []);
+      return ok({ totalCents: total.cents });
     },
   };
 }

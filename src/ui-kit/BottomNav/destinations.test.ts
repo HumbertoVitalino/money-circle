@@ -15,6 +15,8 @@ describe("bottom navigation destinations (FR2)", () => {
   it.each([
     ["/painel", "painel"],
     ["/painel/gastos", "painel"],
+    // Intent 261206, U6: Investimentos belongs to the panel.
+    ["/investimentos", "painel"],
     ["/inicio", "lancamentos"],
     ["/resumo", "lancamentos"],
     ["/divisao", "lancamentos"],

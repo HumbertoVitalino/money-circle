@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   changeWarning,
   MAX_WEALTH_CENTS,
+  SAVINGS_HINT,
   StartingWealthForm,
   type StartingWealthFormProps,
   WEALTH_NEGATIVE,
@@ -45,7 +46,17 @@ describe("StartingWealthForm", () => {
     setup({ current: { amountCents: 1_000_000, startMonth: "2026-12" } });
     expect(screen.getByTestId("amount-input")).toHaveValue("10.000,00");
     expect(screen.getByTestId("amount-input")).toHaveAccessibleDescription(
-      "Mudar o patrimônio muda o saldo de todos os meses desde dezembro de 2026.",
+      `Mudar o patrimônio muda o saldo de todos os meses desde dezembro de 2026. ${SAVINGS_HINT}`,
+    );
+  });
+
+  it("says, on the first time and on a change, that the boxes are not counted (intent 261206, U6; BR1.3, F9)", () => {
+    setup();
+    expect(screen.getByTestId("starting-wealth-savings-hint")).toHaveTextContent(
+      "Não conte o que está nas caixinhas: elas entram no patrimônio total.",
+    );
+    expect(screen.getByTestId("amount-input")).toHaveAccessibleDescription(
+      `Seu saldo começa neste mês, com este valor. Dívidas entram como gastos. ${SAVINGS_HINT}`,
     );
   });
 

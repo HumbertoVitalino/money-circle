@@ -94,6 +94,9 @@ export interface PersonalBalancePortV1 {
     organizerId: OrganizerId,
     month: MonthRef,
   ): Promise<Result<{ myShareCents: number; partial: boolean }>>;
-  /** U6: balance plus savings boxes; until then, the closing balance of the month. */
+  /**
+   * U6 (BR2.3, Q4): the closing balance of the current month plus the current value of every
+   * savings box; VALIDATION month.notCurrent for any other month.
+   */
   getTotalWealth(month: MonthRef): Promise<Result<{ totalCents: number }>>;
 }

@@ -5,6 +5,8 @@
 //    wealth or before its start) to the month, started together by Promise.all, one call each
 //    whatever the number of months and organizers (NFR1.32, NFR1.35): the income of each month
 //    (contract 1), the caller's share inputs (contract 2) and her share of each split (contract 3).
+//    Since U6 a fourth read joins them, the investments and redemptions by month (contract 8,
+//    NFR1.58), only when there is a balance to compute.
 // 3. The pure domain walks the months once: her part of each organizer (BR3), the balance of
 //    every month and the partial marks that carry over (BR4).
 // ADR-012 (decided at the B4 gate): with a starting wealth, the stored summary is read right after
@@ -49,6 +51,7 @@ import {
 import type { BalanceSummaryRepository } from "@/personal-balance/infrastructure/balance-summary-repository";
 import type { StartingWealthRepository } from "@/personal-balance/infrastructure/starting-wealth-repository";
 import type { PersonalIncomePortV1 } from "@/personal-income/contracts/personal-income-port.v1";
+import type { SavingsPortV1 } from "@/savings/contracts/savings-port.v1";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import {
   addMonths,
@@ -68,6 +71,11 @@ export interface MonthComputationDeps {
   summary?: Pick<BalanceSummaryRepository, "read" | "save">;
   /** Told when storing the computed months failed (balance.summary_save_failed, NFR7.19). */
   onSummarySaveFailed?: (error: unknown, months: MonthRef[]) => void;
+  /**
+   * Intent 261206, U6 (BR2.1, NFR1.58): the investments and redemptions of each month (contract
+   * 8), read once with the other reads, from the first month not stored. Without it, both are zero.
+   */
+  savings?: Pick<SavingsPortV1, "getMonthlyMovements">;
   now?: () => Date;
 }
 
@@ -81,6 +89,12 @@ export interface MonthComputation {
   organizers: OrganizerMonthShare[];
   /** Her part of the month's expenses (BR3.8): the sum of `organizers`. */
   myExpensesCents: number;
+  /**
+   * U6 (BR1.5): the closing balance of every month from the start to the month asked, stored or
+   * computed, for the notice of an investment that leaves a month negative. Empty without a
+   * balance.
+   */
+  closings: { month: MonthRef; closingCents: number }[];
 }
 
 /** NFR3.24, NFR7.19: a sum outside the safe integer range; a defect, never a rounded number. */
@@ -172,6 +186,7 @@ export async function computeMonth(
   let opening = wealth?.amountCents ?? 0;
   let carried: MonthBalanceV1["partial"] = [];
   let version: string | null = null;
+  let storedClosings: MonthComputation["closings"] = [];
   if (startsBefore && deps.summary) {
     // ADR-012: the stored months before the month asked, read before the three reads.
     const summary = await deps.summary.read(target);
@@ -182,18 +197,28 @@ export async function computeMonth(
       opening = last.closingCents;
       carried = carriedPartial(stored);
     }
+    storedClosings = stored.map((m) => ({ month: m.month, closingCents: m.closingCents }));
     version = summary.version;
   }
 
-  // NFR1.35: the three reads start before any of them ends.
-  const [incomes, inputs, shares] = await Promise.all([
+  // NFR1.35: the reads start before any of them ends; U6 adds the movements (NFR1.58), only
+  // with a balance to compute.
+  const noMovements: Result<{ month: MonthRef; investedCents: number; redeemedCents: number }[]> = {
+    ok: true,
+    value: [],
+  };
+  const [incomes, inputs, shares, movements] = await Promise.all([
     deps.income.getMonthlyIncomeTotals(from, target),
     deps.ledger.getMyShareInputs(from, target),
     deps.split.getMyShares(from, target),
+    startsBefore && deps.savings
+      ? deps.savings.getMonthlyMovements(from, target)
+      : Promise.resolve(noMovements),
   ]);
   if (!incomes.ok) return incomes;
   if (!inputs.ok) return inputs;
   if (!shares.ok) return shares;
+  if (!movements.ok) return movements;
 
   const inputsByMonth = groupByMonth<ShareInputV2>(inputs.value);
   const sharesByMonth = groupByMonth<MySplitShareV1>(shares.value);
@@ -220,6 +245,7 @@ export async function computeMonth(
   }
 
   let balance: MonthBalanceV1 | null = null;
+  let closings: MonthComputation["closings"] = [];
   if (startsBefore) {
     const balances = computeMonthBalances({
       startingWealthCents: opening,
@@ -227,9 +253,19 @@ export async function computeMonth(
       month: target,
       figures,
       carriedPartial: carried,
+      movements: new Map(
+        movements.value.map((m) => [
+          m.month,
+          { investedCents: m.investedCents, redeemedCents: m.redeemedCents },
+        ]),
+      ),
     });
     if (!balances.ok) throw new BalanceOverflow(target, idsOf(organizers));
     balance = balances.value.at(-1) ?? null;
+    closings = [
+      ...storedClosings,
+      ...balances.value.map((b) => ({ month: b.month, closingCents: b.closingCents })),
+    ];
     if (version !== null) {
       await storeMonths(deps, version, balances.value, sharesOfMonth, monthOf(now));
     }
@@ -240,6 +276,7 @@ export async function computeMonth(
     balance,
     organizers,
     myExpensesCents: figures.get(target)?.myExpensesCents ?? 0,
+    closings,
   });
 }
 

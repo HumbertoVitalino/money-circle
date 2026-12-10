@@ -71,6 +71,26 @@ describe("PersonBalanceCard", () => {
     expect(screen.getByTestId("balance-redeemed")).toHaveTextContent("+ Resgates");
   });
 
+  it("shows the total wealth only when given, in the current month (intent 261206, U6; BR2.3, F8)", () => {
+    const { unmount } = balance();
+    expect(screen.queryByTestId("balance-total-wealth")).not.toBeInTheDocument();
+    unmount();
+    render(
+      <PersonBalanceCard
+        data={{
+          state: "balance",
+          balance: FIGURES,
+          organizerNames: {},
+          totalWealthCents: 2_068_000,
+        }}
+      />,
+    );
+    expect(screen.getByTestId("balance-total-wealth")).toHaveTextContent(
+      "Patrimônio total (saldo + caixinhas)",
+    );
+    expect(screen.getByTestId("balance-total-wealth")).toHaveTextContent("R$ 20.680,00");
+  });
+
   it("negative: the minus sign, the word negativo and the highlight token (BR4.4)", () => {
     balance({ closingCents: -35_000 });
     const closing = screen.getByTestId("balance-closing");

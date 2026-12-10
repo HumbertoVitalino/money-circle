@@ -45,6 +45,8 @@ export type PersonBalanceData =
       balance: PersonBalanceFigures;
       /** The names of the organizers she still reads, for the "parcial" lines. */
       organizerNames: Readonly<Record<string, string>>;
+      /** Intent 261206, U6 (BR2.3, F8): only in the current month; the balance plus the boxes. */
+      totalWealthCents?: number;
     };
 
 export interface PersonBalanceCardProps {
@@ -60,6 +62,8 @@ export interface PersonBalanceCardProps {
 export const BALANCE_LOAD_FAILED = "Não foi possível carregar o saldo.";
 export const EMPTY_TEXT = "Informe seus rendimentos e seu patrimônio para ver o saldo do mês";
 export const WEALTH_TEXT = "Informe seu patrimônio para ver o saldo do mês";
+/** Intent 261206, U6 (BR2.3, F8). */
+export const TOTAL_WEALTH_TEXT = "Patrimônio total (saldo + caixinhas)";
 
 const CARD = "mt-6 rounded-lg bg-card-hero p-4 shadow-card";
 
@@ -205,6 +209,7 @@ export function PersonBalanceCard({
         <BalanceLines
           balance={data.balance}
           organizerNames={data.organizerNames}
+          totalWealthCents={data.totalWealthCents}
           incomeAction={incomeAction}
         />
       ) : null}
@@ -215,10 +220,12 @@ export function PersonBalanceCard({
 function BalanceLines({
   balance,
   organizerNames,
+  totalWealthCents,
   incomeAction,
 }: {
   balance: PersonBalanceFigures;
   organizerNames: Readonly<Record<string, string>>;
+  totalWealthCents?: number;
   incomeAction?: ReactNode;
 }) {
   const reasons = partialLines(balance.partial, organizerNames);
@@ -272,6 +279,13 @@ function BalanceLines({
           strong
           className="mt-1 border-t border-border pt-2"
         />
+        {totalWealthCents !== undefined ? (
+          <SignedLine
+            label={TOTAL_WEALTH_TEXT}
+            cents={totalWealthCents}
+            testId="balance-total-wealth"
+          />
+        ) : null}
       </dl>
       {incomeAction ? <div className="pt-3">{incomeAction}</div> : null}
     </>

@@ -1169,6 +1169,98 @@ export const invoiceTransfer = appSchema.table(
   ],
 );
 
+// --- Savings (intent 261206, U6) ----------------------------------------------------------
+//
+// The person's savings boxes and their investments and redemptions (FR14; entities.md of U6).
+// The Row Level Security, the column privileges, the 100-box limit trigger and the restricted
+// functions app.savings_invest, app.savings_redeem, app.delete_savings_movement and
+// app.delete_my_savings_on_account_deletion are in the hand-written part of the u6_savings
+// migration (security-design.md, NFR2.39 to NFR2.42). Amounts are integer cents (bigint).
+
+/** BR1.2, BR1.4, BR1.7: R$ 99.999.999,99, the largest box value and movement. */
+export const MAX_SAVINGS_CENTS = 9_999_999_999;
+export const SAVINGS_MOVEMENT_KINDS = ["invest", "redeem"] as const;
+
+/**
+ * SavingsBox (U6 entities.md; BR1.1, BR1.2, BR1.7, BR1.8; NFR2.39): a savings box of the person,
+ * with its current value. Archived, never deleted by the person; deleted only by the reaction to
+ * AccountDeleted, before the profile (the person reference does not cascade, ADR-018).
+ */
+export const savingsBox = appSchema.table(
+  "savings_box",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => userProfile.personId),
+    name: text("name").notNull(),
+    currentValueCents: bigint("current_value_cents", { mode: "number" }).notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // BR1.1: 1 to 40 characters, trimmed (NFR2.39, finding 1 of the NFR review).
+    check(
+      "savings_box_name_chk",
+      sql`${t.name} = btrim(${t.name}) and char_length(${t.name}) between 1 and 40`,
+    ),
+    check(
+      "savings_box_value_chk",
+      sql`${t.currentValueCents} between 0 and ${sql.raw(String(MAX_SAVINGS_CENTS))}`,
+    ),
+    // BR1.8: only a box with value zero is archived.
+    check("savings_box_archive_chk", sql`${t.archivedAt} is null or ${t.currentValueCents} = 0`),
+    // BR1.1 (Q6): the name does not repeat among her boxes not archived, ignoring the case.
+    uniqueIndex("savings_box_name_uidx")
+      .on(t.personId, sql`lower(${t.name})`)
+      .where(sql`${t.archivedAt} is null`),
+    index("savings_box_person_idx").on(t.personId),
+  ],
+);
+
+/**
+ * SavingsMovement (U6 entities.md; BR1.4, BR1.6, BR1.9 to BR1.11; NFR2.40): an investment or a
+ * redemption, with the month whose balance it changes. Written and deleted only by the restricted
+ * functions, which change the box and invalidate the balance in the same command (BR2.2). The key
+ * repeats the first answer (BR1.11); it dies with the movement.
+ */
+export const savingsMovement = appSchema.table(
+  "savings_movement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    boxId: uuid("box_id")
+      .notNull()
+      .references(() => savingsBox.id),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => userProfile.personId),
+    kind: text("kind", { enum: SAVINGS_MOVEMENT_KINDS }).notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    occurredOn: date("occurred_on", { mode: "string" }).notNull(),
+    month: date("month", { mode: "string" }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("savings_movement_kind_chk", sql`${t.kind} in ('invest', 'redeem')`),
+    check(
+      "savings_movement_amount_chk",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_SAVINGS_CENTS))}`,
+    ),
+    check("savings_movement_key_chk", sql`char_length(${t.idempotencyKey}) between 1 and 100`),
+    check(
+      "savings_movement_month_chk",
+      sql`${t.month} = date_trunc('month', ${t.occurredOn})::date`,
+    ),
+    uniqueIndex("savings_movement_key_uidx").on(t.personId, t.idempotencyKey),
+    // NFR1.58: the sum by month of the person.
+    index("savings_movement_month_idx").on(t.personId, t.month),
+    // NFR1.64: the history of a box, by (occurred_on, id) descending.
+    index("savings_movement_box_idx").on(t.boxId, t.occurredOn.desc(), t.id.desc()),
+  ],
+);
+
 // --- IncomeSplit (U6) --------------------------------------------------------------------
 //
 // The Row Level Security, the column privileges and the restricted functions (app.month_split,
