@@ -1,6 +1,6 @@
 # Pilha de tecnologia
 
-Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` fixa as resolvidas).
+Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` fixa as resolvidas). Conferidas de novo em 2026-12-09 no commit `5a798c4` (intenção 261209-usability-quick-wins): nenhuma dependência mudou desde a base anterior.
 
 ## Linguagens e runtime
 
@@ -16,7 +16,7 @@ Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` 
 
 | Biblioteca | Versão | Uso |
 | --- | --- | --- |
-| next | ^16.4.6 | App Router, Server Components, Server Actions, `proxy` (antigo `middleware`), cabeçalhos de segurança em `next.config.ts` |
+| next | ^16.4.6 | App Router, Server Components, Server Actions, `proxy` (antigo `middleware`), cabeçalhos de segurança em `next.config.ts`; `next/dynamic` para carregar o `QuickAdd` depois da primeira pintura |
 | react, react-dom | ^19.3.1 | interface |
 | drizzle-orm | ^0.45.4 | schema tipado do schema `app`, consultas, transações (`drizzle-orm/postgres-js`, `authUsers` de `drizzle-orm/supabase`) |
 | postgres (postgres.js) | ^4.1.1 | pool de 1 conexão por instância, `prepare: false`, `max_pipeline: 1`, pooler em modo transação |
@@ -26,7 +26,7 @@ Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` 
 | nodemailer | ^10.6.1 | envio de convites por SMTP |
 | tailwindcss, @tailwindcss/postcss | ^4.3.5 | estilos |
 | tw-animate-css | ^1.4.0 | animações |
-| radix-ui | ^1.8.1 | diálogos e primitivas acessíveis |
+| radix-ui | ^1.8.1 | diálogos e primitivas acessíveis (`Dialog`, `AlertDialog`, `Collapsible`) |
 | lucide-react | ^1.83.0 | ícones |
 | class-variance-authority | ^0.7.1 | variantes de componentes |
 | cn | ^0.5.2 | junção de classes (reexportado em `src/lib/utils.ts`) |
@@ -51,16 +51,20 @@ Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` 
 
 A identidade visual atual é a do protótipo `design-system/Orçabeto/` (verde esmeralda, dourado e marfim). A paleta "Grafite e coral" pedida na intenção 261209 não existe em nenhum arquivo do repositório.
 
+Nota posterior de 2026-12-09 (intenção 261209-usability-quick-wins, leitura superficial no commit `5a798c4`): a paleta "Grafite e coral" já está em `src/ui-kit/tokens.css` (`--graphite-*`, `--coral-*`), com os mesmos nomes semânticos (`--primary` é o grafite; `--gold` e `--gold-ink` são o coral; `--gold-500` aponta para `--coral-400`), e há `src/ui-kit/tokens.test.ts`. O `BrandLockup` usa `--ink-900`, `--gold-500` e `--ivory-100`. A tabela abaixo descreve o estado anterior e não foi revarrida.
+
 | Camada | Onde | O que tem |
 | --- | --- | --- |
 | Cores de marca | `src/ui-kit/tokens.css`, `:root` | `--emerald-900/700/400/100`, `--gold-500/300`, `--ivory-100`, `--ink-900` |
 | Tokens semânticos, claro | `src/ui-kit/tokens.css`, `:root` | `--background` `#f8f5ee`, `--foreground` `#0e1f1a`, `--card`, `--popover`, `--primary` `#0f5a47`, `--primary-foreground`, `--secondary`, `--muted`, `--muted-foreground`, `--accent` `#e4eee8`, `--accent-foreground`, `--destructive`, `--border`, `--input`, `--ring` (= `--primary`), `--gold`, `--gold-ink`, `--income`, `--expense`, `--chart-1..5`, `--shadow-card`; espaços e raios |
 | Tokens semânticos, escuro | `src/ui-kit/tokens.css`, duas vezes: `@media (prefers-color-scheme: dark) { :root:not(.light) }` e `:root.dark` | os mesmos nomes com `--primary` `#4cc29a`, `--background` `#0a1512` etc.; os dois blocos precisam ficar iguais |
-| Ponte com o Tailwind | `src/app/globals.css` | `@import` de `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css` e dos tokens; `@custom-variant dark` (classe `.dark` ou preferência do aparelho sem `.light`); `@theme inline` com `--color-*`, fontes (`--font-sans` Inter, `--font-display` Fraunces), raios e sombra |
+| Ponte com o Tailwind | `src/app/globals.css` | `@import` de `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css` e dos tokens; `@custom-variant dark` (classe `.dark` ou preferência do aparelho sem `.light`); `@theme inline` com `--color-*`, fontes (`--font-sans` Inter, `--font-display` Fraunces), raios e sombra; desde a intenção 261209-homologation-quick-wins, a utilidade `sheet-fit` |
 | Tema do aparelho | `src/app/layout.tsx`, `src/account/domain/theme.ts` | cookie `theme` (`automatic`, `light`, `dark`) vira a classe de `<html>`; `viewport.themeColor` com `#f8f5ee` e `#0a1512` fixos |
 | Fontes | `src/app/layout.tsx` | `next/font/google`: Fraunces (500, 600) e Inter, baixadas no build e servidas pela aplicação (NFR7.3) |
 
 Uso nos componentes: quase tudo usa as classes semânticas (`text-destructive` 34 vezes, `bg-accent` 33, `text-primary` 27, `text-accent-foreground` 13, `bg-primary` 6, `border-primary` 4) e `var(--chart-N)` nas barras. Exceções que leem cores de marca diretamente: `AppShell.tsx` (`BrandLockup`: disco `--primary`, aro e cedilha `--gold-500`), `Button.tsx` (variante `gold`: `--gold-500`, `--ink-900`, `--gold-300`) e `PersonBalanceCard.tsx` (`text-gold-ink` para saldo negativo). `--income` não é mais usado por nenhum componente desde que os organizadores ficaram só com gastos. Fora das pastas varridas, com verde fixo: `src/organizers/infrastructure/invitation-mailer.ts` (HTML do convite) e `supabase/templates/confirmation.html`, `recovery.html`.
+
+Nas telas lidas a fundo em 2026-12-09, os valores usam `formatBRL` e `formatSignedBRL` do SharedKernel (sinal de menos U+2212 para o que conta, sem sinal para o que não conta), e o botão principal do registro e o (+) usam a variante `cta` do `Button`.
 
 ## Infraestrutura e serviços
 

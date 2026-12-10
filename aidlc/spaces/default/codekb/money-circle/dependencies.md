@@ -37,14 +37,17 @@ flowchart LR
   Server --> Overview["monthly-overview"]
   Server --> PB["personal-balance"]
   Server --> PI["personal-income"]
+  Server --> Cards["cards"]
   PB --> Ledger
   PB --> IncomeSplit
   PB --> PI
   PB --> Organizers
   UiKit -.->|so domain e contracts| Ledger
+  UiKit -.->|so domain e contracts| Cards
   Ledger --> Organizers
   Ledger --> Categories
-  Ledger --> Account
+  Ledger --> Cards
+  Cards -.->|regra do fechamento| Ledger
   Categories --> Organizers
   IncomeSplit --> Organizers
   IncomeSplit --> Ledger
@@ -57,12 +60,13 @@ flowchart LR
   Categories --> Platform
   Ledger --> Platform
   IncomeSplit --> Platform
+  Cards --> Platform
   Platform --> SK["shared-kernel"]
   App --> UiKit["ui-kit"]
   UiKit --> SK
 ```
 
-Texto alternativo: `src/app` chama a composição `_server`, que monta Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview. Ledger depende das portas de Organizers, Categories e Account; Categories depende de Organizers; IncomeSplit depende de Organizers e Ledger; MonthlyOverview depende de Ledger, Categories e Organizers; Organizers usa a contagem de lançamentos do Ledger. Todos usam Platform, que usa o SharedKernel; a UI usa o UiKit. Desde a intenção 261206, a composição também monta PersonalBalance e PersonalIncome; o PersonalBalance usa as portas do Ledger, do IncomeSplit, do PersonalIncome e do Organizers. O UiKit importa, além do SharedKernel, só funções puras e tipos de outros módulos (linha pontilhada): `@/ledger/domain` (5 importações, por exemplo `ownership` no `QuickAdd`), `@/income-split/domain` (3), `@/account/legal` e `@/account/domain`, `@/personal-income/contracts` e `@/organizers/domain`; a Início importa `installment-rules` para a prévia das parcelas.
+Texto alternativo: `src/app` chama a composição `_server`, que monta Account, Organizers, Categories, Ledger, IncomeSplit e MonthlyOverview. Ledger depende das portas de Organizers, Categories e Account; Categories depende de Organizers; IncomeSplit depende de Organizers e Ledger; MonthlyOverview depende de Ledger, Categories e Organizers; Organizers usa a contagem de lançamentos do Ledger. Todos usam Platform, que usa o SharedKernel; a UI usa o UiKit. Desde a intenção 261206, a composição também monta PersonalBalance e PersonalIncome; o PersonalBalance usa as portas do Ledger, do IncomeSplit, do PersonalIncome e do Organizers. O UiKit importa, além do SharedKernel, só funções puras e tipos de outros módulos (linha pontilhada): `@/ledger/domain` (5 importações, por exemplo `ownership` no `QuickAdd`), `@/income-split/domain` (3), `@/account/legal` e `@/account/domain`, `@/personal-income/contracts` e `@/organizers/domain`; a Início importa `installment-rules` para a prévia das parcelas. Desde a U5 de 261206 (verificado em 2026-12-09): a composição monta o Cards; o Ledger pede a ele o dia de fechamento (em vez do Account); o Cards importa `firstInstallmentMonth` do domínio do Ledger (linha pontilhada, só função pura); o UiKit importa `@/cards/domain/invoice-month` no `QuickAdd` (prévia "Entra na fatura de [mês]") e os tipos de `@/cards/contracts/cards-port.v1` no `CardList` e no `InvoiceSummary`.
 
 Regras de dependência observadas:
 
@@ -70,8 +74,9 @@ Regras de dependência observadas:
 - `src/platform/events/registry.ts` é o único ponto que importa reações (`on-*.ts`) e repositórios de vários módulos, para montar as assinaturas.
 - `src/app/_server/income-split-deps.ts` importa `Services` só como tipo, para que as composições de U6 e da Início não se importem em tempo de execução; `src/app/_server/personal-balance-deps.ts` segue a mesma regra para as portas do saldo da pessoa (U4 de 261206).
 - A regra "nunca mês futuro" não tem dono único: está no MonthlyOverview (`resolveMonth`), no UiKit (`MonthNav`), no PersonalBalance (`checkPanelMonth`, `checkBalanceMonth`), no IncomeSplit (`income.futureMonth`), na camada web (`panelMonthOf`, `entriesMonthOf`) e no banco (`app.ensure_series_month` só garante até 12 meses à frente). Quem mudar o limite toca esses donos; ver `architecture.md`, Interação 8.
+- A regra "em que mês um gasto conta" (2026-12-09) também tem vários donos: o domínio do Cards (`invoiceMonth`, `countingMonth`), o domínio do Ledger (`firstInstallmentMonth`, de que o Cards depende), o banco (`app.invoice_month`, o gatilho `app.transaction_card_guard` e a coluna `counting_month`, que os leitores de mês usam), e a "fatura atual" de `app.my_cards` (mês do calendário). A tela que registra não recebe nenhum desses meses (`toItems`); ver `architecture.md`, Interação 9.
 - A única leitura cruzada de tabelas é feita pelas políticas RLS e pelas funções restritas no banco (por exemplo, `app.is_active_member` lê `membership`; `app.month_split` lê `membership`, `monthly_income`, `income_sharing_settings` e, por `private.split_expense_total`, `transaction`). Nota de 2026-12-09: `monthly_income` não existe mais no schema Drizzle (`src/platform/db/schema.ts`); a renda veio para `income_source`, `income_source_amount`, `income_source_adjustment` e `income_one_off` (PersonalIncome), e o saldo da pessoa usa `starting_wealth` e `balance_month_*`. As funções SQL e as chaves estrangeiras abaixo não foram revarridas.
-- Não há dependência circular entre módulos de domínio em tempo de execução: Organizers ↔ Ledger se resolve porque Organizers recebe só `countOrganizerTransactions` por injeção e Ledger recebe `OrganizersPortV1` por injeção.
+- Não há dependência circular entre módulos de domínio em tempo de execução: Organizers ↔ Ledger se resolve porque Organizers recebe só `countOrganizerTransactions` por injeção e Ledger recebe `OrganizersPortV1` por injeção. Cards ↔ Ledger: o Cards importa só uma função pura do domínio do Ledger, e o Ledger recebe o dia de fechamento por injeção.
 
 ## Dependências de dados (chaves estrangeiras relevantes)
 
@@ -92,8 +97,10 @@ Regras de dependência observadas:
 
 As chaves de categoria em `transaction`, `recurring_series` e `installment_purchase` são `deferrable initially immediate`, para que a limpeza de `OrganizerDeleted` apague as categorias antes dos lançamentos.
 
+Acrescentado pela U5 de 261206 (visto por cima em 2026-12-09, sem conferir cada chave): `transaction.card_id` (com `closing_day_used`, `invoice_month` e `counting_month`, índice `transaction_card_month_idx` e `transaction_counting_month_list_idx`), `card_share` (dona e convidado), `invoice_payment` e `invoice_transfer` por `(card_id, invoice_month)`.
+
 ## Ordem exigida entre reações (contrato de eventos)
 
 - `OrganizerDeleted`: Categories (U2) → Ledger (U4) → IncomeSplit (U6), publicado enquanto quem chama ainda é dono ativo e **antes** de apagar vínculos e organizador (as rendas e cotas congeladas apontam para os vínculos).
 - `AccountDeleted`: Organizers (U3) → cartões ("Ledger (U4)"); Organizers marca `app.account_deleting = on` na transação, o que libera `delete_sole_organizer_on_account_deletion`, o esvaziamento de `installment_purchase.card_id` e `delete_my_account`.
-- `MembershipEnded`: só IncomeSplit (U6), na mesma transação em que `app.end_membership` encerrou o vínculo (`ended_at = now()`).
+- `MembershipEnded`: só IncomeSplit (U6), na mesma transação em que `app.end_membership` encerrou o vínculo (`ended_at = now()`). Nota de 2026-12-09: desde a U5 o Cards também assina `MembershipEnded` e `AccountDeleted`; a ordem entre assinantes não foi revarrida.
