@@ -61,7 +61,7 @@ export const BALANCE_LOAD_FAILED = "Não foi possível carregar o saldo.";
 export const EMPTY_TEXT = "Informe seus rendimentos e seu patrimônio para ver o saldo do mês";
 export const WEALTH_TEXT = "Informe seu patrimônio para ver o saldo do mês";
 
-const CARD = "mt-6 rounded-lg bg-card p-4 shadow-card";
+const CARD = "mt-6 rounded-lg bg-card-hero p-4 shadow-card";
 
 function Line({
   label,

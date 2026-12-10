@@ -87,11 +87,11 @@ export function buildInvitationMessage(email: InvitationEmail, from: string): Ma
   ].join("\n");
   const html = `<!doctype html>
 <html lang="pt-BR">
-  <body style="margin:0;padding:24px;background:#f8f5ee;color:#0e1f1a;font-family:Inter,Segoe UI,Arial,sans-serif">
+  <body style="margin:0;padding:24px;background:#f5f4f2;color:#1c1c1e;font-family:Inter,Segoe UI,Arial,sans-serif">
     <h1 style="font-family:Georgia,serif;font-size:24px;font-weight:600;margin:0 0 16px">${escapeHtml(inviter)} convidou você para ${escapeHtml(email.organizerName)}</h1>
     <p style="font-size:15px;line-height:22px;margin:0 0 24px">Organizem o dinheiro juntos no Orçabeto.</p>
-    <p style="margin:0 0 24px"><a href="${escapeHtml(email.link)}" style="display:inline-block;background:#0f5a47;color:#f8f5ee;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Aceitar convite</a></p>
-    <p style="font-size:12px;line-height:16px;color:#56615c;margin:0">O convite vale por 7 dias. Se você não esperava este email, ignore-o.</p>
+    <p style="margin:0 0 24px"><a href="${escapeHtml(email.link)}" style="display:inline-block;background:#c2492a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Aceitar convite</a></p>
+    <p style="font-size:12px;line-height:16px;color:#5f5e5b;margin:0">O convite vale por 7 dias. Se você não esperava este email, ignore-o.</p>
   </body>
 </html>`;
   return { from: { name: "Orçabeto", address: from }, to: email.to, subject, text, html };
