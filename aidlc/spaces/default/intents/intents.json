@@ -21,5 +21,13 @@
     "dirName": "261209-homologation-quick-wins",
     "scope": "express",
     "status": "in-flight"
+  },
+  {
+    "uuid": "01a25d36-2331-71cc-b4c9-9e9ab0dd596f",
+    "slug": "usability-quick-wins",
+    "dirName": "261209-usability-quick-wins",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "9e3f26a3"
   }
 ]

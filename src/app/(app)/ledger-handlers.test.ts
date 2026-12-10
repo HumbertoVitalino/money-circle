@@ -7,13 +7,16 @@ import {
   editPurchaseFor,
   editTransactionFor,
   endRecurringFor,
+  loadPanelRecordFor,
   loadRecordOptionsFor,
+  panelRecordWith,
   undoTransactionFor,
 } from "@/app/_server/ledger-use-cases";
 import { recordTransactionFor } from "@/app/_server/use-cases";
 import { createMemoryCookieJar } from "@/platform/auth/cookies";
 import { SessionRevokedError } from "@/platform/db/errors";
 import { fail, ok } from "@/shared-kernel/result";
+import { addCard, ANA, createLedgerWorld } from "@/testing/ledger-harness";
 import { handleRecordTransaction } from "./app-handlers";
 import {
   handleChangeOwnership,
@@ -27,9 +30,10 @@ import {
   handleRecordOptions,
   handleRefuseExpense,
   handleUndoTransaction,
+  panelRecordContext,
 } from "./ledger-handlers";
 
-vi.mock("@/app/_server/ledger-use-cases", () => ({
+vi.mock("@/app/_server/ledger-use-cases", async (importOriginal) => ({
   answerConfirmationFor: vi.fn(),
   changeOwnershipFor: vi.fn(),
   decideRefusedFor: vi.fn(),
@@ -37,8 +41,12 @@ vi.mock("@/app/_server/ledger-use-cases", () => ({
   editPurchaseFor: vi.fn(),
   editTransactionFor: vi.fn(),
   endRecurringFor: vi.fn(),
+  loadPanelRecordFor: vi.fn(),
   loadRecordOptionsFor: vi.fn(),
   undoTransactionFor: vi.fn(),
+  // Work 261209-usability-quick-wins (FR3): the real reading over the in-memory ports.
+  panelRecordWith: (await importOriginal<typeof import("@/app/_server/ledger-use-cases")>())
+    .panelRecordWith,
 }));
 vi.mock("@/app/_server/use-cases", () => ({ recordTransactionFor: vi.fn() }));
 vi.mock("@/platform/db/server-call", () => ({ withServerCall: vi.fn(async () => {}) }));
@@ -159,6 +167,7 @@ afterEach(() => {
     deleteTransactionFor,
     endRecurringFor,
     loadRecordOptionsFor,
+    loadPanelRecordFor,
     changeOwnershipFor,
     answerConfirmationFor,
     decideRefusedFor,
@@ -275,6 +284,89 @@ describe("ledger handler results", () => {
       kind: "validation",
     });
     expect(JSON.parse(lines[0]!)).toMatchObject({ route: "action:recordOptions" });
+  });
+});
+
+// Work 261209-usability-quick-wins (FR3.1, FR3.2, NFR3): the context of the (+) of the panel.
+describe("panel record context", () => {
+  async function anaWorld() {
+    const w = await createLedgerWorld();
+    const ana = w.depsFor(ANA);
+    const nubank = await addCard(w, ANA, { name: "Nubank", closingDay: 5 });
+    const inter = await addCard(w, ANA, { name: "Inter", closingDay: 20 });
+    const archived = await ana.cards.archiveCard(inter);
+    if (!archived.ok) throw new Error("setup failed: archive");
+    return { w, ana, nubank };
+  }
+
+  it("reads the organizers, the Pessoal and only the active cards through the ports", async () => {
+    const { w, ana, nubank } = await anaWorld();
+    const context = await panelRecordWith({ organizers: ana.organizers, cards: ana.cards });
+    expect(context.ok).toBe(true);
+    if (!context.ok) return;
+    expect(context.value.personalOrganizerId).toBe(w.pessoal);
+    expect(context.value.organizers.map((o) => o.organizerId).sort()).toEqual(
+      [w.pessoal, w.casa].sort(),
+    );
+    expect(context.value.cards.map((card) => [card.cardId, card.name])).toEqual([
+      [nubank, "Nubank"],
+    ]);
+  });
+
+  it("passes a failure of the organizers on without reading the cards", async () => {
+    const listMyCards = vi.fn();
+    const context = await panelRecordWith({
+      organizers: { listMyOrganizers: async () => fail("FORBIDDEN", "organizer.forbidden") },
+      cards: { listMyCards },
+    });
+    expect(context).toMatchObject({ ok: false });
+    expect(listMyCards).not.toHaveBeenCalled();
+  });
+
+  it("answers NOT_FOUND without a Pessoal", async () => {
+    const context = await panelRecordWith({
+      organizers: { listMyOrganizers: async () => ok([]) },
+      cards: { listMyCards: async () => ok([]) },
+    });
+    expect(context).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+
+  it("returns the organizers and the active cards to the signed-in person, logging only the code", async () => {
+    const { w, ana } = await anaWorld();
+    vi.mocked(loadPanelRecordFor).mockImplementation(() =>
+      panelRecordWith({ organizers: ana.organizers, cards: ana.cards }),
+    );
+    const result = await panelRecordContext(deps());
+    expect(result).toMatchObject({ ok: true, value: { personalOrganizerId: w.pessoal } });
+    expect(result.ok && result.value.cards.map((card) => card.name)).toEqual(["Nubank"]);
+    expect(loadPanelRecordFor).toHaveBeenCalledWith(identity);
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      route: "action:panelRecordContext",
+      outcome: "ok",
+    });
+    expect(lines.join("")).not.toContain(w.pessoal);
+  });
+
+  it("refuses a missing session and another origin before reading anything", async () => {
+    expect(await panelRecordContext(deps({ signedOut: true }))).toMatchObject({
+      ok: false,
+      kind: "unauthenticated",
+      message: "Sua sessão terminou. Entre de novo.",
+    });
+    expect(await panelRecordContext(deps({ origin: "https://evil.example" }))).toMatchObject({
+      ok: false,
+      kind: "forbidden",
+    });
+    expect(loadPanelRecordFor).not.toHaveBeenCalled();
+  });
+
+  it("answers an unexpected failure with the correlation code", async () => {
+    vi.mocked(loadPanelRecordFor).mockRejectedValue(new Error("boom"));
+    expect(await panelRecordContext(deps())).toMatchObject({
+      ok: false,
+      kind: "unexpected",
+      correlationId: CORRELATION,
+    });
   });
 });
 

@@ -3,7 +3,8 @@
 // "Gastos de [mês]" (intent 261206, U4; R6, F7, BR5.4, BR5.5): every expense of the month with
 // what counts for the person, filtered by organizer and by category (joined by name, BR5.3). The
 // filters change the list and the footer, which says the filter applied ("Minha parte em Casa:
-// R$ 1.720,00"). The lines come 50 at a time, most recent first.
+// R$ 1.720,00"). The lines come 50 at a time, most recent first. Work 261209-usability-quick-wins
+// (FR2.4): the sticky footer stays above the bottom navigation bar (`--bottom-nav-offset`).
 import { useMemo, useState } from "react";
 import type { ExpenseLineView } from "@/app/_server/personal-balance-use-cases";
 import { categoryKey } from "@/personal-balance/domain/category-key";
@@ -180,7 +181,7 @@ export function MonthExpensesScreen({
 
       <footer
         data-testid="month-lines-footer"
-        className="sticky bottom-0 mt-6 flex items-baseline justify-between gap-4 rounded-lg bg-card p-4 shadow-card"
+        className="sticky bottom-[var(--bottom-nav-offset,0px)] mt-6 flex items-baseline justify-between gap-4 rounded-lg bg-card p-4 shadow-card"
       >
         <span className="text-sm text-muted-foreground">
           {footerLabel(organizerName, category || null)}

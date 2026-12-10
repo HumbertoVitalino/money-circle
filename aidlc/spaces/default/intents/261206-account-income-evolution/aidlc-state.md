@@ -125,6 +125,15 @@
 
 
 
+
+
+
+- **Active Unit**: u6-savings
+
+- **Unit Stage**: functional-design
+
+- **Unit State**: in-progress
+
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
 
@@ -185,7 +194,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-09T02:44:57Z
+- **Last Updated**: 2026-12-09T22:39:20Z
 
 - **Construction Autonomy Mode**: autonomous
 

@@ -4,7 +4,7 @@
 
 O money-circle (nome do produto: **Orçabeto**) é um organizador financeiro pessoal e de casal que torna registrar um gasto tão simples quanto anotar um lembrete. Cada pessoa tem um espaço pessoal ("Pessoal") e pode criar organizadores compartilhados, convidar outras pessoas por email e controlar o dinheiro em conjunto. A interface é em português do Brasil, os valores são em reais (BRL) e os dados dos usuários ficam no Brasil (Supabase em `sa-east-1`, funções da Vercel em `gru1`).
 
-A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em homologação desde 2026-12-05; a intenção 261206-account-income-evolution acrescentou as unidades U1 a U4 da fatia 1 ("Núcleo"), integradas em `develop` (commit `03d7278`). A produção ainda depende dos passos listados em `docs/operacao/ambientes.md`, seção 8.
+A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em homologação desde 2026-12-05; a intenção 261206-account-income-evolution acrescentou as unidades U1 a U4 da fatia 1 ("Núcleo"), integradas em `develop` (commit `03d7278`), e a U5 da fatia 2 (cartões compartilhados, fatura, pagamento e repasse; PR #11, presente no commit `5a798c4`). A intenção 261209-homologation-quick-wins (paleta "Grafite e coral", folhas acima do teclado, meses futuros na Início e no Resumo, valor da parcela) também está no código desse commit. A produção ainda depende dos passos listados em `docs/operacao/ambientes.md`, seção 8.
 
 ## Conceitos do domínio
 
@@ -18,7 +18,8 @@ A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em
 | Lançamento | Gasto ou entrada de um organizador, em centavos inteiros, com data, categoria, descrição opcional e autor (o vínculo de quem registrou). |
 | Série recorrente | Lançamento repetido todo mês no mesmo dia; as ocorrências são escritas pelo banco quando o mês é aberto ("garantir o mês"). |
 | Compra parcelada | Gasto no cartão em 2 a 24 parcelas; o mês da primeira parcela depende do dia de fechamento do cartão. |
-| Cartão | Cartão de crédito **da pessoa** (só ela o vê), com nome e dia de fechamento. Serve apenas para decidir o mês das parcelas; não existe fatura, vencimento, pagamento ou repasse. |
+| Cartão | Cartão de crédito **da pessoa**, com nome e dia de fechamento. Desde a U5 de 261206 (módulo `src/cards/`), pode ser compartilhado com um convidado e tem **fatura por mês**, situação (`open`, `partially-paid`, `paid`), pagamentos da dona e repasses do convidado. Atualizado em 2026-12-09 (intenção 261209-usability-quick-wins); a versão anterior desta linha dizia que não existia fatura. |
+| Mês da fatura e mês em que o gasto conta | Um gasto no cartão entra na fatura do mês da compra até o dia de fechamento, e na do mês seguinte depois dele (`app.invoice_month`, `invoiceMonth`). Todo leitor de mês conta esse gasto no **mês da fatura** (`transaction.counting_month`); sem cartão, no mês da data. Ver `architecture.md`, Interação 9. |
 | Marca de divisão | Em gasto de organizador compartilhado: `split` ("dividida", padrão) ou `individual`. Entradas e o Pessoal não têm marca. |
 | Renda mensal | Renda de **um vínculo** em **um organizador compartilhado** e **um mês** (`app.monthly_income`), informada à parte, só para a Divisão. Não é um lançamento. |
 | Preferência de renda | Consentimento e visibilidade (`proportion`, padrão, ou `amount`) de um vínculo (`app.income_sharing_settings`). |
@@ -45,7 +46,7 @@ A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em
 - O CSV de exportação nunca leva dados de renda (FR9.1).
 - Eventos de domínio carregam só identificadores, nunca nome, email ou valor.
 
-## Evolução da intenção 261206-account-income-evolution (U1 a U4, já no código)
+## Evolução da intenção 261206-account-income-evolution (U1 a U5, já no código)
 
 Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.md`). Onde a tabela "Conceitos do domínio" acima fala em lançamento de entrada, renda por vínculo, marca `split`/`individual` e saldo "entradas menos gastos", vale o que segue:
 
@@ -53,19 +54,32 @@ Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.m
 - **U2, ajustes do mês**: entradas do mês, ajustes por fonte e entradas avulsas na tela de Rendimentos (`MonthIncomeDialog`, `OneOffIncomeForm`).
 - **U3, "De quem é"**: a marca `split`/`individual` deu lugar a `ownership` (`split` "Dividida", `author` "Só de quem lançou", `member` "Só de [nome]", com confirmação `pending`/`confirmed`/`refused` decidida pelo banco), escolhida em `OwnershipChoice` dentro de "Mais opções"; Pendências decide os gastos recusados ou pendentes.
 - **U4, saldo da pessoa e painel**: patrimônio inicial (`StartingWealthForm`), saldo do mês da pessoa (`src/personal-balance/`), Painel (`/painel`) com blocos por organizador e categoria, "Gastos do mês" (`/painel/gastos`), Pendências (`/pendencias`) e boas-vindas (`/boas-vindas`). O topo de cada organizador mostra "Saídas do mês" e "Minha parte".
+- **U5, cartões compartilhados** (verificado em 2026-12-09, intenção 261209-usability-quick-wins): tela `/cartoes` (seus cartões com "(seu)", os compartilhados com você com "(de [nome])", convites recebidos, arquivados), fatura `/cartoes/[cardId]/fatura?mes=` com total, situação, "Pago", "Falta pagar" e, com compartilhamento, parte do convidado, repasse e "Falta repassar"; bloco "Cartões" no Painel; escolha do cartão em qualquer gasto do registro rápido (começa em "Sem cartão") com a prévia "Entra na fatura de [mês]". `/perfil/cartoes` redireciona para `/cartoes`.
 
-## Contexto para a intenção 261209-homologation-quick-wins
+## Contexto para a intenção 261209-usability-quick-wins
 
-Pedido da pessoa: ajustes rápidos de homologação numa entrega curta. Cada achado está registrado uma vez, no artefato indicado:
+Pedido da pessoa: um pacote rápido de usabilidade nas telas existentes, achado num passeio pelo produto. Cada achado está registrado uma vez, no artefato indicado:
 
-1. **Nova identidade visual "Grafite e coral"** (temas claro e escuro, no lugar do verde): a paleta não existe em nenhum arquivo do repositório; o verde está nos tokens de `src/ui-kit/tokens.css` e em poucas exceções cruas. Ver `technology-stack.md` (Tokens e temas) e `code-quality-assessment.md` (Riscos para a intenção 261209).
+1. **Compra parcelada que "some"**: o gasto no cartão conta no mês da fatura; o registro termina com o toast genérico "Gasto registrado.", a lista só recebe o item novo se a data for do mês mostrado, a linha do cartão mostra a fatura do mês do calendário (não a fatura aberta) e o Painel não vai a meses futuros. Ver `architecture.md` (Interação 9) e `code-quality-assessment.md` (Riscos para a intenção 261209-usability-quick-wins).
+3. **Painel sem "+"**: o registro rápido só existe na Início, preso ao organizador atual. Ver `architecture.md` (Interação 10) e `code-structure.md` (Arquivos centrais para a intenção 261209-usability-quick-wins).
+4. **Navegação que some**: não há navegação comum; cada tela monta a sua volta, e `/cartoes` não tem nenhuma. Ver `architecture.md` (Interação 11) e `component-inventory.md` (Web App).
+5. **Boas-vindas com texto de migração**: "Bem-vindo ao novo Orçabeto" e "Agora sua renda e seu patrimônio ficam no seu perfil…" aparecem também para quem acabou de criar a conta. Ver `component-inventory.md` (Web App).
+6. **"Registrar" desativado sem motivo**: falta categoria e nenhum texto diz isso. Ver `component-inventory.md` (UiKit).
+7. **Cartão escondido**: a escolha do cartão fica em "Mais opções", fechado, com "Sem cartão" de início. Ver `component-inventory.md` (UiKit).
+9. **"R$ 0,00" no gasto aguardando confirmação**: a linha do Painel mostra o que conta para a pessoa, que é zero enquanto o gasto não é confirmado. Ver `architecture.md` (Interação 12).
+
+## Contexto para a intenção 261209-homologation-quick-wins (histórico)
+
+Pedido da pessoa: ajustes rápidos de homologação numa entrega curta. Nota de 2026-12-09 (intenção 261209-usability-quick-wins, só percorrido): os quatro pedidos estão no código do commit `5a798c4` (paleta "Grafite e coral" em `tokens.css`, `interactiveWidget: "resizes-content"` e a utilidade `sheet-fit`, `lastMonth` no `MonthNav` da Início e do Resumo, "Valor total | Valor da parcela"). Cada achado está registrado uma vez, no artefato indicado:
+
+1. **Nova identidade visual "Grafite e coral"** (temas claro e escuro, no lugar do verde): a paleta não existe em nenhum arquivo do repositório; o verde está nos tokens de `src/ui-kit/tokens.css` e em poucas exceções cruas. Ver `technology-stack.md` (Tokens e temas) e `code-quality-assessment.md` (Riscos para a intenção 261209-homologation-quick-wins).
 2. **Campos de modais escondidos pelo teclado do celular**: todas as folhas inferiores com campos usam o mesmo posicionamento fixo, sem tratamento de teclado virtual. Ver `architecture.md` (Interação 7) e `component-inventory.md` (UiKit).
 3. **Navegar para meses futuros até o mês da última parcela ou lançamento**: hoje toda tela para no mês atual (`resolveMonth`, `MonthNav` e mais cinco regras próprias). Ver `architecture.md` (Interação 8) e `api-documentation.md` (seção 3).
 4. **Compra parcelada informando o valor da parcela ou o total**: hoje só o total é digitado e guardado. Ver `architecture.md` (Interação 1) e `api-documentation.md` (seção 1).
 
 ## Lacunas registradas antes da intenção 261206-account-income-evolution (histórico)
 
-A intenção leva renda, patrimônio, saldo, investimentos e VR/VA para o nível da pessoa, cria um painel geral, cartões compartilhados com pagamento de fatura e repasse, e "de quem é o gasto" (dividido, só meu, só da outra pessoa, com confirmação). No código daquele momento (commit `51408f3`; renda por pessoa, patrimônio inicial e saldo, painel e "de quem é" foram tratados pelas U1 a U4 acima; investimentos, VR/VA, fatura e cartão compartilhado ficam para as próximas fatias, conforme o comentário de `src/app/(app)/painel/page.tsx`):
+A intenção leva renda, patrimônio, saldo, investimentos e VR/VA para o nível da pessoa, cria um painel geral, cartões compartilhados com pagamento de fatura e repasse, e "de quem é o gasto" (dividido, só meu, só da outra pessoa, com confirmação). No código daquele momento (commit `51408f3`; renda por pessoa, patrimônio inicial e saldo, painel e "de quem é" foram tratados pelas U1 a U4 acima, e fatura e cartão compartilhado pela U5; investimentos e VR/VA ficam para as próximas fatias, conforme o comentário de `src/app/(app)/painel/page.tsx`):
 
 - não há renda por pessoa: a renda é por vínculo e organizador, e só existe em organizador compartilhado com 2 ou mais membros ativos;
 - não há patrimônio, saldo de conta, investimentos nem benefício VR/VA (nenhuma tabela, tipo ou tela);

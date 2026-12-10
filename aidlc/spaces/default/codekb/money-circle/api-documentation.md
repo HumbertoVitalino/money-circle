@@ -8,7 +8,7 @@ Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, a
 
 | Arquivo | Ações | Caso de uso |
 | --- | --- | --- |
-| `src/app/(app)/actions.ts` | `recordTransactionAction`, `loadMoreTransactionsAction`, `retryActivationAction` | registrar lançamento; próxima página do mês (cursor opaco); repetir ativação |
+| `src/app/(app)/actions.ts` | `recordTransactionAction`, `loadMoreTransactionsAction`, `retryActivationAction` | registrar lançamento (revalida `/perfil/recorrentes`, `/divisao`, o layout de `/cartoes` e o saldo do painel); próxima página do mês (cursor opaco); repetir ativação |
 | `src/app/(app)/ledger-actions.ts` | `undoTransactionAction`, `editTransactionAction`, `changeOwnershipAction`, `confirmExpenseAction`, `refuseExpenseAction`, `decideRefusedAction`, `editPurchaseAction`, `deleteTransactionAction`, `deletePurchaseAction`, `endSeriesAction`, `recordOptionsAction` | desfazer (10 s no servidor), editar (só este mês ou este e os próximos), mudar "de quem é", confirmar ou recusar um gasto "Só de [nome]", decidir um recusado, editar compra parcelada (pelo total), excluir, encerrar série, opções do registro (categorias ordenadas, pessoas) |
 | `src/app/(app)/organizer-actions.ts` | `createOrganizerAction`, `switchOrganizerAction`, `deleteOrganizerAction`, `leaveOrganizerAction`, `removeMemberAction`, `inviteAction`, `resendInvitationAction`, `cancelInvitationAction` | organizadores, membros e convites |
 | `src/app/(app)/overview-actions.ts` | `monthOverviewAction`, `switcherBalancesAction` | resumo do mês (mês por `resolveMonth`, com o topo do organizador); totais do seletor |
@@ -16,7 +16,7 @@ Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, a
 | `src/app/(app)/balance-actions.ts` | `setStartingWealthAction`, `deferWelcomeAction` | patrimônio inicial; "Fazer depois" das boas-vindas (U4 de 261206) |
 | `src/app/(app)/perfil/rendimentos/actions.ts` | `createIncomeSourceAction`, `changeIncomeSourceAction`, `endIncomeSourceAction`, `deleteIncomeSourceAction`, `saveMonthIncomeAction`, `clearAdjustmentAction`, `addOneOffAction`, `removeOneOffAction` | fontes de renda da pessoa, ajustes do mês e entradas avulsas (U1 e U2 de 261206) |
 | `src/app/(app)/perfil/account-actions.ts` | `signOutAction`, `setThemeAction`, `deleteAccountAction` | sair, tema, excluir conta |
-| `src/app/(app)/perfil/cartoes/actions.ts` | `createCardAction`, `updateCardAction`, `archiveCardAction`, `restoreCardAction` | cartões da pessoa |
+| `src/app/(app)/cartoes/actions.ts` (U5 de 261206; substitui `perfil/cartoes/actions.ts`) | `createCardAction`, `updateCardAction`, `archiveCardAction`, `restoreCardAction`, `loadEligibleGuestsAction`, `inviteToCardAction`, `answerCardInviteAction`, `cancelCardInviteAction`, `endCardShareAction`, `recordInvoicePaymentAction`, `deleteInvoicePaymentAction`, `recordInvoiceTransferAction`, `deleteInvoiceTransferAction` | cartões, convite e compartilhamento, pagamento e repasse de fatura; todas passam por `card-handlers.ts` (zod, `guarded`, `observe` com o código da rota e o `cardId`, valor digitado em reais convertido por `parseAmountInput`) e revalidam `/cartoes`, `/inicio`, `/painel` e `/pendencias` |
 | `src/app/(app)/perfil/categorias/actions.ts` | `createCategoryAction`, `renameCategoryAction`, `archiveCategoryAction`, `restoreCategoryAction` | categorias do organizador atual |
 | `src/app/(auth)/actions.ts` | `signUp`, `signIn`, `resendConfirmation` | conta e acesso (com limitador) |
 | `src/app/(auth)/recuperar-senha/actions.ts` | `requestRecovery` | link de recuperação |
@@ -35,10 +35,13 @@ Exemplos de contrato (entrada):
   description?: string | null;
   recurring?: boolean;
   installments?: { cardId: uuid; count: int } | null;   // com parcelas, amountCents e o TOTAL
+  cardId?: uuid | null;               // U5 de 261206: cartao de compra sem parcelas; null e "Sem cartao"
   ownership?: { ownership: "split" | "author" | "member"; ownerMembershipId: uuid | null } }
 ```
 
-Na compra parcelada, o contrato só conhece o total: `amountCents` vira `installment_purchase.total_amount_cents`, e o banco escreve as parcelas (`app.write_installments`). Recusas próprias: `installments.count` (fora de 2 a 24), `installments.tooSmall` (total menor que o número de parcelas), `amount.max` (total acima de R$ 9.999.999,99), `installments.card`, `installments.notRecurring`. `editPurchaseAction` também recebe `totalAmountCents` e `installmentCount`. Aceitar o valor da parcela (pedido 4 da intenção 261209) pode ficar só na tela, convertendo `parcela × N` para o total, ou mudar este contrato; ver `code-quality-assessment.md`.
+Na compra parcelada, o contrato só conhece o total: `amountCents` vira `installment_purchase.total_amount_cents`, e o banco escreve as parcelas (`app.write_installments`). Recusas próprias: `installments.count` (fora de 2 a 24), `installments.tooSmall` (total menor que o número de parcelas), `amount.max` (total acima de R$ 9.999.999,99), `installments.card`, `installments.notRecurring`. `editPurchaseAction` também recebe `totalAmountCents` e `installmentCount`. Aceitar o valor da parcela (pedido 4 da intenção 261209-homologation-quick-wins) pode ficar só na tela, convertendo `parcela × N` para o total, ou mudar este contrato; ver `code-quality-assessment.md`. Nota de 2026-12-09 (intenção 261209-usability-quick-wins): a conversão ficou na tela (`totalFromInstallment`), e o contrato continua recebendo o total.
+
+Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem` (`src/app/_server/use-cases.ts`) com `transactionId`, `amountCents`, `occurredOn`, `categoryName`, `author`, `description`, `recurring`, `installment` e `ownership`. Na compra parcelada é a **primeira parcela**. O `ExpenseViewV2` que o Ledger devolve traz `card: { cardId, invoiceMonth }`, mas `toItems` não o copia: quem registra não recebe o mês da fatura nem o mês em que o gasto conta (ver `architecture.md`, Interação 9).
 
 ## 2. Route handlers HTTP
 
@@ -57,9 +60,9 @@ Na compra parcelada, o contrato só conhece o total: `amountCents` vira `install
 
 ## 3. Páginas
 
-`/` (redireciona para `/painel` desde a U4 de 261206), `/painel`, `/painel/gastos`, `/pendencias`, `/boas-vindas`, `/inicio`, `/resumo`, `/divisao`, `/membros`, `/lancamentos/[id]`, `/perfil`, `/perfil/rendimentos`, `/perfil/cartoes`, `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador levam o mês por `?mes=YYYY-MM` (`OrganizerTabs`, só quando não é o mês atual).
+`/` (redireciona para `/painel` desde a U4 de 261206), `/painel`, `/painel/gastos`, `/pendencias`, `/boas-vindas`, `/inicio`, `/resumo`, `/divisao`, `/membros`, `/cartoes` (U5 de 261206), `/cartoes/[cardId]/fatura` (U5 de 261206), `/lancamentos/[id]`, `/perfil`, `/perfil/rendimentos`, `/perfil/cartoes` (redireciona de forma permanente para `/cartoes`), `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador levam o mês por `?mes=YYYY-MM` (`OrganizerTabs`, só quando não é o mês atual).
 
-Regra do mês do endereço, por tela (verificada em 2026-12-09; o fluxo está em `architecture.md`, Interação 8):
+Regra do mês do endereço, por tela (verificada em 2026-12-09 na intenção 261209-homologation-quick-wins; o fluxo está em `architecture.md`, Interação 8):
 
 | Tela | Resolução de `?mes=` | Mês futuro | Seta "Próximo mês" |
 | --- | --- | --- | --- |
@@ -68,6 +71,12 @@ Regra do mês do endereço, por tela (verificada em 2026-12-09; o fluxo está em
 | `/divisao` (e `splitMonthAction`) | `resolveMonth` em `loadSplitFor`; `loadSplitMonth` | vira o mês atual; o caso de uso recusa com `income.futureMonth` | idem |
 | `/painel`, `/painel/gastos` | `panelMonthOf` | vira o mês atual; o cálculo recusa com `month.invalid` (`checkPanelMonth`, `checkBalanceMonth`) | idem no `/painel` (`PanelMonthNav`); `/painel/gastos` não tem setas |
 | `/perfil/rendimentos` | `entriesMonthOf` (2000-01 até o mês atual) | vira o mês atual | idem, e `goTo` repete o limite |
+
+Atualização de 2026-12-09 (intenção 261209-usability-quick-wins): `/inicio` e `/resumo` agora resolvem com `resolveMonthUpTo` até `lastMonth` (`futureLimit` sobre o último mês com lançamento) e a seta vai até ele; `/painel` e `/painel/gastos` continuam como na tabela. Nova linha:
+
+| Tela | Resolução de `?mes=` | Mês futuro | Seta "Próximo mês" |
+| --- | --- | --- | --- |
+| `/cartoes/[cardId]/fatura` | `isMonthRef(mes)`, senão o mês atual do calendário | aceito (qualquer mês bem formado) | vai até o mês atual mais 24 (`LATER_MONTHS`, `InvoiceMonthNav`) |
 
 A data de um lançamento vai até o mesmo dia 12 meses à frente (`validateOccurredOn`, `date.tooFar`, "Escolha uma data até 12 meses à frente"); as parcelas, escritas pelo banco, podem cair até 24 meses à frente.
 
@@ -78,12 +87,13 @@ A data de um lançamento vai até o mesmo dia 12 meses à frente (`validateOccur
 | `OrganizersPortV1` (`src/organizers/contracts/organizers-port.v1.ts`) | Organizers | `requireActiveMembership` (NOT_FOUND para não membro), `listMyOrganizers`, `getLastUsedOrganizer`, `setLastUsedOrganizer`, `listActiveMembers`, `getMembershipLabels` |
 | `LedgerPortV1` (`src/ledger/contracts/ledger-port.v1.ts`) | Ledger | `ensureMonth`, `listMonthTransactions` (50 por página, cursor), `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listTransactionsForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange`, `getMonthTotalsByOrganizer` |
 | `CategoriesPortV1` (`src/categories/contracts/categories-port.v1.ts`) | Categories | `validateForTransaction`, `getCategoryNames`, `orderForQuickRecord` |
-| `AccountPortV1` (`src/account/contracts/account-port.v1.ts`) | Account | `getCurrentPerson`, `listMyCards` (só os da pessoa), `getCardClosingDay` |
+| `AccountPortV1` (`src/account/contracts/account-port.v1.ts`) | Account | `getCurrentPerson`, `listMyCards` (só os da pessoa), `getCardClosingDay` (nota de 2026-12-09: pelo cabeçalho de `cards-port.v1.ts`, `getCardClosingDay` sai do Account com a U5; não revarrido) |
 | `MonthlyOverviewPortV1` (`src/monthly-overview/contracts/monthly-overview-port.v1.ts`) | MonthlyOverview | `getMonthBalances(organizerIds, month)` (ignora organizadores sem vínculo ativo) |
 | `Result` (`src/shared-kernel/contracts/result.v1.ts`) | SharedKernel | códigos `NOT_FOUND`, `FORBIDDEN`, `VALIDATION`, `CONFLICT`; `reason` estável; `fields` para validação |
-| `LedgerPortV2` (`src/ledger/contracts/ledger-port.v2.ts`, intenção 261206) | Ledger | substitui o V1 sem entradas: `ensureMonth`, `listMonthExpenses`, `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listExpensesForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange` (primeiro e último mês com lançamento dos organizadores, parcelas futuras incluídas), `getMonthTotalsByOrganizer`, `getMyShareInputs`, `listMyMonthExpenses`, `listMyPendingConfirmations`, `listMyRefusedExpenses` |
+| `LedgerPortV2` (`src/ledger/contracts/ledger-port.v2.ts`, intenção 261206) | Ledger | substitui o V1 sem entradas: `ensureMonth`, `listMonthExpenses`, `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listExpensesForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange` (primeiro e último mês com lançamento dos organizadores, parcelas futuras incluídas), `getMonthTotalsByOrganizer`, `getMyShareInputs`, `listMyMonthExpenses`, `listMyPendingConfirmations`, `listMyRefusedExpenses`; desde a U5, `ExpenseViewV2.card` (`cardId`, `invoiceMonth`) e todo leitor de mês conta a compra no cartão no mês da fatura |
 | `MonthlyOverviewPortV2` (`src/monthly-overview/contracts/monthly-overview-port.v2.ts`) | MonthlyOverview | `getMonthExpenseTotals(organizerIds, month)` com `expenseCents` e `outsideTotalCents`; o V1 fica sem uso |
-| `PersonalBalancePortV1` (`src/personal-balance/contracts/personal-balance-port.v1.ts`) | PersonalBalance | `getStartingWealth`, `setStartingWealth`, `getMonthBalance`, `getMyMonthBreakdown`, `getMyMonthExpenses`, `getMyOrganizerShare`, `getTotalWealth`; mês futuro é `month.invalid`, antes do início é `month.beforeStart` |
+| `PersonalBalancePortV1` (`src/personal-balance/contracts/personal-balance-port.v1.ts`) | PersonalBalance | `getStartingWealth`, `setStartingWealth`, `getMonthBalance`, `getMyMonthBreakdown`, `getMyMonthExpenses`, `getMyOrganizerShare`, `getTotalWealth`; mês futuro é `month.invalid`, antes do início é `month.beforeStart`. `MonthExpenseLineV1` (linha de "Gastos do mês") traz `amountCents` (o gasto inteiro) e `myValueCents` (o que conta para a pessoa; zero para pendente, recusado e "Só de outra pessoa") |
+| `CardsPortV1` (`src/cards/contracts/cards-port.v1.ts`, U5 de 261206, ADR-013; lido em 2026-12-09) | Cards | cartões, compartilhamento, convites, `listEligibleGuests`, fatura (`getInvoice(cardId, invoiceMonth)`), pagamentos e repasses (`recordPayment`, `recordTransfer`, `deletePayment`, `deleteTransfer`), dia de fechamento ao Ledger. `CardV1.currentInvoice` = `{ invoiceMonth, totalCents, status }` da fatura do **mês do calendário** de São Paulo, lida na mesma consulta da lista. NOT_FOUND para cartão que a pessoa não pode ver (nunca FORBIDDEN) |
 
 `TransactionViewV1` (linha da lista) trazia `splitMode: "split" | "individual" | null`, `recurring` e `installment: { number, count } | null`; a vista do V2 (`ExpenseViewV2`) troca `splitMode` por `ownership` (com confirmação e nomes) e mantém `recurring` e `installment`.
 
@@ -97,8 +107,8 @@ Envelope: `eventId` (UUID), `type`, `version: 1`, `occurredAt` (ISO 8601). Só i
 | --- | --- | --- | --- |
 | `AccountActivated { personId }` | `account.activated.v1` | Account (ativação) | Organizers (U1): cria o "Pessoal" |
 | `OrganizerCreated { organizerId, kind }` | `organizers.organizer-created.v1` | Organizers | Categories (U1): categorias padrão |
-| `AccountDeleted { personId }` | `account.deleted.v1` | Account (exclusão) | Organizers (U3); "Ledger (U4)": apaga os cartões da pessoa |
-| `MembershipEnded { organizerId, membershipId, reason }` | `organizers.membership-ended.v1` | Organizers (sair, remover, exclusão de conta) | IncomeSplit (U6): congela e apaga a renda do vínculo |
+| `AccountDeleted { personId }` | `account.deleted.v1` | Account (exclusão) | Organizers (U3); "Ledger (U4)": apaga os cartões da pessoa (desde a U5 de 261206, o Cards: `on-account-deleted.ts`) |
+| `MembershipEnded { organizerId, membershipId, reason }` | `organizers.membership-ended.v1` | Organizers (sair, remover, exclusão de conta) | IncomeSplit (U6): congela e apaga a renda do vínculo; desde a U5 de 261206 também o Cards (`on-membership-ended.ts`) |
 | `OrganizerDeleted { organizerId, reason }` | `organizers.organizer-deleted.v1` | Organizers | Categories (U2), Ledger (U4), IncomeSplit (U6) |
 
 ## 6. Funções SQL restritas
@@ -128,6 +138,18 @@ Todas `SECURITY DEFINER` com `search_path = ''`; conferem o chamador sozinhas (o
 | `app.delete_organizer_income_split(organizer_id)` | limpeza de renda de `OrganizerDeleted` |
 | `app.lock_my_account()`, `app.delete_my_account()`, `app.delete_my_unactivated_account()` | exclusão de conta |
 
+**Acrescentadas pela U5 de 261206** (`supabase/migrations/20261209091739_u5_shared_cards.sql`, lida por cima em 2026-12-09):
+
+| Função | Propósito |
+| --- | --- |
+| `app.invoice_month(date, closing_day)` | mês da fatura: até o dia de fechamento efetivo (ou o último dia do mês, se menor), o mês da data; depois, o seguinte. Mesma regra de `firstInstallmentMonth` (teste de equivalência) |
+| `app.transaction_card_guard()` (gatilho) | grava `closing_day_used`, `invoice_month` e `counting_month` do lançamento no cartão; o cliente só pode pedir `card_id` |
+| `app.my_cards()` | cartões da pessoa e os compartilhados com ela, com total e situação da fatura de `to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM')` |
+| `app.my_card_invites()`, `app.my_card_eligible_guests(card_id)` | convites recebidos; quem pode ser convidado |
+| `app.card_invoice(card_id, invoice_month)` | fatura de um mês (itens, pagamentos, repasses, parte do convidado) |
+| `app.record_invoice_payment(...)`, `app.delete_invoice_payment(payment_id)`, `app.record_invoice_transfer(...)`, `app.delete_invoice_transfer(transfer_id)` | pagamento da dona e repasse, idempotentes pela chave |
+| `app.cards_on_membership_ended(membership_id)`, `app.cards_on_account_deleted()` | reações do Cards |
+
 **Para `app_server` (caminho sem pessoa, `withServerCall`, lista fechada):** `private.check_attempt`, `private.is_blocked`, `private.record_failure`, `private.health`, `private.record_metric`, `private.invitation_preview`, `private.take_invite_quota`, `private.assert_live_session`, `app.mark_recovery_link_used`, `app.recovery_link_was_used`.
 
 **Sem papel cliente:** `private.split_expense_total` (só chamada por `month_split` e `freeze_split_on_exit`), `private.auth_users_references`, e as tarefas do pg_cron `private.revoke_idle_sessions`, `private.cleanup_unactivated_users`, `private.purge_deletion_log`, `private.purge_recovery_link_use`.
@@ -149,10 +171,12 @@ Mês congelado acrescenta `status: "frozen"`, `frozenAt`, `reason`, `reasonMembe
 | Contrato | Registros atuais |
 | --- | --- |
 | `OrganizerTabV1 { id, label, order, href?, visibleWhen({organizerKind, activeMemberCount}) }` | Lançamentos (10, `/inicio`), Resumo (20, `/resumo`), Divisão (30, `/divisao`, só compartilhado com 2+), Membros (40, `/membros`, só compartilhado) |
-| `ProfileItemV1 { id, label, order, href, destructive? }` | Nome e email (10), Rendimentos (15, desde 261206), Exportar meus dados (20), Cartões (30), Categorias (40), Lançamentos recorrentes (50), Tema (60), Privacidade e dados (70), Sair (80), Excluir minha conta (90) |
-| `TransactionFormSectionV1 { id, order, visibleWhen({organizerKind, activeMemberCount, mode}), Component }` | description (10), recurring (20, criar), installments (30, criar; um só campo de valor, o total), ownership "De quem é" (40, todo compartilhado; substituiu split-mode) |
+| `ProfileItemV1 { id, label, order, href, destructive? }` | Nome e email (10), Rendimentos (15, desde 261206), Exportar meus dados (20), Cartões (30, `/cartoes` desde a U5 de 261206), Categorias (40), Lançamentos recorrentes (50), Tema (60), Privacidade e dados (70), Sair (80), Excluir minha conta (90) |
+| `TransactionFormSectionV1 { id, order, visibleWhen({organizerKind, activeMemberCount, mode}), Component }` | description (10), recurring (20, criar), installments (30, criar; desde a U5 de 261206 também a escolha do cartão de qualquer gasto, "Sem cartão" de início, com "Entra na fatura de [mês]"; desde a intenção 261209-homologation-quick-wins, "Valor total \| Valor da parcela"), ownership "De quem é" (40, todo compartilhado; substituiu split-mode). Todas aparecem só com "Mais opções" aberto no `QuickAdd` |
 | `TransactionMarkV1 { id, render(tx) }` | recorrente, n/N, texto de "de quem é" do ponto de vista de quem vê (`rowMark`; Dividida e Pessoal sem marca) |
 | `OrganizerSwitcherBalanceSlotV1 { getBalances(ids) }` | preenchido pelo U5 |
+
+Não existe ponto de extensão de navegação global: nenhuma unidade registra itens de uma barra de navegação (2026-12-09).
 
 ## 8. Integrações externas
 

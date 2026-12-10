@@ -1,0 +1,30 @@
+{
+  "stage": "code-generation",
+  "upstream_ids": ["FR1.1","FR1.2","FR1.3","FR2.1","FR2.2","FR2.3","FR2.4","FR3.1","FR3.2","FR3.3","FR4.1","FR5.1","FR5.2","FR5.3","FR6.1","FR6.2","FR6.3","FR6.4","FR7.1","FR7.2","NFR1","NFR2","NFR3","NFR4"],
+  "coverage": [
+    { "id": "FR1.1", "status": "OK", "target": "src/app/(app)/recorded-toast.ts" },
+    { "id": "FR1.2", "status": "OK", "target": "src/ui-kit/Toast/Toast.tsx" },
+    { "id": "FR1.3", "status": "OK", "target": "src/app/(app)/recorded-toast.test.ts" },
+    { "id": "FR2.1", "status": "OK", "target": "src/ui-kit/BottomNav/BottomNav.tsx" },
+    { "id": "FR2.2", "status": "OK", "target": "src/ui-kit/BottomNav/destinations.ts" },
+    { "id": "FR2.3", "status": "OK", "target": "src/ui-kit/BottomNav/destinations.test.ts" },
+    { "id": "FR2.4", "status": "OK", "target": "src/app/globals.css" },
+    { "id": "FR3.1", "status": "OK", "target": "src/app/(app)/painel/PanelQuickAdd.tsx" },
+    { "id": "FR3.2", "status": "OK", "target": "src/ui-kit/QuickAdd/device-memory.ts" },
+    { "id": "FR3.3", "status": "OK", "target": "src/app/(app)/painel/PanelQuickAdd.test.tsx" },
+    { "id": "FR4.1", "status": "OK", "target": "src/app/boas-vindas/WelcomeScreen.tsx" },
+    { "id": "FR5.1", "status": "OK", "target": "src/ui-kit/QuickAdd/QuickAdd.tsx" },
+    { "id": "FR5.2", "status": "OK", "target": "src/ui-kit/QuickAdd/QuickAdd.test.tsx" },
+    { "id": "FR5.3", "status": "OK", "target": "src/ui-kit/QuickAdd/QuickAdd.tsx" },
+    { "id": "FR6.1", "status": "OK", "target": "src/ui-kit/QuickAdd/QuickAdd.tsx" },
+    { "id": "FR6.2", "status": "OK", "target": "src/ui-kit/QuickAdd/device-memory.ts" },
+    { "id": "FR6.3", "status": "OK", "target": "src/ui-kit/QuickAdd/QuickAdd.test.tsx" },
+    { "id": "FR6.4", "status": "OK", "target": "src/ui-kit/QuickAdd/sections.tsx" },
+    { "id": "FR7.1", "status": "OK", "target": "src/app/(app)/painel/ExpenseLines.tsx" },
+    { "id": "FR7.2", "status": "OK", "target": "src/app/(app)/painel/ExpenseLines.test.tsx" },
+    { "id": "NFR1", "status": "OK", "target": "e2e/usability/quick-wins.spec.ts" },
+    { "id": "NFR2", "status": "OK", "target": "src/app/(app)/painel/PanelQuickAdd.tsx" },
+    { "id": "NFR3", "status": "OK", "target": "src/app/_server/ledger-use-cases.ts" },
+    { "id": "NFR4", "status": "OK", "target": "src/ui-kit/QuickAdd/QuickAdd.test.tsx" }
+  ]
+}

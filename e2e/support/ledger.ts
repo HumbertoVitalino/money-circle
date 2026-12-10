@@ -44,6 +44,32 @@ export async function openMoreOptions(page: Page) {
   await expect(page.getByTestId("record-description")).toBeVisible();
 }
 
+const SHORT_MONTHS = [
+  "jan",
+  "fev",
+  "mar",
+  "abr",
+  "mai",
+  "jun",
+  "jul",
+  "ago",
+  "set",
+  "out",
+  "nov",
+  "dez",
+];
+
+/**
+ * Work 261209-usability-quick-wins (FR1.1): the toast of a purchase on a card, naming the invoice
+ * ("YYYY-MM") it went to, or where its installments start.
+ */
+export function cardToast(invoiceMonth: string, installments?: number): string {
+  const month = `${SHORT_MONTHS[Number(invoiceMonth.slice(5, 7)) - 1]}/${invoiceMonth.slice(0, 4)}`;
+  return installments
+    ? `${installments} parcelas a partir da fatura de ${month}.`
+    : `Compra lançada na fatura de ${month}.`;
+}
+
 export async function recordAndWait(page: Page, toast = "Gasto registrado.") {
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toHaveText(toast);

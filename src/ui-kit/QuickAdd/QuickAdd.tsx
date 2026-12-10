@@ -13,7 +13,12 @@
 // opções" of a shared organizer, with "Dividida" checked (BR1.1, BR9.1); the minimal path sends
 // nothing new (NFR2.5). Intent 261209: "Valor total | Valor da parcela" in "Parcelar no cartão",
 // with the total shown and sent (FR4.1, FR4.2); the date of a future month shown in the Início
-// (`defaultDate`, FR3.5); and the sheet capped to the visible area above the keyboard (FR2).
+// (`defaultDate`, FR3.5); and the sheet capped to the visible area above the keyboard (FR2). Work
+// 261209-usability-quick-wins: the help line above "Registrar" says the first thing missing,
+// "Escolha uma categoria" included, is announced and is tied to the button (FR5); the card is a
+// visible chip on the line of "Hoje · Casa", starting at the card remembered on this device (FR6);
+// the organizer and the card of a successful record are remembered (FR3.2, FR6.2), and
+// `onRecorded` tells the card, its invoice month and the installments, for the toast (FR1.1).
 import { Dialog } from "radix-ui";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { cn } from "@/lib/utils";
@@ -25,7 +30,13 @@ import {
 } from "@/ledger/domain/ownership";
 import { totalFromInstallment } from "@/ledger/domain/installment-rules";
 import { formatBRL } from "@/shared-kernel/format-brl";
-import { addMonths, dateInMonth, dayOfDate, monthOfDate } from "@/shared-kernel/month-ref";
+import {
+  addMonths,
+  civilDateInSaoPaulo,
+  dateInMonth,
+  dayOfDate,
+  monthOfDate,
+} from "@/shared-kernel/month-ref";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { CardDialog, type CardDialogResult, type CardDraft } from "@/ui-kit/CardDialog/CardDialog";
@@ -33,9 +44,17 @@ import { formSections } from "@/ui-kit/extension-registry";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
 import { dayLabel, monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
 import { invoiceMonth as invoiceMonthOf } from "@/cards/domain/invoice-month";
-import type { AmountMode, QuickAddCard, RecordFormContext } from "./form-context";
+import { readLastRecord, rememberLastRecord } from "./device-memory";
+import type { AmountMode, QuickAddCard, RecordedCard, RecordFormContext } from "./form-context";
 
-export type { QuickAddCard } from "./form-context";
+export type { QuickAddCard, RecordedCard } from "./form-context";
+
+/** What `onRecorded` is told besides the recorded value (FR1.1). */
+export interface RecordedInfo {
+  organizerId: string;
+  /** The card of the expense, its invoice month and installments; null without a card. */
+  card: RecordedCard | null;
+}
 
 export const QUICK_RECORD_VISIBLE = 5;
 
@@ -83,7 +102,7 @@ export interface QuickAddProps<T> {
   organizerName: string;
   categories: QuickAddCategory[];
   record: (input: QuickAddInput) => Promise<QuickAddResult<T>>;
-  onRecorded: (value: T, info: { organizerId: string }) => void;
+  onRecorded: (value: T, info: RecordedInfo) => void;
   newKey?: () => string;
   /** Where the focus goes back when the window closes: the (+) button (interaction-spec). */
   returnFocusTo?: RefObject<HTMLElement | null>;
@@ -102,7 +121,10 @@ export interface QuickAddProps<T> {
   ) => Promise<{ expense: QuickAddCategory[]; people?: QuickAddPeople | null } | null>;
   /** Intent 261206, U3: the people of `organizerId`, in a shared organizer. */
   people?: QuickAddPeople | null;
-  /** U4: the person's active cards (BR17.1). */
+  /**
+   * U4: the person's active cards (BR17.1). Work 261209-usability-quick-wins (FR6): with at least
+   * one, the card chip shows on the line of "Hoje · Casa".
+   */
   cards?: QuickAddCard[];
   /** U4: the card sheet on top (BR17.5). */
   createCard?: (draft: CardDraft) => Promise<CardDialogResult<QuickAddCard>>;
@@ -117,6 +139,34 @@ export interface QuickAddProps<T> {
 
 const MAX_CENTS = 999_999_999;
 const SAVE_FAILED = "Não foi possível salvar. Seu lançamento continua aqui.";
+
+/**
+ * FR6.2: the card remembered on this device, when it is still one of the active cards; otherwise
+ * "Sem cartão" (null), also when it was archived or its share ended.
+ */
+function rememberedCardOf(cards: readonly QuickAddCard[]): string | null {
+  const remembered = readLastRecord().cardId;
+  return remembered && cards.some((card) => card.cardId === remembered) ? remembered : null;
+}
+
+/** FR1.1: the card, invoice month and installments of what was sent, for the toast. */
+function recordedCardOf(
+  input: QuickAddInput,
+  cards: readonly QuickAddCard[],
+  purchasedOn: string,
+): RecordedCard | null {
+  const cardId = input.installments?.cardId ?? input.cardId ?? null;
+  const card = cardId ? cards.find((c) => c.cardId === cardId) : undefined;
+  if (!card) return null;
+  return {
+    cardId: card.cardId,
+    invoiceMonth: invoiceMonthOf(purchasedOn, card.closingDay),
+    installmentCount: input.installments?.count ?? null,
+  };
+}
+
+const CHIP_SELECT =
+  "h-11 max-w-[60%] rounded-full border border-input bg-card px-3 text-[13px] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 /** BR14.2: a typed date goes up to the same day 12 months later. */
 function maxDate(today: string): string {
@@ -210,8 +260,9 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const [recurring, setRecurringState] = useState(false);
   const [installments, setInstallmentsState] = useState(false);
   const [cards, setCards] = useState<QuickAddCard[]>(props.cards ?? []);
-  // Intent 261206, U5 (R-03): the quick record always opens without a card ("Sem cartão").
-  const [cardId, setCardId] = useState<string | null>(null);
+  // Intent 261206, U5 (R-03) opened without a card; work 261209-usability-quick-wins (FR6.2): it
+  // opens with the card of the last record on this device, while that card is still active.
+  const [cardId, setCardId] = useState<string | null>(() => rememberedCardOf(props.cards ?? []));
   const [installmentCount, setInstallmentCount] = useState(2);
   const [amountMode, setAmountMode] = useState<AmountMode>("total");
   const [cardSheet, setCardSheet] = useState(false);
@@ -255,6 +306,8 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     !saving &&
     !loadingOptions &&
     !needsCard;
+  // FR5.2: the first thing missing, in this order: the amount (and its maximum), the category, the
+  // card of the installments. Null when nothing is missing.
   const hint =
     amountCents === 0
       ? "Digite um valor"
@@ -262,10 +315,11 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
         ? perInstallment
           ? "O total das parcelas passa do valor máximo de R$ 9.999.999,99"
           : "O valor máximo é R$ 9.999.999,99"
-        : // Intent 261206, U5 (R-03): the card list starts at "Sem cartão", also for installments.
-          needsCard
-          ? "Escolha o cartão das parcelas"
-          : null;
+        : categoryId === null
+          ? "Escolha uma categoria"
+          : needsCard
+            ? "Escolha o cartão das parcelas"
+            : null;
 
   const card = cards.find((c) => c.cardId === cardId) ?? null;
   const preview = useMemo(() => {
@@ -342,7 +396,6 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     cards,
     cardId,
     setCardId,
-    invoicePreview,
     installmentCount,
     setInstallmentCount,
     preview,
@@ -392,7 +445,11 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     try {
       const result = await record(input);
       if (result.ok) {
-        onRecorded(result.value, { organizerId });
+        const sentCard = input.installments?.cardId ?? input.cardId ?? null;
+        // FR3.2, FR6.2: the organizer and the card ("Sem cartão" too) of this record, on the device.
+        rememberLastRecord({ organizerId, cardId: sentCard });
+        const purchasedOn = input.occurredOn ?? civilDateInSaoPaulo(new Date());
+        onRecorded(result.value, { organizerId, card: recordedCardOf(input, cards, purchasedOn) });
         onOpenChange(false);
         return;
       }
@@ -480,22 +537,52 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       </div>
 
       <div className="flex flex-col gap-3">
-        {today ? (
-          <button
-            type="button"
-            data-testid="quick-add-context"
-            aria-expanded={contextOpen}
-            aria-controls="quick-add-context-panel"
-            onClick={() => setContextOpen((value) => !value)}
-            className="self-start rounded-sm text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {today ? (
+            <button
+              type="button"
+              data-testid="quick-add-context"
+              aria-expanded={contextOpen}
+              aria-controls="quick-add-context-panel"
+              onClick={() => setContextOpen((value) => !value)}
+              className="rounded-sm text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {contextLabel}
+            </button>
+          ) : (
+            <p className="text-xs text-muted-foreground" data-testid="quick-add-context">
+              Hoje · {organizerName}
+            </p>
+          )}
+          {/* FR6.1, FR6.3: the card chip, only with an active card; never on a recurring
+              expense (BR3.1), where it stays at "Sem cartão" and disabled. */}
+          {cards.length > 0 ? (
+            <select
+              aria-label="Cartão"
+              value={recurring ? "" : (cardId ?? "")}
+              disabled={recurring}
+              data-testid="record-card"
+              onChange={(event) => setCardId(event.target.value === "" ? null : event.target.value)}
+              className={CHIP_SELECT}
+            >
+              <option value="">Sem cartão</option>
+              {cards.map((c) => (
+                <option key={c.cardId} value={c.cardId}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+        {cards.length > 0 ? (
+          <p
+            aria-live="polite"
+            data-testid="record-invoice-preview"
+            className="text-[13px] text-muted-foreground"
           >
-            {contextLabel}
-          </button>
-        ) : (
-          <p className="text-xs text-muted-foreground" data-testid="quick-add-context">
-            Hoje · {organizerName}
+            {invoicePreview ?? ""}
           </p>
-        )}
+        ) : null}
         {today && contextOpen ? (
           <div id="quick-add-context-panel" className="flex flex-col gap-3">
             <label className="flex flex-col gap-1.5 text-[13px] font-medium">
@@ -574,21 +661,22 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       ) : null}
 
       <div className="flex flex-col gap-2">
-        {hint ? (
-          <p
-            id="amount-hint"
-            data-testid="amount-hint"
-            className="text-center text-xs text-muted-foreground"
-          >
-            {hint}
-          </p>
-        ) : null}
+        {/* FR5.3: always in the DOM, so a change is announced; empty when nothing is missing. */}
+        <p
+          id="amount-hint"
+          aria-live="polite"
+          data-testid="amount-hint"
+          className="min-h-4 text-center text-xs text-muted-foreground"
+        >
+          {hint ?? ""}
+        </p>
         <Button
           type="submit"
           variant="cta"
           block
           disabled={!canRecord}
           aria-disabled={!canRecord}
+          aria-describedby="amount-hint"
           data-testid="record-button"
         >
           {saving ? "Salvando…" : "Registrar"}

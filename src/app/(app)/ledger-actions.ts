@@ -3,9 +3,10 @@
 // Server Actions of the quick record, the edit screen and the recurring screen (U4). Thin
 // wrappers over ledger-handlers.ts with the request facts and the validated identity of the
 // session cookies. Identifiers travel in the body of the action; the only one in an address is
-// the opaque id of the edit screen (NFR7.10).
+// the opaque id of the edit screen (NFR7.10). Work 261209-usability-quick-wins (FR3): the context
+// of the (+) of the panel.
 import { revalidatePath } from "next/cache";
-import type { RecordOptions } from "@/app/_server/ledger-use-cases";
+import type { PanelRecordContext, RecordOptions } from "@/app/_server/ledger-use-cases";
 import { requestMeta } from "@/app/_server/request";
 import { revalidateBalance } from "@/app/_server/revalidate-balance";
 import type { TransactionItem } from "@/app/_server/use-cases";
@@ -27,6 +28,7 @@ import {
   handleRecordOptions,
   handleRefuseExpense,
   handleUndoTransaction,
+  panelRecordContext,
 } from "./ledger-handlers";
 
 async function deps() {
@@ -150,4 +152,9 @@ export async function recordOptionsAction(input: {
   organizerId: string;
 }): Promise<ActionResult<RecordOptions>> {
   return handleRecordOptions(input, await deps());
+}
+
+/** Work 261209-usability-quick-wins (FR3.1, FR3.2): what the (+) of the panel opens with. */
+export async function panelRecordContextAction(): Promise<ActionResult<PanelRecordContext>> {
+  return panelRecordContext(await deps());
 }

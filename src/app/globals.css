@@ -68,6 +68,16 @@
   overscroll-behavior: contain;
 }
 
+/* Work 261209-usability-quick-wins (FR2.4): the height the bottom navigation bar takes, with the
+   phone's safe area, while it is on the page (src/ui-kit/BottomNav); 0 elsewhere. The (+), the
+   toast, the bottom space of AppShell and the footer of "Gastos do mês" keep clear of it. */
+:root {
+  --bottom-nav-offset: 0px;
+}
+body:has([data-testid="bottom-nav"]) {
+  --bottom-nav-offset: calc(4rem + env(safe-area-inset-bottom));
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

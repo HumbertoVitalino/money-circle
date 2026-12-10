@@ -4,13 +4,31 @@
 // with "Dividida, minha parte"; an expense that does not count shows R$ 0,00 without the minus
 // sign and with its mark. The lines without a date (the "Divisão congelada" quota and the summary
 // of an organizer she left) come last, under "Outros". An expense of an active organizer opens
-// its edit screen, as in the organizer's list (F7.4).
+// its edit screen, as in the organizer's list (F7.4). Work 261209-usability-quick-wins (FR7.1,
+// FR7.2): an expense waiting for a confirmation or refused shows the value of the expense, muted
+// and without a sign, with its situation, instead of R$ 0,00; it stays out of every sum.
 import type { ExpenseLineView } from "@/app/_server/personal-balance-use-cases";
 import { groupByDay } from "@/ui-kit/TransactionRow/group-by-day";
 import { expenseMarkText, TransactionRow } from "@/ui-kit/TransactionRow/TransactionRow";
 
 export const FROZEN_LINE = "Divisão congelada";
 export const LEFT_LINE = "Organizador que você deixou";
+
+/** FR7.1: the marks of an expense outside the person's part until it is answered or decided. */
+const OUTSIDE_MARKS: ReadonlySet<ExpenseLineView["mark"]> = new Set([
+  "pending-mine",
+  "pending-other",
+  "refused-mine",
+  "refused-other",
+]);
+
+/** The value a line shows and whether it counts for the person (BR5.4; FR7.1). */
+export function shownValueOf(line: ExpenseLineView): { amountCents: number; counts: boolean } {
+  if (OUTSIDE_MARKS.has(line.mark) && line.amountCents !== null) {
+    return { amountCents: line.amountCents, counts: false };
+  }
+  return { amountCents: line.myValueCents, counts: line.myValueCents > 0 };
+}
 
 /** The main text of a line without a transaction (BR3.7, BR5.4). */
 function undatedTitle(line: ExpenseLineView): string {
@@ -19,14 +37,14 @@ function undatedTitle(line: ExpenseLineView): string {
 
 function Row({ line, dateLabel }: { line: ExpenseLineView; dateLabel: string }) {
   const mark = expenseMarkText(line.mark, line.ownerLabel);
-  const counts = line.myValueCents > 0;
+  const { amountCents, counts } = shownValueOf(line);
   return (
     <TransactionRow
       testId="month-line"
       categoryName={line.categoryName ?? (line.transactionId ? "Gasto" : undatedTitle(line))}
       description={line.transactionId ? line.description : undatedTitle(line)}
       organizerName={line.transactionId ? line.organizerName : null}
-      amountCents={line.myValueCents}
+      amountCents={amountCents}
       counts={counts}
       dateLabel={dateLabel}
       marks={mark ? [mark] : []}

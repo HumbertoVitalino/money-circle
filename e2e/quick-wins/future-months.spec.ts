@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { todayInSaoPaulo } from "../support/account";
 import { monthName, sharedOrganizer, signedInMembers } from "../support/income-split";
-import { currentMonth, openMoreOptions, openQuickAdd, recordAndWait } from "../support/ledger";
+import {
+  cardToast,
+  currentMonth,
+  openMoreOptions,
+  openQuickAdd,
+  recordAndWait,
+} from "../support/ledger";
 import { expectNoViolations } from "../support/month-income";
 import { resetAuthAttempts } from "../support/organizers";
 import { monthFromNow } from "../support/overview";
@@ -49,7 +55,8 @@ test("avança até a última parcela, lança uma conta no mês seguinte e confer
   await expect(page.getByTestId("card-dialog")).toBeHidden();
   await page.getByTestId("installment-count").selectOption("3");
   await page.getByTestId("category-chip-Mercado").click();
-  await recordAndWait(page);
+  // Work 261209-usability-quick-wins (FR1.1): the toast names the invoice of the first one.
+  await recordAndWait(page, cardToast(currentMonth(), 3));
 
   // FR3.1, FR3.7: ">" goes on to the next month, marked "Futuro", then to the last installment.
   await expect(page.getByTestId("month-future")).toHaveCount(0);
@@ -83,6 +90,10 @@ test("avança até a última parcela, lança uma conta no mês seguinte e confer
   await expect(page.getByTestId("quick-add-context")).toHaveText(`${dayMonth(date)} · Casa`);
   await page.getByTestId("amount-input").fill("50");
   await page.getByTestId("category-chip-Moradia").click();
+  // Work 261209-usability-quick-wins (FR6.2): the chip remembers the Nubank of the purchase above;
+  // the bill goes without a card.
+  await expect(page.getByTestId("record-card")).toHaveValue(/[0-9a-f-]{36}/);
+  await page.getByTestId("record-card").selectOption("");
   await recordAndWait(page);
   await expect(page.getByTestId("day-label").first()).toHaveText(dayMonth(date));
   await expect(page.getByTestId("balance-expense")).toHaveText("R$ 150,00");

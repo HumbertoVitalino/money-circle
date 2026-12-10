@@ -1,6 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { devices, expect, type Page, test } from "@playwright/test";
-import { openMoreOptions, openQuickAdd, previousMonth, recordAndWait } from "../support/ledger";
+import {
+  cardToast,
+  currentMonth,
+  openMoreOptions,
+  openQuickAdd,
+  previousMonth,
+  recordAndWait,
+} from "../support/ledger";
 import { confirmedAccount, resetAuthAttempts, signIn } from "../support/organizers";
 
 // NFR8.4: no WCAG 2.1 AA violation in the full quick record (T4), the edit screen (T6), the cards
@@ -93,12 +100,14 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("category-chip-Alimentação")).toBeFocused();
   await page.keyboard.press("Space");
-  await tabUntil(page, "more-options");
-  await page.keyboard.press("Enter");
   // Intent 261206, U5 (R-03): the card list starts at "Sem cartão"; the arrow chooses Nubank.
+  // Work 261209-usability-quick-wins (FR6.1): it is the chip on the line of "Hoje", before "Mais
+  // opções".
   await tabUntil(page, "record-card");
   await page.keyboard.press("ArrowDown");
   await expect(page.getByTestId("record-card")).toHaveValue(/[0-9a-f-]{36}/);
+  await tabUntil(page, "more-options");
+  await page.keyboard.press("Enter");
   await tabUntil(page, "record-installments");
   await page.keyboard.press("Space");
   await tabUntil(page, "installment-count");
@@ -106,7 +115,8 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
   await expect(page.getByTestId("installment-preview")).toContainText("3 parcelas de R$ 100,00");
   await tabUntil(page, "record-button");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");
+  // FR1.1: closing on the 31st, the first installment is in this month's invoice.
+  await expect(page.getByTestId("toast")).toHaveText(cardToast(currentMonth(), 3));
   await expect(page.getByTestId("transaction-row").first()).toContainText("1/3");
 
   // A recurring transaction, then edited "este e os próximos" with the keyboard (T6).

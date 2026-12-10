@@ -2,7 +2,8 @@
 // categories of another organizer in the quick record. Each one checks the origin and the session
 // first (the proxy already checks the origin, NFR14.5), validates the input with a schema at the
 // boundary and is logged and measured with its own code, never with a description, an amount, a
-// card's name or an identifier (NFR7.10, NFR13.11).
+// card's name or an identifier (NFR7.10, NFR13.11). Work 261209-usability-quick-wins (FR3): the
+// organizers and cards the (+) of the panel needs to open the quick record.
 import { z } from "zod";
 import {
   answerConfirmationFor,
@@ -12,7 +13,9 @@ import {
   editPurchaseFor,
   editTransactionFor,
   endRecurringFor,
+  loadPanelRecordFor,
   loadRecordOptionsFor,
+  type PanelRecordContext,
   type RecordOptions,
   undoTransactionFor,
 } from "@/app/_server/ledger-use-cases";
@@ -188,4 +191,11 @@ export function handleRecordOptions(
       }),
     );
   });
+}
+
+/** Work 261209-usability-quick-wins (FR3.1, FR3.2): the context of the (+) of the panel. */
+export function panelRecordContext(deps: AppDeps): Promise<ActionResult<PanelRecordContext>> {
+  return guarded("action:panelRecordContext", deps, async (identity) =>
+    withMessages(await loadPanelRecordFor(identity)),
+  );
 }

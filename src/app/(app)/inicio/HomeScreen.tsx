@@ -13,7 +13,9 @@
 // stayed out of the total (R8, BR7.1 to BR7.4), and "< Painel" goes back to the panel. Intent
 // 261209: ">" reaches future months up to `lastMonth` (FR3.1), and in a future month the quick
 // record starts with a date of that month (FR3.5); the (+) and "Registrar" are the coral call to
-// action of "Grafite e coral" (FR1.4).
+// action of "Grafite e coral" (FR1.4). Work 261209-usability-quick-wins: a purchase on a card
+// names its invoice in the toast, with "Ver fatura" next to "Desfazer", for 8 s (FR1.1, FR1.2);
+// the (+) stays above the bottom navigation bar (FR2.4).
 import { Plus, User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -36,10 +38,11 @@ import type {
   QuickAddProps,
   QuickAddResult,
 } from "@/ui-kit/QuickAdd/QuickAdd";
-import { Toast, type ToastAction } from "@/ui-kit/Toast/Toast";
+import { Toast, type ToastAction, type ToastLink } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
 import { PanelLink } from "../PanelLink";
+import { recordedToastOf } from "../recorded-toast";
 import { TransactionList } from "./TransactionList";
 
 const loadQuickAdd = () => import("@/ui-kit/QuickAdd/QuickAdd");
@@ -79,7 +82,13 @@ interface Recorded {
   message: string;
   organizerId: string;
   transactionId: string;
+  /** FR1.2: "Ver fatura" of a purchase on a card, or null. */
+  invoiceHref: string | null;
 }
+
+/** The toast of a purchase on a card stays longer, to choose between its two actions. */
+const CARD_TOAST_MS = 8_000;
+const TOAST_MS = 5_000;
 
 function failureOf(result: { message: string; reason?: string; correlationId?: string }) {
   return {
@@ -208,6 +217,9 @@ export function HomeScreen({
     recorded && undoAction
       ? { label: "Desfazer", testId: "toast-undo", onClick: () => void undo(recorded) }
       : null;
+  const invoiceLink: ToastLink | null = recorded?.invoiceHref
+    ? { label: "Ver fatura", href: recorded.invoiceHref, testId: "toast-invoice" }
+    : null;
 
   return (
     <>
@@ -265,7 +277,7 @@ export function HomeScreen({
         />
       </main>
 
-      <div className="fixed inset-x-0 bottom-6 z-30 mx-auto flex w-full max-w-[480px] justify-end px-6">
+      <div className="fixed inset-x-0 bottom-[calc(1.5rem+var(--bottom-nav-offset,0px))] z-30 mx-auto flex w-full max-w-[480px] justify-end px-6">
         <Button
           ref={fabRef}
           variant="cta"
@@ -302,18 +314,27 @@ export function HomeScreen({
           ) {
             setItems((current) => [item, ...current]);
           }
-          setToast(APP_MESSAGES.recorded);
+          // FR1.1 to FR1.3: the invoice of a purchase on a card, or "Gasto registrado.".
+          const shown = recordedToastOf({ card: info.card });
+          setToast(shown.message);
           setRecorded({
-            message: APP_MESSAGES.recorded,
+            message: shown.message,
             organizerId: info.organizerId,
             transactionId: item.transactionId,
+            invoiceHref: shown.invoiceHref,
           });
           // The page brings the categories ordered by use (BR7.1): read them again for the
           // next opening. The list above keeps its own state.
           router.refresh();
         }}
       />
-      <Toast message={toast} onDismiss={dismissToast} action={undoButton} />
+      <Toast
+        message={toast}
+        onDismiss={dismissToast}
+        durationMs={invoiceLink ? CARD_TOAST_MS : TOAST_MS}
+        link={invoiceLink}
+        action={undoButton}
+      />
     </>
   );
 }
