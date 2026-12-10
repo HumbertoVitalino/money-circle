@@ -31,6 +31,10 @@ export interface LogEntry {
   replayed?: boolean;
   /** Intent 261206, U5 (NFR7.23): why a share ended (card_share.end, card_share.auto_end). */
   endReason?: CardShareEndReasonLogged;
+  /** Intent 261206, U6 (NFR7.27): the box of a savings.* code, only its id. */
+  boxId?: string;
+  /** Intent 261206, U6 (NFR7.27): the movement of a savings.* code, only its id. */
+  movementId?: string;
 }
 
 /** Intent 261206, U5: the reasons a share ends (BR2.5, BR2.6, BR8.2). */
@@ -78,9 +82,12 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // "card_share.answer", "card_share.cancel", "card_share.end", "card_share.auto_end",
 // "invoice.read", "invoice.sum_mismatch", "invoice_payment.record", "invoice_payment.delete",
 // "invoice_transfer.record" and "invoice_transfer.delete"; "card.update" replaces the
-// "card.rename" of the first delivery (the code the logs show before U5).
+// "card.rename" of the first delivery (the code the logs show before U5). U6 (NFR7.28) adds the
+// savings prefix: "savings.create", "savings.rename", "savings.update_value", "savings.archive",
+// "savings.restore", "savings.invest", "savings.redeem", "savings.delete_movement",
+// "savings.list" and "savings.movements".
 const ROUTE =
-  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice)\.[a-z_]{1,40})$/;
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice|savings)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
 const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
 /** Outcomes that carry the type of their error. */
@@ -167,6 +174,13 @@ export function sanitizeLogEntry(input: Record<string, unknown>): LogEntry {
     END_REASONS.has(input.endReason)
   ) {
     entry.endReason = input.endReason as CardShareEndReasonLogged;
+  }
+  // Intent 261206, U6 (NFR7.27): only on the Savings codes, only ids; never a box name or a value.
+  if (route.startsWith("savings.")) {
+    if (typeof input.boxId === "string" && UUID.test(input.boxId)) entry.boxId = input.boxId;
+    if (typeof input.movementId === "string" && UUID.test(input.movementId)) {
+      entry.movementId = input.movementId;
+    }
   }
   if (
     defect &&

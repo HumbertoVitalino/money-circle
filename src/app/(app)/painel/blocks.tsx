@@ -16,6 +16,8 @@ import {
   loadPendingBlock,
 } from "@/app/_server/personal-balance-use-cases";
 import { loadCardListFor } from "@/app/_server/card-use-cases";
+import { loadSavingsListFor } from "@/app/_server/savings-use-cases";
+import { formatBRL } from "@/shared-kernel/format-brl";
 import { loadMonthEntries } from "@/app/_server/personal-income-use-cases";
 import type { JoinedCategory } from "@/personal-balance/domain/category-key";
 import type { PersonSession } from "@/platform/db/person-transaction";
@@ -31,6 +33,7 @@ import {
   removeOneOffAction,
   saveMonthIncomeAction,
 } from "../perfil/rendimentos/actions";
+import { SAVINGS_TEXTS } from "../messages";
 import { switchOrganizerAction } from "../organizer-actions";
 import { ExpenseLines, FROZEN_LINE, LEFT_LINE } from "./ExpenseLines";
 import { PanelCategories, PanelOrganizers } from "./PanelClient";
@@ -52,6 +55,8 @@ export const BLOCK_MESSAGES = {
   expenses: "Não foi possível carregar os gastos.",
   // Intent 261206, U5 (NFR3.42, NFR1.53).
   cards: "Não foi possível carregar os cartões.",
+  // Intent 261206, U6 (F8, NFR1.62).
+  savings: SAVINGS_TEXTS.blockError,
 } as const;
 
 function failureDetail(result: { correlationId?: string }): string | undefined {
@@ -72,7 +77,12 @@ export async function BalanceBlock({ session, month, options }: BlockProps) {
   if (data.state !== "balance") return <PersonBalanceCard data={data} />;
   return (
     <PersonBalanceCard
-      data={{ state: "balance", balance: data.balance, organizerNames: data.organizerNames }}
+      data={{
+        state: "balance",
+        balance: data.balance,
+        organizerNames: data.organizerNames,
+        totalWealthCents: data.totalWealthCents,
+      }}
       incomeAction={
         entries?.ok ? (
           <PanelIncomeEntries
@@ -148,6 +158,48 @@ export async function CardsBlock({ session }: Pick<BlockProps, "session">) {
   return (
     <BlockSection id="panel-cards" title="Cartões">
       <CardList cards={active} testId="panel-card-list" />
+    </BlockSection>
+  );
+}
+
+/**
+ * Intent 261206, U6 (F8, BR2.4): "Investimentos", with "<n> caixinhas" and the total of the boxes
+ * not archived, or the invitation when there is none; both lead to R13. One read (savings.list).
+ */
+export async function SavingsBlock({ session, options }: Pick<BlockProps, "session" | "options">) {
+  const list = await loadSavingsListFor(session, options);
+  if (!list.ok) {
+    return <BlockError message={BLOCK_MESSAGES.savings} testId="block-error-savings" />;
+  }
+  const active = list.value.boxes.filter((box) => !box.archived);
+  return (
+    <BlockSection id="panel-savings" title="Investimentos">
+      <div
+        className="flex flex-col items-start gap-2 rounded-lg bg-card p-4"
+        data-testid="panel-savings"
+      >
+        {active.length === 0 ? (
+          <p className="text-[15px] text-muted-foreground" data-testid="panel-savings-empty">
+            {SAVINGS_TEXTS.empty}
+          </p>
+        ) : (
+          <p className="flex w-full items-baseline justify-between gap-2 text-[15px]">
+            <span data-testid="panel-savings-count">
+              {active.length === 1 ? "1 caixinha" : `${active.length} caixinhas`}
+            </span>
+            <span className="font-semibold tabular-nums" data-testid="panel-savings-total">
+              {formatBRL(list.value.totalCents)}
+            </span>
+          </p>
+        )}
+        <Link
+          href="/investimentos"
+          data-testid="panel-savings-open"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {active.length === 0 ? "Criar caixinha" : "Ver caixinhas"}
+        </Link>
+      </div>
     </BlockSection>
   );
 }

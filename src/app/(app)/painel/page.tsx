@@ -6,8 +6,8 @@
 // the header, the month selector and the titles (the LCP element) would only come after the
 // awaits below; without it they go out in the first part, with the skeleton of each block
 // (performance-design.md, NFR1.40; R1 "Carregando": the month selector already answers).
-// Only the blocks of slice 1 show: cartões, investimentos and VR/VA come with their slices
-// (BR5.8). Without "?mes=",
+// The blocks show with their slices (BR5.8): cartões with U5, investimentos with U6 (F8); VR/VA
+// comes with its slice. Without "?mes=",
 // a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
 // Work 261209-usability-quick-wins (FR3, NFR2): the (+) of the quick record, outside the blocks
 // and their Suspense; the form's code loads only when it is tapped.
@@ -46,6 +46,7 @@ import {
   ExpensesBlock,
   OrganizersBlock,
   PendingBlock,
+  SavingsBlock,
 } from "./blocks";
 import { PanelMonthNav } from "./PanelClient";
 import { panelMonthOf } from "./panel-month";
@@ -115,6 +116,13 @@ export default async function PanelPage({
         <BlockErrorBoundary message={BLOCK_MESSAGES.cards} block="cards">
           <Suspense fallback={null}>
             <CardsBlock session={block.session} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        {/* Intent 261206, U6 (F8, NFR1.62): the boxes in their own Suspense and boundary. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.savings} block="savings">
+          <Suspense fallback={<LoadingRows rows={1} />}>
+            <SavingsBlock session={block.session} options={block.options} />
           </Suspense>
         </BlockErrorBoundary>
 

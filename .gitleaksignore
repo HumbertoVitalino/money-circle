@@ -19,3 +19,7 @@ f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/application/month-i
 # Reviewed by hand on 2026-12-09 (PR #11, U5): the same kind, a made-up UUID used as the
 # idempotency key of the card handler tests. Not a credential.
 829bfecceb99ca660d9c96a480e452c5128fa382:src/app/(app)/cartoes/card-handlers.test.ts:generic-api-key:55
+# Reviewed by hand on 2026-12-10 (PR #13, U6): the same kind, a made-up UUID used as the
+# idempotency key of the savings handler and screen tests. Not a credential.
+9a9ba0501b3b7a02c79d15cf317b443ebb75b5dc:src/app/(app)/investimentos/savings-handlers.test.ts:generic-api-key:49
+9a9ba0501b3b7a02c79d15cf317b443ebb75b5dc:src/app/(app)/investimentos/SavingsScreen.test.tsx:generic-api-key:22

@@ -24,6 +24,14 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   const balance = page.getByTestId("person-balance");
   await expect(balance).toHaveAttribute("data-state", "balance");
   await expect(balance.getByTestId("balance-closing")).toBeVisible();
+  // Intent 261206 (U6): the seeded boxes make the block "Investimentos" and the total wealth of
+  // the current month show; the block opens R13. Read only: no box nor movement is written here.
+  await expect(balance.getByTestId("balance-total-wealth")).toBeVisible();
+  await expect(page.getByTestId("panel-savings-count")).toBeVisible();
+  await page.getByTestId("panel-savings-open").click();
+  await expect(page).toHaveURL(/\/investimentos$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Investimentos" })).toBeVisible();
+  await expect(page.getByTestId("savings-box-Reserva (referência)")).toBeVisible();
 
   // Then Lançamentos, in the Pessoal, where the R$ 50,00 are recorded as before.
   await page.goto("/inicio");

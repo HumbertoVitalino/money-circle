@@ -328,6 +328,50 @@ group by s.status;
 
 As metas de U5 (a fatura em até 1 s no servidor em 95% das vezes, para o dono e a convidada, com 300 compras e 36 meses, NFR1.47; a lista de cartões, NFR1.48; a conferência do cartão ao lançar, NFR1.49; as ações, NFR1.50; Pendências com convites em até 600 ms, NFR1.37; o LCP da fatura em até 3.000 ms, NFR1.52) são aplicadas no CI, nos testes de desempenho (`tests/integration/u5-cards/performance.test.ts`) e na etapa "painel e fatura (Lighthouse)" do `npm run verify`, e em homologação, no Lighthouse do `conferir` sobre o "Cartão (referência)" da conta de teste semeada. Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `invoice.read` acima de 1.000 ms por dois dias seguidos, `unexpected` em qualquer quantidade, qualquer `invoice.sum_mismatch` ou uma conferência dos compartilhamentos diferente de zero pedem investigação.
 
+#### Caixinhas (intenção 261206, U6)
+
+As caixinhas ficam na tela Investimentos (`/investimentos`), aberta pelo bloco "Investimentos" do painel. Cada ação e a leitura das caixinhas gravam uma linha de registro e uma métrica (NFR7.27, NFR7.28).
+
+| Código                                   | Quando                                                  | Campos próprios       |
+| ---------------------------------------- | ------------------------------------------------------- | --------------------- |
+| `savings.list`                           | ler as caixinhas (tela Investimentos e bloco do painel) | nenhum                |
+| `savings.create`                         | criar uma caixinha                                      | `boxId`               |
+| `savings.rename`, `savings.update_value` | renomear e atualizar o valor                            | `boxId`               |
+| `savings.archive`, `savings.restore`     | arquivar e restaurar                                    | `boxId`               |
+| `savings.invest`, `savings.redeem`       | aplicar e resgatar                                      | `boxId`               |
+| `savings.delete_movement`                | apagar uma aplicação ou um resgate                      | `boxId`, `movementId` |
+| `savings.movements`                      | ler uma página do histórico de uma caixinha             | `boxId`               |
+
+- **O que nunca vai para o registro:** nome de caixinha, valores (aplicação, resgate, valor da caixinha, saldo, patrimônio) e email. `boxId` e `movementId` são os únicos identificadores, e só nos códigos `savings.*`; em qualquer outra rota o registrador os descarta (NFR7.27).
+- **Resultados:** `ok`, `VALIDATION`, `NOT_FOUND`, `CONFLICT` e `unexpected` (com o `errorType`), como nas outras unidades. Um resgate acima do valor da caixinha sai como `VALIDATION` em `savings.redeem`, sem valor (NFR7.29); contar essas linhas mostra quantas vezes acontece.
+- **Como ler `CONFLICT`:** numa aplicação ou num resgate, a caixinha está arquivada; ao arquivar, a caixinha ainda tem valor; ao restaurar ou renomear, o nome repete o de outra caixinha não arquivada; ao apagar um movimento, a caixinha ficaria negativa. Na criação, `CONFLICT` também é o limite de 100 caixinhas.
+- **Filtro nos registros da Vercel:** `"route":"savings.` acha todas as linhas de U6.
+
+```sql
+-- Taxa de unexpected e p95 das ações e leituras de U6, por dia, nos últimos 14 dias.
+select day, route,
+  count(*) filter (where outcome = 'unexpected') as unexpected,
+  count(*) as pedidos,
+  round(100.0 * count(*) filter (where outcome = 'unexpected') / count(*), 2) as taxa_pct,
+  percentile_cont(0.95) within group (order by duration_ms) as p95_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and route like 'savings.%'
+group by day, route order by day desc, route;
+```
+
+**Tamanho das tabelas das caixinhas (NFR1.63).** Rodada pelo dono do banco, só em leitura, uma vez por mês, junto com o tamanho do banco que o painel do Supabase mostra. Pela estimativa do desenho, cada movimento ocupa menos de 200 bytes com os índices, e mil pessoas aplicando e resgatando 10 vezes por mês somam menos de 25 MB por ano, longe dos 500 MB do plano gratuito. Nenhuma tabela de U6 cresce sem uma ação da pessoa.
+
+```sql
+select relname as tabela,
+  pg_size_pretty(pg_total_relation_size(c.oid)) as tamanho_com_indices,
+  c.reltuples::bigint as linhas_estimadas
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'app' and relname in ('savings_box', 'savings_movement');
+```
+
+As metas de U6 (as somas por mês em até 100 ms no servidor em 95% das vezes com 36 meses, NFR1.58; as ações em até 300 ms, NFR1.59; o histórico em páginas de 50, NFR1.64) são aplicadas no CI, nos testes de desempenho e de plano (`tests/integration/u6-savings/performance.test.ts` e `plans.test.ts`). A tela Investimentos (R13) é medida no CI pelo teste ponta a ponta `e2e/u6-savings/performance.spec.ts`, com 4G simulado e 20 caixinhas (NFR1.61); o Lighthouse de homologação continua medindo o painel e a fatura, e o bloco "Investimentos" entra no painel medido, porque a conta de teste semeada tem duas caixinhas de referência (NFR1.62). Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `savings.list` acima de 300 ms por dois dias seguidos ou `unexpected` em qualquer quantidade pedem investigação.
+
 ### Acesso, sessão e exclusão de conta (U7)
 
 Rodada pelo dono do banco (editor SQL do Supabase ou CLI, como acima). Tudo sai como números e estados, sem identificador, email ou nome (NFR13.15, NFR13.16).

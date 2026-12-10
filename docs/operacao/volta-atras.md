@@ -202,6 +202,49 @@ where s.id = o.id;
 
 A conferência precisa dar zero em homologação antes da promoção para `main`.
 
+## Caixinhas (U6)
+
+A migração das caixinhas (intenção 261206, U6: `20261210114600_u6_savings.sql`) só acrescenta: as tabelas `app.savings_box` (as caixinhas) e `app.savings_movement` (as aplicações e os resgates), com Row Level Security ligado e forçado; o gatilho `app.savings_box_limit_guard` (no máximo 100 caixinhas por pessoa); e as funções `app.savings_invest`, `app.savings_redeem`, `app.delete_savings_movement` e `app.delete_my_savings_on_account_deletion`. Ela não apaga, não renomeia e não muda nada que já existia (NFR10.12).
+
+| Mudança                  | Como voltar                                                                                                                                                                                                      | Depois                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Código de U6 (Vercel)    | Produção: Instant Rollback, como em "Voltar o código (Vercel)". Homologação: apontar o endereço fixo para a publicação anterior, como em "Cartões compartilhados (U5)". Nos dois, conferir `/api/saude` e entrar | Rodar o passo SQL dos resumos (abaixo). Abrir o pull request de correção para `develop`  |
+| Migração de U6           | Não é revertida. Nada de apagar tabelas, funções, políticas ou gatilhos à mão                                                                                                                                    | Uma migração nova corrige, compatível com o código atual e o anterior, pelo fluxo normal |
+| Semente das caixinhas    | Nada a desfazer: as duas caixinhas de referência ficam na conta de teste de homologação, e a semente é idempotente (chaves fixas `seed-u6-1` e `seed-u6-2`)                                                      | Se falhar, corrigir e rodar o fluxo de novo (Actions → deliver → Re-run)                 |
+| Registrador e documentos | Vão e voltam com o código                                                                                                                                                                                        | —                                                                                        |
+
+**O que muda para as pessoas enquanto o código anterior está no ar:**
+
+- a tela Investimentos e o bloco do painel somem; as caixinhas e os movimentos ficam guardados e voltam a aparecer com U6;
+- o saldo dos meses calculados pelo código anterior não conta as aplicações nem os resgates (os dois voltam a ser zero), enquanto os meses do resumo guardado por U6 ainda os contam: por isso o passo SQL dos resumos;
+- quem tem alguma caixinha não consegue excluir a conta: a exclusão falha inteira (nada é apagado pela metade), porque a caixinha aponta para o perfil sem cascata e o código anterior não roda `app.delete_my_savings_on_account_deletion`. Ela volta a funcionar quando U6 é publicada de novo.
+
+Por isso a volta atrás deve ser curta.
+
+**Passo SQL dos resumos.** Rode como o dono do banco, numa transação só, logo depois de voltar o código e de novo logo depois de publicar U6 outra vez. É o procedimento "Apagar o resumo guardado de uma pessoa", acima, para as pessoas que têm algum movimento:
+
+```sql
+begin;
+create temp table u6_people on commit drop as
+  select distinct person_id from app.savings_movement;
+delete from app.balance_month_summary s using u6_people p where s.person_id = p.person_id;
+insert into app.balance_dirty_log (person_id, from_month) select person_id, null from u6_people;
+commit;
+```
+
+Nada se perde: a próxima abertura do painel de cada uma calcula tudo de novo e grava o resumo.
+
+**Excluir uma conta enquanto o código anterior está no ar.** Se a pessoa pedir a exclusão nesse intervalo e ela não puder esperar a nova publicação, apague à mão, como o dono do banco, numa transação só e antes de excluir a conta, as linhas de caixinha dela, como a seção de U5 faz com os cartões. Ache o identificador pelo email, como em "Apagar o resumo guardado de uma pessoa":
+
+```sql
+begin;
+delete from app.savings_movement where person_id = '<person_id>';
+delete from app.savings_box where person_id = '<person_id>';
+commit;
+```
+
+Depois disso a exclusão de conta pelo produto funciona. Nenhuma marca de saldo é gravada, como na exclusão pelo código de U6 (NFR3.47).
+
 ## Exclusão de conta
 
 A exclusão de conta não tem volta por desenho. Uma restauração de backup é sempre seguida de `ops:redelete` (`backup.md`), para não trazer de volta quem se excluiu.

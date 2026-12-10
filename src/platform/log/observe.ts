@@ -22,6 +22,9 @@ export type LogFields = Partial<
     | "accepted"
     | "replayed"
     | "endReason"
+    // Intent 261206, U6 (NFR7.27): the ids of the box and of the movement, on savings.* only.
+    | "boxId"
+    | "movementId"
   >
 >;
 

@@ -99,3 +99,102 @@ describe("computeMonthBalances", () => {
     ).toEqual({ ok: false, error: "OVERFLOW" });
   });
 });
+
+// Intent 261206, U6 (BR2.1, FR7.1; NFR3.43): the investments of the month go out of the balance
+// and the redemptions come in; nothing else moves them (a box value update, BR1.7, never reaches
+// here). The examples of the stories, exactly.
+describe("computeMonthBalances with the savings boxes (U6)", () => {
+  const movements = (entries: [string, number, number][]) =>
+    new Map(
+      entries.map(([month, investedCents, redeemedCents]) => [
+        month,
+        { investedCents, redeemedCents },
+      ]),
+    );
+
+  it("FR7.1: R$ 10.000,00 + R$ 6.000,00 − R$ 2.820,00 − R$ 500,00 closes December at R$ 12.680,00, January's opening", () => {
+    const result = computeMonthBalances({
+      startingWealthCents: 1_000_000,
+      startMonth: "2026-12",
+      month: "2027-01",
+      figures: figures([["2026-12", { incomeCents: 600_000, myExpensesCents: 282_000 }]]),
+      movements: movements([["2026-12", 50_000, 0]]),
+    });
+    expect(result.ok && result.value[0]).toMatchObject({
+      month: "2026-12",
+      openingCents: 1_000_000,
+      investedCents: 50_000,
+      redeemedCents: 0,
+      closingCents: 1_268_000,
+    });
+    expect(result.ok && result.value[1]).toMatchObject({
+      month: "2027-01",
+      openingCents: 1_268_000,
+      investedCents: 0,
+    });
+  });
+
+  it("AC5.1.1: from R$ 3.000,00, investing R$ 1.000,00 leaves R$ 2.000,00", () => {
+    const result = computeMonthBalances({
+      startingWealthCents: 300_000,
+      startMonth: "2026-12",
+      month: "2026-12",
+      figures: figures([]),
+      movements: movements([["2026-12", 100_000, 0]]),
+    });
+    expect(result.ok && result.value[0]!.closingCents).toBe(200_000);
+  });
+
+  it("AC5.1.2: redeeming R$ 400,00 raises the month by R$ 400,00", () => {
+    const base = { startingWealthCents: 200_000, startMonth: "2026-12", month: "2026-12" };
+    const without = computeMonthBalances({ ...base, figures: figures([]) });
+    const withRedeem = computeMonthBalances({
+      ...base,
+      figures: figures([]),
+      movements: movements([["2026-12", 0, 40_000]]),
+    });
+    expect(without.ok && withRedeem.ok).toBe(true);
+    if (without.ok && withRedeem.ok) {
+      expect(withRedeem.value[0]!.closingCents - without.value[0]!.closingCents).toBe(40_000);
+      expect(withRedeem.value[0]!.redeemedCents).toBe(40_000);
+    }
+  });
+
+  it("AC5.1.4: without movements (a value update of R$ 600,00 to R$ 650,00), the balance does not change", () => {
+    const result = computeMonthBalances({
+      startingWealthCents: 300_000,
+      startMonth: "2026-12",
+      month: "2026-12",
+      figures: figures([]),
+      movements: movements([]),
+    });
+    expect(result.ok && result.value[0]).toMatchObject({
+      investedCents: 0,
+      redeemedCents: 0,
+      closingCents: 300_000,
+    });
+  });
+
+  it("an investment above the balance leaves the month negative (FR7.4), and it carries on", () => {
+    const result = computeMonthBalances({
+      startingWealthCents: 10_000,
+      startMonth: "2026-11",
+      month: "2026-12",
+      figures: figures([]),
+      movements: movements([["2026-11", 25_000, 0]]),
+    });
+    expect(result.ok && result.value.map((b) => b.closingCents)).toEqual([-15_000, -15_000]);
+  });
+
+  it("an investment that leaves the safe integer range is OVERFLOW", () => {
+    expect(
+      computeMonthBalances({
+        startingWealthCents: Number.MIN_SAFE_INTEGER + 1,
+        startMonth: "2026-12",
+        month: "2026-12",
+        figures: figures([]),
+        movements: movements([["2026-12", 10, 0]]),
+      }),
+    ).toEqual({ ok: false, error: "OVERFLOW" });
+  });
+});

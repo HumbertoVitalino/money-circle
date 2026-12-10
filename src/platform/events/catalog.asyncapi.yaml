@@ -52,6 +52,10 @@ channels:
       - >
         PersonalBalance (U4): apaga o patrimônio informado da pessoa (intenção 261206, BR8.4,
         contrato 15), depois de Organizers e de PersonalIncome, na ordem do ADR-018
+      - >
+        Savings (U6): apaga os movimentos e depois as caixinhas da pessoa
+        (app.delete_my_savings_on_account_deletion; intenção 261206, BR3.3, NFR2.42), logo
+        depois de PersonalBalance, sem marcar o saldo de ninguém (NFR3.47)
   MembershipEnded:
     address: organizers.membership-ended.v1
     messages:

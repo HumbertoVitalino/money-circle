@@ -86,6 +86,8 @@ import {
   type IncomeSourceRepository,
   MissingProfileError,
 } from "@/personal-income/infrastructure/income-source-repository";
+import { SavingsRefusedError, savingsErrorOf } from "@/savings/infrastructure/savings-errors";
+import type { SavingsRepository } from "@/savings/infrastructure/savings-repository";
 import { splitProportionally } from "@/shared-kernel/money";
 import {
   addMonths,
@@ -226,6 +228,9 @@ export interface InMemoryStore {
   balanceSummary: (StoredMonth & { personId: string })[];
   balanceDirtyLog: StoredDirtyMark[];
   balanceDirtySeq: number;
+  /** Intent 261206, U6: app.savings_box and app.savings_movement. */
+  savingsBoxes: StoredSavingsBox[];
+  savingsMovements: StoredSavingsMovement[];
   /** What the invalidation saw of each watched table at its last run (syncBalanceInvalidation). */
   balanceShadow?: Map<string, { signature: string; row: Record<string, unknown> }>[];
   clock: number;
@@ -275,6 +280,31 @@ export interface StoredDirtyMark {
   fromMonth: string | null;
 }
 
+/** Intent 261206, U6: a savings box (app.savings_box). */
+export interface StoredSavingsBox {
+  boxId: string;
+  personId: string;
+  name: string;
+  currentValueCents: number;
+  archivedAt: Date | null;
+  createdAt: number;
+}
+
+/** Intent 261206, U6: an investment or a redemption (app.savings_movement). */
+export interface StoredSavingsMovement {
+  movementId: string;
+  boxId: string;
+  personId: string;
+  kind: "invest" | "redeem";
+  amountCents: number;
+  /** "YYYY-MM-DD". */
+  occurredOn: string;
+  /** "YYYY-MM". */
+  month: string;
+  idempotencyKey: string;
+  createdAt: number;
+}
+
 /** U6: a frozen month with its shares (split_snapshot and split_snapshot_share). */
 export interface StoredSnapshot {
   organizerId: string;
@@ -315,6 +345,8 @@ export function createInMemoryStore(): InMemoryStore {
     balanceSummary: [],
     balanceDirtyLog: [],
     balanceDirtySeq: 0,
+    savingsBoxes: [],
+    savingsMovements: [],
     clock: 0,
     now: () => new Date(),
   };
@@ -3727,4 +3759,270 @@ export function inMemoryCards(
   };
 
   return { cards, cardShares, invoices, invoiceRecords };
+}
+
+// --- Savings (intent 261206, U6) ---------------------------------------------------------------
+
+/** A refusal of Savings as the repository raises it, translated (savings-errors.ts). */
+function savingsRefusal(code: string, message = "", constraint?: string): SavingsRefusedError {
+  const error = Object.assign(new Error(message), {
+    code,
+    ...(constraint ? { constraint_name: constraint } : {}),
+  });
+  return new SavingsRefusedError(savingsErrorOf(error)!);
+}
+
+const MAX_SAVINGS = 9_999_999_999;
+
+/**
+ * Intent 261206, U6 (NFR8.12): the Savings repository over the store, with the rules of the
+ * migration: only the person's own rows (RLS); the checks of the name, the value and the archive;
+ * the unique name among the boxes not archived (23505); the limit of 100 boxes, archived counted
+ * (23514); the three restricted functions with the same order (box, key, rules) and codes, which
+ * mark app.balance_dirty_log from the movement's month (BR2.2); and the deletion of the account,
+ * only with its mark (42501 otherwise). Refusals come translated, as savingsRefusalsTranslated
+ * does; the reaction's refusal is not (it is not translated in the database path either).
+ */
+export function inMemorySavings(
+  store: InMemoryStore,
+  personId: string,
+  options: { accountDeleting?: () => boolean } = {},
+): SavingsRepository {
+  const tick = () => (store.clock += 1);
+  const ownBox = (boxId: string) =>
+    store.savingsBoxes.find((b) => b.boxId === boxId && b.personId === personId);
+  const toBox = (b: StoredSavingsBox) => ({
+    boxId: b.boxId,
+    name: b.name,
+    currentValueCents: b.currentValueCents,
+    archived: b.archivedAt !== null,
+  });
+  const lower = (name: string) => name.toLowerCase();
+
+  /** The checks and the unique index of app.savings_box, as the database raises them. */
+  function checkRow(row: StoredSavingsBox): void {
+    if (row.name !== row.name.trim() || row.name.length < 1 || [...row.name].length > 40) {
+      throw savingsRefusal("23514", "check", "savings_box_name_chk");
+    }
+    if (
+      !Number.isSafeInteger(row.currentValueCents) ||
+      row.currentValueCents < 0 ||
+      row.currentValueCents > MAX_SAVINGS
+    ) {
+      throw savingsRefusal("23514", "check", "savings_box_value_chk");
+    }
+    if (row.archivedAt !== null && row.currentValueCents !== 0) {
+      throw savingsRefusal("23514", "check", "savings_box_archive_chk");
+    }
+    const taken = store.savingsBoxes.some(
+      (b) =>
+        b !== row &&
+        b.boxId !== row.boxId &&
+        b.personId === row.personId &&
+        b.archivedAt === null &&
+        row.archivedAt === null &&
+        lower(b.name) === lower(row.name),
+    );
+    if (taken) throw savingsRefusal("23505", "unique", "savings_box_name_uidx");
+  }
+
+  /** app.savings_invest and app.savings_redeem: the box, the key, the rules, the mark. */
+  function move(
+    kind: "invest" | "redeem",
+    boxId: string,
+    input: { amountCents: number; occurredOn: string; idempotencyKey: string },
+  ): string {
+    const box = ownBox(boxId);
+    if (!box) throw savingsRefusal("P0002", `savings_${kind}: no such box`);
+    const existing = store.savingsMovements.find(
+      (m) => m.personId === personId && m.idempotencyKey === input.idempotencyKey,
+    );
+    if (existing) {
+      if (
+        existing.boxId !== boxId ||
+        existing.kind !== kind ||
+        existing.amountCents !== input.amountCents ||
+        existing.occurredOn !== input.occurredOn
+      ) {
+        throw savingsRefusal("22023", "idempotency.mismatch");
+      }
+      return existing.movementId;
+    }
+    if (box.archivedAt !== null) throw savingsRefusal("23514", "box.archived");
+    const wealth = store.startingWealth.find((w) => w.personId === personId);
+    if (!wealth) throw savingsRefusal("P0002", `savings_${kind}: no starting wealth`);
+    if (input.occurredOn < `${wealth.startMonth}-01` || input.occurredOn > todayIn(store)) {
+      throw savingsRefusal("22023", "date.outOfRange");
+    }
+    if (
+      !Number.isSafeInteger(input.amountCents) ||
+      input.amountCents < 1 ||
+      input.amountCents > MAX_SAVINGS
+    ) {
+      throw savingsRefusal("22023", "amount.outOfRange");
+    }
+    if (kind === "invest" && box.currentValueCents + input.amountCents > MAX_SAVINGS) {
+      throw savingsRefusal("22023", "value.aboveCeiling");
+    }
+    if (kind === "redeem" && input.amountCents > box.currentValueCents) {
+      throw savingsRefusal("22023", "redeem.aboveValue");
+    }
+    const movementId = randomUUID();
+    const month = input.occurredOn.slice(0, 7);
+    store.savingsMovements.push({
+      movementId,
+      boxId,
+      personId,
+      kind,
+      amountCents: input.amountCents,
+      occurredOn: input.occurredOn,
+      month,
+      idempotencyKey: input.idempotencyKey,
+      createdAt: tick(),
+    });
+    box.currentValueCents += kind === "invest" ? input.amountCents : -input.amountCents;
+    invalidateBalance(store, [personId], month);
+    return movementId;
+  }
+
+  return {
+    async listMine() {
+      return store.savingsBoxes
+        .filter((b) => b.personId === personId)
+        .sort(
+          (a, b) =>
+            (lower(a.name) < lower(b.name) ? -1 : lower(a.name) > lower(b.name) ? 1 : 0) ||
+            (a.boxId < b.boxId ? -1 : a.boxId > b.boxId ? 1 : 0),
+        )
+        .map(toBox);
+    },
+
+    async find(boxId) {
+      const box = ownBox(boxId);
+      return box ? toBox(box) : null;
+    },
+
+    async insert({ name, valueCents }) {
+      if (!store.profiles.some((p) => p.personId === personId)) {
+        throw Object.assign(new Error("foreign key"), { code: "23503" });
+      }
+      const row: StoredSavingsBox = {
+        boxId: randomUUID(),
+        personId,
+        name,
+        currentValueCents: valueCents,
+        archivedAt: null,
+        createdAt: tick(),
+      };
+      checkRow(row);
+      // app.savings_box_limit_guard: archived boxes count too.
+      if (store.savingsBoxes.filter((b) => b.personId === personId).length >= 100) {
+        throw savingsRefusal("23514", "savings_box.limit");
+      }
+      store.savingsBoxes.push(row);
+      return toBox(row);
+    },
+
+    async update(boxId, values, when) {
+      const box = ownBox(boxId);
+      if (!box || (when === "active") !== (box.archivedAt === null)) return null;
+      const next: StoredSavingsBox = {
+        ...box,
+        ...(values.name !== undefined ? { name: values.name } : {}),
+        ...(values.currentValueCents !== undefined
+          ? { currentValueCents: values.currentValueCents }
+          : {}),
+        ...(values.archivedAt !== undefined ? { archivedAt: values.archivedAt } : {}),
+      };
+      checkRow(next);
+      Object.assign(box, next);
+      return toBox(box);
+    },
+
+    async invest(boxId, input) {
+      return move("invest", boxId, input);
+    },
+
+    async redeem(boxId, input) {
+      return move("redeem", boxId, input);
+    },
+
+    // Stands for app.delete_savings_movement (BR1.10).
+    async deleteMovement(movementId) {
+      const movement = store.savingsMovements.find(
+        (m) => m.movementId === movementId && m.personId === personId,
+      );
+      if (!movement) throw savingsRefusal("P0002", "delete_savings_movement: no such movement");
+      const box = ownBox(movement.boxId);
+      if (!box) throw savingsRefusal("P0002", "delete_savings_movement: no such movement");
+      if (box.archivedAt !== null) throw savingsRefusal("23514", "box.archived");
+      const value =
+        movement.kind === "invest"
+          ? box.currentValueCents - movement.amountCents
+          : box.currentValueCents + movement.amountCents;
+      if (value < 0) throw savingsRefusal("23514", "movement.wouldGoNegative");
+      if (value > MAX_SAVINGS) throw savingsRefusal("22023", "value.aboveCeiling");
+      store.savingsMovements = store.savingsMovements.filter((m) => m !== movement);
+      box.currentValueCents = value;
+      invalidateBalance(store, [personId], movement.month);
+    },
+
+    async listMovements(boxId, after, limit) {
+      return store.savingsMovements
+        .filter((m) => m.boxId === boxId && m.personId === personId)
+        .filter(
+          (m) =>
+            after === null ||
+            m.occurredOn < after.occurredOn ||
+            (m.occurredOn === after.occurredOn && m.movementId < after.movementId),
+        )
+        .sort((a, b) =>
+          a.occurredOn !== b.occurredOn
+            ? a.occurredOn < b.occurredOn
+              ? 1
+              : -1
+            : a.movementId < b.movementId
+              ? 1
+              : -1,
+        )
+        .slice(0, limit)
+        .map((m) => ({
+          movementId: m.movementId,
+          kind: m.kind,
+          amountCents: m.amountCents,
+          occurredOn: m.occurredOn,
+        }));
+    },
+
+    async monthlyMovements(from, to) {
+      const byMonth = new Map<string, { investedCents: number; redeemedCents: number }>();
+      for (const m of store.savingsMovements) {
+        if (m.personId !== personId || m.month < from || m.month > to) continue;
+        const sums = byMonth.get(m.month) ?? { investedCents: 0, redeemedCents: 0 };
+        if (m.kind === "invest") sums.investedCents += m.amountCents;
+        else sums.redeemedCents += m.amountCents;
+        byMonth.set(m.month, sums);
+      }
+      return [...byMonth.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([month, sums]) => ({ month, ...sums }));
+    },
+
+    async boxesTotal() {
+      return store.savingsBoxes
+        .filter((b) => b.personId === personId)
+        .reduce((sum, b) => sum + b.currentValueCents, 0);
+    },
+
+    // Stands for app.delete_my_savings_on_account_deletion: the movements, then the boxes.
+    async onAccountDeleted() {
+      if (!options.accountDeleting?.()) throw refused();
+      store.savingsMovements = store.savingsMovements.filter((m) => m.personId !== personId);
+      store.savingsBoxes = store.savingsBoxes.filter((b) => b.personId !== personId);
+    },
+
+    async callerPersonId() {
+      return personId;
+    },
+  };
 }

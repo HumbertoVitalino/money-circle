@@ -22,8 +22,8 @@
 - **Review Override**: 
 - **Guard Policy**: off (from scope feature)
 - **Sensors**: on (from scope feature)
-- **Learnings**: on (from scope feature)
-- **Summary Confirmation**: on (from scope feature)
+- **Learnings**: off (set by you)
+- **Summary Confirmation**: off (set by you)
 - **Plan Approval**: on (from scope feature)
 - **Collaborators**: off (from scope feature)
 
@@ -128,11 +128,20 @@
 
 
 
-- **Active Unit**: u6-savings
 
-- **Unit Stage**: functional-design
 
-- **Unit State**: in-progress
+
+
+
+
+
+
+
+
+
+
+
+
 
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
@@ -194,7 +203,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-09T22:39:20Z
+- **Last Updated**: 2026-12-10T12:58:25Z
 
 - **Construction Autonomy Mode**: autonomous
 

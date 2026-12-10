@@ -4,6 +4,7 @@
 // when one of its organizers waits (split-waiting, left-unsettled) or when an earlier month since
 // the start is partial: then it carries one earlier-month-partial item per origin. The walk may
 // start after the stored months of ADR-012, from the last stored closing and its carried items.
+// Since U6 (BR2.1): closing = opening + income − my expenses − investments + redemptions.
 import type {
   MonthBalanceV1,
   PartialItemV1,
@@ -31,9 +32,20 @@ export interface BalanceInput {
    * startingWealthCents is the closing balance of the last stored month.
    */
   carriedPartial?: readonly PartialItemV1[];
+  /**
+   * Intent 261206, U6 (BR2.1): the investments and redemptions of each month, summed over all her
+   * boxes, archived or not; a month left out has neither.
+   */
+  movements?: ReadonlyMap<MonthRef, MonthMovements>;
+}
+
+export interface MonthMovements {
+  investedCents: number;
+  redeemedCents: number;
 }
 
 const EMPTY: MonthFigures = { incomeCents: 0, myExpensesCents: 0, partial: [] };
+const NO_MOVEMENTS: MonthMovements = { investedCents: 0, redeemedCents: 0 };
 
 /** BR4.1 to BR4.3: one balance per month, from startMonth to month, in order. */
 export function computeMonthBalances(input: BalanceInput): Computed<MonthBalanceV1[]> {
@@ -42,9 +54,8 @@ export function computeMonthBalances(input: BalanceInput): Computed<MonthBalance
   const origins: PartialItemV1[] = [...(input.carriedPartial ?? [])];
   for (const month of monthRange(input.startMonth, input.month)) {
     const figures = input.figures.get(month) ?? EMPTY;
-    // U6 brings investments and redemptions; until then both are zero.
-    const investedCents = 0;
-    const redeemedCents = 0;
+    // U6 (BR2.1): the investments of the month go out, the redemptions come in.
+    const { investedCents, redeemedCents } = input.movements?.get(month) ?? NO_MOVEMENTS;
     const afterIncome = addCents(opening, figures.incomeCents);
     if (!afterIncome.ok) return overflowed;
     const afterExpenses = subCents(afterIncome.cents, figures.myExpensesCents);

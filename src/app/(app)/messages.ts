@@ -159,6 +159,85 @@ export function cardMessage(reason: string): string {
   return CARD_MESSAGES[reason] ?? APP_MESSAGES.unexpected;
 }
 
+// pt-BR texts of the savings boxes (intent 261206, U6: rules.md BR1.1 to BR1.11). The texts that
+// name a value or a date are built by savingsValueMessage and savingsDateMessage, only for the
+// screen: a message never reaches the log (NFR7.27).
+export const SAVINGS_MESSAGES: Record<string, string> = {
+  "name.invalid": "Use de 1 a 40 caracteres.",
+  "name.taken": "Você já tem uma caixinha com esse nome.",
+  "value.invalid": "Informe um valor entre R$ 0,00 e R$ 99.999.999,99.",
+  "amount.invalid": "Informe um valor entre R$ 0,01 e R$ 99.999.999,99.",
+  "value.aboveCeiling": "A caixinha passaria de R$ 99.999.999,99.",
+  "redeem.aboveValue": "O resgate passa do valor da caixinha.",
+  "date.invalid": "Informe uma data válida.",
+  "date.outOfRange": "Use uma data entre o início do seu saldo e hoje.",
+  "wealth.missing": "Informe seu patrimônio antes de aplicar ou resgatar.",
+  "box.archived": "Esta caixinha está arquivada.",
+  "box.notEmpty": "Resgate tudo para arquivar.",
+  "box.limit": "Você chegou ao limite de 100 caixinhas.",
+  "movement.wouldGoNegative":
+    "A caixinha ficaria negativa; resgate menos ou atualize o valor antes.",
+  "movement.not_found": "Esse movimento já tinha sido apagado.",
+  "savings.not_found": "Não encontrado.",
+  "idempotency.mismatch": "Este envio já foi feito com outros dados. Recarregue a página.",
+  input: "Confira os dados e tente de novo.",
+};
+
+export const SAVINGS_TOASTS = {
+  created: "Caixinha criada.",
+  renamed: "Caixinha renomeada.",
+  valueUpdated: "Valor atualizado.",
+  archived: "Caixinha arquivada.",
+  restored: "Caixinha restaurada.",
+  invested: "Aplicação registrada.",
+  redeemed: "Resgate registrado.",
+  movementDeleted: "Movimento apagado.",
+} as const;
+
+export const SAVINGS_TEXTS = {
+  empty: "Crie uma caixinha para separar o que você guarda.",
+  blockError: "Não foi possível carregar as caixinhas.",
+  totalWealth: "Patrimônio total (saldo + caixinhas)",
+  wealthHint: "Não conte o que está nas caixinhas: elas entram no patrimônio total.",
+  noWealth: "Informe seu patrimônio para aplicar e resgatar: é dele que o saldo começa.",
+  archiveHint: "Resgate tudo para arquivar.",
+} as const;
+
+export function savingsMessage(reason: string): string {
+  return SAVINGS_MESSAGES[reason] ?? APP_MESSAGES.forbidden;
+}
+
+/** BR1.6, BR1.10: "A caixinha tem R$ 600,00." and the text of a deletion it cannot undo. */
+export function savingsValueMessage(
+  reason: "redeem.aboveValue" | "movement.wouldGoNegative",
+  currentValueText: string,
+): string {
+  return reason === "redeem.aboveValue"
+    ? `A caixinha tem ${currentValueText}.`
+    : `A caixinha tem ${currentValueText}; resgate menos ou atualize o valor antes.`;
+}
+
+/** BR1.9: "Use uma data entre 01/09/2026 e hoje." */
+export function savingsDateMessage(startDateText: string): string {
+  return `Use uma data entre ${startDateText} e hoje.`;
+}
+
+/** BR1.5: "Seu saldo de dezembro vai ficar negativo em R$ 200,00." */
+export function negativeBalanceNotice(monthName: string, amountText: string): string {
+  return `Seu saldo de ${monthName} vai ficar negativo em ${amountText}.`;
+}
+
+/** F6: "A caixinha perde R$ 500,00 e o saldo de dezembro sobe R$ 500,00." */
+export function deleteMovementEffect(
+  effect: { box: "loses" | "gains"; balance: "rises" | "falls" },
+  amountText: string,
+  monthName: string,
+): string {
+  const box = effect.box === "loses" ? "perde" : "ganha";
+  const balance = effect.balance === "rises" ? "sobe" : "desce";
+  return `A caixinha ${box} ${amountText} e o saldo de ${monthName} ${balance} ${amountText}.`;
+}
+
 export const APP_MESSAGES = {
   recorded: "Gasto registrado.",
   unexpected: "Algo deu errado. Tente de novo.",

@@ -13,6 +13,8 @@ import { createStartingWealthRepository } from "@/personal-balance/infrastructur
 import { createPersonalIncomePort } from "@/personal-income/application/personal-income-port";
 import { createIncomeSourceRepository } from "@/personal-income/infrastructure/income-source-repository";
 import type { PersonTx } from "@/platform/db/person-transaction";
+import { createSavingsPort } from "@/savings/application/savings-port";
+import { createSavingsRepository } from "@/savings/infrastructure/savings-repository";
 import { errorTypeOf, writeLog } from "@/platform/log/logger";
 import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import type { Services } from "./use-cases";
@@ -49,12 +51,15 @@ export function balanceDepsFor(
     },
     ...clock,
   });
+  // U6 (contract 8): the movements of each month and the total of the boxes, over the same `tx`.
+  const savings = createSavingsPort({ repository: createSavingsRepository(tx) });
   const personalBalance = createPersonalBalancePort({
     wealth: createStartingWealthRepository(tx),
     income,
     ledger: services.ledger,
     split: incomeSplit,
     organizers: services.organizers,
+    savings,
     // ADR-012: the stored monthly summary; a failure to store is logged and changes no answer.
     // The tests compare it with the computation from the start (withoutSummary).
     summary: options.withoutSummary ? undefined : createBalanceSummaryRepository(tx),
@@ -74,7 +79,7 @@ export function balanceDepsFor(
     organizers: services.organizers,
     ledger: services.ledger,
   });
-  return { income, incomeSplit, personalBalance, monthlyOverview };
+  return { income, incomeSplit, personalBalance, monthlyOverview, savings };
 }
 
 export type BalanceServices = ReturnType<typeof balanceDepsFor>;

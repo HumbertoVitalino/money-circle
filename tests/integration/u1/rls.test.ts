@@ -32,6 +32,8 @@ const LATER_APP_TABLES = [
   "income_one_off",
   // U7: tests/integration/u7/rls.test.ts.
   "policy_acceptance",
+  // Intent 261206, U6: tests/integration/u6-savings/isolation.test.ts.
+  "savings_box",
 ] as const;
 // U7 tables with no access at all for `authenticated` (written only by restricted functions).
 const NO_ACCESS_APP_TABLES = ["account_deletion_log", "recovery_link_use"] as const;
@@ -52,6 +54,9 @@ const READ_ONLY_APP_TABLES = [
   "card_share",
   "invoice_payment",
   "invoice_transfer",
+  // Intent 261206, U6: read by the person herself, written only by the restricted functions
+  // (tests/integration/u6-savings/schema.test.ts).
+  "savings_movement",
 ] as const;
 // U4 lets active members change and delete transactions (BR14.5, BR14.6, FR6.4).
 const TABLES_WITHOUT_DELETE = APP_TABLES.filter((table) => table !== "transaction");

@@ -13,12 +13,15 @@ import {
 import { createLedgerPort } from "@/ledger/application/ledger-port";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
 import { createPersonalIncomePort } from "@/personal-income/application/personal-income-port";
+import { createSavingsPort } from "@/savings/application/savings-port";
+import type { SavingsPortV1 } from "@/savings/contracts/savings-port.v1";
 import {
   type InMemoryStore,
   inMemoryBalanceSummary,
   inMemoryIncomeSources,
   inMemoryIncomeSplit,
   inMemoryRepositories,
+  inMemorySavings,
   inMemoryStartingWealth,
 } from "./in-memory";
 import { ANA, BETO, CAIO, createSplitWorld, DAVI, type SplitWorld } from "./income-split-harness";
@@ -35,6 +38,8 @@ export interface BalanceWorld extends SplitWorld {
   balanceDeps: (personId: string) => PersonalBalanceDeps;
   balancePort: (personId: string) => ReturnType<typeof createPersonalBalancePort>;
   splitPort: (personId: string) => ReturnType<typeof createIncomeSplitPort>;
+  /** Intent 261206, U6: the Savings port of `personId` over the store. */
+  savingsPort: (personId: string) => SavingsPortV1;
   /** The starting wealth written at `month` (the start month is the month of the write). */
   wealthAt: (personId: string, month: MonthRef, amountCents: number) => Promise<void>;
   /** An expense of `personId` in `organizerId`, recorded by the Ledger's use case. */
@@ -81,14 +86,20 @@ export async function createBalanceWorld(
       split: splitPort(personId),
       organizers: base.organizers,
       summary: inMemoryBalanceSummary(store, personId),
+      savings: savingsPort(personId),
       now: store.now,
     };
+  }
+
+  function savingsPort(personId: string): SavingsPortV1 {
+    return createSavingsPort({ repository: inMemorySavings(store, personId) });
   }
 
   return {
     ...world,
     balanceDeps,
     balancePort: (personId) => createPersonalBalancePort(balanceDeps(personId)),
+    savingsPort,
     splitPort,
     wealthAt: async (personId, month, amountCents) => {
       const current = store.now();
@@ -150,6 +161,7 @@ export function balancePortsOver(
     split: inMemoryIncomeSplit(store, personId).split,
     now: store.now,
   });
+  const savings = createSavingsPort({ repository: inMemorySavings(store, personId) });
   const personalBalance = createPersonalBalancePort({
     wealth: inMemoryStartingWealth(store, personId),
     income,
@@ -157,6 +169,7 @@ export function balancePortsOver(
     split: incomeSplit,
     organizers,
     summary: options.withoutSummary ? undefined : inMemoryBalanceSummary(store, personId),
+    savings,
     now: store.now,
   });
   return { organizers, ledger, income, incomeSplit, personalBalance };

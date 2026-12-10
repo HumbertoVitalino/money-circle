@@ -344,8 +344,133 @@ describe("getMyOrganizerShare and getTotalWealth (F9; BR7.1)", () => {
     expect(await w.balancePort(BETO).getTotalWealth("2026-11")).toMatchObject({
       error: { code: "NOT_FOUND", reason: "startingWealth.not_found" },
     });
+    // Intent 261206, U6 (BR2.3, Q4): the total exists only in the current month.
     expect(await w.balancePort(ANA).getTotalWealth("2026-08")).toMatchObject({
-      error: { code: "VALIDATION", fields: [{ reason: "month.beforeStart" }] },
+      error: { code: "VALIDATION", fields: [{ reason: "month.notCurrent" }] },
     });
+  });
+});
+
+describe("the savings boxes in the balance and the total wealth (intent 261206, U6; BR2.1, BR2.3)", () => {
+  /** Ana's boxes and movements, through her Savings port over the same store. */
+  async function withBoxes(w: BalanceWorld) {
+    const savings = w.savingsPort(ANA);
+    const reserva = await savings.createBox("Reserva", 300_000);
+    if (!reserva.ok) throw new Error("box refused");
+    const boxId = reserva.value.boxId;
+    const move = async (kind: "invest" | "redeem", amountCents: number, occurredOn: string) => {
+      const input = { amountCents, occurredOn, idempotencyKey: crypto.randomUUID() };
+      const result =
+        kind === "invest" ? await savings.invest(boxId, input) : await savings.redeem(boxId, input);
+      if (!result.ok) throw new Error(`movement refused: ${result.error.reason}`);
+    };
+    return { savings, boxId, move };
+  }
+
+  it("an investment leaves the balance of its month and a redemption comes back (AC5.1.1, AC5.1.2)", async () => {
+    const w = await anaWithMonths();
+    const { move } = await withBoxes(w);
+    await move("invest", 100_000, "2026-11-10");
+    await move("redeem", 40_000, "2026-11-12");
+    const balance = await w.balancePort(ANA).getMonthBalance("2026-11");
+    expect(balance).toMatchObject({
+      ok: true,
+      value: {
+        openingCents: 650_000,
+        investedCents: 100_000,
+        redeemedCents: 40_000,
+        // 915.000 − 100.000 + 40.000
+        closingCents: 855_000,
+      },
+    });
+  });
+
+  it("a movement in a past month changes that month and every month after it (BR2.2)", async () => {
+    const w = await anaWithMonths();
+    const port = w.balancePort(ANA);
+    expect(await port.getMonthBalance("2026-11")).toMatchObject({
+      value: { closingCents: 915_000 },
+    });
+    const { move } = await withBoxes(w);
+    await move("invest", 60_000, "2026-09-20");
+    const fresh = w.balancePort(ANA);
+    expect(await fresh.getMonthBalance("2026-09")).toMatchObject({
+      value: { investedCents: 60_000, closingCents: 320_000 },
+    });
+    expect(await fresh.getMonthBalance("2026-11")).toMatchObject({
+      value: { openingCents: 590_000, investedCents: 0, closingCents: 855_000 },
+    });
+  });
+
+  it("the total wealth is the closing balance of the current month plus every box (BR2.3, AC5.1.4)", async () => {
+    const w = await anaWithMonths();
+    const { savings, boxId, move } = await withBoxes(w);
+    await move("invest", 100_000, "2026-11-10");
+    // 815.000 + 400.000: the investment moves money, the total does not change by it.
+    expect(await w.balancePort(ANA).getTotalWealth("2026-11")).toEqual({
+      ok: true,
+      value: { totalCents: 1_215_000 },
+    });
+    // A yield changes only the box and the total (BR1.7).
+    expect(await savings.updateValue(boxId, 412_000)).toEqual({ ok: true, value: undefined });
+    expect(await w.balancePort(ANA).getTotalWealth("2026-11")).toEqual({
+      ok: true,
+      value: { totalCents: 1_227_000 },
+    });
+    expect(await w.balancePort(ANA).getMonthBalance("2026-11")).toMatchObject({
+      value: { closingCents: 815_000 },
+    });
+  });
+
+  it("R13: December closes at R$ 12.680,00 and, with R$ 8.000,00 in boxes, the total is R$ 20.680,00; November is refused", async () => {
+    const w = await createBalanceWorld("2026-12-15T15:00:00.000Z");
+    await w.wealthAt(ANA, "2026-12", 1_000_000);
+    w.addSource(ANA, { startMonth: "2026-12", amountCents: 600_000 });
+    await w.expense(ANA, w.pessoal, { amountCents: 282_000, occurredOn: "2026-12-05" });
+    const savings = w.savingsPort(ANA);
+    const box = await savings.createBox("Reserva", 750_000);
+    if (!box.ok) throw new Error("box refused");
+    expect(
+      await savings.invest(box.value.boxId, {
+        amountCents: 50_000,
+        occurredOn: "2026-12-10",
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    ).toEqual({ ok: true, value: undefined });
+    const port = w.balancePort(ANA);
+    expect(await port.getMonthBalance("2026-12")).toMatchObject({
+      value: { investedCents: 50_000, closingCents: 1_268_000 },
+    });
+    expect(await port.getTotalWealth("2026-12")).toEqual({
+      ok: true,
+      value: { totalCents: 2_068_000 },
+    });
+    expect(await port.getTotalWealth("2026-11")).toEqual({
+      ok: false,
+      error: {
+        code: "VALIDATION",
+        reason: "month.notCurrent",
+        fields: [{ field: "month", reason: "month.notCurrent" }],
+      },
+    });
+  });
+
+  it("reads the movements once, with the other reads (NFR1.35, NFR1.58)", async () => {
+    const w = await anaWithMonths();
+    await withBoxes(w);
+    const deps = w.balanceDeps(ANA);
+    let calls = 0;
+    const port = createPersonalBalancePort({
+      ...deps,
+      savings: {
+        getBoxesTotal: () => deps.savings!.getBoxesTotal(),
+        getMonthlyMovements: (from, to) => {
+          calls += 1;
+          return deps.savings!.getMonthlyMovements(from, to);
+        },
+      },
+    });
+    await Promise.all([port.getMonthBalance("2026-11"), port.getTotalWealth("2026-11")]);
+    expect(calls).toBe(1);
   });
 });

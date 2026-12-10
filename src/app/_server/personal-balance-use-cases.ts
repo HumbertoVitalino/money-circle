@@ -38,6 +38,7 @@ import {
 import { type DashboardBlock, writeLog } from "@/platform/log/logger";
 import { correlationIdFrom, observe, UnexpectedError } from "@/platform/log/observe";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
+import { addCents } from "@/shared-kernel/money";
 import { monthOf } from "@/shared-kernel/month-ref";
 import { ok } from "@/shared-kernel/result";
 import { balanceDepsFor, type BalanceServices } from "./personal-balance-deps";
@@ -218,6 +219,11 @@ export type BalanceBlockData =
       startMonth: string;
       /** The names of her active organizers named by the "parcial" lines (BR4.3). */
       organizerNames: Record<string, string>;
+      /**
+       * Intent 261206, U6 (BR2.3, F8): the balance plus the boxes, only in the current month;
+       * absent in another month, or when it could not be read (the balance still shows).
+       */
+      totalWealthCents?: number;
     };
 
 /** F4.3: the balance block. */
@@ -246,11 +252,21 @@ export function loadBalanceBlock(
       const mine = await runBalance(session, options, (_b, s) => s.organizers.listMyOrganizers());
       if (mine.ok) for (const o of mine.value) organizerNames[o.organizerId] = o.name;
     }
+    // U6 (BR2.3): the total wealth only in the current month (Q4 of U6), the formula of
+    // getTotalWealth over the computation the block already has, so the month is not computed
+    // twice (NFR1.40, NFR1.62): the closing plus the total of the boxes.
+    let totalWealthCents: number | undefined;
+    if (month === currentMonth(options.now)) {
+      const boxes = await runBalance(session, options, (b) => b.savings.getBoxesTotal());
+      const total = boxes.ok ? addCents(balance.closingCents, boxes.value.totalCents) : null;
+      if (total?.ok) totalWealthCents = total.cents;
+    }
     return ok({
       state: "balance" as const,
       balance,
       startMonth: wealth.startMonth,
       organizerNames,
+      ...(totalWealthCents === undefined ? {} : { totalWealthCents }),
     });
   });
 }
