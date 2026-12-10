@@ -41,6 +41,7 @@ Os Steps 1 a 18 do plano aprovado estão feitos. O Step 19 é este resumo, com `
 - **Entrega:** a semente das duas caixinhas de referência e o ponta a ponta de homologação.
 - **Operação:** as seções U6 de `volta-atras.md`, `observabilidade.md` e `liberacao.md`.
 - **`e2e/u4-balance/wealth.spec.ts`:** a descrição acessível do patrimônio mudou com a frase nova.
+- **`tests/integration/u1/rls.test.ts`:** o catálogo de RLS passa a contar `savings_box`, com leitura, inclusão e alteração, e `savings_movement`, só com leitura. O primeiro CI do PR #13 falhou só nesse teste, que esperava 27 tabelas e achou 29.
 
 ## Decisões e desvios do plano
 

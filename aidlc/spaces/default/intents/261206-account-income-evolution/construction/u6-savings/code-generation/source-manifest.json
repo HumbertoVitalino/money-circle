@@ -38,6 +38,7 @@
     { "path": "tests/integration/support/savings.ts" },
     { "path": "tests/integration/support/savings-volume.ts" },
     { "path": "tests/integration/u6-savings/" },
+    { "path": "tests/integration/u1/rls.test.ts" },
     { "path": "e2e/u6-savings/" },
     { "path": "e2e/u4-balance/wealth.spec.ts" },
     { "path": "e2e/homologacao/entrega.spec.ts" },
