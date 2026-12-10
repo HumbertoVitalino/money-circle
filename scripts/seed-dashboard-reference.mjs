@@ -15,7 +15,9 @@
 //   - intent 261206, U5 (NFR1.52 (1)): keeps "Cartão (referência)" (closing day 25) with about
 //     50 purchases in the invoice of app.invoice_month(ontem, 25), checks the invoice month the
 //     database wrote, and gives `card_id` and `invoice_month` to $GITHUB_OUTPUT. No guest: the
-//     homologation has no second test account and no new secret is created (NFR5.5).
+//     homologation has no second test account and no new secret is created (NFR5.5);
+//   - intent 261206, U6: keeps "Reserva (referência)" and "Viagem (referência)", each with one
+//     investment of a fixed key (seed-u6-1, seed-u6-2), so the panel shows "Investimentos".
 // Organizers, the source and the expenses are written with the account's session (role
 // `authenticated` and its `sub`), so the RLS and the triggers apply as in the product.
 //
@@ -30,6 +32,12 @@ const CARD_CLOSING_DAY = 25;
 const CARD_PURCHASES = 50;
 /** Written by the card step, read for $GITHUB_OUTPUT. */
 let cardOutput = null;
+
+/** Intent 261206, U6: the reference boxes and their one investment each (fixed keys). */
+const SAVINGS_BOXES = [
+  { name: "Reserva (referência)", initialCents: 500_000, investCents: 100_000, key: "seed-u6-1" },
+  { name: "Viagem (referência)", initialCents: 200_000, investCents: 50_000, key: "seed-u6-2" },
+];
 
 const ORGANIZERS = ["Casa (referência)", "Viagem (referência)", "Trabalho (referência)"];
 /** The product's default categories (src/categories/domain/default-categories.ts). */
@@ -239,6 +247,32 @@ try {
       fail(`a fatura ${invoiceMonth} do cartão de referência ficou com ${written} compras.`);
     }
     cardOutput = { cardId: card.id, invoiceMonth };
+
+    // Intent 261206, U6 (cicd-pipeline.md): two boxes of the account, for the block
+    // "Investimentos" and R13. Each is created by the INSERT the RLS allows, only when no box not
+    // archived has its name; each gets one investment through app.savings_invest with a fixed key,
+    // written only once (the movement of the key is looked for first, so a later run never sends
+    // the key with another date). Two boxes never come near the limit of 100.
+    for (const box of SAVINGS_BOXES) {
+      let [row] = await tx`
+        select id from app.savings_box
+        where person_id = ${person.id} and lower(name) = lower(${box.name})
+          and archived_at is null`;
+      if (!row) {
+        [row] = await tx`
+          insert into app.savings_box (name, current_value_cents)
+          values (${box.name}, ${box.initialCents}) returning id`;
+        console.log(`semear: caixinha "${box.name}" criada.`);
+      }
+      const [movement] = await tx`
+        select id from app.savings_movement
+        where person_id = ${person.id} and idempotency_key = ${box.key}`;
+      if (!movement) {
+        await tx`select app.savings_invest(${row.id}, ${box.investCents}, ${today}::date,
+                                           ${box.key})`;
+        console.log(`semear: aplicação ${box.key} registrada.`);
+      }
+    }
   });
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
   console.log(`semear: ${inserted} gastos acrescentados, em ${seconds} s.`);
