@@ -9,6 +9,8 @@ import { createAccountPort } from "@/account/application/account-port";
 import { activatePerson, type ActivationIdentity } from "@/account/application/activate-person";
 import type { CurrentPersonV1 } from "@/account/contracts/account-port.v1";
 import type { NewPolicyAcceptance } from "@/account/domain/policy-acceptance";
+import { createBenefitsPort } from "@/benefits/application/benefits-port";
+import { createBenefitRepository } from "@/benefits/infrastructure/benefit-repository";
 import { createCardsPort } from "@/cards/application/cards-port";
 import type { CardV1 } from "@/cards/contracts/cards-port.v1";
 import { createCardRepository } from "@/cards/infrastructure/card-repository";
@@ -85,6 +87,8 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
       }),
   });
   const account = createAccountPort({ personId, profiles });
+  // Intent 261206, U7 (contract 9): the "Pago com" is checked against BenefitsPortV1.
+  const benefits = createBenefitsPort({ repository: createBenefitRepository(tx) });
   const ledgerDeps: LedgerDeps = {
     organizers,
     categories,
@@ -92,8 +96,10 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
     series,
     purchases,
     cards,
+    benefits,
   };
   return {
+    benefits,
     profiles,
     organizers,
     categories,

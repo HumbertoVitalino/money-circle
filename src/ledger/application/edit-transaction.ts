@@ -15,9 +15,11 @@ import {
 import { type OccurrenceScope, planForward } from "@/ledger/domain/recurring-rules";
 import {
   normalizeDescription,
+  PAID_WITH_NOT_USABLE,
   validateAmount,
   validateOccurredOn,
   validateOptionalCard,
+  paidWithFits,
 } from "@/ledger/domain/transaction-rules";
 import type { InstallmentPurchaseRecord } from "@/ledger/infrastructure/installment-purchase-repository";
 import type { TransactionRecord } from "@/ledger/infrastructure/transaction-repository";
@@ -26,7 +28,7 @@ import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { isUuid, notFound, ok, validation } from "@/shared-kernel/result";
 import { askedOwnership, storedChoice } from "./change-ownership";
 import { LedgerRefusedError, withRefusals } from "./ledger-refused";
-import { type LedgerDeps, required, toExpenseView } from "./record-transaction";
+import { checkedPaidWith, type LedgerDeps, required, toExpenseView } from "./record-transaction";
 
 export interface PurchaseSummary {
   purchaseId: string;
@@ -56,7 +58,14 @@ export type EditableTransaction = {
 
 export type EditDeps = Pick<
   LedgerDeps,
-  "organizers" | "categories" | "transactions" | "series" | "purchases" | "cards" | "now"
+  | "organizers"
+  | "categories"
+  | "transactions"
+  | "series"
+  | "purchases"
+  | "cards"
+  | "benefits"
+  | "now"
 >;
 
 export const transactionNotFound = () => notFound<never>("transaction.not_found");
@@ -145,6 +154,48 @@ export interface EditTransactionInput {
    * out. Another card must be one the caller uses (CardsPortV1, and the database, NFR2.34).
    */
   cardId?: unknown;
+  /**
+   * Intent 261206, U7 (BR2.1, BR2.4, NFR3.54): the "Pago com"; absent keeps it, null takes the
+   * benefit out ("Conta ou cartão"). Only the author changes it.
+   */
+  paidWithBenefitId?: unknown;
+}
+
+/** NFR3.54: "Troque o Pago com antes de mudar isso." */
+export const PAID_WITH_CHANGE_FIRST = "paidWith.changeFirst";
+
+/**
+ * Intent 261206, U7 (BR2.1, BR2.4; NFR2.46, NFR3.54): the change of "Pago com" of an edit, given
+ * the ownership and the card the row will have. Absent keeps the mark, and then a change of the
+ * ownership or of the card that the mark does not allow asks to change the "Pago com" first. A
+ * mark of another person ("other") is never changed here. The database checks it all again.
+ */
+export async function askedPaidWith(
+  deps: Pick<LedgerDeps, "benefits">,
+  record: Pick<TransactionRecord, "paidWithBenefit" | "installmentPurchaseId">,
+  requested: unknown,
+  next: { ownership: { ownership: string } | null; cardId: string | null },
+): Promise<Result<{ paidWithBenefitId?: string | null }>> {
+  const current = record.paidWithBenefit;
+  const currentId = current && current !== "other" ? current.benefitId : null;
+  if (requested === undefined || (currentId !== null && requested === currentId)) {
+    if (current === null) return ok({});
+    const fits = paidWithFits({
+      ownership: next.ownership,
+      cardId: next.cardId,
+      installments: record.installmentPurchaseId !== null,
+    });
+    return fits ? ok({}) : validation("paidWith", PAID_WITH_CHANGE_FIRST);
+  }
+  if (current === "other") return validation("paidWith", PAID_WITH_NOT_USABLE);
+  const paidWith = await checkedPaidWith(deps, {
+    paidWithBenefitId: requested,
+    ownership: next.ownership,
+    cardId: next.cardId,
+    installments: record.installmentPurchaseId !== null,
+  });
+  if (!paidWith.ok) return paidWith;
+  return paidWith.value === currentId ? ok({}) : ok({ paidWithBenefitId: paidWith.value });
 }
 
 /** BR14.5, BR15.3, BR15.4: saves a single transaction or an occurrence. */
@@ -188,6 +239,12 @@ async function editChecked(
   if (!split.ok) return split;
   const card = await askedCard(deps, record, input.cardId);
   if (!card.ok) return card;
+  // Intent 261206, U7: the "Pago com" with the ownership and the card the row will have.
+  const paidWith = await askedPaidWith(deps, record, input.paidWithBenefitId, {
+    ownership: split.value.ownership ?? storedChoice(record),
+    cardId: card.value.cardId !== undefined ? card.value.cardId : record.cardId,
+  });
+  if (!paidWith.ok) return paidWith;
   const changes = {
     amountCents: amount.value.cents,
     categoryId: input.categoryId,
@@ -195,6 +252,7 @@ async function editChecked(
     description: description.value,
     ...split.value,
     ...card.value,
+    ...paidWith.value,
   };
 
   let seriesWritten = false;
@@ -204,7 +262,7 @@ async function editChecked(
     if (!current) return transactionNotFound();
     const plan = planForward(current, record.occurrenceMonth, changes);
     if (!plan.ok) return plan;
-    const values = { ...plan.value.series, ...split.value };
+    const values = { ...plan.value.series, ...split.value, ...paidWith.value };
     if (!(await series.update(current.seriesId, values))) return transactionNotFound();
     seriesWritten = true;
     await afterSeries(() =>

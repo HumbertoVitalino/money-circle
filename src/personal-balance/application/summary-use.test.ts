@@ -273,6 +273,7 @@ function seriesOf(w: BalanceWorld, upTo: string): RecurringSeriesRecord {
     confirmationStatus: null,
     confirmationAnsweredAt: null,
     confirmationRevision: 0,
+    paidWithBenefitId: null,
   };
 }
 

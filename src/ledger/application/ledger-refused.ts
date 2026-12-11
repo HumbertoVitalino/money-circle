@@ -11,6 +11,11 @@ export const OWNER_INVALID = "ownership.memberInvalid";
 /** BR1.2: Pessoal has no choice. */
 export const OWNERSHIP_NOT_ALLOWED = "ownership.notAllowed";
 export const EXPENSE_NOT_FOUND = "transaction.not_found";
+/**
+ * Intent 261206, U7 (BR2.1, NFR2.46): the "Pago com" is not a benefit of the author, active, on an
+ * expense "Só minha" or of Pessoal without a card. Never says whose the benefit is.
+ */
+export const BENEFIT_NOT_USABLE = "benefit.notUsable";
 
 export class LedgerRefusedError extends Error {
   override readonly name = "LedgerRefusedError";

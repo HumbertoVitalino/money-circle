@@ -2,6 +2,8 @@
 // `x-subscribers` list (contract 5). The catalog test compares this list with
 // catalog.asyncapi.yaml: every subscriber here must be listed there, and every listed
 // subscriber of a unit in UNITS_WITH_SUBSCRIBERS must be here.
+import { onAccountDeletedBenefits } from "@/benefits/application/on-account-deleted";
+import { createBenefitRepository } from "@/benefits/infrastructure/benefit-repository";
 import { onAccountDeleted as deleteCardsOnAccountDeleted } from "@/cards/application/on-account-deleted";
 import { onMembershipEnded as endSharesOnMembershipEnded } from "@/cards/application/on-membership-ended";
 import { createCardRepository } from "@/cards/infrastructure/card-repository";
@@ -32,7 +34,7 @@ import { correlationIdFrom, reportCount } from "@/platform/log/observe";
 import { createEventBus, subscribe, type EventBus, type Subscription } from "./bus";
 
 /** Units whose subscribers are already wired in code. */
-export const UNITS_WITH_SUBSCRIBERS: readonly string[] = ["U1", "U2", "U3", "U4", "U5", "U6"];
+export const UNITS_WITH_SUBSCRIBERS: readonly string[] = ["U1", "U2", "U3", "U4", "U5", "U6", "U7"];
 
 /** split.freeze: only how many months were frozen, as a number (NFR13.13). */
 function reportFrozen(count: number): void {
@@ -99,6 +101,12 @@ export const SUBSCRIPTIONS: readonly Subscription<PersonTx>[] = [
   // marks no balance.
   subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Savings (U6)", (event, { tx }) =>
     onAccountDeletedSavings(event, { savings: createSavingsRepository(tx) }),
+  ),
+  // AccountDeleted → deletes the person's benefit recharges and then her VR and VA (intent 261206,
+  // U7; BR4.3, NFR2.49), right after Savings (U6), in the order of ADR-018 (NFR3.55). The expenses
+  // paid with them stay, without the mark.
+  subscribe<PersonTx, "AccountDeleted">("AccountDeleted", "Benefits (U7)", (event, { tx }) =>
+    onAccountDeletedBenefits(event, { benefits: createBenefitRepository(tx) }),
   ),
   // OrganizerDeleted → deletes the categories of the organizer (BR8.3). Publish it while the
   // caller is still an active owner, before deleting the memberships and the organizer.

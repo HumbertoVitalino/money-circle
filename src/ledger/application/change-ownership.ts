@@ -8,10 +8,16 @@
 import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
 import { type OwnershipChoice, resolveOwnership } from "@/ledger/domain/ownership";
 import type { OccurrenceScope } from "@/ledger/domain/recurring-rules";
+import { paidWithFits } from "@/ledger/domain/transaction-rules";
 import type { TransactionRecord } from "@/ledger/infrastructure/transaction-repository";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
 import { ok, validation } from "@/shared-kernel/result";
-import { type EditDeps, findVisible, transactionNotFound } from "./edit-transaction";
+import {
+  type EditDeps,
+  findVisible,
+  PAID_WITH_CHANGE_FIRST,
+  transactionNotFound,
+} from "./edit-transaction";
 import { type LedgerDeps, required, toExpenseView } from "./record-transaction";
 import { withRefusals } from "./ledger-refused";
 
@@ -95,6 +101,14 @@ export function changeOwnership(
     if (!asked.ok) return asked;
     const choice = asked.value.ownership;
     if (!choice) return validation("ownership", "ownership.notAllowed");
+    // Intent 261206, U7 (BR2.4, NFR3.54): an expense paid with a benefit stays "Só minha" until
+    // its "Pago com" changes.
+    if (
+      record.paidWithBenefit !== null &&
+      !paidWithFits({ ownership: choice, cardId: record.cardId, installments: false })
+    ) {
+      return validation("paidWith", PAID_WITH_CHANGE_FIRST);
+    }
     return applyOwnership(record, choice, input.scope ?? "only", deps);
   });
 }

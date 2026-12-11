@@ -56,6 +56,11 @@ channels:
         Savings (U6): apaga os movimentos e depois as caixinhas da pessoa
         (app.delete_my_savings_on_account_deletion; intenção 261206, BR3.3, NFR2.42), logo
         depois de PersonalBalance, sem marcar o saldo de ninguém (NFR3.47)
+      - >
+        Benefits (U7): apaga as recargas e depois os benefícios VR e VA da pessoa
+        (app.delete_my_benefits_on_account_deletion; intenção 261206, BR4.3, NFR2.49), logo
+        depois de Savings; os gastos e as séries pagos com eles perdem o vínculo pelo próprio
+        banco (referência "vazio ao apagar"), sem escrita de Benefits no Ledger
   MembershipEnded:
     address: organizers.membership-ended.v1
     messages:

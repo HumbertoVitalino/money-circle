@@ -35,6 +35,10 @@ export interface LogEntry {
   boxId?: string;
   /** Intent 261206, U6 (NFR7.27): the movement of a savings.* code, only its id. */
   movementId?: string;
+  /** Intent 261206, U7 (NFR7.30): the benefit of a benefits.* code, only its id. */
+  benefitId?: string;
+  /** Intent 261206, U7 (NFR7.30): the recharge of a benefits.* code, only its id. */
+  rechargeId?: string;
 }
 
 /** Intent 261206, U5: the reasons a share ends (BR2.5, BR2.6, BR8.2). */
@@ -85,9 +89,11 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // "card.rename" of the first delivery (the code the logs show before U5). U6 (NFR7.28) adds the
 // savings prefix: "savings.create", "savings.rename", "savings.update_value", "savings.archive",
 // "savings.restore", "savings.invest", "savings.redeem", "savings.delete_movement",
-// "savings.list" and "savings.movements".
+// "savings.list" and "savings.movements". U7 (NFR7.30) adds the benefits prefix:
+// "benefits.create", "benefits.rename", "benefits.archive", "benefits.restore",
+// "benefits.recharge", "benefits.delete_recharge", "benefits.recharges" and "benefits.usage".
 const ROUTE =
-  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice|savings)\.[a-z_]{1,40})$/;
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice|savings|benefits)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
 const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
 /** Outcomes that carry the type of their error. */
@@ -180,6 +186,15 @@ export function sanitizeLogEntry(input: Record<string, unknown>): LogEntry {
     if (typeof input.boxId === "string" && UUID.test(input.boxId)) entry.boxId = input.boxId;
     if (typeof input.movementId === "string" && UUID.test(input.movementId)) {
       entry.movementId = input.movementId;
+    }
+  }
+  // Intent 261206, U7 (NFR7.30): only on the Benefits codes, only ids; never a name or a value.
+  if (route.startsWith("benefits.")) {
+    if (typeof input.benefitId === "string" && UUID.test(input.benefitId)) {
+      entry.benefitId = input.benefitId;
+    }
+    if (typeof input.rechargeId === "string" && UUID.test(input.rechargeId)) {
+      entry.rechargeId = input.rechargeId;
     }
   }
   if (

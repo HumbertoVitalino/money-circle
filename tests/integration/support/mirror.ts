@@ -144,6 +144,8 @@ export async function mirrorStore(
     // Intent 261206, U5: the card of the purchase and its invoice month.
     cardId: t.card_id,
     invoiceMonth: t.invoice_month,
+    // Intent 261206, U7: the equivalence tests write no benefit.
+    paidWithBenefit: null,
   }));
 
   // Intent 261206, U5 (NFR8.11): the cards of the people, their shares, payments and transfers.

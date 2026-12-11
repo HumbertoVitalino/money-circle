@@ -53,6 +53,7 @@ async function setup() {
       ownerEnded: false,
       cardId: null,
       invoiceMonth: null,
+      paidWithBenefit: null,
     });
   return { store, organizerId, ledgerFor, add };
 }
