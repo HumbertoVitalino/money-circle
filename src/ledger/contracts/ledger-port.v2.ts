@@ -16,6 +16,11 @@
 // (`cardId` and `invoiceMonth`); every month reader counts a card purchase in its invoice month
 // (`counting_month`, BR3.4), so ShareInputV2.month is the invoice month of a card purchase. The
 // card is checked through CardsPortV1 (canUseCard, getClosingDay) and again by the database.
+// U7 (contract 3, additive): the writes of an expense and of a series take `paidWithBenefitId`
+// (checked through BenefitsPortV1.isMyActiveBenefit and again by app.check_paid_with_benefit,
+// BR2.1); ExpenseViewV2.paidWithBenefit is the author's benefit, "other" for the other members
+// (BR2.5, NFR2.50); getBenefitUsage reads app.my_benefit_usage (BR1.7).
+import type { BenefitId, BenefitKindV1 } from "@/benefits/contracts/benefits-port.v1";
 import type { CategoryId, CategoryUsageV1 } from "@/categories/contracts/categories-port.v1";
 import type { MembershipId, OrganizerId } from "@/organizers/contracts/organizers-port.v1";
 import type { Result } from "@/shared-kernel/contracts/result.v1";
@@ -53,6 +58,25 @@ export interface ExpenseViewV2 {
    * its invoice month, the month it counts in (BR3.4); null without a card.
    */
   card: { cardId: string; invoiceMonth: MonthRef } | null;
+  /**
+   * Intent 261206, U7 (BR2.5, NFR2.50): the benefit that paid the expense. The author reads her
+   * benefit and its kind; the other members read only "other", without kind nor id; null when it
+   * was not paid with a benefit. Optional only for the views built before U7 (always set by the
+   * Ledger since U7).
+   */
+  paidWithBenefit?: PaidWithBenefitV2;
+}
+
+/** Intent 261206, U7 (BR2.5): what a reader learns about the benefit that paid an expense. */
+export type PaidWithBenefitV2 = { benefitId: BenefitId; kind: BenefitKindV1 } | "other" | null;
+
+/** Intent 261206, U7 (BR1.7): one row of the month's use of a benefit, from app.my_benefit_usage. */
+export interface BenefitUsageV2 {
+  /** Null, with the category, on the one row of the organizers the caller left. */
+  organizerId: OrganizerId | null;
+  categoryId: CategoryId | null;
+  totalCents: number;
+  count: number;
 }
 
 /** U5 (NFR2.37): an exported expense, with the card's name only when the exporter reads it. */
@@ -150,4 +174,11 @@ export interface LedgerPortV2 {
   listMyPendingConfirmations(): Promise<Result<ExpenseViewV2[]>>;
   /** U3. Expenses the caller launched that the named member refused (FR6.5); at most 100. */
   listMyRefusedExpenses(): Promise<Result<ExpenseViewV2[]>>;
+  /**
+   * Intent 261206, U7 (BR1.7, NFR2.47): the caller's expenses paid with one of her benefits in the
+   * month, by organizer and category, through the restricted read app.my_benefit_usage, which
+   * includes the organizers she left (one row without organizer nor category). A benefit that is
+   * not hers answers an empty list.
+   */
+  getBenefitUsage(benefitId: BenefitId, month: MonthRef): Promise<Result<BenefitUsageV2[]>>;
 }

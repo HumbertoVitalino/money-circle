@@ -59,6 +59,40 @@ const member = (owner: string, confirmation: "pending" | "confirmed" | "refused"
 
 const viewers = new Map([["casa", ME]]);
 
+describe("an expense paid with a benefit (intent 261206, U7; BR2.3)", () => {
+  const vr = { benefitId: "vr-1", kind: "vr" as const };
+
+  it("AC6.2.2: R$ 90,00 Só minha in the Casa paid with the VR keeps its mark and counts zero", () => {
+    const lines = monthExpenseLines(
+      [
+        expense("t1", 9_000, { kind: "author" }, { authorMembershipId: ME, paidWithBenefit: vr }),
+        expense("t2", 1_000, { kind: "author" }, { authorMembershipId: ME }),
+      ],
+      [share({})],
+      viewers,
+    );
+    expect(lines.ok && lines.value.map((l) => [l.mark, l.myValueCents])).toEqual([
+      ["mine", 0],
+      ["mine", 1_000],
+    ]);
+  });
+
+  it("AC6.2.1: R$ 60,00 of Pessoal paid with the VR counts zero; masked marks too", () => {
+    const lines = monthExpenseLines(
+      [
+        expense("t1", 6_000, null, { organizerId: "pessoal", paidWithBenefit: vr }),
+        expense("t2", 500, null, { organizerId: "pessoal", paidWithBenefit: "other" }),
+      ],
+      [share({ organizerId: "pessoal", organizerKind: "personal", quotaSource: "personal" })],
+      new Map([["pessoal", ME]]),
+    );
+    expect(lines.ok && lines.value.map((l) => [l.mark, l.myValueCents])).toEqual([
+      ["personal", 0],
+      ["personal", 0],
+    ]);
+  });
+});
+
 function lines(expenses: ExpenseViewV2[], organizers: OrganizerMonthShare[]) {
   const result = monthExpenseLines(expenses, organizers, viewers);
   if (!result.ok) throw new Error("overflow");

@@ -3,6 +3,14 @@
 // organizers where she has an active membership. Used only by tests.
 import { randomUUID } from "node:crypto";
 import type { AccountDeletionRepository } from "@/account/infrastructure/account-deletion-repository";
+import type {
+  BenefitKindV1,
+  BenefitUsageRowV1,
+  BenefitV1,
+} from "@/benefits/contracts/benefits-port.v1";
+import { BenefitRefusedError, benefitErrorOf } from "@/benefits/infrastructure/benefit-errors";
+import type { BenefitRepository } from "@/benefits/infrastructure/benefit-repository";
+import type { PaidWithBenefitV2 } from "@/ledger/contracts/ledger-port.v2";
 import type { CardShareEndReason } from "@/cards/domain/card-share";
 import {
   type GuestShareItem,
@@ -231,6 +239,9 @@ export interface InMemoryStore {
   /** Intent 261206, U6: app.savings_box and app.savings_movement. */
   savingsBoxes: StoredSavingsBox[];
   savingsMovements: StoredSavingsMovement[];
+  /** Intent 261206, U7: app.benefit and app.benefit_recharge. */
+  benefits: StoredBenefit[];
+  benefitRecharges: StoredBenefitRecharge[];
   /** What the invalidation saw of each watched table at its last run (syncBalanceInvalidation). */
   balanceShadow?: Map<string, { signature: string; row: Record<string, unknown> }>[];
   clock: number;
@@ -305,6 +316,28 @@ export interface StoredSavingsMovement {
   createdAt: number;
 }
 
+/** Intent 261206, U7: a benefit of a person (app.benefit). */
+export interface StoredBenefit {
+  benefitId: string;
+  personId: string;
+  kind: BenefitKindV1;
+  name: string;
+  archived: boolean;
+  createdAt: number;
+}
+
+/** Intent 261206, U7: a recharge of a benefit (app.benefit_recharge). */
+export interface StoredBenefitRecharge {
+  rechargeId: string;
+  benefitId: string;
+  personId: string;
+  amountCents: number;
+  /** "YYYY-MM-DD". */
+  rechargedOn: string;
+  idempotencyKey: string;
+  createdAt: number;
+}
+
 /** U6: a frozen month with its shares (split_snapshot and split_snapshot_share). */
 export interface StoredSnapshot {
   organizerId: string;
@@ -347,6 +380,8 @@ export function createInMemoryStore(): InMemoryStore {
     balanceDirtySeq: 0,
     savingsBoxes: [],
     savingsMovements: [],
+    benefits: [],
+    benefitRecharges: [],
     clock: 0,
     now: () => new Date(),
   };
@@ -432,6 +467,40 @@ function copiedOwnership(row: OwnedRow) {
     confirmationAnsweredAt: row.confirmationAnsweredAt,
     confirmationRevision: row.confirmationRevision,
   };
+}
+
+/**
+ * Intent 261206, U7: the stored "Pago com" of a row, as its author sees it (the benefit and its
+ * kind); the reads mask it for anyone else (NFR2.50). An unknown benefit is the trigger's 23514.
+ */
+export function paidWithOf(store: InMemoryStore, benefitId: string | null): PaidWithBenefitV2 {
+  if (benefitId === null) return null;
+  const found = store.benefits.find((b) => b.benefitId === benefitId);
+  if (!found) throw paidWithRefusal();
+  return { benefitId, kind: found.kind };
+}
+
+/** The raw benefit id of a stored mark (the store never holds "other"). */
+export function markIdOf(mark: PaidWithBenefitV2 | undefined): string | null {
+  return mark && mark !== "other" ? mark.benefitId : null;
+}
+
+/**
+ * NFR3.53: app.ensure_series_month copies the mark while the series' author is active and the
+ * benefit is not archived.
+ */
+function copiedPaidWith(store: InMemoryStore, series: RecurringSeriesRecord): PaidWithBenefitV2 {
+  const author = store.memberships.find((m) => m.id === series.authorMembershipId);
+  if (author?.status !== "active" || series.paidWithBenefitId === null) return null;
+  const found = store.benefits.find((b) => b.benefitId === series.paidWithBenefitId);
+  return found && !found.archived ? { benefitId: found.benefitId, kind: found.kind } : null;
+}
+
+/** The refusals of zz_paid_with_benefit_guard, translated as the repositories translate them. */
+function paidWithRefusal(code: "23514" | "42501" = "23514"): LedgerRefusedError {
+  const message =
+    code === "23514" ? "benefit.notUsable" : "paid_with_benefit: only the author changes the mark";
+  return new LedgerRefusedError(ledgerErrorOf({ code, message })!);
 }
 
 export function inMemoryRepositories(store: InMemoryStore, personId: string): InMemoryRepositories {
@@ -822,7 +891,54 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     ownerEnded:
       t.ownerMembershipId !== null &&
       store.memberships.find((m) => m.id === t.ownerMembershipId)?.status === "ended",
+    // Intent 261206, U7 (NFR2.50): only the author's own benefit shows; anyone else reads "other".
+    paidWithBenefit: maskedFor(t.paidWithBenefit),
   });
+  const maskedFor = (mark: PaidWithBenefitV2 | undefined): PaidWithBenefitV2 => {
+    const id = markIdOf(mark);
+    if (id === null) return null;
+    const found = store.benefits.find((b) => b.benefitId === id);
+    return found?.personId === personId ? { benefitId: id, kind: found.kind } : "other";
+  };
+  const personOfMembership = (membershipId: string) =>
+    store.memberships.find((m) => m.id === membershipId)?.personId ?? null;
+  /**
+   * Intent 261206, U7: stands for zz_paid_with_benefit_guard (NFR2.46), run on the row as it would
+   * be written. Only the author changes the mark (42501); a mark must be an active benefit of the
+   * author on an expense "Só minha" or of Pessoal, without a card (23514). An update that changes
+   * neither the mark nor the ownership nor the card is not checked (NFR3.54).
+   */
+  function paidWithChecked(
+    old: { mark: string | null; ownership: Ownership | null; cardId: string | null } | null,
+    next: {
+      mark: string | null;
+      ownership: Ownership | null;
+      cardId: string | null;
+      authorMembershipId: string;
+    },
+  ): void {
+    const author = personOfMembership(next.authorMembershipId);
+    if (old !== null && old.mark !== next.mark && author !== personId) {
+      throw paidWithRefusal("42501");
+    }
+    if (next.mark === null) return;
+    if (
+      old !== null &&
+      old.mark === next.mark &&
+      old.ownership === next.ownership &&
+      old.cardId === next.cardId
+    ) {
+      return;
+    }
+    const found = store.benefits.find((b) => b.benefitId === next.mark);
+    const usable =
+      found !== undefined &&
+      !found.archived &&
+      found.personId === author &&
+      (next.ownership === "author" || next.ownership === null) &&
+      next.cardId === null;
+    if (!usable) throw paidWithRefusal();
+  }
 
   // --- U3 (intent 261206): stands for the ownership trigger of the three tables (BR3.6) ---
   const writerIn = (organizerId: string) =>
@@ -981,9 +1097,10 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           t.idempotencyKey === input.idempotencyKey,
       );
       if (clash) return null;
-      const { ownership, cardId, ...rest } = input;
+      const { ownership, cardId, paidWithBenefitId, ...rest } = input;
       const draft: TransactionRecord = {
         ...rest,
+        paidWithBenefit: paidWithOf(store, paidWithBenefitId ?? null),
         description: input.description ?? null,
         createdAt: createdNow(),
         recurringSeriesId: input.recurringSeriesId ?? null,
@@ -1004,13 +1121,29 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
         { ...draft, ...cardGuarded(null, draft) },
         false,
       );
+      paidWithChecked(null, {
+        mark: paidWithBenefitId ?? null,
+        ownership: record.ownership,
+        cardId: record.cardId,
+        authorMembershipId: record.authorMembershipId,
+      });
       store.transactions.push(record);
-      return { ...record };
+      return withCount(record);
     },
     // U3: stands for the column privilege on ownership and the named membership.
     async setOwnership(transactionId, choice) {
       const found = visibleTransaction(transactionId);
       if (!found) return null;
+      const mark = markIdOf(found.paidWithBenefit);
+      paidWithChecked(
+        { mark, ownership: found.ownership, cardId: found.cardId },
+        {
+          mark,
+          ownership: choice.ownership,
+          cardId: found.cardId,
+          authorMembershipId: found.authorMembershipId,
+        },
+      );
       writeGuarded(found, ownershipValues(choice), []);
       return withCount(found);
     },
@@ -1079,6 +1212,10 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     async shareInputs(fromMonth, toMonth) {
       return myShareInputs(store, personId, fromMonth, toMonth);
     },
+    // Intent 261206, U7: stands for app.my_benefit_usage (BR1.7, NFR2.47).
+    async benefitUsage(benefitId, month) {
+      return benefitUsageOf(store, personId, benefitId, month);
+    },
     // U4 (BR5.4): the expenses of the caller's active organizers in [fromDate, toDate).
     async listMyMonthExpenses(fromDate, toDate) {
       const mine = new Set(myActiveMemberships().map((m) => m.organizerId));
@@ -1141,7 +1278,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     async update(transactionId, changes) {
       const found = visibleTransaction(transactionId);
       if (!found) return null;
-      const { ownership, cardId, ...rest } = changes;
+      const { ownership, cardId, paidWithBenefitId, ...rest } = changes;
       const next: TransactionRecord = {
         ...found,
         ...withoutUndefined(rest),
@@ -1151,12 +1288,27 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const card = found.installmentPurchaseId
         ? { cardId: found.cardId, invoiceMonth: found.invoiceMonth }
         : cardGuarded(found, next);
+      // Intent 261206, U7: the mark is checked on the row as it would be written (NFR2.46).
+      const oldMark = markIdOf(found.paidWithBenefit);
+      const mark = paidWithBenefitId !== undefined ? paidWithBenefitId : oldMark;
+      paidWithChecked(
+        { mark: oldMark, ownership: found.ownership, cardId: found.cardId },
+        {
+          mark,
+          ownership: ownership !== undefined ? ownership.ownership : found.ownership,
+          cardId: card.cardId,
+          authorMembershipId: found.authorMembershipId,
+        },
+      );
       writeGuarded(
         found,
         {
           ...withoutUndefined(rest),
           ...card,
           ...(ownership !== undefined ? ownershipValues(ownership) : {}),
+          ...(paidWithBenefitId !== undefined
+            ? { paidWithBenefit: paidWithOf(store, paidWithBenefitId) }
+            : {}),
         },
         ["amountCents", "occurredOn"],
       );
@@ -1290,7 +1442,7 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           s.idempotencyKey === input.idempotencyKey,
       );
       if (clash) return null;
-      const { ownership, ...rest } = input;
+      const { ownership, paidWithBenefitId, ...rest } = input;
       const record: RecurringSeriesRecord = guarded(
         null,
         {
@@ -1302,9 +1454,16 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           confirmationStatus: null,
           confirmationAnsweredAt: null,
           confirmationRevision: 0,
+          paidWithBenefitId: paidWithBenefitId ?? null,
         },
         false,
       );
+      paidWithChecked(null, {
+        mark: record.paidWithBenefitId,
+        ownership: record.ownership,
+        cardId: null,
+        authorMembershipId: record.authorMembershipId,
+      });
       store.series.push(record);
       return { ...record };
     },
@@ -1333,6 +1492,16 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       const found = visibleSeries(seriesId);
       if (!found) return false;
       const { ownership, ...rest } = values;
+      paidWithChecked(
+        { mark: found.paidWithBenefitId, ownership: found.ownership, cardId: null },
+        {
+          mark:
+            rest.paidWithBenefitId !== undefined ? rest.paidWithBenefitId : found.paidWithBenefitId,
+          ownership: ownership !== undefined ? ownership.ownership : found.ownership,
+          cardId: null,
+          authorMembershipId: found.authorMembershipId,
+        },
+      );
       writeGuarded(
         found,
         {
@@ -1346,6 +1515,16 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
     async setOwnership(seriesId, choice) {
       const found = visibleSeries(seriesId);
       if (!found) return false;
+      const mark = found.paidWithBenefitId;
+      paidWithChecked(
+        { mark, ownership: found.ownership, cardId: null },
+        {
+          mark,
+          ownership: choice.ownership,
+          cardId: null,
+          authorMembershipId: found.authorMembershipId,
+        },
+      );
       writeGuarded(found, ownershipValues(choice), []);
       return true;
     },
@@ -1356,7 +1535,19 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           (t.occurrenceMonth ?? "") >= month &&
           isMember(t.organizerId),
       );
-      for (const t of changed) writeGuarded(t, ownershipValues(choice), []);
+      for (const t of changed) {
+        const mark = markIdOf(t.paidWithBenefit);
+        paidWithChecked(
+          { mark, ownership: t.ownership, cardId: t.cardId },
+          {
+            mark,
+            ownership: choice.ownership,
+            cardId: t.cardId,
+            authorMembershipId: t.authorMembershipId,
+          },
+        );
+        writeGuarded(t, ownershipValues(choice), []);
+      }
       return changed.length;
     },
     async end(seriesId, month) {
@@ -1382,6 +1573,17 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           isMember(t.organizerId),
       );
       for (const t of changed) {
+        const oldMark = markIdOf(t.paidWithBenefit);
+        const mark = values.paidWithBenefitId !== undefined ? values.paidWithBenefitId : oldMark;
+        paidWithChecked(
+          { mark: oldMark, ownership: t.ownership, cardId: t.cardId },
+          {
+            mark,
+            ownership: values.ownership !== undefined ? values.ownership.ownership : t.ownership,
+            cardId: t.cardId,
+            authorMembershipId: t.authorMembershipId,
+          },
+        );
         writeGuarded(
           t,
           {
@@ -1390,6 +1592,9 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
             description: values.description,
             occurredOn: occurrenceDate(t.occurrenceMonth!, values.dayOfMonth),
             ...(values.ownership !== undefined ? ownershipValues(values.ownership) : {}),
+            ...(values.paidWithBenefitId !== undefined
+              ? { paidWithBenefit: paidWithOf(store, values.paidWithBenefitId) }
+              : {}),
           },
           ["amountCents", "occurredOn"],
         );
@@ -1453,6 +1658,8 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
             // U5 (BR3.1): an occurrence of a series never has a card.
             cardId: null,
             invoiceMonth: null,
+            // Intent 261206, U7 (NFR3.53): the mark of the series, while its author is active.
+            paidWithBenefit: copiedPaidWith(store, s),
           });
           written += 1;
         }
@@ -1613,6 +1820,8 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
           // U5 (NFR2.34 (2)): the purchase's card and the month of the installment's own date.
           cardId: purchase.cardId,
           invoiceMonth: installment.occurredOn.slice(0, 7),
+          // Intent 261206, U7 (BR2.2): an installment is never paid with a benefit.
+          paidWithBenefit: null,
         });
       }
       return schedule.length;
@@ -1926,6 +2135,8 @@ export function myShareInputs(
     if (lo > hi) continue;
     for (const t of store.transactions) {
       if (t.organizerId !== w.organizerId || t.kind !== "expense") continue;
+      // Intent 261206, U7 (BR2.3, NFR3.50): an expense paid with a benefit counts zero.
+      if (markIdOf(t.paidWithBenefit) !== null) continue;
       // Intent 261206, U5 (BR3.4): the month of each expense is its counting month.
       const month = countingMonthOfRecord(t);
       if (month < lo || month > hi) continue;
@@ -4019,6 +4230,274 @@ export function inMemorySavings(
       if (!options.accountDeleting?.()) throw refused();
       store.savingsMovements = store.savingsMovements.filter((m) => m.personId !== personId);
       store.savingsBoxes = store.savingsBoxes.filter((b) => b.personId !== personId);
+    },
+
+    async callerPersonId() {
+      return personId;
+    },
+  };
+}
+
+// --- Benefits (intent 261206, U7) ------------------------------------------------------------
+
+/** A refusal of Benefits as the repository raises it (benefit-errors.ts). */
+function benefitRefusal(code: string, message = "", constraint?: string): BenefitRefusedError {
+  const error = Object.assign(new Error(message), {
+    code,
+    ...(constraint ? { constraint_name: constraint } : {}),
+  });
+  return new BenefitRefusedError(benefitErrorOf(error)!);
+}
+
+const MAX_RECHARGE = 9_999_999_999;
+
+/** Stands for app.my_benefit_usage (BR1.7): her benefit only; the organizers she left as one row. */
+export function benefitUsageOf(
+  store: InMemoryStore,
+  personId: string,
+  benefitId: string,
+  month: string,
+): BenefitUsageRowV1[] {
+  if (!MONTH_TEXT.test(month)) throw benefitRefusal("22023", "my_benefit_usage: invalid month");
+  const mine = store.benefits.find((b) => b.benefitId === benefitId && b.personId === personId);
+  if (!mine) return [];
+  const active = (organizerId: string) =>
+    store.memberships.some(
+      (m) => m.organizerId === organizerId && m.personId === personId && m.status === "active",
+    );
+  const groups = new Map<string, BenefitUsageRowV1>();
+  for (const t of store.transactions) {
+    if (markIdOf(t.paidWithBenefit) !== benefitId || t.kind !== "expense") continue;
+    if (t.occurredOn.slice(0, 7) !== month) continue;
+    const left = !active(t.organizerId);
+    const organizerId = left ? null : t.organizerId;
+    const categoryId = left ? null : t.categoryId;
+    const key = `${organizerId}|${categoryId}`;
+    const row = groups.get(key) ?? { organizerId, categoryId, totalCents: 0, count: 0 };
+    row.totalCents += t.amountCents;
+    row.count += 1;
+    groups.set(key, row);
+  }
+  const text = (value: string | null) => value ?? "￿";
+  return [...groups.values()].sort(
+    (a, b) =>
+      b.totalCents - a.totalCents ||
+      text(a.organizerId).localeCompare(text(b.organizerId)) ||
+      text(a.categoryId).localeCompare(text(b.categoryId)),
+  );
+}
+
+/** Stands for app.my_benefit_balances (BR1.2): recharges and expenses up to today. */
+export function benefitBalanceOf(store: InMemoryStore, benefitId: string): number {
+  const today = todayIn(store);
+  const recharged = store.benefitRecharges
+    .filter((r) => r.benefitId === benefitId && r.rechargedOn <= today)
+    .reduce((sum, r) => sum + r.amountCents, 0);
+  const spent = store.transactions
+    .filter(
+      (t) =>
+        markIdOf(t.paidWithBenefit) === benefitId && t.kind === "expense" && t.occurredOn <= today,
+    )
+    .reduce((sum, t) => sum + t.amountCents, 0);
+  return recharged - spent;
+}
+
+/**
+ * Intent 261206, U7: the BenefitRepository over the store, standing for Row Level Security (only
+ * her rows), the checks and the unique indexes, the recharge trigger and the restricted functions.
+ */
+export function inMemoryBenefits(
+  store: InMemoryStore,
+  personId: string,
+  options: { accountDeleting?: () => boolean } = {},
+): BenefitRepository {
+  const tick = () => (store.clock += 1);
+  const own = (benefitId: string) =>
+    store.benefits.find((b) => b.benefitId === benefitId && b.personId === personId);
+  const toBenefit = (b: StoredBenefit): BenefitV1 => ({
+    benefitId: b.benefitId,
+    kind: b.kind,
+    name: b.name,
+    archived: b.archived,
+    balanceCents: benefitBalanceOf(store, b.benefitId),
+  });
+  const kindTaken = (kind: BenefitKindV1, except: string | null) =>
+    store.benefits.some(
+      (b) => b.personId === personId && b.kind === kind && !b.archived && b.benefitId !== except,
+    );
+  const checkName = (name: string) => {
+    if (name !== name.trim() || name.length < 1 || [...name].length > 40) {
+      throw benefitRefusal("23514", "check", "benefit_name_chk");
+    }
+  };
+
+  return {
+    async listMine() {
+      return store.benefits
+        .filter((b) => b.personId === personId)
+        .sort(
+          (a, b) =>
+            Number(a.archived) - Number(b.archived) ||
+            b.kind.localeCompare(a.kind) ||
+            a.createdAt - b.createdAt,
+        )
+        .map(toBenefit);
+    },
+
+    async find(benefitId) {
+      const found = own(benefitId);
+      return found ? toBenefit(found) : null;
+    },
+
+    async insert(kind, name) {
+      if (kind !== "vr" && kind !== "va") {
+        throw benefitRefusal("23514", "check", "benefit_kind_chk");
+      }
+      checkName(name);
+      if (kindTaken(kind, null)) {
+        throw benefitRefusal("23505", "unique", "benefit_active_kind_uidx");
+      }
+      const row: StoredBenefit = {
+        benefitId: randomUUID(),
+        personId,
+        kind,
+        name,
+        archived: false,
+        createdAt: tick(),
+      };
+      store.benefits.push(row);
+      return toBenefit(row);
+    },
+
+    async rename(benefitId, name) {
+      const found = own(benefitId);
+      if (!found) return false;
+      checkName(name);
+      found.name = name;
+      return true;
+    },
+
+    // Stands for app.archive_benefit: her series paid with it lose the mark in the same command.
+    async archive(benefitId) {
+      const found = own(benefitId);
+      if (!found) throw benefitRefusal("P0002", "archive_benefit: no such benefit");
+      if (found.archived) return;
+      for (const s of store.series) {
+        const author = store.memberships.find((m) => m.id === s.authorMembershipId);
+        if (s.paidWithBenefitId === benefitId && author?.personId === personId) {
+          s.paidWithBenefitId = null;
+        }
+      }
+      found.archived = true;
+    },
+
+    // Stands for app.restore_benefit.
+    async restore(benefitId) {
+      const found = own(benefitId);
+      if (!found) throw benefitRefusal("P0002", "restore_benefit: no such benefit");
+      if (!found.archived) return;
+      if (kindTaken(found.kind, found.benefitId)) {
+        throw benefitRefusal("23505", "benefit.kindTaken", "benefit_active_kind_uidx");
+      }
+      found.archived = false;
+    },
+
+    // Stands for the INSERT, benefit_recharge_guard, the checks and the reread of the key (F2).
+    async recharge(benefitId, input) {
+      const first = store.benefitRecharges.find(
+        (r) => r.personId === personId && r.idempotencyKey === input.idempotencyKey,
+      );
+      if (first) {
+        if (
+          first.benefitId === benefitId &&
+          first.amountCents === input.amountCents &&
+          first.rechargedOn === input.rechargedOn
+        ) {
+          return first.rechargeId;
+        }
+        throw new BenefitRefusedError({
+          code: "VALIDATION",
+          reason: "idempotency.mismatch",
+          fields: [{ field: "idempotencyKey", reason: "idempotency.mismatch" }],
+        });
+      }
+      const found = own(benefitId);
+      if (!found) throw benefitRefusal("23514", "benefit.notFound");
+      if (found.archived) throw benefitRefusal("23514", "benefit.archived");
+      if (input.rechargedOn > todayIn(store)) throw benefitRefusal("22023", "date.future");
+      if (
+        !Number.isSafeInteger(input.amountCents) ||
+        input.amountCents < 1 ||
+        input.amountCents > MAX_RECHARGE
+      ) {
+        throw benefitRefusal("23514", "check", "benefit_recharge_amount_chk");
+      }
+      const row: StoredBenefitRecharge = {
+        rechargeId: randomUUID(),
+        benefitId,
+        personId,
+        amountCents: input.amountCents,
+        rechargedOn: input.rechargedOn,
+        idempotencyKey: input.idempotencyKey,
+        createdAt: tick(),
+      };
+      store.benefitRecharges.push(row);
+      return row.rechargeId;
+    },
+
+    async listRecharges(benefitId, after, limit) {
+      return store.benefitRecharges
+        .filter((r) => r.benefitId === benefitId && r.personId === personId)
+        .sort(
+          (a, b) =>
+            b.rechargedOn.localeCompare(a.rechargedOn) || b.rechargeId.localeCompare(a.rechargeId),
+        )
+        .filter(
+          (r) =>
+            after === null ||
+            r.rechargedOn < after.rechargedOn ||
+            (r.rechargedOn === after.rechargedOn && r.rechargeId < after.rechargeId),
+        )
+        .slice(0, limit)
+        .map((r) => ({
+          rechargeId: r.rechargeId,
+          amountCents: r.amountCents,
+          rechargedOn: r.rechargedOn,
+        }));
+    },
+
+    async deleteRecharge(rechargeId) {
+      const found = store.benefitRecharges.find(
+        (r) => r.rechargeId === rechargeId && r.personId === personId,
+      );
+      if (!found) return false;
+      store.benefitRecharges = store.benefitRecharges.filter((r) => r !== found);
+      return true;
+    },
+
+    async usage(benefitId, month) {
+      return benefitUsageOf(store, personId, benefitId, month);
+    },
+
+    async isMyActive(benefitId) {
+      return own(benefitId)?.archived === false;
+    },
+
+    // Stands for app.delete_my_benefits_on_account_deletion: the recharges, then the benefits;
+    // the marks of the Ledger become null (`on delete set null`).
+    async onAccountDeleted() {
+      if (!options.accountDeleting?.()) throw refused();
+      const gone = new Set(
+        store.benefits.filter((b) => b.personId === personId).map((b) => b.benefitId),
+      );
+      for (const t of store.transactions) {
+        if (gone.has(markIdOf(t.paidWithBenefit) ?? "")) t.paidWithBenefit = null;
+      }
+      for (const s of store.series) {
+        if (gone.has(s.paidWithBenefitId ?? "")) s.paidWithBenefitId = null;
+      }
+      store.benefitRecharges = store.benefitRecharges.filter((r) => r.personId !== personId);
+      store.benefits = store.benefits.filter((b) => b.personId !== personId);
     },
 
     async callerPersonId() {

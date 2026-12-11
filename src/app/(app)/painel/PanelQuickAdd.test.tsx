@@ -207,3 +207,67 @@ describe("PanelQuickAdd", () => {
     expect(screen.queryByTestId("quick-add")).not.toBeInTheDocument();
   });
 });
+
+describe("PanelQuickAdd from [Lançar gasto] of R14 (intent 261206, U7: F4.1)", () => {
+  const VR = "00000000-0000-4000-8000-0000000000b1";
+  const launch = {
+    benefitId: VR,
+    label: "Lançar gasto",
+    ariaLabel: "Lançar gasto pago com VR",
+    testId: "benefit-launch-vr",
+  };
+  const withBenefit = (): ActionResult<PanelRecordContext> => ({
+    ok: true,
+    value: {
+      ...context,
+      benefits: [{ benefitId: VR, kind: "vr", name: "VR", archived: false, balanceCents: 0 }],
+    },
+  });
+
+  beforeAll(async () => {
+    await import("@/ui-kit/QuickAdd/QuickAdd");
+  });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    refresh.mockClear();
+  });
+
+  it("shows an inline button instead of the (+)", () => {
+    setup({ launch });
+    expect(screen.getByRole("button", { name: "Lançar gasto pago com VR" })).toBeInTheDocument();
+    expect(screen.queryByTestId("fab-add")).not.toBeInTheDocument();
+  });
+
+  it("opens the quick record with the benefit already chosen and sends it", async () => {
+    const { recordAction } = setup({ launch, contextAction: vi.fn(async () => withBenefit()) });
+    await userEvent.click(screen.getByTestId("benefit-launch-vr"));
+    expect(await screen.findByTestId("paid-with-vr", {}, FIRST_OPEN)).toBeChecked();
+    await userEvent.type(screen.getByTestId("amount-input"), "25");
+    await userEvent.click(screen.getByTestId("category-chip-Transporte"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    expect(recordAction).toHaveBeenCalledWith(
+      expect.objectContaining({ organizerId: PESSOAL, amountCents: 2_500, paidWithBenefitId: VR }),
+    );
+  });
+
+  it("without the benefit among the active ones, opens with Conta ou cartão", async () => {
+    setup({ launch });
+    await userEvent.click(screen.getByTestId("benefit-launch-vr"));
+    expect(await screen.findByTestId("quick-add", {}, FIRST_OPEN)).toBeInTheDocument();
+    expect(screen.queryByTestId("paid-with-vr")).not.toBeInTheDocument();
+  });
+
+  it("shows a failure to open next to the button", async () => {
+    setup({
+      launch,
+      contextAction: vi.fn(async (): Promise<ActionResult<PanelRecordContext>> => ({
+        ok: false,
+        kind: "not_found",
+        message: "Não encontrado.",
+      })),
+    });
+    await userEvent.click(screen.getByTestId("benefit-launch-vr"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não encontrado.");
+  });
+});

@@ -14,6 +14,11 @@ import { categoryKey } from "./category-key";
 import { distributeShare } from "./distribute-share";
 import { type Computed, type OrganizerMonthShare, overflowed } from "./share-lines";
 
+/** Intent 261206, U7 (BR2.3): paid with a VR or VA, of hers or (masked) of someone else. */
+export function isPaidWithBenefit(expense: Pick<ExpenseViewV2, "paidWithBenefit">): boolean {
+  return expense.paidWithBenefit !== undefined && expense.paidWithBenefit !== null;
+}
+
 /** The quota sources whose split expenses count by the distributed part. */
 const QUOTA_COUNTS = new Set(["frozen", "complete", "no-split"]);
 
@@ -99,7 +104,8 @@ export function monthExpenseLines(
     } else {
       const decided = markOf(expense, kind, viewers.get(expense.organizerId));
       mark = decided.mark;
-      value = decided.whole ? expense.amountCents : 0;
+      // Intent 261206, U7 (BR2.3): an expense paid with a benefit keeps its mark and counts zero.
+      value = decided.whole && !isPaidWithBenefit(expense) ? expense.amountCents : 0;
     }
     lines.push({
       transactionId: expense.transactionId,

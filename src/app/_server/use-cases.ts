@@ -9,6 +9,9 @@ import { createAccountPort } from "@/account/application/account-port";
 import { activatePerson, type ActivationIdentity } from "@/account/application/activate-person";
 import type { CurrentPersonV1 } from "@/account/contracts/account-port.v1";
 import type { NewPolicyAcceptance } from "@/account/domain/policy-acceptance";
+import { createBenefitsPort } from "@/benefits/application/benefits-port";
+import type { BenefitsPortV1, BenefitV1 } from "@/benefits/contracts/benefits-port.v1";
+import { createBenefitRepository } from "@/benefits/infrastructure/benefit-repository";
 import { createCardsPort } from "@/cards/application/cards-port";
 import type { CardV1 } from "@/cards/contracts/cards-port.v1";
 import { createCardRepository } from "@/cards/infrastructure/card-repository";
@@ -26,7 +29,11 @@ import {
   recordTransaction,
   type RecordTransactionInput,
 } from "@/ledger/application/record-transaction";
-import type { ExpenseViewV2, LedgerPortV2 } from "@/ledger/contracts/ledger-port.v2";
+import type {
+  ExpenseViewV2,
+  LedgerPortV2,
+  PaidWithBenefitV2,
+} from "@/ledger/contracts/ledger-port.v2";
 import { FORMER_MEMBER } from "@/ledger/domain/ownership";
 import { MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/installment-purchase-repository";
@@ -85,6 +92,8 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
       }),
   });
   const account = createAccountPort({ personId, profiles });
+  // Intent 261206, U7 (contract 9): the "Pago com" is checked against BenefitsPortV1.
+  const benefits = createBenefitsPort({ repository: createBenefitRepository(tx) });
   const ledgerDeps: LedgerDeps = {
     organizers,
     categories,
@@ -92,8 +101,10 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
     series,
     purchases,
     cards,
+    benefits,
   };
   return {
+    benefits,
     profiles,
     organizers,
     categories,
@@ -145,6 +156,11 @@ export interface TransactionItem {
    * marks need; null in Pessoal. Replaces the split mark of U6.
    */
   ownership?: RowOwnershipV1 | null;
+  /**
+   * Intent 261206, U7 (BR2.5): the "Pago com", already masked for the viewer: her benefit with its
+   * kind, "other" for another member's, null (or absent) when not paid with a benefit.
+   */
+  paidWithBenefit?: PaidWithBenefitV2;
 }
 
 export interface TransactionPage {
@@ -213,6 +229,7 @@ export async function toItems(
     recurring: v.recurring,
     installment: v.installment,
     ownership: people ? rowOwnership(v, people) : null,
+    paidWithBenefit: v.paidWithBenefit ?? null,
   }));
 }
 
@@ -242,6 +259,20 @@ export interface HomeData {
   lastMonth?: string;
   /** Intent 261206, U3: who "De quem é" is said for, in a shared organizer (BR1.4). */
   people?: PeopleOfOrganizer | null;
+  /** Intent 261206, U7 (F4): her active benefits, for "Pago com" in the quick record. */
+  benefits?: BenefitV1[];
+}
+
+/**
+ * Intent 261206, U7 (F4, BR2.1): her active benefits, for "Pago com". Like the cards, a read that
+ * fails only hides the field: the record still works with "Conta ou cartão".
+ */
+export async function activeBenefitsOf(services: {
+  benefits?: Pick<BenefitsPortV1, "listBenefits">;
+}): Promise<BenefitV1[]> {
+  if (!services.benefits) return [];
+  const list = await services.benefits.listBenefits();
+  return list.ok ? list.value.filter((benefit) => !benefit.archived) : [];
 }
 
 /** Intent 261206, U3 (BR1.4, BR1.6): the viewer's membership and the active members. */
@@ -311,7 +342,7 @@ export async function forwardMonthOf(
 export type HomeServices = Pick<
   Services,
   "account" | "organizers" | "categories" | "ledger" | "cards"
->;
+> & { benefits?: Pick<BenefitsPortV1, "listBenefits"> };
 
 /**
  * Everything the home reads in one transaction; the categories still in the default order. The
@@ -354,8 +385,10 @@ export async function readHomeWith(
   if (!list.ok) return list;
   const items = await toItems(services, organizer.organizerId, list.value.items);
   const people = await peopleOf(services, organizer.organizerId);
+  const benefits = services.benefits ? { benefits: await activeBenefitsOf(services) } : {};
   return ok({
     people,
+    ...benefits,
     person: person.value,
     organizer,
     month,

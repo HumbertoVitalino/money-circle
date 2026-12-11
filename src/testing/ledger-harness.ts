@@ -4,13 +4,20 @@
 // dependencies of each person over the in-memory repositories, with an injected clock. Used only
 // by tests.
 import { createAccountPort } from "@/account/application/account-port";
+import { createBenefitsPort } from "@/benefits/application/benefits-port";
 import { createCardsPort } from "@/cards/application/cards-port";
 import { createCategoriesPort } from "@/categories/application/categories-port";
 import { createLedgerPort } from "@/ledger/application/ledger-port";
 import type { LedgerDeps } from "@/ledger/application/record-transaction";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
 import { activateInMemory } from "./activation-harness";
-import { createInMemoryStore, inMemoryRepositories, type InMemoryStore } from "./in-memory";
+import {
+  createInMemoryStore,
+  inMemoryBenefits,
+  inMemoryRepositories,
+  type InMemoryStore,
+  todayIn,
+} from "./in-memory";
 import { ANA, BETO, CAIO, PEOPLE } from "./organizers-harness";
 
 export { ANA, BETO, CAIO };
@@ -61,6 +68,11 @@ function buildDeps(store: InMemoryStore, personId: string) {
     series: repos.series,
     purchases: repos.purchases,
     cards,
+    // Intent 261206, U7: the "Pago com" is checked against BenefitsPortV1.
+    benefits: createBenefitsPort({
+      repository: inMemoryBenefits(store, personId),
+      today: () => todayIn(store),
+    }),
     now: store.now,
   };
   return { repos, organizers, categories, account, cards, ledger, ensured, deps };

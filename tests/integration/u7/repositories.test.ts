@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { createAccountDeletionRepository } from "@/account/infrastructure/account-deletion-repository";
+import { currentVersions } from "@/account/legal/catalog";
 import { createPolicyAcceptanceRepository } from "@/account/infrastructure/policy-acceptance-repository";
 import {
   createRecoveryLinkRepository,
@@ -46,10 +47,10 @@ describe("policy acceptance repository (BR21.3, BR21.4)", () => {
   it("writes the acceptance with the activation and reads it back as the latest", async () => {
     const ana = await activated("u7ra");
     const latest = await latestAcceptanceFor(ana);
+    // Intent 261206, U7: the versions current today (the policy 2026-12-v2 since 2026-12-10).
     expect(latest).toMatchObject({
       personId: ana.id,
-      policyVersion: "2026-12-v1",
-      termsVersion: "2026-12-v1",
+      ...currentVersions(new Date()),
       channel: "signup-form",
     });
   });
@@ -115,8 +116,7 @@ describe("acceptPolicyFor and readPrivacyFor (BR21.5, BR21.14)", () => {
   it("activates on 'Continuar' with before-you-start, creating the personal space", async () => {
     const bia = await createAuthUser("u7rf");
     const result = await acceptPolicyFor(identityOf(bia, "Bia"), {
-      policyVersion: "2026-12-v1",
-      termsVersion: "2026-12-v1",
+      ...currentVersions(new Date()),
       accepted: true,
     });
     expect(result).toEqual({ ok: true, value: { activated: true } });
@@ -144,7 +144,7 @@ describe("acceptPolicyFor and readPrivacyFor (BR21.5, BR21.14)", () => {
     const ana = await activated("u7rh");
     const view = await readPrivacyFor(ana, "privacidade@orcabeto.local");
     expect(view.ok && view.value).toMatchObject({
-      latest: { policyVersion: "2026-12-v1", termsVersion: "2026-12-v1" },
+      latest: currentVersions(new Date()),
       contactEmail: "privacidade@orcabeto.local",
       answerDays: 15,
     });

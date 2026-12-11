@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { recordTransaction } from "@/ledger/application/record-transaction";
-import { inMemoryRepositories } from "@/testing/in-memory";
+import { createBenefitsPort } from "@/benefits/application/benefits-port";
+import { inMemoryBenefits, inMemoryRepositories, todayIn } from "@/testing/in-memory";
 import { ANA, CAIO, createLedgerWorld, type LedgerWorld } from "@/testing/ledger-harness";
 import { type ExportDeps, exportTransactions } from "./export-transactions";
 
@@ -112,6 +113,23 @@ describe("exportTransactions (F5)", () => {
     expect(file.ok && linesOf(file.value.content)[1]).toBe(
       "03/11/2026;Pessoal;Saída;Mercado;-100,00;'=SOMA(1);Ana",
     );
+  });
+
+  it("keeps the same columns for an expense paid with a benefit, without the mark (NFR2.51)", async () => {
+    const { w, record } = await world();
+    const vr = await createBenefitsPort({
+      repository: inMemoryBenefits(w.store, ANA),
+      today: () => todayIn(w.store),
+    }).createBenefit("vr", "VR");
+    if (!vr.ok) throw new Error("setup failed");
+    await record(w.pessoal, "Mercado", {
+      occurredOn: "2026-11-03",
+      paidWithBenefitId: vr.value.benefitId,
+    });
+    const file = await exportTransactions(exportDeps(w));
+    const lines = file.ok ? linesOf(file.value.content) : [];
+    expect(lines).toEqual([HEADER, "03/11/2026;Pessoal;Saída;Mercado;-100,00;;Ana"]);
+    expect(lines.join("\n")).not.toMatch(/\bVR\b|\bVA\b|[Bb]enef/);
   });
 
   it("reads 10 years in windows of at most 60 months, names read once (NFR10.12)", async () => {

@@ -148,6 +148,41 @@ export function validateOptionalCard(cardId: unknown): Result<string | null> {
   return isUuid(cardId) ? ok(cardId.toLowerCase()) : validation("cardId", "card.invalid");
 }
 
+/** Intent 261206, U7 (BR2.1): the reason of a "Pago com" that cannot be used, never saying why. */
+export const PAID_WITH_NOT_USABLE = "benefit.notUsable";
+
+/**
+ * Intent 261206, U7 (BR2.1, BR2.2, BR2.4; contract 14): the "Pago com" of an expense. Absent or
+ * null is "Conta ou cartão". A benefit pays only an expense "Só minha" or of Pessoal (no ownership),
+ * without a card and without installments; whether the benefit is hers and active is asked of
+ * BenefitsPortV1, and the database checks everything again (NFR2.46).
+ */
+export function validatePaidWith(input: {
+  paidWithBenefitId: unknown;
+  ownership: { ownership: string } | null;
+  cardId: string | null;
+  installments: boolean;
+}): Result<string | null> {
+  const raw = input.paidWithBenefitId;
+  if (raw === undefined || raw === null || raw === "") return ok(null);
+  return isUuid(raw) && paidWithFits(input)
+    ? ok(raw.toLowerCase())
+    : validation("paidWith", PAID_WITH_NOT_USABLE);
+}
+
+/** BR2.1, BR2.2: an expense a benefit may pay: "Só minha" or of Pessoal, no card, no installments. */
+export function paidWithFits(input: {
+  ownership: { ownership: string } | null;
+  cardId: string | null;
+  installments: boolean;
+}): boolean {
+  return (
+    (input.ownership === null || input.ownership.ownership === "author") &&
+    input.cardId === null &&
+    !input.installments
+  );
+}
+
 /**
  * BR4.6, NFR9.4, BR14.7: a repeated key with the same kind, amount, category and organizer is
  * the same record. The date and the description are compared only when the request names them:

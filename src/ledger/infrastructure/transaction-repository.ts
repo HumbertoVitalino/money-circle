@@ -15,6 +15,12 @@
 // completed by app.transaction_card_guard, NFR2.34), the month readers by `counting_month` (BR3.4;
 // Q1, NFR1.51) with the order inside the month by date, and the export with the card's name
 // (NFR2.37).
+// Intent 261206, U7 (contract 14; BR2.1, BR2.5; NFR2.50, NFR3.54): the "Pago com" of an expense,
+// `paid_with_benefit_id`, written only when given (the trigger zz_paid_with_benefit_guard decides),
+// and read masked: the benefit is looked up by primary key under the RLS of app.benefit after the
+// rows, like the "n/N" count and the owner's status, so the month list stays a query of the
+// transaction table alone (NFR1.14, NFR1.66). The author reads her benefit and its kind; any other
+// member reads only "other" (NFR2.50).
 import { and, asc, count, eq, gte, inArray, lt, type SQL, sql } from "drizzle-orm";
 import type {
   ConfirmationAnswer,
@@ -22,8 +28,10 @@ import type {
   Ownership,
   OwnershipChoice,
 } from "@/ledger/domain/ownership-kinds";
+import type { BenefitKindV1 } from "@/benefits/contracts/benefits-port.v1";
+import type { BenefitUsageV2, PaidWithBenefitV2 } from "@/ledger/contracts/ledger-port.v2";
 import type { PersonTx } from "@/platform/db/person-transaction";
-import { card, installmentPurchase, membership, transaction } from "@/platform/db/schema";
+import { benefit, card, installmentPurchase, membership, transaction } from "@/platform/db/schema";
 import { centsFromDb } from "@/shared-kernel/money";
 import { monthBounds } from "@/shared-kernel/month-ref";
 import { refusalsTranslated } from "./ledger-errors";
@@ -64,6 +72,11 @@ export interface TransactionRecord {
    */
   cardId: string | null;
   invoiceMonth: string | null;
+  /**
+   * Intent 261206, U7 (contract 14, NFR2.50): the "Pago com", masked for the reader: her own
+   * benefit with its kind, "other" for a benefit of another person, null without a benefit.
+   */
+  paidWithBenefit: PaidWithBenefitV2;
 }
 
 /** U5 (NFR2.37): an exported row, with the card's name when the exporter reads the card. */
@@ -90,6 +103,8 @@ export interface NewTransaction {
    * trigger checks it and writes the closing day and the invoice month (NFR2.34).
    */
   cardId?: string | null;
+  /** Intent 261206, U7 (BR2.1): a benefit of the author, checked by the trigger (NFR2.46). */
+  paidWithBenefitId?: string | null;
 }
 
 /** The fields any active member may change (BR14.5, security-design.md). */
@@ -105,6 +120,11 @@ export interface TransactionChanges {
    * be one the caller uses (NFR2.34 (4)); a new date recomputes the invoice month (5).
    */
   cardId?: string | null;
+  /**
+   * Intent 261206, U7 (BR2.1, NFR3.54): changed only when given; null takes the mark out. Only the
+   * author changes it (NFR2.46).
+   */
+  paidWithBenefitId?: string | null;
 }
 
 /** U3 (contract 12): the row a confirmation answers. */
@@ -255,6 +275,11 @@ export interface TransactionRepository {
     fromDate: string,
     toDate: string,
   ): Promise<({ organizerId: string; outsideTotalCents: number } & KindTotals)[]>;
+  /**
+   * Intent 261206, U7 (BR1.7, NFR2.47): the month's use of one of the caller's benefits, by
+   * organizer and category, through app.my_benefit_usage; empty for a benefit not hers.
+   */
+  benefitUsage(benefitId: string, month: string): Promise<BenefitUsageV2[]>;
 }
 
 /** U5. The first and the last civil date with a transaction ("YYYY-MM-DD"). */
@@ -285,6 +310,7 @@ const ownColumns = {
   confirmationRevision: transaction.confirmationRevision,
   cardId: transaction.cardId,
   invoiceMonth: transaction.invoiceMonth,
+  paidWithBenefitId: transaction.paidWithBenefitId,
 };
 
 /** The row's own columns plus the purchase's count, for the "n/N" mark (BR14.8). */
@@ -308,8 +334,10 @@ function selectWithMarks(tx: PersonTx) {
     .leftJoin(installmentPurchase, eq(installmentPurchase.id, transaction.installmentPurchaseId));
 }
 
-type OwnRow = Omit<TransactionRecord, "installmentCount" | "ownerEnded">;
-type CountedRow = Omit<TransactionRecord, "ownerEnded">;
+type Unmasked = { paidWithBenefitId: string | null };
+type OwnRow = Omit<TransactionRecord, "installmentCount" | "ownerEnded" | "paidWithBenefit"> &
+  Unmasked;
+type CountedRow = Omit<TransactionRecord, "ownerEnded" | "paidWithBenefit"> & Unmasked;
 
 /**
  * The "n/N" count of the installments of a page, read by primary key after the page, so the
@@ -340,7 +368,10 @@ async function withInstallmentCounts(tx: PersonTx, rows: OwnRow[]): Promise<Coun
  * primary key after the rows, like the "n/N" count, so the month list stays a query of the
  * transaction table alone.
  */
-async function withOwnerStatus(tx: PersonTx, rows: CountedRow[]): Promise<TransactionRecord[]> {
+async function withOwnerStatus<R extends CountedRow>(
+  tx: PersonTx,
+  rows: R[],
+): Promise<(Omit<R, "paidWithBenefitId"> & TransactionRecord)[]> {
   const ids = [
     ...new Set(rows.map((r) => r.ownerMembershipId).filter((id): id is string => id !== null)),
   ];
@@ -352,10 +383,44 @@ async function withOwnerStatus(tx: PersonTx, rows: CountedRow[]): Promise<Transa
       .where(inArray(membership.id, ids));
     for (const row of found) if (row.status === "ended") ended.add(row.id);
   }
-  return rows.map((row) => ({
+  const kinds = await benefitKindsOf(
+    tx,
+    rows.map((r) => r.paidWithBenefitId),
+  );
+  return rows.map(({ paidWithBenefitId, ...row }) => ({
     ...row,
     ownerEnded: row.ownerMembershipId !== null && ended.has(row.ownerMembershipId),
+    paidWithBenefit: maskedPaidWith(paidWithBenefitId, kinds),
   }));
+}
+
+/**
+ * Intent 261206, U7 (NFR2.50): the kinds of the benefits the reader sees, by primary key under the
+ * RLS of app.benefit, which shows only her own benefits.
+ */
+async function benefitKindsOf(
+  tx: PersonTx,
+  marks: (string | null)[],
+): Promise<Map<string, BenefitKindV1>> {
+  const ids = [...new Set(marks.filter((id): id is string => id !== null))];
+  const kinds = new Map<string, BenefitKindV1>();
+  if (ids.length === 0) return kinds;
+  const found = await tx
+    .select({ id: benefit.id, kind: benefit.kind })
+    .from(benefit)
+    .where(inArray(benefit.id, ids));
+  for (const row of found) kinds.set(row.id, row.kind as BenefitKindV1);
+  return kinds;
+}
+
+/** NFR2.50: her own benefit with its kind; a benefit she cannot read is "other". */
+export function maskedPaidWith(
+  paidWithBenefitId: string | null,
+  kinds: Map<string, BenefitKindV1>,
+): PaidWithBenefitV2 {
+  if (paidWithBenefitId === null) return null;
+  const kind = kinds.get(paidWithBenefitId);
+  return kind ? { benefitId: paidWithBenefitId, kind } : "other";
 }
 
 /** U3: the columns of a write; the confirmation is never sent (BR2.6). */
@@ -386,6 +451,7 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
             occurrenceMonth: input.occurrenceMonth ?? null,
             ...ownershipValues(input.ownership ?? null),
             cardId: input.cardId ?? null,
+            paidWithBenefitId: input.paidWithBenefitId ?? null,
             // U5 (Q1, NFR2.34 (7)): the card trigger always writes the counting month.
             countingMonth: sql`null`,
           })
@@ -395,8 +461,11 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
           .returning(ownColumns),
       );
       const row = rows[0];
-      // The trigger accepted the named membership, so it is active (BR1.3).
-      return row ? { ...row, installmentCount: null, ownerEnded: false } : null;
+      if (!row) return null;
+      // The trigger accepted the named membership, so it is active (BR1.3); the trigger accepted
+      // the benefit, so it is the author's own (NFR2.46).
+      const [record] = await withOwnerStatus(tx, [{ ...row, installmentCount: null }]);
+      return record ?? null;
     },
 
     async findByIdempotencyKey(authorMembershipId, idempotencyKey) {
@@ -427,6 +496,9 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
             description: changes.description,
             ...(changes.ownership !== undefined ? ownershipValues(changes.ownership) : {}),
             ...(changes.cardId !== undefined ? { cardId: changes.cardId } : {}),
+            ...(changes.paidWithBenefitId !== undefined
+              ? { paidWithBenefitId: changes.paidWithBenefitId }
+              : {}),
           })
           .where(eq(transaction.id, transactionId))
           .returning({ transactionId: transaction.id }),
@@ -579,8 +651,28 @@ export function createTransactionRepository(tx: PersonTx): TransactionRepository
           asc(transaction.createdAt),
           asc(transaction.id),
         );
-      const withStatus = await withOwnerStatus(tx, rows);
-      return withStatus.map((row, index) => ({ ...row, cardName: rows[index]?.cardName ?? null }));
+      return withOwnerStatus(tx, rows);
+    },
+
+    async benefitUsage(benefitId, month) {
+      const rows = await tx.execute<{
+        organizer_id: string | null;
+        category_id: string | null;
+        total_cents: string;
+        count: number;
+      }>(sql`
+        select organizer_id, category_id, total_cents::text as total_cents, count
+        from app.my_benefit_usage(${benefitId}::uuid, ${month})`);
+      return rows.map((row) => {
+        const total = centsFromDb(row.total_cents);
+        if (!total.ok) throw new ShareSumOverflowError();
+        return {
+          organizerId: row.organizer_id,
+          categoryId: row.category_id,
+          totalCents: total.cents,
+          count: Number(row.count),
+        };
+      });
     },
 
     async findMonthRange(organizerIds) {
@@ -726,6 +818,7 @@ interface RawListRow extends Record<string, unknown> {
   confirmation_revision: number;
   card_id: string | null;
   invoice_month: string | null;
+  paid_with_benefit_id: string | null;
 }
 
 function fromRawListRow(row: RawListRow): CountedRow {
@@ -752,6 +845,7 @@ function fromRawListRow(row: RawListRow): CountedRow {
     confirmationRevision: Number(row.confirmation_revision),
     cardId: row.card_id,
     invoiceMonth: row.invoice_month,
+    paidWithBenefitId: row.paid_with_benefit_id,
   };
 }
 
@@ -774,7 +868,7 @@ export function buildMyListQuery(status: "pending" | "refused"): SQL {
              t.recurring_series_id, t.occurrence_month, t.installment_purchase_id,
              t.installment_number, p.installment_count, t.ownership, t.owner_membership_id,
              t.confirmation_status, t.confirmation_answered_at::text as confirmation_answered_at,
-             t.confirmation_revision, t.card_id, t.invoice_month
+             t.confirmation_revision, t.card_id, t.invoice_month, t.paid_with_benefit_id
       from app.transaction t
       left join app.installment_purchase p on p.id = t.installment_purchase_id
       where t.confirmation_status = ${status}

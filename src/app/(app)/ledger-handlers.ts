@@ -48,6 +48,8 @@ const editInput = target.extend({
   ownership: ownershipSchema.optional(),
   // Intent 261206, U5 (F9): absent keeps the card, null takes it off.
   cardId: z.uuid().nullable().optional(),
+  // Intent 261206, U7 (F5, BR2.4): absent keeps the "Pago com", null is "Conta ou cartão".
+  paidWithBenefitId: z.uuid().nullable().optional(),
 });
 const purchaseInput = z.object({
   organizerId: z.uuid(),

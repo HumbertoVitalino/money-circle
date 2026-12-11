@@ -54,6 +54,8 @@ const PROTECTED_PREFIXES = [
   "/lancamentos",
   "/resumo",
   "/divisao",
+  // Intent 261206, U7 (BR3.2): R14, the VR/VA benefits, also after the acceptance.
+  "/vr-va",
 ];
 
 /** U7: pages that need a session but not the acceptance (F3 itself and the recovery's F5). */

@@ -16,6 +16,8 @@
 // Intent 261206, U4: the share inputs come from app.my_share_inputs (with the organizers the
 //   caller left, never ensured); listMyMonthExpenses lists the month of every active organizer
 //   (BR5.4); the totals of many organizers carry what stayed out of them (BR7.4).
+// Intent 261206, U7: the views carry the "Pago com", masked for the reader (NFR2.50), and
+//   getBenefitUsage reads the month's use of one of her benefits (BR1.7).
 import type { LedgerPortV2, MonthTotalsV2 } from "@/ledger/contracts/ledger-port.v2";
 import { decodeCursor, encodeCursor, MONTH_PAGE_SIZE } from "@/ledger/domain/transaction-rules";
 import type { RecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
@@ -30,7 +32,7 @@ import {
   monthOfDate,
   monthRange,
 } from "@/shared-kernel/month-ref";
-import { notFound, ok, validation } from "@/shared-kernel/result";
+import { isUuid, notFound, ok, validation } from "@/shared-kernel/result";
 import { toExpenseView } from "./record-transaction";
 
 export type LedgerPortU2 = Pick<LedgerPortV2, "listMonthExpenses" | "getCategoryUsage">;
@@ -240,6 +242,16 @@ export function createLedgerPort(deps: LedgerPortDeps): LedgerPortV2 {
 
     async listMyRefusedExpenses() {
       return ok((await deps.transactions.listMyRefused()).map(toExpenseView));
+    },
+
+    async getBenefitUsage(benefitId, month) {
+      // Intent 261206, U7 (BR1.7, NFR2.47): the month is ensured first, so the occurrences of
+      // the series paid with the benefit are counted; a benefit not hers answers nothing.
+      if (!isUuid(benefitId)) return validation("benefitId", "benefit.invalid");
+      if (!isMonthRef(month)) return validation("month", "month.invalid");
+      const ensured = await ensureMine(month);
+      if (!ensured.ok) return ensured;
+      return ok(await deps.transactions.benefitUsage(benefitId, month));
     },
 
     async getMonthTotalsByOrganizer(organizerIds, month) {

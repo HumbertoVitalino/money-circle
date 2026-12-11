@@ -13,6 +13,14 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 - [ ] A conferência dos compartilhamentos de `volta-atras.md` ("Cartões compartilhados (U5)"), rodada em homologação como o dono do banco, deu zero.
 - [ ] Intenção 261206, U6 (caixinhas): em homologação, criar uma caixinha com o valor que ela já tem, aplicar (com o aviso de saldo negativo quando for o caso), ter um resgate acima do valor recusado, atualizar o valor, apagar um movimento, arquivar e restaurar; e conferir no painel o bloco "Investimentos" e a linha "Patrimônio total (saldo + caixinhas)" do mês atual. A verificação `entrega-homologacao` abriu a tela Investimentos pelo bloco, com as duas caixinhas de referência da conta de teste.
 
+### Intenção 261206, U7: VR/VA
+
+- [ ] Fatia 4 (VR/VA e textos legais) conferida em homologação: cadastrar o VR, registrar uma recarga de R$ 800,00, lançar na Casa um gasto de R$ 90,00 pago com o VR (o "De quem é" travado em Só minha, com a frase, e o campo Cartão escondido), conferir que o saldo do mês não mudou, que o saldo do VR caiu e que o outro membro vê só "VR/VA"; ver o "Onde gastei"; apagar uma recarga; arquivar e restaurar. A verificação `entrega-homologacao` abriu a tela VR/VA pelo bloco "VR/VA", com o "VR (referência)" da conta de teste.
+- [ ] Uma conta que só tinha aceitado a política `2026-12-v1` passou por "Antes de começar", que diz o que a política nova trata, e seguiu depois do aceite.
+- [ ] O dono do produto revisou `src/account/legal/privacy-policy/2026-12-v2.md`: a seção "VR e VA", "Quem vê o quê", a exclusão de conta, o provedor de email (Brevo, na União Europeia, conforme `ambientes.md`, seção 3) com a região e o prazo de retenção de cada serviço. O comentário de revisão do topo foi tirado, e a data de vigência no catálogo (`2026-12-10`) é a do dia da liberação ou anterior.
+- [ ] A promoção leva as quatro fatias da intenção 261206 juntas (Ideação D-07, D-21): `develop` tem U1 a U7 publicadas e conferidas em homologação, e nada da intenção foi para produção antes.
+- [ ] O backup de produção do dia foi feito, porque a promoção traz migrações (as das quatro fatias).
+
 ### Login real pelo Google em homologação
 
 - [ ] Uma conta Google nova entra, passa por "Antes de começar", aceita e chega ao Início com o espaço Pessoal.
@@ -44,7 +52,18 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 
 ## Logo depois do merge
 
+Na primeira publicação de produção, estas conferências são feitas em `orcabeto.vercel.app`, antes de apontar o domínio (intenção 261206, Deployment Pipeline, Q1).
+
 - [ ] A verificação `entrega-producao` ficou verde.
 - [ ] Um login em produção com uma conta Google que **não** está na lista de teste do Google Cloud funcionou (prova que a tela de consentimento está mesmo em "Em produção").
 - [ ] Criar conta com email em produção pede a caixa de aceite e o email de confirmação chega.
-- [ ] Se algo falhar: `volta-atras.md`.
+- [ ] Se algo falhar: `volta-atras.md` ("Primeira publicação de produção", na primeira vez).
+
+## Apontar o domínio (só na primeira publicação de produção)
+
+- [ ] Na Vercel, `orcabeto.com.br` foi acrescentado em **Settings → Domains**, e o registro pedido pela Vercel foi criado na Cloudflare.
+- [ ] O `APP_ORIGIN` de produção virou `https://orcabeto.com.br` no ambiente `producao` do GitHub e em Production na Vercel.
+- [ ] O _Site URL_ e os endereços de volta do Supabase Auth de produção, e as origens do cliente Google, usam o domínio; `node scripts/check-auth-config.mjs` com o `APP_ORIGIN` novo respondeu `ok`.
+- [ ] O `deliver.yml` foi rodado à mão (`workflow_dispatch`) em `main`, sem pular a conferência, e o `entrega-producao` ficou verde sobre `orcabeto.com.br`.
+- [ ] Um login e um cadastro em `https://orcabeto.com.br` funcionaram, e o link do email de confirmação aponta para o domínio.
+- [ ] `ambientes.md`, seção 8, diz que a produção está no ar no domínio.

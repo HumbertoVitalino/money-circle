@@ -19,7 +19,18 @@ import { currentMonth, shiftMonth } from "../support/ledger";
 // every member are the same. The U1 to U5 integration suites run over this same migrated database
 // (`npx vitest run --project integration`). This file resets the local database; it leaves it with
 // every migration applied.
+// `supabase migration up` applies every later migration too, so the lines that belong to the
+// migrations after U6 are set aside: U7 (VR/VA) adds only lines naming `benefit` and recreates
+// three functions (tests/integration/u7-benefits/migration.test.ts checks those on its own).
 const U5 = "20261209091739";
+const RECREATED_LATER = [
+  "app.ensure_series_month(uuid,text)",
+  "app.my_share_inputs(text,text)",
+  "private.balance_on_transaction()",
+];
+const isOfLaterUnits = (line: string) =>
+  /benefit/.test(line) ||
+  RECREATED_LATER.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
 
 function resetTo(version: string): void {
   execSync(`npx supabase db reset --no-seed --version ${version}`, { stdio: "pipe" });
@@ -119,12 +130,12 @@ beforeAll(async () => {
 describe("over the data of U5 (NFR10.12)", () => {
   it("nothing of the structure that existed changes or goes away", () => {
     const after = new Set(structureAfter);
-    expect(structureBefore.filter((line) => !after.has(line))).toEqual([]);
+    expect(structureBefore.filter((line) => !after.has(line) && !isOfLaterUnits(line))).toEqual([]);
   });
 
   it("everything new belongs to Savings", () => {
     const before = new Set(structureBefore);
-    const added = structureAfter.filter((line) => !before.has(line));
+    const added = structureAfter.filter((line) => !before.has(line) && !isOfLaterUnits(line));
     expect(added.length).toBeGreaterThan(0);
     expect(added.filter((line) => !/savings/.test(line))).toEqual([]);
   });

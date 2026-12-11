@@ -3,6 +3,7 @@
 // (servicesFor), so each action writes everything or nothing (NFR9.18). Intent 261206, U5: the
 // card use cases moved to card-use-cases.ts, over CardsPortV1. Work 261209-usability-quick-wins
 // (FR3): what the (+) of the panel reads before it opens the quick record.
+import type { BenefitV1 } from "@/benefits/contracts/benefits-port.v1";
 import type { CardV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
 import {
@@ -42,6 +43,7 @@ import { isUuid, notFound, ok } from "@/shared-kernel/result";
 import type { RowOwnershipV1 } from "@/ui-kit/contracts/extension-points.v1";
 import { orderByUse } from "./quick-record-categories";
 import {
+  activeBenefitsOf,
   type PeopleOfOrganizer,
   peopleOf,
   servicesFor,
@@ -116,11 +118,14 @@ export interface PanelRecordContext {
   organizers: OrganizerSummaryV1[];
   personalOrganizerId: string;
   cards: CardV1[];
+  /** Intent 261206, U7 (F4): her active benefits, for "Pago com". */
+  benefits?: BenefitV1[];
 }
 
 export async function panelRecordWith(services: {
   organizers: Pick<Services["organizers"], "listMyOrganizers">;
   cards: Pick<Services["cards"], "listMyCards">;
+  benefits?: Pick<Services["benefits"], "listBenefits">;
 }): Promise<Result<PanelRecordContext>> {
   const organizers = await services.organizers.listMyOrganizers();
   if (!organizers.ok) return organizers;
@@ -132,6 +137,7 @@ export async function panelRecordWith(services: {
     organizers: organizers.value,
     personalOrganizerId: personal.organizerId,
     cards: cards.value.filter((card) => !card.archived),
+    ...(services.benefits ? { benefits: await activeBenefitsOf(services) } : {}),
   });
 }
 
@@ -165,6 +171,8 @@ export interface EditScreenData {
   ownership: RowOwnershipV1 | null;
   /** Intent 261206, U3: who "De quem é" is said for (BR1.4); null in Pessoal. */
   people: PeopleOfOrganizer | null;
+  /** Intent 261206, U7 (F5): her active benefits, for "Pago com". */
+  benefits?: BenefitV1[];
 }
 
 /** F3.1: the transaction of the address, in whichever organizer of the person it is. */
@@ -218,6 +226,8 @@ export function loadEditFor(
       cards: mine.filter((card) => !card.archived),
       ownership: item?.ownership ?? null,
       people: await peopleOf(services, organizer.organizerId),
+      // Only for a single expense or an occurrence: a purchase never takes a benefit (BR2.4).
+      benefits: editable.value.type === "installment" ? [] : await activeBenefitsOf(services),
     });
   });
 }

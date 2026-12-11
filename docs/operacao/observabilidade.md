@@ -372,6 +372,53 @@ where n.nspname = 'app' and relname in ('savings_box', 'savings_movement');
 
 As metas de U6 (as somas por mês em até 100 ms no servidor em 95% das vezes com 36 meses, NFR1.58; as ações em até 300 ms, NFR1.59; o histórico em páginas de 50, NFR1.64) são aplicadas no CI, nos testes de desempenho e de plano (`tests/integration/u6-savings/performance.test.ts` e `plans.test.ts`). A tela Investimentos (R13) é medida no CI pelo teste ponta a ponta `e2e/u6-savings/performance.spec.ts`, com 4G simulado e 20 caixinhas (NFR1.61); o Lighthouse de homologação continua medindo o painel e a fatura, e o bloco "Investimentos" entra no painel medido, porque a conta de teste semeada tem duas caixinhas de referência (NFR1.62). Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `savings.list` acima de 300 ms por dois dias seguidos ou `unexpected` em qualquer quantidade pedem investigação.
 
+#### Intenção 261206, U7: VR/VA
+
+Os benefícios ficam na tela VR/VA (`/vr-va`), aberta pelo bloco "VR/VA" do painel. Cada ação e cada leitura dos benefícios gravam uma linha de registro e uma métrica (NFR7.30, NFR7.31). O "Pago com" de um gasto não tem código próprio: ele sai nas linhas de `transaction.record` e `transaction.edit`, sem o benefício.
+
+| Código                                 | Quando                                           | Campos próprios           |
+| -------------------------------------- | ------------------------------------------------ | ------------------------- |
+| `benefits.list`                        | ler os benefícios (tela VR/VA e bloco do painel) | nenhum                    |
+| `benefits.create`                      | cadastrar um benefício                           | `benefitId`               |
+| `benefits.rename`                      | renomear                                         | `benefitId`               |
+| `benefits.archive`, `benefits.restore` | arquivar e restaurar                             | `benefitId`               |
+| `benefits.recharge`                    | registrar uma recarga                            | `benefitId`, `rechargeId` |
+| `benefits.delete_recharge`             | apagar uma recarga                               | `benefitId`, `rechargeId` |
+| `benefits.recharges`                   | ler uma página do histórico de recargas          | `benefitId`               |
+| `benefits.usage`                       | ler o "Onde gastei" de um benefício num mês      | `benefitId`               |
+
+- **O que nunca vai para o registro:** o tipo e o nome do benefício, valores (recarga, saldo, uso) e email. `benefitId` e `rechargeId` são os únicos identificadores, e só nos códigos `benefits.*`; em qualquer outra rota o registrador os descarta (BR4.2, NFR7.30).
+- **Resultados:** `ok`, `VALIDATION`, `NOT_FOUND`, `CONFLICT` e `unexpected` (com o `errorType`), como nas outras unidades.
+- **Como ler `CONFLICT`:** ao cadastrar ou restaurar, a pessoa já tem um benefício ativo do mesmo tipo (`benefit.kindTaken`); numa recarga, o benefício está arquivado (`benefit.archived`) ou a chave de idempotência veio com outro conteúdo. Um "Pago com" recusado sai como `VALIDATION` em `transaction.record` ou `transaction.edit` (`benefit.notUsable` ou `paidWith.changeFirst`).
+- **Filtro nos registros da Vercel:** `"route":"benefits.` acha todas as linhas de U7.
+
+```sql
+-- Taxa de unexpected e p95 das ações e leituras de U7, por dia, nos últimos 14 dias.
+select day, route,
+  count(*) filter (where outcome = 'unexpected') as unexpected,
+  count(*) as pedidos,
+  round(100.0 * count(*) filter (where outcome = 'unexpected') / count(*), 2) as taxa_pct,
+  percentile_cont(0.95) within group (order by duration_ms) as p95_ms
+from private.request_metric
+where day >= (now() at time zone 'America/Sao_Paulo')::date - 14
+  and route like 'benefits.%'
+group by day, route order by day desc, route;
+```
+
+**Tamanho das tabelas dos benefícios (NFR7.33).** Entra na mesma conferência mensal do tamanho do banco, rodada pelo dono do banco, só em leitura. Cada pessoa tem no máximo um VR e um VA ativos, e uma recarga por mês de cada um; nenhuma tabela de U7 cresce sem uma ação da pessoa. A coluna `paid_with_benefit_id` dos gastos e das séries só ocupa espaço no índice parcial, nas linhas marcadas.
+
+```sql
+select relname as tabela,
+  pg_size_pretty(pg_total_relation_size(c.oid)) as tamanho_com_indices,
+  c.reltuples::bigint as linhas_estimadas
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'app'
+  and relname in ('benefit', 'benefit_recharge', 'transaction_paid_with_benefit_idx',
+                  'recurring_series_paid_with_benefit_idx');
+```
+
+As metas de U7 (o saldo e o "Onde gastei" em até 100 ms no servidor em 95% das vezes com 36 meses, as ações em até 300 ms, o lançamento pago com o benefício em até 300 ms e o histórico em páginas de 50, NFR1.65 a NFR1.68 e NFR1.72) são aplicadas no CI, nos testes de desempenho e de plano (`tests/integration/u7-benefits/performance.test.ts` e `plans.test.ts`). A tela VR/VA (R14) é medida no CI pelo teste ponta a ponta `e2e/u7-benefits/performance.spec.ts`, com 4G simulado (NFR1.69); o bloco "VR/VA" entra no painel medido pelo Lighthouse de homologação, porque a conta de teste semeada tem o "VR (referência)" (NFR1.70). Em operação, as consultas acima são rodadas à mão, sem alerta: `p95_ms` de `benefits.list` ou `benefits.usage` acima de 300 ms por dois dias seguidos, ou `unexpected` em qualquer quantidade, pedem investigação.
+
 ### Acesso, sessão e exclusão de conta (U7)
 
 Rodada pelo dono do banco (editor SQL do Supabase ou CLI, como acima). Tudo sai como números e estados, sem identificador, email ou nome (NFR13.15, NFR13.16).

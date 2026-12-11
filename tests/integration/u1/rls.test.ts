@@ -34,6 +34,9 @@ const LATER_APP_TABLES = [
   "policy_acceptance",
   // Intent 261206, U6: tests/integration/u6-savings/isolation.test.ts.
   "savings_box",
+  // Intent 261206, U7: tests/integration/u7-benefits/isolation.test.ts.
+  "benefit",
+  "benefit_recharge",
 ] as const;
 // U7 tables with no access at all for `authenticated` (written only by restricted functions).
 const NO_ACCESS_APP_TABLES = ["account_deletion_log", "recovery_link_use"] as const;

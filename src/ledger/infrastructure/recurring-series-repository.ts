@@ -4,6 +4,10 @@
 // missing occurrences are written only by app.ensure_series_month, which copies the series'
 // author (BR15.6, BR15.9) and, since intent 261206 U3, its "de quem é" with the confirmation
 // (BR5.1). The writes the database may refuse run in a savepoint and are translated (NFR7.14).
+// Intent 261206, U7 (contract 14; BR2.4, NFR3.53): the "Pago com" of the series,
+// `paid_with_benefit_id`, written only when given and copied to the occurrences of "este e os
+// próximos"; app.ensure_series_month copies it to each new month. The record keeps the raw id: it
+// stays inside the Ledger, which compares it with the author's choice and never shows it.
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type {
   ConfirmationStatus,
@@ -35,6 +39,8 @@ export interface RecurringSeriesRecord {
   confirmationStatus: ConfirmationStatus | null;
   confirmationAnsweredAt: string | null;
   confirmationRevision: number;
+  /** Intent 261206, U7 (BR2.4): the benefit the series is paid with; null with Conta ou cartão. */
+  paidWithBenefitId: string | null;
 }
 
 export interface NewSeries {
@@ -51,6 +57,8 @@ export interface NewSeries {
   idempotencyKey: string;
   /** U3 (BR1.1): null in Pessoal. */
   ownership?: OwnershipChoice | null;
+  /** Intent 261206, U7 (BR2.4): checked by the trigger (NFR2.46). */
+  paidWithBenefitId?: string | null;
 }
 
 /** What "este e os próximos" changes in the series and its occurrences (BR15.4). */
@@ -61,6 +69,8 @@ export interface SeriesValues {
   dayOfMonth: number;
   /** U3 (BR5.3): changed only when given. */
   ownership?: OwnershipChoice;
+  /** Intent 261206, U7 (BR2.4, NFR3.54): changed only when given; null takes the mark out. */
+  paidWithBenefitId?: string | null;
 }
 
 export interface RecurringSeriesRepository {
@@ -124,6 +134,7 @@ const columns = {
   confirmationStatus: recurringSeries.confirmationStatus,
   confirmationAnsweredAt: recurringSeries.confirmationAnsweredAt,
   confirmationRevision: recurringSeries.confirmationRevision,
+  paidWithBenefitId: recurringSeries.paidWithBenefitId,
 };
 
 /** U3: the columns of a write; the confirmation is never sent (BR2.6). */
@@ -137,6 +148,10 @@ function ownershipValues(choice: OwnershipChoice | null) {
 /** "De quem é", set only when the caller gives it. */
 const ownershipOf = (values: { ownership?: OwnershipChoice }) =>
   values.ownership !== undefined ? ownershipValues(values.ownership) : {};
+
+/** Intent 261206, U7 (NFR3.54): the "Pago com", set only when the caller gives it. */
+const paidWithOf = (values: { paidWithBenefitId?: string | null }) =>
+  values.paidWithBenefitId !== undefined ? { paidWithBenefitId: values.paidWithBenefitId } : {};
 
 export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRepository {
   return {
@@ -157,6 +172,7 @@ export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRe
             authorMembershipId: input.authorMembershipId,
             idempotencyKey: input.idempotencyKey,
             ...ownershipValues(input.ownership ?? null),
+            paidWithBenefitId: input.paidWithBenefitId ?? null,
           })
           .onConflictDoNothing({
             target: [recurringSeries.authorMembershipId, recurringSeries.idempotencyKey],
@@ -215,6 +231,7 @@ export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRe
             description: values.description,
             dayOfMonth: values.dayOfMonth,
             ...ownershipOf(values),
+            ...paidWithOf(values),
           })
           .where(eq(recurringSeries.id, seriesId))
           .returning({ seriesId: recurringSeries.id }),
@@ -285,6 +302,7 @@ export function createRecurringSeriesRepository(tx: PersonTx): RecurringSeriesRe
             description: values.description,
             occurredOn,
             ...ownershipOf(values),
+            ...paidWithOf(values),
           })
           .where(
             and(

@@ -31,8 +31,11 @@ const ORGANIZER_SCREENS = ["/inicio", "/resumo", "/divisao", "/membros"];
  * subpages; a screen of none of the four (such as Pendências) marks nothing.
  */
 export function currentDestinationOf(pathname: string): DestinationId | null {
-  // Intent 261206, U6: Investimentos (R13) is opened from the panel and belongs to it.
-  if (within(pathname, "/painel") || within(pathname, "/investimentos")) return "painel";
+  // Intent 261206, U6: Investimentos (R13) is opened from the panel and belongs to it; U7: VR/VA
+  // (R14) too.
+  if (["/painel", "/investimentos", "/vr-va"].some((base) => within(pathname, base))) {
+    return "painel";
+  }
   if (ORGANIZER_SCREENS.some((base) => within(pathname, base))) return "lancamentos";
   if (within(pathname, "/cartoes")) return "cartoes";
   if (within(pathname, "/perfil")) return "perfil";

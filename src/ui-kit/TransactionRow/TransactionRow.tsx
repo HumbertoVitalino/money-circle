@@ -30,6 +30,26 @@ export interface TransactionRowProps {
   organizerName?: string | null;
   /** Intent 261206, U4 (BR5.4): false when the amount does not count for her (no minus sign). */
   counts?: boolean;
+  /**
+   * Intent 261206, U7 (BR2.5): the "Pago com" mark, as text: "VR" or "VA" for the author, "VR/VA"
+   * for the other members. An expense paid with a benefit never counts (no minus sign, BR2.3).
+   */
+  paidWith?: PaidWithMark | null;
+}
+
+/** Intent 261206, U7 (BR2.5): the text of the "Pago com" mark. */
+export type PaidWithMark = "VR" | "VA" | "VR/VA";
+
+/**
+ * BR2.5: the mark of a read "Pago com": the author's kind, "VR/VA" for another member's ("other"),
+ * nothing when the expense was not paid with a benefit.
+ */
+export function paidWithMark(
+  value: { kind: "vr" | "va" } | "other" | null | undefined,
+): PaidWithMark | null {
+  if (!value) return null;
+  if (value === "other") return "VR/VA";
+  return value.kind === "vr" ? "VR" : "VA";
 }
 
 /** The marks of a month line (BR5.4), as text; null for a personal expense. */
@@ -86,13 +106,16 @@ export function TransactionRow({
   amountCents,
   dateLabel,
   author,
-  marks = [],
+  marks: marksAsked = [],
   testId = "transaction-row",
   description,
   href,
   organizerName,
-  counts = true,
+  counts: countsAsked = true,
+  paidWith = null,
 }: TransactionRowProps) {
+  const counts = countsAsked && paidWith === null;
+  const marks = paidWith === null ? marksAsked : [...marksAsked, paidWith];
   const title = description || categoryName;
   const secondary = description ? categoryName : null;
   const spoken = counts ? `menos ${spokenAmount(amountCents)}` : `${spokenAmount(amountCents)}`;

@@ -88,7 +88,12 @@ export function BeforeYouStartScreen({
       </h1>
       <p className="text-[15px] leading-[22px]" data-testid="before-intro">
         {hasProfile
-          ? `${ACCOUNT_MESSAGES.newVersion} Em vigor desde ${DATE.format(new Date(`${effectiveFrom}T12:00:00Z`))}.`
+          ? [
+              ACCOUNT_MESSAGES.newVersion,
+              // Intent 261206, U7 (F8.2): what the new version starts to cover.
+              ...[policy.whatChanged, terms.whatChanged].filter(Boolean),
+              `Em vigor desde ${DATE.format(new Date(`${effectiveFrom}T12:00:00Z`))}.`,
+            ].join(" ")
           : ACCOUNT_MESSAGES.firstAccess}
       </p>
       <PolicyAcceptance

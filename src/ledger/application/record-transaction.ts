@@ -13,6 +13,7 @@
 // (BR5.1). The database decides the confirmation (BR3.6) and refuses a named membership that is
 // not valid, which comes back as VALIDATION (NFR7.14).
 import { randomUUID } from "node:crypto";
+import type { BenefitsPortV1 } from "@/benefits/contracts/benefits-port.v1";
 import type { CardsPortV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoriesPortU1 } from "@/categories/application/categories-port";
 import type { ExpenseViewV2, OwnershipV2 } from "@/ledger/contracts/ledger-port.v2";
@@ -22,7 +23,9 @@ import { seriesStartOf } from "@/ledger/domain/recurring-rules";
 import {
   isSameRecord,
   normalizeDescription,
+  PAID_WITH_NOT_USABLE,
   type TransactionKind,
+  validatePaidWith,
   validateAmount,
   validateKind,
   validateOccurredOn,
@@ -74,6 +77,11 @@ export interface RecordTransactionInput {
   cardId?: unknown;
   /** U3: "Dividida" by default in a shared organizer (BR1.1); the raw value is checked here. */
   ownership?: unknown;
+  /**
+   * Intent 261206, U7 (BR2.1, contract 14): "Pago com" one of her active benefits; absent or null
+   * is "Conta ou cartão". Only on an expense "Só minha" or of Pessoal, without a card.
+   */
+  paidWithBenefitId?: unknown;
 }
 
 /** What the Ledger use cases work with inside one person transaction. */
@@ -90,8 +98,28 @@ export interface LedgerDeps {
    * her (in place of AccountPortV1.getCardClosingDay). The database checks it again (NFR2.34).
    */
   cards?: Pick<CardsPortV1, "getClosingDay">;
+  /**
+   * Intent 261206, U7 (BR2.1, NFR1.68): whether a "Pago com" is one of the caller's active
+   * benefits, one read by primary key. Needed only when a benefit is named.
+   */
+  benefits?: Pick<BenefitsPortV1, "isMyActiveBenefit">;
   now?: () => Date;
   newId?: () => string;
+}
+
+/**
+ * Intent 261206, U7 (BR2.1): the "Pago com" checked by the rule and by BenefitsPortV1; a benefit
+ * that is not hers or is archived is the same VALIDATION, never revealing which.
+ */
+export async function checkedPaidWith(
+  deps: Pick<LedgerDeps, "benefits">,
+  input: Parameters<typeof validatePaidWith>[0],
+): Promise<Result<string | null>> {
+  const rule = validatePaidWith(input);
+  if (!rule.ok || rule.value === null) return rule;
+  const mine = await required(deps.benefits, "the benefits port").isMyActiveBenefit(rule.value);
+  if (!mine.ok) return mine;
+  return mine.value ? rule : validation("paidWith", PAID_WITH_NOT_USABLE);
 }
 
 export type RecordTransactionDeps = LedgerDeps;
@@ -142,6 +170,8 @@ export function toExpenseView(record: TransactionRecord): ExpenseViewV2 {
       record.cardId !== null && record.invoiceMonth !== null
         ? { cardId: record.cardId, invoiceMonth: record.invoiceMonth }
         : null,
+    // Intent 261206, U7 (contract 14): already masked for the reader by the repository (NFR2.50).
+    paidWithBenefit: record.paidWithBenefit,
   };
 }
 
@@ -161,6 +191,8 @@ interface Validated {
   authorMembershipId: string;
   idempotencyKey: string;
   ownership: OwnershipChoice | null;
+  /** Intent 261206, U7: set after the card is known (BR2.1). */
+  paidWithBenefitId?: string | null;
 }
 
 /** U3: the active memberships when the record names one, so BR1.3 answers before the write. */
@@ -248,12 +280,21 @@ async function recordChecked(
     const closing = await required(deps.cards, "the cards port").getClosingDay(card.value);
     if (!closing.ok) return validation("cardId", "card.unusable");
   }
+  // Intent 261206, U7 (BR2.1, BR2.2): "Pago com", after the ownership and the card are known.
+  const paidWith = await checkedPaidWith(deps, {
+    paidWithBenefitId: input.paidWithBenefitId,
+    ownership: valid.value.ownership,
+    cardId: card.value,
+    installments: Boolean(input.installments),
+  });
+  if (!paidWith.ok) return paidWith;
+  const checked = { ...valid.value, paidWithBenefitId: paidWith.value };
 
   const recorded = input.installments
-    ? await recordPurchase(valid.value, input, deps)
+    ? await recordPurchase(checked, input, deps)
     : input.recurring
-      ? await recordSeries(valid.value, input, deps)
-      : await recordSingle(valid.value, input, deps, card.value);
+      ? await recordSeries(checked, input, deps)
+      : await recordSingle(checked, input, deps, card.value);
   if (!recorded.ok) return recorded;
 
   const lastUsed = await deps.organizers.setLastUsedOrganizer(input.organizerId);
@@ -330,6 +371,7 @@ async function recordSeries(
     authorMembershipId: valid.authorMembershipId,
     idempotencyKey: valid.idempotencyKey,
     ownership: valid.ownership,
+    paidWithBenefitId: valid.paidWithBenefitId ?? null,
   });
   if (!created) {
     const existing = await series.findByIdempotencyKey(

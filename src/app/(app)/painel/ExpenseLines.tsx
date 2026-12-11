@@ -9,7 +9,11 @@
 // and without a sign, with its situation, instead of R$ 0,00; it stays out of every sum.
 import type { ExpenseLineView } from "@/app/_server/personal-balance-use-cases";
 import { groupByDay } from "@/ui-kit/TransactionRow/group-by-day";
-import { expenseMarkText, TransactionRow } from "@/ui-kit/TransactionRow/TransactionRow";
+import {
+  expenseMarkText,
+  paidWithMark,
+  TransactionRow,
+} from "@/ui-kit/TransactionRow/TransactionRow";
 
 export const FROZEN_LINE = "Divisão congelada";
 export const LEFT_LINE = "Organizador que você deixou";
@@ -22,9 +26,12 @@ const OUTSIDE_MARKS: ReadonlySet<ExpenseLineView["mark"]> = new Set([
   "refused-other",
 ]);
 
-/** The value a line shows and whether it counts for the person (BR5.4; FR7.1). */
+/**
+ * The value a line shows and whether it counts for the person (BR5.4; FR7.1). Intent 261206, U7
+ * (BR2.5): an expense paid with a benefit shows its value without the minus sign.
+ */
 export function shownValueOf(line: ExpenseLineView): { amountCents: number; counts: boolean } {
-  if (OUTSIDE_MARKS.has(line.mark) && line.amountCents !== null) {
+  if ((OUTSIDE_MARKS.has(line.mark) || line.paidWith) && line.amountCents !== null) {
     return { amountCents: line.amountCents, counts: false };
   }
   return { amountCents: line.myValueCents, counts: line.myValueCents > 0 };
@@ -48,6 +55,7 @@ function Row({ line, dateLabel }: { line: ExpenseLineView; dateLabel: string }) 
       counts={counts}
       dateLabel={dateLabel}
       marks={mark ? [mark] : []}
+      paidWith={paidWithMark(line.paidWith)}
       href={line.editable && line.transactionId ? `/lancamentos/${line.transactionId}` : undefined}
     />
   );

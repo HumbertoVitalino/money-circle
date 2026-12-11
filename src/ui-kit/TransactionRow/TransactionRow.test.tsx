@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { transactionMarks } from "@/ui-kit/extension-registry";
 import { dayLabel, groupByDay, monthTitle } from "./group-by-day";
-import { expenseMarkText, TransactionRow } from "./TransactionRow";
+import { expenseMarkText, paidWithMark, TransactionRow } from "./TransactionRow";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -184,6 +184,39 @@ describe("TransactionRow of intent 261206, U4 (BR5.4, R1, R6)", () => {
     expect(expenseMarkText("left-organizer", null)).toBe(
       "você saiu deste organizador: minha parte",
     );
+  });
+});
+
+describe("TransactionRow of intent 261206, U7 (BR2.5)", () => {
+  it.each([
+    [{ benefitId: "b-vr", kind: "vr" as const }, "VR"],
+    [{ benefitId: "b-va", kind: "va" as const }, "VA"],
+    ["other" as const, "VR/VA"],
+  ])("marks an expense paid with %o as %s, in text and without the minus sign", (paid, text) => {
+    render(
+      <TransactionRow
+        categoryName="Almoço"
+        organizerName="Pessoal"
+        amountCents={6000}
+        dateLabel="Hoje"
+        paidWith={paidWithMark(paid)}
+      />,
+    );
+    const amount = screen.getByTestId("transaction-amount");
+    expect(amount).toHaveTextContent(/^R\$\s60,00$/);
+    expect(amount).toHaveClass("text-muted-foreground");
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      `Almoço, Pessoal, 60 reais, Hoje, ${text}`,
+    );
+  });
+
+  it("has no mark and keeps the minus sign when it was not paid with a benefit", () => {
+    expect(paidWithMark(null)).toBeNull();
+    expect(paidWithMark(undefined)).toBeNull();
+    render(
+      <TransactionRow categoryName="Almoço" amountCents={6000} dateLabel="Hoje" paidWith={null} />,
+    );
+    expect(screen.getByTestId("transaction-amount")).toHaveTextContent("− R$ 60,00");
   });
 });
 

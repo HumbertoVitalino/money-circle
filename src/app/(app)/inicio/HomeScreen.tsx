@@ -299,6 +299,7 @@ export function HomeScreen({
         organizers={data.organizers}
         people={data.people ?? null}
         cards={data.cards}
+        benefits={data.benefits}
         today={today}
         defaultDate={defaultDateInMonth(data.month, today) ?? undefined}
         loadOptions={recordOptionsAction ? loadOptions : undefined}

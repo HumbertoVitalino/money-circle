@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createBenefitsPort } from "@/benefits/application/benefits-port";
+import { createBenefitRepository } from "@/benefits/infrastructure/benefit-repository";
 import { createCardsPort } from "@/cards/application/cards-port";
 import { createCardRepository } from "@/cards/infrastructure/card-repository";
 import { createCardShareRepository } from "@/cards/infrastructure/card-share-repository";
@@ -71,6 +73,8 @@ function depsOver(tx: PersonTx, override: (deps: Required<LedgerDeps>) => void):
       invoices: createInvoiceRepository(tx),
       records: createInvoiceRecordRepository(tx),
     }),
+    // Intent 261206, U7: the "Pago com" is checked against BenefitsPortV1.
+    benefits: createBenefitsPort({ repository: createBenefitRepository(tx) }),
     now: () => new Date(),
     newId: randomUUID,
   };

@@ -8,8 +8,9 @@
 // the other members are behind "Só de...", which opens a listbox. The sentence of the
 // confirmation and the warning of reconfirmation are linked to the group by aria-describedby.
 // Long names are shortened on screen and kept whole in the accessible name. States: default,
-// only-other, member-pick, reconfirm, disabled; "hidden" is the caller not rendering it (Pessoal)
-// and "locked" comes with U7.
+// only-other, member-pick, reconfirm, disabled; "hidden" is the caller not rendering it (Pessoal).
+// Intent 261206, U7 (BR2.2): "locked", Só minha checked and disabled, described by the sentence of
+// "Pago com".
 import { type KeyboardEvent, useId, useRef } from "react";
 import {
   confirmationSentence,
@@ -30,6 +31,11 @@ export interface OwnershipChoiceProps {
   /** The chosen "Só de [nome]" is the stored one, already confirmed: no sentence (only-other). */
   confirmed?: boolean;
   testId?: string;
+  /**
+   * Intent 261206, U7 (BR2.2): the id of the "Pago com" sentence that locks the choice in Só
+   * minha (state locked); the group is disabled and described by it.
+   */
+  lockedBy?: string | null;
 }
 
 /** The longest name shown whole; longer ones end in "…" (the accessible name keeps it whole). */
@@ -51,11 +57,13 @@ export function OwnershipChoice({
   options,
   value,
   onChange,
-  disabled = false,
+  disabled: disabledAsked = false,
   reconfirmName = null,
   confirmed = false,
   testId = "ownership",
+  lockedBy = null,
 }: OwnershipChoiceProps) {
+  const disabled = disabledAsked || lockedBy !== null;
   const name = useId();
   const legendId = useId();
   const sentenceId = useId();
@@ -71,7 +79,7 @@ export function OwnershipChoice({
       ? confirmationSentence(selected.name)
       : null;
   const reconfirm = reconfirmName ? reconfirmSentence(reconfirmName) : null;
-  const describedBy = [sentence ? sentenceId : null, reconfirm ? reconfirmId : null]
+  const describedBy = [sentence ? sentenceId : null, reconfirm ? reconfirmId : null, lockedBy]
     .filter(Boolean)
     .join(" ");
 
@@ -192,6 +200,8 @@ export interface OwnershipFormContext {
   ownershipOptions: readonly OwnershipOption[];
   ownership: Choice;
   setOwnership: (choice: Choice) => void;
+  /** Intent 261206, U7 (BR2.2): the id of the "Pago com" sentence locking it, or null. */
+  ownershipLockedBy?: string | null;
 }
 
 export function isOwnershipFormContext(value: unknown): value is OwnershipFormContext {
@@ -214,6 +224,7 @@ export function OwnershipSection({ ctx }: { ctx: unknown }) {
       options={ctx.ownershipOptions}
       value={ctx.ownership}
       onChange={ctx.setOwnership}
+      lockedBy={ctx.ownershipLockedBy ?? null}
     />
   );
 }

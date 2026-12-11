@@ -19,8 +19,19 @@
 // visible chip on the line of "Hoje · Casa", starting at the card remembered on this device (FR6);
 // the organizer and the card of a successful record are remembered (FR3.2, FR6.2), and
 // `onRecorded` tells the card, its invoice month and the installments, for the toast (FR1.1).
+// Intent 261206, U7 (F4; BR2.1, BR2.2, BR2.4): "Pago com", only with an active benefit and never in
+// an installment purchase. A benefit hides the card chip and, in a shared organizer, locks "De
+// quem é" in Só minha; the minimal path still sends nothing new.
 import { Dialog } from "radix-ui";
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { cn } from "@/lib/utils";
 import {
   type MemberName,
@@ -28,6 +39,7 @@ import {
   ownershipOptions,
   SPLIT,
 } from "@/ledger/domain/ownership";
+import { type PaidWithOption, PaidWithField } from "@/ui-kit/PaidWithField/PaidWithField";
 import { totalFromInstallment } from "@/ledger/domain/installment-rules";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import {
@@ -77,7 +89,12 @@ export interface QuickAddInput {
   cardId?: string | null;
   /** Intent 261206, U3: sent only when it is not "Dividida", the server's default (BR1.1). */
   ownership?: OwnershipChoice;
+  /** Intent 261206, U7 (BR2.1): the benefit that paid it, sent only with one. */
+  paidWithBenefitId?: string | null;
 }
+
+/** Intent 261206, U7 (BR2.2): Só minha, the only choice of an expense paid with a benefit. */
+const MINE: OwnershipChoice = { ownership: "author", ownerMembershipId: null };
 
 /** Intent 261206, U3: who the options of "De quem é" are said for (BR1.4). */
 export interface QuickAddPeople {
@@ -135,6 +152,10 @@ export interface QuickAddProps<T> {
     totalAmountCents: number;
     installmentCount: number;
   }) => string;
+  /** Intent 261206, U7 (F4): her active benefits, for "Pago com"; absent or empty hides it. */
+  benefits?: PaidWithOption[];
+  /** Intent 261206, U7 (F4.1, state preset): the benefit already chosen when it opens. */
+  paidWithBenefitId?: string | null;
 }
 
 const MAX_CENTS = 999_999_999;
@@ -235,6 +256,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     loadOptions,
     createCard,
     previewOf,
+    benefits = [],
   } = props;
   const startDate = (today && props.defaultDate) || today || "";
   const [amountText, setAmountText] = useState("");
@@ -271,6 +293,13 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   // Intent 261206, U3 (BR1.1): "Dividida" comes checked and asks for no tap (NFR2.5).
   const [ownership, setOwnership] = useState<OwnershipChoice>(SPLIT);
   const [people, setPeople] = useState<QuickAddPeople | null>(props.people ?? null);
+  // Intent 261206, U7 (F4): null is "Conta ou cartão"; a preset benefit only while it is active.
+  const [paidWith, setPaidWith] = useState<string | null>(() =>
+    benefits.some((b) => b.benefitId === props.paidWithBenefitId)
+      ? (props.paidWithBenefitId ?? null)
+      : null,
+  );
+  const lockId = useId();
   const choices = useMemo(
     () =>
       people
@@ -285,6 +314,11 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   );
 
   const organizer = organizers.find((o) => o.organizerId === organizerId);
+  const shared = (organizer?.kind ?? "personal") === "shared";
+  // BR2.2: a benefit locks "De quem é" in Só minha in a shared organizer; the choice made before
+  // comes back when "Conta ou cartão" is checked again.
+  const locked = paidWith !== null && shared;
+  const shownOwnership = locked ? MINE : ownership;
   const visible = showAll ? ordered : ordered.slice(0, QUICK_RECORD_VISIBLE);
   const hidden = ordered.length - QUICK_RECORD_VISIBLE;
   // Intent 261209 (FR4.1 to FR4.3, NFR5): in "Valor da parcela" the field holds each installment's
@@ -390,6 +424,8 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     setInstallments: (value) => {
       setInstallmentsState(value);
       if (value) setRecurringState(false);
+      // Intent 261206, U7 (BR2.4): an installment purchase is never paid with a benefit.
+      if (value) setPaidWith(null);
       // BR17.5: without a card, the card sheet opens on top.
       if (value && cards.length === 0 && createCard) setCardSheet(true);
     },
@@ -404,8 +440,9 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     totalText,
     addCard: () => setCardSheet(true),
     ownershipOptions: choices,
-    ownership,
+    ownership: shownOwnership,
     setOwnership,
+    ownershipLockedBy: locked ? lockId : null,
   };
   const sectionContext = {
     organizerKind: organizer?.kind ?? ("personal" as const),
@@ -427,6 +464,12 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     if (today) input.occurredOn = date || today;
     if (description.trim()) input.description = description.trim();
     if (recurring) input.recurring = true;
+    if (paidWith !== null) {
+      // BR2.1, BR2.2: without a card, and Só minha in a shared organizer.
+      input.paidWithBenefitId = paidWith;
+      if (shared) input.ownership = MINE;
+      return input;
+    }
     if (installments && cardId) {
       input.installments = { cardId, count: installmentCount };
     } else if (cardId && !recurring) {
@@ -445,7 +488,10 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     try {
       const result = await record(input);
       if (result.ok) {
-        const sentCard = input.installments?.cardId ?? input.cardId ?? null;
+        // Intent 261206, U7: a record paid with a benefit keeps the card remembered before it.
+        const sentCard = input.paidWithBenefitId
+          ? cardId
+          : (input.installments?.cardId ?? input.cardId ?? null);
         // FR3.2, FR6.2: the organizer and the card ("Sem cartão" too) of this record, on the device.
         rememberLastRecord({ organizerId, cardId: sentCard });
         const purchasedOn = input.occurredOn ?? civilDateInSaoPaulo(new Date());
@@ -555,8 +601,9 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
             </p>
           )}
           {/* FR6.1, FR6.3: the card chip, only with an active card; never on a recurring
-              expense (BR3.1), where it stays at "Sem cartão" and disabled. */}
-          {cards.length > 0 ? (
+              expense (BR3.1), where it stays at "Sem cartão" and disabled. Intent 261206, U7
+              (BR2.2): it goes away while "Pago com" is a benefit. */}
+          {cards.length > 0 && paidWith === null ? (
             <select
               aria-label="Cartão"
               value={recurring ? "" : (cardId ?? "")}
@@ -580,8 +627,19 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
             data-testid="record-invoice-preview"
             className="text-[13px] text-muted-foreground"
           >
-            {invoicePreview ?? ""}
+            {paidWith === null ? (invoicePreview ?? "") : ""}
           </p>
+        ) : null}
+        {/* Intent 261206, U7 (F4.1, BR2.4): with an active benefit, never with installments. */}
+        {benefits.length > 0 && !installments ? (
+          <PaidWithField
+            options={benefits}
+            value={paidWith}
+            onChange={setPaidWith}
+            locksOwnership={shared}
+            lockId={lockId}
+            disabled={saving}
+          />
         ) : null}
         {today && contextOpen ? (
           <div id="quick-add-context-panel" className="flex flex-col gap-3">

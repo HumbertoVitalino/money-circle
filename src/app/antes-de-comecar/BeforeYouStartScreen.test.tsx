@@ -72,6 +72,30 @@ describe("BeforeYouStartScreen (F3; BR21.4, BR21.5, BR21.24)", () => {
     expect(screen.getByTestId("before-intro")).toHaveTextContent("01/12/2026");
   });
 
+  it("says what the new policy covers to who accepted an earlier one (intent 261206, U7: F8.2)", () => {
+    const whatChanged =
+      "A política agora trata de rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado.";
+    setup({
+      hasProfile: true,
+      policy: {
+        ...doc("privacy-policy", "Política de privacidade"),
+        version: "2026-12-v2",
+        effectiveFrom: "2026-12-10",
+        whatChanged,
+      },
+    });
+    const intro = screen.getByTestId("before-intro");
+    expect(intro).toHaveTextContent(whatChanged);
+    expect(intro).toHaveTextContent("10/12/2026");
+  });
+
+  it("does not say what changed on the first access", () => {
+    setup({
+      policy: { ...doc("privacy-policy", "Política de privacidade"), whatChanged: "Algo novo." },
+    });
+    expect(screen.getByTestId("before-intro")).not.toHaveTextContent("Algo novo.");
+  });
+
   it("reloads the new text when the versions changed with the screen open (NFR9.33)", async () => {
     setup({
       acceptAction: vi.fn(async () => ({

@@ -753,9 +753,18 @@ export const recurringSeries = appSchema.table(
     splitMode: text("split_mode", { enum: SPLIT_MODES }),
     // U3: copied, with the confirmation, to every occurrence (BR5.1).
     ...ownershipColumns(),
+    // Intent 261206, U7 (BR2.4): copied to every occurrence by app.ensure_series_month; emptied by
+    // app.archive_benefit (BR1.6) and by the database when the benefit is deleted (Q7).
+    paidWithBenefitId: uuid("paid_with_benefit_id").references(() => benefit.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     ...ownershipConstraints("recurring_series", t),
+    // Intent 261206, U7 (NFR1.66): the series of a benefit, for app.archive_benefit.
+    index("recurring_series_paid_with_benefit_idx")
+      .on(t.paidWithBenefitId)
+      .where(sql`${t.paidWithBenefitId} is not null`),
     check("recurring_series_kind_valid", sql`${t.kind} = 'expense'`),
     check(
       "recurring_series_split_mode_valid",
@@ -917,9 +926,19 @@ export const transaction = appSchema.table(
     countingMonth: date("counting_month", { mode: "string" })
       .notNull()
       .$defaultFn(() => sql`null`),
+    // Intent 261206, U7 (contract 14; BR2.1, NFR2.46): the author's benefit that paid the
+    // expense, checked by the trigger zz_paid_with_benefit_guard; emptied by the database when the
+    // benefit is deleted with the account (Q7).
+    paidWithBenefitId: uuid("paid_with_benefit_id").references(() => benefit.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     ...ownershipConstraints("transaction", t),
+    // Intent 261206, U7 (NFR1.66): the balance and the use of a benefit, by date.
+    index("transaction_paid_with_benefit_idx")
+      .on(t.paidWithBenefitId, t.occurredOn)
+      .where(sql`${t.paidWithBenefitId} is not null`),
     // U5 (entities.md, Expense): the closing day and the month exist together; a card needs both.
     check(
       "transaction_closing_day_range",
@@ -1258,6 +1277,84 @@ export const savingsMovement = appSchema.table(
     index("savings_movement_month_idx").on(t.personId, t.month),
     // NFR1.64: the history of a box, by (occurred_on, id) descending.
     index("savings_movement_box_idx").on(t.boxId, t.occurredOn.desc(), t.id.desc()),
+  ],
+);
+
+// --- Benefits (intent 261206, U7) ---------------------------------------------------------
+//
+// The person's meal and food benefits (VR, VA) and their recharges (FR15; entities.md of U7). The
+// Row Level Security, the column privileges, the trigger app.benefit_recharge_guard, the trigger
+// zz_paid_with_benefit_guard on the Ledger tables and the restricted functions are in the
+// hand-written part of the u7_benefits migration (security-design.md, NFR2.44 to NFR2.49). The
+// balance is never stored: app.my_benefit_balances computes it (BR1.2). Amounts are integer cents.
+
+/** BR1.3: R$ 99.999.999,99, the largest recharge. */
+export const MAX_BENEFIT_RECHARGE_CENTS = 9_999_999_999;
+export const BENEFIT_KINDS = ["vr", "va"] as const;
+
+/**
+ * Benefit (U7 entities.md; BR1.1, BR1.6, BR4.1; NFR2.44): a VR or VA of the person. Archived, never
+ * deleted by the person (no DELETE privilege, and `archived_at` only through app.archive_benefit
+ * and app.restore_benefit); deleted only by the reaction to AccountDeleted, before the profile.
+ */
+export const benefit = appSchema.table(
+  "benefit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => userProfile.personId),
+    kind: text("kind", { enum: BENEFIT_KINDS }).notNull(),
+    name: text("name").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("benefit_kind_chk", sql`${t.kind} in ('vr', 'va')`),
+    // BR1.1: 1 to 40 characters, trimmed.
+    check(
+      "benefit_name_chk",
+      sql`${t.name} = btrim(${t.name}) and char_length(${t.name}) between 1 and 40`,
+    ),
+    // BR1.1: one active benefit of each kind per person.
+    uniqueIndex("benefit_active_kind_uidx")
+      .on(t.personId, t.kind)
+      .where(sql`${t.archivedAt} is null`),
+    index("benefit_person_idx").on(t.personId),
+  ],
+);
+
+/**
+ * BenefitRecharge (U7 entities.md; BR1.3, BR1.5; NFR2.45): a recharge typed by hand. Inserted and
+ * deleted by the person under RLS (no UPDATE: to correct it, she deletes and types it again, Q4);
+ * the key repeats the first answer (F2, NFR3.51).
+ */
+export const benefitRecharge = appSchema.table(
+  "benefit_recharge",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    benefitId: uuid("benefit_id")
+      .notNull()
+      .references(() => benefit.id),
+    personId: uuid("person_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => userProfile.personId),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    rechargedOn: date("recharged_on", { mode: "string" }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "benefit_recharge_amount_chk",
+      sql`${t.amountCents} between 1 and ${sql.raw(String(MAX_BENEFIT_RECHARGE_CENTS))}`,
+    ),
+    check("benefit_recharge_key_chk", sql`char_length(${t.idempotencyKey}) between 1 and 100`),
+    uniqueIndex("benefit_recharge_key_uidx").on(t.personId, t.idempotencyKey),
+    // NFR1.72: the history of a benefit, by (recharged_on, id) descending.
+    index("benefit_recharge_history_idx").on(t.benefitId, t.rechargedOn.desc(), t.id.desc()),
   ],
 );
 

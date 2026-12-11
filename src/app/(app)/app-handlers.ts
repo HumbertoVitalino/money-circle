@@ -82,6 +82,9 @@ const recordInput = z.object({
   ownership: z
     .object({ ownership: z.enum(OWNERSHIP_KINDS), ownerMembershipId: z.uuid().nullable() })
     .optional(),
+  // Intent 261206, U7 (BR2.1, F4): "Pago com" one of her active benefits; absent or null is
+  // "Conta ou cartão". The use case and the database check the rest (benefit.notUsable).
+  paidWithBenefitId: z.uuid().nullable().optional(),
 });
 
 const loadMoreInput = z.object({
