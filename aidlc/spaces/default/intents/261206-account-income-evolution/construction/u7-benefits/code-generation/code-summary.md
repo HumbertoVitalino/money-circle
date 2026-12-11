@@ -106,7 +106,11 @@ Do segundo desenvolvedor (Steps 6, 9 e 11 a 20):
 13. O espelho dos testes de equivalência copia benefícios e marcas.
 14. Os testes de desempenho medem 30 vezes, depois de 3 aquecimentos, como os de U6.
 15. Há um arquivo de apoio novo, `tests/integration/support/benefits-volume.ts`, com o volume de referência.
-16. Não foram construídos o botão [Lançar gasto] em R14 nem a ligação do Pago com já escolhido a partir dele. O Step 13 não os pede. O `QuickAdd` já aceita a propriedade `paidWithBenefitId`, mas nada a liga ainda.
+16. O botão [Lançar gasto] em R14 (F4.1) ficou fora do primeiro build, porque o Step 13 não o pedia. A revisão do código apontou a lacuna (Major 2), e ele foi construído depois dela:
+    - cada benefício ativo tem o botão;
+    - o botão abre o mesmo registro rápido do (+) do painel (`PanelQuickAdd` com a propriedade `launch`), com o benefício já escolhido no Pago com;
+    - o organizador é escolhido no formulário;
+    - os testes estão em `PanelQuickAdd.test.tsx`.
 17. Sem um benefício escolhido, o "Onde gastei" mostra o primeiro benefício ativo, com o VR antes do VA.
 18. `activeBenefitsOf` esconde o "Pago com" quando a leitura dos benefícios falha, como fazem os cartões.
 19. `OwnershipChoice` ganhou `lockedBy`, para travar o "De quem é" em Só minha com a frase ligada por `aria-describedby`.
@@ -115,7 +119,13 @@ Do segundo desenvolvedor (Steps 6, 9 e 11 a 20):
 22. As versões da semente ficam num módulo separado, `scripts/seed-reference-versions.mjs`, porque `seed-dashboard-reference.mjs` roda assim que é importado. Assim o teste de unidade compara as versões sem rodar a semente.
 23. `tests/integration/u7/repositories.test.ts` foi mudado de `"2026-12-v1"` fixo para `currentVersions(new Date())`. A v2 entrou em vigor em 2026-12-10, e três testes falharam com o valor fixo.
 24. A edição mostra o "Pago com" só para a pessoa autora e fora de compras parceladas. Os outros membros veem o texto "Pago com VR/VA".
-25. Uma correção nos testes de `PaidWithField.test.tsx`, a troca de espaços comuns por `\s` nas expressões de moeda, foi feita com `sed -i`, contra a regra de editar arquivos só pelas ferramentas de arquivo. O resultado foi conferido pelos testes e pelo Prettier.
+25. **Corrida entre marcar uma série e arquivar o benefício** (revisão do código, Major 1). Foi corrigida na própria migração de U7, que ainda não foi aplicada em nenhum ambiente:
+    - o gatilho lê o benefício com `for share` quando a escrita põe uma marca nova, e assim espera um arquivamento em andamento e vê o `archived_at`;
+    - as ocorrências geradas pelo mês ficam sem essa trava, para não inverter a ordem benefício → série de `archive_benefit`;
+    - `ensure_series_month` só copia a marca de um benefício que não está arquivado, e o dublê em memória faz o mesmo;
+    - dois testes novos em `concurrency.test.ts`.
+26. `tests/integration/u6-savings/migration.test.ts` passou a desconsiderar as linhas das migrações posteriores a U6 (as que citam `benefit` e as três funções recriadas por U7). O motivo é que `supabase migration up` aplica todas as migrações pendentes, inclusive a de U7.
+27. Uma correção nos testes de `PaidWithField.test.tsx`, a troca de espaços comuns por `\s` nas expressões de moeda, foi feita com `sed -i`, contra a regra de editar arquivos só pelas ferramentas de arquivo. O resultado foi conferido pelos testes e pelo Prettier.
 
 ## Testes
 
