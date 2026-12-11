@@ -200,7 +200,7 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
     - `ledger-errors.ts` traduz `benefit.notUsable`.
 
     NFR2.50, NFR3.54.
-- [ ] **Step 6. Testes dos repositórios.**
+- [x] **Step 6. Testes dos repositórios.**
   - `tests/integration/u7-benefits/benefits-port.test.ts` roda o conjunto de contrato do Step 9 contra o banco local (NFR8.12a).
   - `masking.test.ts`: outro membro lê o gasto pelo repositório e recebe `"other"`; a autora recebe o tipo (NFR2.50).
   - `recharges.test.ts`: 120 recargas em 3 páginas (NFR1.72).
@@ -221,7 +221,7 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
   - `src/personal-balance/domain/expense-lines.ts` e `share-lines.ts` ignoram o gasto com `paidWithBenefit` (BR2.3).
   - O registro de eventos ganha "Benefits (U7)" logo depois de "Savings (U6)" (NFR3.55).
   - `src/monthly-overview/application/export-transactions.ts` continua sem a marca (NFR2.51).
-- [ ] **Step 9. Testes da lógica.**
+- [x] **Step 9. Testes da lógica.**
   - `src/benefits/domain/*.test.ts`: de 6 a 8 em cada arquivo.
   - `src/benefits/contracts/benefits-port.contract.ts`: o conjunto de testes de contrato.
   - `src/benefits/application/benefits-port.test.ts`: roda o conjunto de contrato contra os dublês.
@@ -245,11 +245,11 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
 
 ### Servidor (ações)
 
-- [ ] **Step 11. Ações do servidor.**
+- [x] **Step 11. Ações do servidor.**
   - `src/app/_server/benefits-use-cases.ts` e `src/app/(app)/vr-va/benefits-handlers.ts`, com as ações em `actions.ts`: `benefits.create`, `benefits.rename`, `benefits.archive`, `benefits.restore`, `benefits.recharge`, `benefits.delete_recharge`, `benefits.recharges` e `benefits.usage`.
   - As ações de gasto (`ledger-handlers.ts`) aceitam `paidWithBenefitId`.
   - Cada ação usa `handle(route, schema, run)` com `isSameOrigin` e chama `revalidatePath("/painel")` e `revalidatePath("/vr-va")` (NFR9.4).
-- [ ] **Step 12. Testes das ações.** `benefits-handlers.test.ts`, com de 6 a 8 testes:
+- [x] **Step 12. Testes das ações.** `benefits-handlers.test.ts`, com de 6 a 8 testes:
   - a entrada inválida;
   - a origem diferente;
   - a tradução de NOT_FOUND, CONFLICT e VALIDATION;
@@ -260,7 +260,7 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
 
 ### Telas (comportamento do front-end)
 
-- [ ] **Step 13. Tela VR/VA (R14).**
+- [x] **Step 13. Tela VR/VA (R14).**
   - `src/app/(app)/vr-va/page.tsx` lê os benefícios e o uso com `Promise.all` (NFR1.69).
   - `BenefitsScreen.tsx` tem:
     - o cartão de cada benefício, com o saldo, o negativo em texto e a ação de recarregar;
@@ -273,20 +273,20 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
     Também é criado `error.tsx`, e cada bloco fica num `BlockErrorBoundary`.
   - `/vr-va` entra em `PROTECTED_PREFIXES` de `src/proxy.ts` e nos destinos da barra inferior.
   - Origem: F1 a F7; AC6.1.1 a AC6.1.4, AC6.3.1 a AC6.3.3; BR1.1 a BR1.7; NFR3.57, NFR6.9.
-- [ ] **Step 14. Pago com, lista e painel.**
+- [x] **Step 14. Pago com, lista e painel.**
   - `src/ui-kit/PaidWithField/`: um `radiogroup` com "Conta ou cartão" e os benefícios ativos, e a frase da trava em `aria-live`.
     - Ele entra no `QuickAdd`, no `EditScreen` e no formulário da série.
     - Não aparece em compra parcelada.
     - Origem: BR2.1, BR2.2, BR2.4, F4.
   - `TransactionRow` mostra "VR", "VA" ou "VR/VA", sem sinal de menos (BR2.5).
   - `src/app/(app)/painel/blocks.tsx` ganha `BenefitsBlock`, dentro de `Suspense` e `BlockErrorBoundary`. Ele mostra o saldo de cada benefício, ou o convite, e leva a `/vr-va` (BR1.8, NFR1.70).
-- [ ] **Step 15. Textos legais.**
+- [x] **Step 15. Textos legais.**
   - `src/account/legal/privacy-policy/2026-12-v2.md`: a política, com a seção dos benefícios.
   - `src/account/legal/catalog.ts` ganha a versão, com `effectiveFrom` em 2026-12-10.
   - O teste do catálogo e o do `proxy` cobrem a versão nova e `/vr-va`.
 
   BR3.1, BR3.2; NFR2.52.
-- [ ] **Step 16. Testes das telas.**
+- [x] **Step 16. Testes das telas.**
   - Componentes:
     - `BenefitsScreen.test.tsx`, de 8 a 10 testes;
     - `PaidWithField.test.tsx`, de 5 a 6;
@@ -300,17 +300,17 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
 
 ### Entrega e configuração
 
-- [ ] **Step 17. Semente e conferência de homologação.**
+- [x] **Step 17. Semente e conferência de homologação.**
   - `scripts/seed-dashboard-reference.mjs`:
     - registra em `app.policy_acceptance` o aceite das versões atuais pela conta de teste, com `on conflict do nothing`, e exporta a lista de versões;
     - cria "VR (referência)" só quando a conta não tem um VR ativo, e uma recarga com a chave fixa `seed-reference-vr-recharge`.
   - Um teste de unidade compara essa lista com `currentVersions` do catálogo (NFR10.16).
   - `e2e/homologacao/entrega.spec.ts` abre o painel, confere o bloco "VR/VA" e abre `/vr-va`.
-- [ ] **Step 18. Configuração.** Nenhuma variável nova (NFR5.7). `vitest.config.ts` não muda: o piso de 80% continua.
+- [x] **Step 18. Configuração.** Nenhuma variável nova (NFR5.7). `vitest.config.ts` não muda: o piso de 80% continua.
 
 ### Documentação e rastreabilidade
 
-- [ ] **Step 19. Operação.** Sempre sob o título "Intenção 261206, U7: VR/VA":
+- [x] **Step 19. Operação.** Sempre sob o título "Intenção 261206, U7: VR/VA":
   - `docs/operacao/volta-atras.md` ganha:
     - o efeito nas contas;
     - a consulta das pessoas com gastos marcados;
@@ -318,7 +318,7 @@ As revisões das etapas de desenho deixaram pontos que este plano fecha:
     - a exclusão de conta depois de voltar o código: apagar à mão as recargas e os benefícios, como na seção de U6.
   - `docs/operacao/observabilidade.md` ganha o filtro `benefits.*` e as tabelas novas no tamanho do banco.
   - `docs/operacao/liberacao.md` ganha a fatia 4, a revisão do texto da política `2026-12-v2` e a promoção das quatro fatias.
-- [ ] **Step 20. Rastreabilidade e resumo.** `code-summary.md` e `traceability.json` ligam cada BR e NFR de U7 ao arquivo que o implementa.
+- [x] **Step 20. Rastreabilidade e resumo.** `code-summary.md` e `traceability.json` ligam cada BR e NFR de U7 ao arquivo que o implementa.
 
 ## Requisito e passo
 
