@@ -9,7 +9,7 @@ import { Button } from "@/ui-kit/Button/Button";
 import { transactionMarks } from "@/ui-kit/extension-registry";
 import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
 import { groupByDay } from "@/ui-kit/TransactionRow/group-by-day";
-import { TransactionRow } from "@/ui-kit/TransactionRow/TransactionRow";
+import { paidWithMark, TransactionRow } from "@/ui-kit/TransactionRow/TransactionRow";
 
 export interface TransactionListProps {
   items: TransactionItem[];
@@ -71,6 +71,8 @@ export function TransactionList({
                   installment: item.installment ?? null,
                   ownership: item.ownership ?? null,
                 })}
+                // Intent 261206, U7 (BR2.5): "VR", "VA" or "VR/VA", without the minus sign.
+                paidWith={paidWithMark(item.paidWithBenefit)}
                 // U4 (T6): the opaque id is the only identifier in the address (NFR7.10).
                 href={`/lancamentos/${item.transactionId}`}
               />

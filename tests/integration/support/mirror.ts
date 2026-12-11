@@ -111,14 +111,18 @@ export async function mirrorStore(
         revision: number;
         card_id: string | null;
         invoice_month: string | null;
+        benefit: string | null;
+        benefit_kind: "vr" | "va" | null;
       }[]
     >`
-      select id, organizer_id, amount_cents, category_id,
-             to_char(occurred_on, 'YYYY-MM-DD') as occurred_on, author_membership_id as author,
-             created_at::text as created_at, ownership, owner_membership_id as owner,
-             confirmation_status as status, confirmation_revision as revision,
-             card_id, invoice_month
-      from app.transaction where organizer_id = any(${organizers}::uuid[])`
+      select t.id, t.organizer_id, t.amount_cents, t.category_id,
+             to_char(t.occurred_on, 'YYYY-MM-DD') as occurred_on, t.author_membership_id as author,
+             t.created_at::text as created_at, t.ownership, t.owner_membership_id as owner,
+             t.confirmation_status as status, t.confirmation_revision as revision,
+             t.card_id, t.invoice_month, t.paid_with_benefit_id as benefit,
+             b.kind as benefit_kind
+      from app.transaction t left join app.benefit b on b.id = t.paid_with_benefit_id
+      where t.organizer_id = any(${organizers}::uuid[])`
   ).map((t) => ({
     transactionId: t.id,
     organizerId: t.organizer_id,
@@ -144,8 +148,57 @@ export async function mirrorStore(
     // Intent 261206, U5: the card of the purchase and its invoice month.
     cardId: t.card_id,
     invoiceMonth: t.invoice_month,
-    // Intent 261206, U7: the equivalence tests write no benefit.
-    paidWithBenefit: null,
+    // Intent 261206, U7 (NFR3.50): the "Pago com" mark, raw, as the store holds it.
+    paidWithBenefit:
+      t.benefit !== null && t.benefit_kind !== null
+        ? { benefitId: t.benefit, kind: t.benefit_kind }
+        : null,
+  }));
+
+  // Intent 261206, U7: the benefits of the people and their recharges.
+  store.benefits = (
+    await admin<
+      {
+        id: string;
+        person_id: string;
+        kind: "vr" | "va";
+        name: string;
+        archived: boolean;
+      }[]
+    >`
+      select id, person_id, kind, name, archived_at is not null as archived from app.benefit
+      where person_id = any(${people}::uuid[]) order by created_at, id`
+  ).map((b, index) => ({
+    benefitId: b.id,
+    personId: b.person_id,
+    kind: b.kind,
+    name: b.name,
+    archived: b.archived,
+    createdAt: index,
+  }));
+  store.benefitRecharges = (
+    await admin<
+      {
+        id: string;
+        benefit_id: string;
+        person_id: string;
+        cents: string;
+        recharged_on: string;
+        key: string;
+      }[]
+    >`
+      select id, benefit_id, person_id, amount_cents::text as cents,
+             to_char(recharged_on, 'YYYY-MM-DD') as recharged_on, idempotency_key as key
+      from app.benefit_recharge where person_id = any(${people}::uuid[])
+      order by created_at, id`
+  ).map((r, index) => ({
+    rechargeId: r.id,
+    benefitId: r.benefit_id,
+    personId: r.person_id,
+    amountCents: Number(r.cents),
+    rechargedOn: r.recharged_on,
+    idempotencyKey: r.key,
+    createdAt: index,
   }));
 
   // Intent 261206, U5 (NFR8.11): the cards of the people, their shares, payments and transfers.

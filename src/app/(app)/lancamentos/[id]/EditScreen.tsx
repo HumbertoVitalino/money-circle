@@ -14,6 +14,9 @@
 // os próximos" (BR5.3). Recusar and Apagar ask first; the result is said in a Toast and in an
 // aria-live region. Intent 261209: in a purchase, "Valor total | Valor da parcela" (FR4.1, FR4.2;
 // the total is still what is sent), and the scope dialog capped to the visible area (FR2).
+// Intent 261206, U7 (F5; BR2.1, BR2.2, BR2.4): "Pago com" for the author, outside a purchase;
+// with a benefit, "De quem é" is locked in Só minha in a shared organizer, and an occurrence
+// saved "Este e os próximos" carries the mark to the series.
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
@@ -37,6 +40,9 @@ import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import { OwnershipChoice } from "@/ui-kit/OwnershipChoice/OwnershipChoice";
+import { type PaidWithOption, PaidWithField } from "@/ui-kit/PaidWithField/PaidWithField";
+import { paidWithMark } from "@/ui-kit/TransactionRow/TransactionRow";
+import { kindLabel } from "@/benefits/domain/benefit";
 import type { AmountMode } from "@/ui-kit/QuickAdd/form-context";
 import { AmountModeChoice, DescriptionField } from "@/ui-kit/QuickAdd/sections";
 import { Toast } from "@/ui-kit/Toast/Toast";
@@ -79,6 +85,31 @@ export function editOptions(data: EditScreenData): OwnershipOption[] {
   return options;
 }
 
+/** Intent 261206, U7 (BR2.2): Só minha, the only choice of an expense paid with a benefit. */
+const MINE: Choice = { ownership: "author", ownerMembershipId: null };
+
+/**
+ * Intent 261206, U7 (F5.1): the options of "Pago com" in the edit screen: her active benefits and,
+ * when the expense was paid with one already archived, that one, so the saved choice is shown.
+ */
+export function paidWithOptions(data: EditScreenData): PaidWithOption[] {
+  const options: PaidWithOption[] = (data.benefits ?? []).map((b) => ({
+    benefitId: b.benefitId,
+    kind: b.kind,
+    name: b.name,
+    balanceCents: b.balanceCents,
+  }));
+  const current = data.editable.transaction.paidWithBenefit;
+  if (current && current !== "other" && !options.some((o) => o.benefitId === current.benefitId)) {
+    options.push({
+      benefitId: current.benefitId,
+      kind: current.kind,
+      name: kindLabel(current.kind),
+    });
+  }
+  return options;
+}
+
 export interface EditScreenProps {
   data: EditScreenData;
   today: string;
@@ -91,6 +122,8 @@ export interface EditScreenProps {
     description: string | null;
     scope?: Scope;
     ownership?: Choice;
+    /** Intent 261206, U7 (F5): sent only when "Pago com" changed; null is "Conta ou cartão". */
+    paidWithBenefitId?: string | null;
   }) => Promise<ActionResult<TransactionItem>>;
   /** Intent 261206, U3: "De quem é" changed alone (transaction.ownership). */
   ownershipAction?: (input: {
@@ -215,6 +248,19 @@ export function EditScreen(props: EditScreenProps) {
     ownerMembershipId: stored?.ownerMembershipId ?? null,
   };
   const [choice, setChoice] = useState<Choice>(initialChoice);
+  // Intent 261206, U7 (F5): "Pago com", only for the author and outside a purchase (BR2.1, BR2.4).
+  const viewerId = data.people?.viewerMembershipId ?? null;
+  const isAuthor = stored === null || stored.authorMembershipId === viewerId;
+  const paidOptions = useMemo(() => paidWithOptions(data), [data]);
+  const storedPaidWith = tx.paidWithBenefit;
+  const initialPaidWith =
+    storedPaidWith && storedPaidWith !== "other" ? storedPaidWith.benefitId : null;
+  const [paidWith, setPaidWith] = useState<string | null>(initialPaidWith);
+  const paidWithShown = purchase === null && isAuthor && paidOptions.length > 0;
+  const paidWithDirty = paidWith !== initialPaidWith;
+  const lockId = useId();
+  const locked = paidWith !== null && organizer.kind === "shared";
+  const shownChoice = locked ? MINE : choice;
   const [notice, setNotice] = useState<string | null>(null);
   const [refusing, setRefusing] = useState(false);
   const [deciding, setDeciding] = useState<"author" | "split" | null>(null);
@@ -246,16 +292,18 @@ export function EditScreen(props: EditScreenProps) {
     date !== initial.date ||
     description !== initial.description ||
     (purchase !== null && (count !== initial.count || cardId !== ""));
-  const splitDirty = ownershipShown && optionKey(choice) !== optionKey(initialChoice);
-  const dirty = fieldsDirty || splitDirty;
-  const splitChange = splitDirty ? { ownership: choice } : {};
+  // F5.3: a benefit turns "Dividida" or "Só de [nome]" into Só minha, sent with the save.
+  const splitDirty = ownershipShown && optionKey(shownChoice) !== optionKey(initialChoice);
+  const dirty = fieldsDirty || splitDirty || paidWithDirty;
+  const splitChange = splitDirty ? { ownership: shownChoice } : {};
+  const paidWithChange = paidWithDirty ? { paidWithBenefitId: paidWith } : {};
   const viewer = data.people?.viewerMembershipId ?? null;
   // BR3.4: the warning, before saving, when someone else changes a confirmed "Só de [nome]".
   const reconfirmName =
     stored && viewer
       ? needsReconfirm({
           stored,
-          next: choice,
+          next: shownChoice,
           reopened:
             amountCents !== (purchase?.totalAmountCents ?? tx.amountCents) ||
             date !== initial.date ||
@@ -326,7 +374,7 @@ export function EditScreen(props: EditScreenProps) {
   }
 
   /** U3: only "de quem é" changed, outside a recurring: transaction.ownership. */
-  const onlyMark = splitDirty && !fieldsDirty && editable.type !== "occurrence";
+  const onlyMark = splitDirty && !fieldsDirty && !paidWithDirty && editable.type !== "occurrence";
 
   /** BR9.2: an answer or a decision; the screen reads the expense again and says the result. */
   async function act(work: () => Promise<ActionResult<TransactionItem>>, done: string) {
@@ -401,6 +449,7 @@ export function EditScreen(props: EditScreenProps) {
                 description: description_,
                 ...(editable.type === "occurrence" ? { scope: chosen ?? "only" } : {}),
                 ...splitChange,
+                ...paidWithChange,
               }),
             );
     if (done) leave();
@@ -684,15 +733,33 @@ export function EditScreen(props: EditScreenProps) {
 
         <DescriptionField value={description} onChange={setDescription} testId="edit-description" />
 
+        {paidWithShown ? (
+          <PaidWithField
+            options={paidOptions}
+            value={paidWith}
+            onChange={setPaidWith}
+            locksOwnership={organizer.kind === "shared"}
+            lockId={lockId}
+            disabled={saving}
+            testId="edit-paid-with"
+          />
+        ) : paidWithMark(storedPaidWith) ? (
+          // BR2.5: another member sees only that it was paid with a benefit.
+          <p className="text-[13px] text-muted-foreground" data-testid="edit-paid-with-mark">
+            Pago com {paidWithMark(storedPaidWith)}
+          </p>
+        ) : null}
+
         {ownershipShown ? (
           <OwnershipChoice
             options={options}
-            value={choice}
+            value={shownChoice}
             onChange={setChoice}
             disabled={saving}
             reconfirmName={reconfirmName}
             confirmed={stored?.confirmationStatus === "confirmed" && !splitDirty}
             testId="edit-ownership"
+            lockedBy={locked ? lockId : null}
           />
         ) : null}
 

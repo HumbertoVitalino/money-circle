@@ -169,6 +169,17 @@ describe("handleProxy, U7 (security-design §2; BR21.4, BR21.12)", () => {
     expect(location(response)).toBe("/antes-de-comecar");
   });
 
+  it("protects VR/VA like the other pages: no session goes to Entrar, no acceptance to Antes de começar (intent 261206, U7)", async () => {
+    const signedOut = await proxy(new NextRequest(`${ORIGIN}/vr-va`));
+    expect(signedOut.status).toBe(307);
+    expect(new URL(signedOut.headers.get("location") ?? "").pathname).toBe("/entrar");
+    const pending = await handleProxy(
+      request("/vr-va"),
+      deps({ latestAcceptance: vi.fn(async () => null) }),
+    );
+    expect(location(pending)).toBe("/antes-de-comecar");
+  });
+
   it("lets a Server Action through marked pending, and refuses other writes with 403", async () => {
     const d = deps({ latestAcceptance: vi.fn(async () => null) });
     const action = await handleProxy(request("/inicio", { method: "POST", action: true }), d);

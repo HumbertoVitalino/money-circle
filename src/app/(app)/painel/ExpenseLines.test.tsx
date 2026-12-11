@@ -85,3 +85,28 @@ describe("ExpenseLines outside the person's part (FR7)", () => {
     });
   });
 });
+
+describe("ExpenseLines paid with a benefit (intent 261206, U7: BR2.3, BR2.5)", () => {
+  it("shows her VR expense with its value, the mark VR and no minus sign", () => {
+    const row = renderOne(
+      line({
+        mark: "mine",
+        myValueCents: 0,
+        amountCents: 9_000,
+        description: "Almoço",
+        paidWith: { benefitId: "b-vr", kind: "vr" },
+      }),
+    );
+    expect(row).toHaveTextContent("R$ 90,00");
+    expect(row).toHaveTextContent("Só minha · VR");
+    expect(row).not.toHaveTextContent("−");
+  });
+
+  it("shows only VR/VA for another member's expense", () => {
+    const row = renderOne(
+      line({ mark: "someone-else", myValueCents: 0, amountCents: 9_000, paidWith: "other" }),
+    );
+    expect(row).toHaveTextContent("VR/VA");
+    expect(row).toHaveTextContent("R$ 90,00");
+  });
+});

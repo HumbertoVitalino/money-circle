@@ -45,6 +45,9 @@ export const RECORD_MESSAGES: Record<string, string> = {
   "confirmation.answerInvalid": "Confira os dados e tente de novo.",
   "confirmation.revisionInvalid": "Confira os dados e tente de novo.",
   "refused.decisionInvalid": "Escolha o que fazer com o gasto",
+  // Intent 261206, U7 (BR2.1, BR2.4; NFR3.54): the "Pago com".
+  "benefit.notUsable": "Escolha um benefício seu e ativo.",
+  "paidWith.changeFirst": "Troque o Pago com antes de mudar isso.",
 };
 
 /** Intent 261206, U3 (NFR7.14): "[nome] não está mais no organizador.", when the name is known. */
@@ -220,6 +223,79 @@ export function savingsValueMessage(
 /** BR1.9: "Use uma data entre 01/09/2026 e hoje." */
 export function savingsDateMessage(startDateText: string): string {
   return `Use uma data entre ${startDateText} e hoje.`;
+}
+
+// pt-BR texts of the VR/VA benefits (intent 261206, U7: rules.md BR1.1 to BR1.8 and BR2.2). A
+// message never reaches the log (NFR7.30).
+export const BENEFITS_MESSAGES: Record<string, string> = {
+  "kind.invalid": "Escolha VR ou VA.",
+  "name.invalid": "Informe um nome de até 40 caracteres.",
+  "benefit.kindTaken": "Você já tem um benefício desse tipo.",
+  "amount.invalid": "Informe um valor maior que zero, até R$ 99.999.999,99.",
+  "date.invalid": "Informe uma data válida.",
+  "date.future": "A data não pode ser no futuro.",
+  "benefit.archived": "Este benefício está arquivado.",
+  "benefit.not_found": "Não encontrado.",
+  "benefit.invalid": "Não encontrado.",
+  "recharge.not_found": "Recarga não encontrada.",
+  "month.invalid": "Escolha um mês.",
+  "cursor.invalid": "Confira os dados e tente de novo.",
+  "idempotency.invalid": "Algo deu errado. Tente de novo.",
+  "idempotency.mismatch": "Este envio já foi feito com outros dados. Recarregue a página.",
+  input: "Confira os dados e tente de novo.",
+};
+
+export const BENEFITS_TOASTS = {
+  created: "Benefício cadastrado.",
+  renamed: "Benefício renomeado.",
+  archived: "Benefício arquivado.",
+  restored: "Benefício restaurado.",
+  recharged: "Recarga registrada.",
+  rechargeDeleted: "Recarga apagada.",
+} as const;
+
+export const BENEFITS_TEXTS = {
+  title: "VR/VA",
+  empty: "Cadastre seu VR ou VA para acompanhar o saldo.",
+  create: "Cadastrar benefício",
+  blockError: "Não foi possível carregar os benefícios.",
+  usageError: "Não foi possível carregar o uso deste mês.",
+  rechargesEmpty: "Nenhuma recarga ainda.",
+  rechargesError: "Não foi possível carregar as recargas.",
+  archivedTitle: "Arquivados",
+  /** BR2.2, F4.2: the sentence of the lock, announced by screen readers. */
+  paidWithLock: "Gasto pago com VR/VA é só seu e fica fora da Divisão.",
+  paidWithAccount: "Conta ou cartão",
+  paidWithLabel: "Pago com",
+} as const;
+
+export function benefitsMessage(reason: string): string {
+  return BENEFITS_MESSAGES[reason] ?? APP_MESSAGES.forbidden;
+}
+
+/** BR1.1, BR1.6: "Você já tem um VR." */
+export function kindTakenMessage(kindLabel: "VR" | "VA"): string {
+  return `Você já tem um ${kindLabel}.`;
+}
+
+/** F7.1: the confirmation of "Arquivar", with the sentence of the series (BR1.6). */
+export function archiveBenefitText(name: string): string {
+  return `O ${name} sai do Pago com e do painel. Os gastos já pagos com ele continuam marcados. Os gastos recorrentes pagos com ele passam a ser pagos com Conta ou cartão.`;
+}
+
+/** F6.2: "Onde gastei o VR em dezembro". */
+export function usageTitle(name: string, monthName: string): string {
+  return `Onde gastei o ${name} em ${monthName}`;
+}
+
+/** F6.3: "12 usos em dezembro". */
+export function usageCountText(count: number, monthName: string): string {
+  return `${count} ${count === 1 ? "uso" : "usos"} em ${monthName}`;
+}
+
+/** F3.2: "Apagar a recarga de R$ 800,00 de 05/12?" */
+export function deleteRechargeText(amountText: string, dayMonthText: string): string {
+  return `Apagar a recarga de ${amountText} de ${dayMonthText}?`;
 }
 
 /** BR1.5: "Seu saldo de dezembro vai ficar negativo em R$ 200,00." */

@@ -47,6 +47,8 @@ function changed<T>(result: ActionResult<T>): ActionResult<T> {
     revalidatePath("/cartoes", "layout");
     // Intent 261206, U4 (NFR9.1): the panel and the Pendências (confirm, refuse, "de quem é").
     revalidateBalance();
+    // Intent 261206, U7 (NFR9.4): an expense paid with a benefit changes its balance and use.
+    revalidatePath("/vr-va");
   }
   return result;
 }
@@ -69,6 +71,8 @@ export async function editTransactionAction(input: {
   ownership?: OwnershipChoice;
   /** Intent 261206, U5 (F9): absent keeps the card, null takes it off. */
   cardId?: string | null;
+  /** Intent 261206, U7 (F5): absent keeps the "Pago com", null is "Conta ou cartão". */
+  paidWithBenefitId?: string | null;
 }): Promise<ActionResult<TransactionItem>> {
   return changed(await handleEditTransaction(input, await deps()));
 }

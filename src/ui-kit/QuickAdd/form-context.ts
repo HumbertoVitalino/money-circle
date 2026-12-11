@@ -63,6 +63,11 @@ export interface RecordFormContext {
   ownershipOptions: readonly OwnershipOption[];
   ownership: OwnershipChoice;
   setOwnership: (choice: OwnershipChoice) => void;
+  /**
+   * Intent 261206, U7 (BR2.2): the id of the "Pago com" sentence that locks "De quem é" in Só
+   * minha, or null when nothing locks it.
+   */
+  ownershipLockedBy?: string | null;
 }
 
 export function isRecordFormContext(value: unknown): value is RecordFormContext {

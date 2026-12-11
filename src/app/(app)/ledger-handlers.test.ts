@@ -463,3 +463,68 @@ describe("ownership handler results (intent 261206 U3)", () => {
     });
   });
 });
+
+describe("the Pago com of the record and of the edit (intent 261206 U7)", () => {
+  const BENEFIT = "5e6f7081-92a3-4bcd-8ef0-1a2b3c4d5e6f";
+  const record = {
+    organizerId: ORGANIZER,
+    amountCents: 6_000,
+    categoryId: OTHER,
+    idempotencyKey: TRANSACTION,
+    ownership: { ownership: "author" as const, ownerMembershipId: null },
+  };
+
+  it("passes the benefit of the record and of the edit as it came, and null for Conta ou cartão (F4, F5)", async () => {
+    vi.mocked(recordTransactionFor).mockResolvedValue(ok({}) as never);
+    await handleRecordTransaction({ ...record, paidWithBenefitId: BENEFIT }, deps());
+    expect(recordTransactionFor).toHaveBeenCalledWith(identity, {
+      ...record,
+      paidWithBenefitId: BENEFIT,
+    });
+    vi.mocked(editTransactionFor).mockResolvedValue(ok({}) as never);
+    await handleEditTransaction({ ...edit, paidWithBenefitId: null }, deps());
+    expect(editTransactionFor).toHaveBeenCalledWith(identity, { ...edit, paidWithBenefitId: null });
+  });
+
+  it("refuses a benefit id that is not a uuid before the domain", async () => {
+    expect(
+      await handleRecordTransaction({ ...record, paidWithBenefitId: "vr" }, deps()),
+    ).toMatchObject({ kind: "validation", reason: "input" });
+    expect(await handleEditTransaction({ ...edit, paidWithBenefitId: "VR" }, deps())).toMatchObject(
+      { kind: "validation", reason: "input" },
+    );
+    expect(recordTransactionFor).not.toHaveBeenCalled();
+    expect(editTransactionFor).not.toHaveBeenCalled();
+  });
+
+  it("answers benefit.notUsable with its text and logs VALIDATION without the benefit (NFR7.32)", async () => {
+    vi.mocked(recordTransactionFor).mockResolvedValue(fail("VALIDATION", "benefit.notUsable"));
+    expect(
+      await handleRecordTransaction({ ...record, paidWithBenefitId: BENEFIT }, deps()),
+    ).toEqual({
+      ok: false,
+      kind: "validation",
+      reason: "benefit.notUsable",
+      message: "Escolha um benefício seu e ativo.",
+    });
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      route: "transaction.record",
+      outcome: "VALIDATION",
+    });
+    expect(lines.join("")).not.toContain(BENEFIT);
+  });
+
+  it("asks to change the Pago com first when the edit changes what the mark allows (NFR3.54)", async () => {
+    vi.mocked(editTransactionFor).mockResolvedValue(fail("VALIDATION", "paidWith.changeFirst"));
+    expect(
+      await handleEditTransaction(
+        { ...edit, ownership: { ownership: "split", ownerMembershipId: null } },
+        deps(),
+      ),
+    ).toMatchObject({
+      kind: "validation",
+      reason: "paidWith.changeFirst",
+      message: "Troque o Pago com antes de mudar isso.",
+    });
+  });
+});

@@ -17,6 +17,8 @@ describe("bottom navigation destinations (FR2)", () => {
     ["/painel/gastos", "painel"],
     // Intent 261206, U6: Investimentos belongs to the panel.
     ["/investimentos", "painel"],
+    // Intent 261206, U7: VR/VA too.
+    ["/vr-va", "painel"],
     ["/inicio", "lancamentos"],
     ["/resumo", "lancamentos"],
     ["/divisao", "lancamentos"],

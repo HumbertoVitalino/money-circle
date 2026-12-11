@@ -13,7 +13,7 @@
 import { cache } from "react";
 import type { CardInviteV1 } from "@/cards/contracts/cards-port.v1";
 import type { CategoryNameV1 } from "@/categories/contracts/categories-port.v1";
-import type { ExpenseViewV2 } from "@/ledger/contracts/ledger-port.v2";
+import type { ExpenseViewV2, PaidWithBenefitV2 } from "@/ledger/contracts/ledger-port.v2";
 import type { WaitingSplitV1 } from "@/income-split/contracts/income-split-port.v1";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
 import {
@@ -369,6 +369,8 @@ export interface ExpenseLineView extends MonthExpenseLineV1 {
   ownerLabel: string | null;
   /** Whether she can open the expense (an active organizer, F7.4). */
   editable: boolean;
+  /** Intent 261206, U7 (BR2.5): the "Pago com", masked for her; absent or null when none. */
+  paidWith?: PaidWithBenefitV2;
 }
 
 /** F4.7, F7 (BR5.4, BR5.5): the month's expenses with what counts for her, newest first. */
@@ -393,6 +395,10 @@ export function loadMonthExpensesFor(
       const names = await categoryNames(services, lines);
       if (!names.ok) return names;
       const labels = await ownerLabels(services, lines);
+      // Intent 261206, U7 (BR2.5): the "Pago com" of each expense, already masked by the Ledger.
+      const paidWith = new Map(
+        expenses.value.map((e: ExpenseViewV2) => [e.transactionId, e.paidWithBenefit ?? null]),
+      );
       return ok(
         lines.map((line) => ({
           ...line,
@@ -400,6 +406,7 @@ export function loadMonthExpensesFor(
           categoryName: line.categoryId ? (names.value.get(line.categoryId) ?? null) : null,
           ownerLabel: line.ownerMembershipId ? (labels.get(line.ownerMembershipId) ?? null) : null,
           editable: line.transactionId !== null && organizerNames.has(line.organizerId),
+          paidWith: line.transactionId ? (paidWith.get(line.transactionId) ?? null) : null,
         })),
       );
     });

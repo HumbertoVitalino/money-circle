@@ -28,6 +28,7 @@ import type {
   QuickAddResult,
   RecordedInfo,
 } from "@/ui-kit/QuickAdd/QuickAdd";
+import type { PaidWithOption } from "@/ui-kit/PaidWithField/PaidWithField";
 import { Toast, type ToastAction, type ToastLink } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
@@ -64,6 +65,8 @@ interface FormData {
   categories: QuickAddCategory[];
   people: QuickAddPeople | null;
   cards: QuickAddCard[];
+  /** Intent 261206, U7 (F4): her active benefits, for "Pago com". */
+  benefits: PaidWithOption[];
 }
 
 interface Shown {
@@ -145,6 +148,7 @@ export function PanelQuickAdd({
         categories: pickCategories(options.value.expense),
         people: options.value.people ?? null,
         cards: context.value.cards.map(cardOf),
+        benefits: context.value.benefits ?? [],
       });
       setOpen(true);
     } catch {
@@ -250,6 +254,7 @@ export function PanelQuickAdd({
           organizers={form.organizers}
           people={form.people}
           cards={form.cards}
+          benefits={form.benefits}
           today={today}
           loadOptions={loadOptions}
           createCard={createCardAction ? createCard : undefined}

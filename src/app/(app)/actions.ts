@@ -35,6 +35,8 @@ export async function recordTransactionAction(input: {
   cardId?: string | null;
   /** Intent 261206, U3 (BR1.1): only when it is not "Dividida". */
   ownership?: OwnershipChoice;
+  /** Intent 261206, U7 (BR2.1): "Pago com"; absent or null is "Conta ou cartão". */
+  paidWithBenefitId?: string | null;
 }): Promise<ActionResult<TransactionItem>> {
   const result = await handleRecordTransaction(input, await deps());
   // U4: a row of another organizer, a series or a purchase changes other screens too; U6: the
@@ -46,6 +48,8 @@ export async function recordTransactionAction(input: {
     revalidatePath("/cartoes", "layout");
     // Intent 261206, U4 (NFR9.1): the panel and the Pendências.
     revalidateBalance();
+    // Intent 261206, U7 (NFR9.4): an expense paid with a benefit changes its balance and use.
+    if (input.paidWithBenefitId) revalidatePath("/vr-va");
   }
   return result;
 }

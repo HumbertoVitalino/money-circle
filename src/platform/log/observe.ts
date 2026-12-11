@@ -25,6 +25,9 @@ export type LogFields = Partial<
     // Intent 261206, U6 (NFR7.27): the ids of the box and of the movement, on savings.* only.
     | "boxId"
     | "movementId"
+    // Intent 261206, U7 (NFR7.30): the ids of the benefit and of the recharge, on benefits.* only.
+    | "benefitId"
+    | "rechargeId"
   >
 >;
 

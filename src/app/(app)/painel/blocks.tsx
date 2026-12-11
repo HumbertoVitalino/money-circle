@@ -16,6 +16,7 @@ import {
   loadPendingBlock,
 } from "@/app/_server/personal-balance-use-cases";
 import { loadCardListFor } from "@/app/_server/card-use-cases";
+import { loadBenefitsFor } from "@/app/_server/benefits-use-cases";
 import { loadSavingsListFor } from "@/app/_server/savings-use-cases";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { loadMonthEntries } from "@/app/_server/personal-income-use-cases";
@@ -25,7 +26,7 @@ import { BlockError } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
 import { buttonVariants } from "@/ui-kit/Button/Button";
 import { CardList } from "@/ui-kit/CardList/CardList";
 import type { CategoryBar } from "@/ui-kit/CategoryBars/CategoryBars";
-import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
+import { monthWord, signedAmount } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
 import { EmptyState } from "@/ui-kit/States/States";
 import {
@@ -33,7 +34,7 @@ import {
   removeOneOffAction,
   saveMonthIncomeAction,
 } from "../perfil/rendimentos/actions";
-import { SAVINGS_TEXTS } from "../messages";
+import { BENEFITS_TEXTS, SAVINGS_TEXTS } from "../messages";
 import { switchOrganizerAction } from "../organizer-actions";
 import { ExpenseLines, FROZEN_LINE, LEFT_LINE } from "./ExpenseLines";
 import { PanelCategories, PanelOrganizers } from "./PanelClient";
@@ -57,6 +58,8 @@ export const BLOCK_MESSAGES = {
   cards: "Não foi possível carregar os cartões.",
   // Intent 261206, U6 (F8, NFR1.62).
   savings: SAVINGS_TEXTS.blockError,
+  // Intent 261206, U7 (F9, NFR1.70).
+  benefits: BENEFITS_TEXTS.blockError,
 } as const;
 
 function failureDetail(result: { correlationId?: string }): string | undefined {
@@ -198,6 +201,58 @@ export async function SavingsBlock({ session, options }: Pick<BlockProps, "sessi
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           {active.length === 0 ? "Criar caixinha" : "Ver caixinhas"}
+        </Link>
+      </div>
+    </BlockSection>
+  );
+}
+
+/**
+ * Intent 261206, U7 (F9; BR1.8, NFR1.70): "VR/VA", with the name and the balance up to today of
+ * each benefit not archived, the negative one with the sign, "(negativo)" and the highlight
+ * (BR1.4), or the invitation when there is none; both lead to R14. One read (benefits.list).
+ */
+export async function BenefitsBlock({ session, options }: Pick<BlockProps, "session" | "options">) {
+  const list = await loadBenefitsFor(session, options);
+  if (!list.ok) {
+    return <BlockError message={BLOCK_MESSAGES.benefits} testId="block-error-benefits" />;
+  }
+  const active = list.value.filter((benefit) => !benefit.archived);
+  return (
+    <BlockSection id="panel-benefits" title={BENEFITS_TEXTS.title}>
+      <div
+        className="flex flex-col items-start gap-2 rounded-lg bg-card p-4"
+        data-testid="panel-benefits"
+      >
+        {active.length === 0 ? (
+          <p className="text-[15px] text-muted-foreground" data-testid="panel-benefits-empty">
+            {BENEFITS_TEXTS.empty}
+          </p>
+        ) : (
+          <ul className="flex w-full flex-col gap-1">
+            {active.map((benefit) => (
+              <li
+                key={benefit.benefitId}
+                className="flex items-baseline justify-between gap-2 text-[15px]"
+                data-testid={`panel-benefit-${benefit.kind}`}
+              >
+                <span className="min-w-0 break-words">{benefit.name}</span>
+                <span
+                  className={`tabular-nums ${benefit.balanceCents < 0 ? "font-semibold text-gold-ink" : "font-semibold"}`}
+                  data-testid={`panel-benefit-balance-${benefit.kind}`}
+                >
+                  {signedAmount(benefit.balanceCents)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link
+          href="/vr-va"
+          data-testid="panel-benefits-open"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {active.length === 0 ? BENEFITS_TEXTS.create : "Ver VR/VA"}
         </Link>
       </div>
     </BlockSection>

@@ -39,6 +39,7 @@ import {
 } from "../ledger-actions";
 import {
   BalanceBlock,
+  BenefitsBlock,
   BLOCK_MESSAGES,
   BlockSection,
   CardsBlock,
@@ -123,6 +124,13 @@ export default async function PanelPage({
         <BlockErrorBoundary message={BLOCK_MESSAGES.savings} block="savings">
           <Suspense fallback={<LoadingRows rows={1} />}>
             <SavingsBlock session={block.session} options={block.options} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        {/* Intent 261206, U7 (F9, NFR1.70): VR/VA in its own Suspense and boundary. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.benefits} block="benefits">
+          <Suspense fallback={<LoadingRows rows={1} />}>
+            <BenefitsBlock session={block.session} options={block.options} />
           </Suspense>
         </BlockErrorBoundary>
 
