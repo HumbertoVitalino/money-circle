@@ -2,6 +2,8 @@
 
 Backup manual semanal da produção, guardado fora do Supabase, num disco seu no Brasil, criptografado (NFR12.1). O backup nunca roda no CI: o arquivo iria para fora do Brasil, nos artefatos do GitHub.
 
+Com o backup semanal, a perda máxima aceita é de 7 dias (RPO), e a volta deve acontecer em até 4 horas (RTO). Essas metas foram escolhidas na intenção 261206, Incident Response, Q1, e estão em `incidentes.md`.
+
 ## Fazer o backup (toda semana e antes de um merge com migração em `main`)
 
 Pré-requisitos: Docker ligado (a CLI do Supabase usa o `pg_dump` dela), `openssl` e `npm ci` feito.

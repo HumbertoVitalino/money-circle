@@ -48,6 +48,11 @@ jobs:
       - name: npm run verify
         run: npm run verify
 
+      # The operation scripts (Auth configuration, Lighthouse, daily indicators) have their own
+      # node:test files, outside the Vitest projects (intent 261206, Observability Setup).
+      - name: Operation script tests
+        run: node --test scripts/*.test.mjs
+
       # 4. Secret scan of the diff and the new history, and of the browser bundle.
       #    The default rules plus one narrow allowlist: made-up UUIDs in test files only
       #    (.gitleaks.toml, intent 261206 CI Pipeline Q2).

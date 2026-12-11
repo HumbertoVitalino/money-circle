@@ -1,0 +1,42 @@
+# Daily indicators alert (intent 261206, Observability Setup, Q1): every day at 11:00 UTC
+# (08:00 in Brasília), and on demand. Reads yesterday's request metrics of produção and fails
+# when the unexpected-error rate passes 0.5% or the record p95 passes 600 ms, below the SLO
+# limits of docs/operacao/observabilidade.md. GitHub emails the owner when a scheduled run fails.
+# A scheduled workflow runs only on the default branch (main), where the producao environment is
+# released; it starts working with the first promotion to main. Only aggregates are printed.
+name: indicators
+
+on:
+  schedule:
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  producao:
+    name: indicadores de produção
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    environment: producao
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --omit=dev
+
+      - name: Yesterday's indicators (pooler, session mode)
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: |
+          set -euo pipefail
+          INDICATORS_DB_URL=$(node -e 'const u=new URL("postgresql://x@host:5432/postgres");u.username=`postgres.${process.env.SUPABASE_PROJECT_REF}`;u.password=process.env.SUPABASE_DB_PASSWORD;u.hostname=process.env.SUPABASE_POOLER_HOST;u.searchParams.set("sslmode","require");console.log(u.toString())')
+          echo "::add-mask::$INDICATORS_DB_URL"
+          export INDICATORS_DB_URL
+          node scripts/check-daily-indicators.mjs
