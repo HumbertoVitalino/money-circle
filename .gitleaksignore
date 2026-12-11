@@ -23,3 +23,7 @@ f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/application/month-i
 # idempotency key of the savings handler and screen tests. Not a credential.
 9a9ba0501b3b7a02c79d15cf317b443ebb75b5dc:src/app/(app)/investimentos/savings-handlers.test.ts:generic-api-key:49
 9a9ba0501b3b7a02c79d15cf317b443ebb75b5dc:src/app/(app)/investimentos/SavingsScreen.test.tsx:generic-api-key:22
+# Reviewed by hand on 2026-12-11 (PR #14, U7): the same kind, a made-up UUID used as the
+# idempotency key of the benefits handler and screen tests. Not a credential.
+d6da613b39d7f5a05604a3df653d1157714133e1:src/app/(app)/vr-va/benefits-handlers.test.ts:generic-api-key:44
+d6da613b39d7f5a05604a3df653d1157714133e1:src/app/(app)/vr-va/BenefitsScreen.test.tsx:generic-api-key:22
