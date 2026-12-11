@@ -19,7 +19,7 @@ Os roteiros ficam em `docs/operacao/`. Cada um foi escrito pela unidade que crio
 | Conferência da entrega falhou | `volta-atras.md`, "Quando a conferência falha" | Intenção 261127 | Não verificado nesta etapa |
 | Configuração do Auth divergente e saída de emergência | `volta-atras.md`, "Conferência do Auth divergente (U7)" | Intenção 261127, U7 | A conferência roda a cada entrega |
 | Desligar uma tarefa agendada | `volta-atras.md`, "Desligar as tarefas agendadas da U7" | Intenção 261127, U7 | Não |
-| Renda do perfil (U1) | `volta-atras.md`, "Migração da renda (U1)" | U1 desta intenção | Teste de migração |
+| Renda do perfil (U1) | `volta-atras.md`, "Migração da renda (U1)" | U1 desta intenção | `tests/integration/u1-income/migration.test.ts` |
 | Ajustes e avulsas (U2) | `volta-atras.md`, "Migração dos ajustes e avulsas (U2)" | U2 | `tests/integration/u2-income/migration.test.ts` |
 | "De quem é" e confirmação (U3) | `volta-atras.md`, "De quem é e confirmação (U3)" | U3 | `tests/integration/u3-ownership/migration.test.ts` |
 | Saldo, painel e resumo guardado (U4) | `volta-atras.md`, "Saldo e painel (U4)" | U4 | `tests/integration/u4-balance/migration.test.ts` e `summary.test.ts` |
