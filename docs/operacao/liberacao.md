@@ -52,7 +52,18 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 
 ## Logo depois do merge
 
+Na primeira publicação de produção, estas conferências são feitas em `orcabeto.vercel.app`, antes de apontar o domínio (intenção 261206, Deployment Pipeline, Q1).
+
 - [ ] A verificação `entrega-producao` ficou verde.
 - [ ] Um login em produção com uma conta Google que **não** está na lista de teste do Google Cloud funcionou (prova que a tela de consentimento está mesmo em "Em produção").
 - [ ] Criar conta com email em produção pede a caixa de aceite e o email de confirmação chega.
-- [ ] Se algo falhar: `volta-atras.md`.
+- [ ] Se algo falhar: `volta-atras.md` ("Primeira publicação de produção", na primeira vez).
+
+## Apontar o domínio (só na primeira publicação de produção)
+
+- [ ] Na Vercel, `orcabeto.com.br` foi acrescentado em **Settings → Domains**, e o registro pedido pela Vercel foi criado na Cloudflare.
+- [ ] O `APP_ORIGIN` de produção virou `https://orcabeto.com.br` no ambiente `producao` do GitHub e em Production na Vercel.
+- [ ] O _Site URL_ e os endereços de volta do Supabase Auth de produção, e as origens do cliente Google, usam o domínio; `node scripts/check-auth-config.mjs` com o `APP_ORIGIN` novo respondeu `ok`.
+- [ ] O `deliver.yml` foi rodado à mão (`workflow_dispatch`) em `main`, sem pular a conferência, e o `entrega-producao` ficou verde sobre `orcabeto.com.br`.
+- [ ] Um login e um cadastro em `https://orcabeto.com.br` funcionaram, e o link do email de confirmação aponta para o domínio.
+- [ ] `ambientes.md`, seção 8, diz que a produção está no ar no domínio.

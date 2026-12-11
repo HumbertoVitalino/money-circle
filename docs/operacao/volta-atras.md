@@ -8,6 +8,17 @@ Cada publicação passa por migrar, publicar e conferir (`deliver.yml`). Toda mi
 | Migração com defeito                      | Migrações não são desfeitas: uma migração nova corrige o problema pelo fluxo normal. A volta instantânea da Vercel continua possível |
 | Dados perdidos ou corrompidos em produção | Restauração do backup mais recente (`backup.md`)                                                                                     |
 
+## Primeira publicação de produção
+
+Na primeira publicação de produção não há uma publicação anterior boa para onde voltar, então o Instant Rollback não se aplica. A produção abre primeiro só em `orcabeto.vercel.app`, e o domínio é apontado depois das conferências (intenção 261206, Deployment Pipeline, Q1 e Q2).
+
+1. Se o `entrega-producao` ficou vermelho, ou uma conferência de "Logo depois do merge" (`liberacao.md`) falhou, **não aponte o domínio**.
+2. Se o domínio já foi apontado, remova `orcabeto.com.br` em **Settings → Domains** do projeto na Vercel e confira que ele não abre mais o produto. O registro na Cloudflare pode ficar.
+3. Corrija pelo fluxo normal: `fix/<assunto>` a partir de `develop`, merge em `develop` com o `ci` verde, `entrega-homologacao` verde, e pull request de `develop` em `main`. Uma falha de banco se corrige com uma migração nova.
+4. Com o `entrega-producao` verde, refaça as conferências e aponte o domínio de novo.
+
+Da segunda publicação de produção em diante, vale "Voltar o código (Vercel)", logo abaixo.
+
 ## Voltar o código (Vercel)
 
 1. No painel da Vercel, abra o projeto → **Deployments**.
