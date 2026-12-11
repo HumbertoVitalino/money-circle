@@ -14,6 +14,11 @@ export interface LegalDocumentVersion {
   version: string;
   /** Civil date in Brasília from which this version is the current one. */
   effectiveFrom: CivilDate;
+  /**
+   * Intent 261206, U7 (F8.2): what this version starts to cover, said on "Antes de começar" to
+   * who accepted an earlier one.
+   */
+  whatChanged?: string;
 }
 
 export const LEGAL_DOCUMENT_TITLES: Record<LegalDocumentKind, string> = {
@@ -30,6 +35,15 @@ export const LEGAL_DOCUMENT_PATHS: Record<LegalDocumentKind, string> = {
 export const LEGAL_DOCUMENTS: readonly LegalDocumentVersion[] = [
   { kind: "privacy-policy", version: "2026-12-v1", effectiveFrom: "2026-12-01" },
   { kind: "terms", version: "2026-12-v1", effectiveFrom: "2026-12-01" },
+  // Intent 261206, U7 (BR3.1, Q8): the policy covers income, starting wealth, savings, VR/VA and
+  // shared cards; the terms do not change. Reviewed by the product owner before production.
+  {
+    kind: "privacy-policy",
+    version: "2026-12-v2",
+    effectiveFrom: "2026-12-10",
+    whatChanged:
+      "A política agora trata de rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado.",
+  },
 ];
 
 /** The versions a person must have accepted to use the product. */

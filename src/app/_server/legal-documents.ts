@@ -16,6 +16,8 @@ export interface LegalDocumentScreenView {
   version: string;
   effectiveFrom: string;
   blocks: LegalBlock[];
+  /** Intent 261206, U7 (F8.2): what the current version starts to cover, or null. */
+  whatChanged?: string | null;
 }
 
 export async function loadLegalDocument(
@@ -29,6 +31,7 @@ export async function loadLegalDocument(
     href: LEGAL_DOCUMENT_PATHS[kind],
     version: entry.version,
     effectiveFrom: entry.effectiveFrom,
+    whatChanged: entry.whatChanged ?? null,
     blocks: parseLegalMarkdown(await readLegalDocument(kind, entry.version)),
   };
 }

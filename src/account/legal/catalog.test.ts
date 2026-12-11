@@ -68,6 +68,30 @@ describe("legal catalog (BR21.4, BR21.23)", () => {
     expect(policy).toMatch(/Resend[\s\S]*Vercel|Vercel[\s\S]*Resend/);
   });
 
+  it("makes the policy 2026-12-v2 current from 2026-12-10 in Brasília, with the same terms (intent 261206, U7: BR3.1)", () => {
+    expect(currentVersions(new Date("2026-12-10T02:59:00Z"))).toEqual({
+      policyVersion: "2026-12-v1",
+      termsVersion: "2026-12-v1",
+    });
+    expect(currentVersions(new Date("2026-12-10T03:00:00Z"))).toEqual({
+      policyVersion: "2026-12-v2",
+      termsVersion: "2026-12-v1",
+    });
+    expect(currentVersion("privacy-policy", new Date("2026-12-11T12:00:00Z")).whatChanged).toBe(
+      "A política agora trata de rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado.",
+    );
+  });
+
+  it("covers the VR/VA data, who sees it and its deletion in the policy 2026-12-v2 (NFR2.52)", async () => {
+    const policy = await readLegalDocument("privacy-policy", "2026-12-v2");
+    expect(policy).toContain("**VR e VA:**");
+    expect(policy).toContain("as recargas que você lança");
+    expect(policy).toContain('só com a\n  marca "VR/VA"');
+    expect(policy).toContain("os benefícios com as recargas");
+    expect(policy).toContain("Respondemos em até 15 dias");
+    expect(policy).toContain("5 semanas");
+  });
+
   it("refuses to read a version that is not in the catalog", async () => {
     await expect(readLegalDocument("terms", "2099-01-v9")).rejects.toThrow("Unknown terms version");
   });
