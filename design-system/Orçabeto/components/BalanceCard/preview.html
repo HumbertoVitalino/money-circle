@@ -1,0 +1,25 @@
+<!-- @dsCard group="Produto" height=300 subtitle="Saldo do organizador" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:var(--background);font-family:var(--font-sans);color:var(--foreground)}
+.wrap{padding:var(--space-6)}
+.card{max-width:420px;background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);padding:var(--space-6);border:1px solid var(--border)}
+.top{display:flex;justify-content:space-between;align-items:center}
+.org{font:600 28px/34px var(--font-display);letter-spacing:-.015em;margin:0}
+.av{display:flex}.av span{width:28px;height:28px;border-radius:999px;display:grid;place-items:center;font:600 12px var(--font-sans);border:2px solid var(--card);margin-left:-8px}
+.a1{background:var(--accent);color:var(--accent-foreground)}.a2{background:var(--secondary);color:var(--foreground)}
+.lbl{font:500 13px/18px var(--font-sans);color:var(--muted-foreground);margin:var(--space-6) 0 var(--space-1)}
+.amt{font:600 44px/48px var(--font-sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.split{display:flex;gap:var(--space-6);margin-top:var(--space-4);font-variant-numeric:tabular-nums}
+.split div{font:600 16px/22px var(--font-sans)}.split small{display:block;font:400 12px/16px var(--font-sans);color:var(--muted-foreground)}
+.in{color:var(--income)}
+.goal{margin-top:var(--space-6)}.bar{height:6px;border-radius:999px;background:var(--muted);overflow:hidden}.bar i{display:block;height:100%;width:72%;background:var(--gold-500)}
+.goal p{margin:var(--space-2) 0 0;font:500 12px/16px var(--font-sans);color:var(--gold-ink)}
+</style>
+<div class="wrap"><div class="card">
+<div class="top"><h2 class="org">Casa</h2><div class="av"><span class="a1">HB</span><span class="a2">AN</span></div></div>
+<div class="lbl">Saldo de novembro</div>
+<div class="amt">R$&nbsp;4.218,90</div>
+<div class="split"><div class="in">+ R$&nbsp;9.400,00<small>Entradas</small></div><div>− R$&nbsp;5.181,10<small>Saídas</small></div></div>
+<div class="goal"><div class="bar"><i></i></div><p>Reserva de emergência · 72% da meta</p></div>
+</div></div>

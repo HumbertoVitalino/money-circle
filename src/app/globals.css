@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../ui-kit/tokens.css";
+
+/* Dark theme: the device preference, unless this device chose "Claro" (.light) or "Escuro"
+   (.dark) on <html> (U7, BR21.15; see src/ui-kit/tokens.css). */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-heading: var(--font-display);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-card-hero: var(--card-hero);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-income: var(--income);
+  --color-expense: var(--expense);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-gold-ink: var(--gold-ink);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: calc(var(--radius) * 1.4);
+
+  --shadow-card: var(--shadow-card);
+}
+
+/* Intent 261209 (FR2.1, FR2.2): a sheet or dialog with fields never grows past the visible area
+   (`--app-vh`, written by src/ui-kit/ViewportFit from `visualViewport`, which shrinks when the
+   phone's keyboard opens) and scrolls inside, without scrolling the page behind it. */
+@utility sheet-fit {
+  max-height: var(--app-vh, 100dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Work 261209-usability-quick-wins (FR2.4): the height the bottom navigation bar takes, with the
+   phone's safe area, while it is on the page (src/ui-kit/BottomNav); 0 elsewhere. The (+), the
+   toast, the bottom space of AppShell and the footer of "Gastos do mês" keep clear of it. */
+:root {
+  --bottom-nav-offset: 0px;
+}
+body:has([data-testid="bottom-nav"]) {
+  --bottom-nav-offset: calc(4rem + env(safe-area-inset-bottom));
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,236 @@
+{
+  "stage": "infrastructure-design",
+  "unit": "u7-account",
+  "upstream_ids": [
+    "NFR1.24",
+    "NFR1.25",
+    "NFR1.26",
+    "NFR2.6",
+    "NFR3.30",
+    "NFR3.32",
+    "NFR4.7",
+    "NFR6.4",
+    "NFR7.16",
+    "NFR7.20",
+    "NFR12.2",
+    "NFR12.3",
+    "NFR14.8",
+    "NFR14.16",
+    "NFR14.1",
+    "NFR14.15",
+    "NFR10.16",
+    "NFR14.11",
+    "NFR14.2",
+    "NFR9.33",
+    "NFR14.12",
+    "NFR14.14",
+    "NFR14.10",
+    "NFR14.13",
+    "NFR3.31",
+    "NFR7.17",
+    "NFR9.30",
+    "NFR7.18",
+    "NFR14.9",
+    "NFR10.17",
+    "NFR10.18",
+    "NFR9.29",
+    "NFR9.31",
+    "NFR9.32",
+    "NFR13.15",
+    "NFR8.7",
+    "NFR13.16",
+    "NFR11.10"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.24",
+      "status": "OK",
+      "target": "monitoring-design: p95 de account.delete e medição em homologação"
+    },
+    {
+      "id": "NFR1.25",
+      "status": "N/A",
+      "target": "desempenho das telas sem recurso novo; as mesmas funções em gru1 da U1"
+    },
+    {
+      "id": "NFR1.26",
+      "status": "OK",
+      "target": "infrastructure-specification: maxDuration = 30 na página do Perfil; monitoring-design: limite de 3 s e 5 s"
+    },
+    {
+      "id": "NFR2.6",
+      "status": "N/A",
+      "target": "sem recurso de infraestrutura; tratado no código das telas"
+    },
+    {
+      "id": "NFR3.30",
+      "status": "OK",
+      "target": "infrastructure-specification: Postgres, tabela app.policy_acceptance com Row Level Security pela migração escrita à mão"
+    },
+    {
+      "id": "NFR3.32",
+      "status": "OK",
+      "target": "infrastructure-specification: pg_cron, tarefa cleanup_unactivated_users"
+    },
+    {
+      "id": "NFR4.7",
+      "status": "OK",
+      "target": "cicd-pipeline: Segredos (cliente Google no painel do Auth, SESSION_META_SECRET e PRIVACY_CONTACT_EMAIL na Vercel)"
+    },
+    {
+      "id": "NFR6.4",
+      "status": "OK",
+      "target": "infrastructure-specification: Armazenamento em sa-east-1 e funções em gru1"
+    },
+    {
+      "id": "NFR7.16",
+      "status": "N/A",
+      "target": "conteúdo dos textos e das telas; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR7.20",
+      "status": "OK",
+      "target": "cicd-pipeline: lista de verificação de liberação com a revisão dos serviços na política"
+    },
+    {
+      "id": "NFR12.2",
+      "status": "OK",
+      "target": "infrastructure-specification: Documentação, backup com retenção de 35 dias por data"
+    },
+    {
+      "id": "NFR12.3",
+      "status": "OK",
+      "target": "infrastructure-specification: Documentação, exportação da lista de exclusões e ops:redelete; cicd-pipeline: restauração testada"
+    },
+    {
+      "id": "NFR14.8",
+      "status": "OK",
+      "target": "infrastructure-specification: Configuração do Supabase Auth (reuso 10 s) e pg_cron revoke_idle_sessions"
+    },
+    {
+      "id": "NFR14.16",
+      "status": "OK",
+      "target": "infrastructure-specification: Resend SMTP com limite do Auth de 30 por hora; cicd-pipeline: conferência da configuração"
+    },
+    {
+      "id": "NFR14.1",
+      "status": "OK",
+      "target": "infrastructure-specification: Rede, sem porta nova; Google e Resend saem do Supabase Auth"
+    },
+    {
+      "id": "NFR14.15",
+      "status": "OK",
+      "target": "infrastructure-specification: jwt_expiry 900 e assert_live_session; cicd-pipeline: conferência da configuração do Auth"
+    },
+    {
+      "id": "NFR10.16",
+      "status": "OK",
+      "target": "infrastructure-specification: cookie session_meta assinado com SESSION_META_SECRET, sem consulta por pedido"
+    },
+    {
+      "id": "NFR14.11",
+      "status": "N/A",
+      "target": "cabeçalhos e páginas no código; sem recurso novo"
+    },
+    {
+      "id": "NFR14.2",
+      "status": "N/A",
+      "target": "checagem de origem das ações da U1, sem recurso novo"
+    },
+    {
+      "id": "NFR9.33",
+      "status": "OK",
+      "target": "infrastructure-specification: pg_cron com tarefas idempotentes e private.job_run_log"
+    },
+    {
+      "id": "NFR14.12",
+      "status": "OK",
+      "target": "infrastructure-specification: Cliente Google por ambiente e endereços de volta do domínio"
+    },
+    {
+      "id": "NFR14.14",
+      "status": "OK",
+      "target": "infrastructure-specification: Cliente Google com escopos openid, email e profile"
+    },
+    {
+      "id": "NFR14.10",
+      "status": "OK",
+      "target": "infrastructure-specification: Configuração do Supabase Auth, otp_expiry 3600 e modelo recovery.html"
+    },
+    {
+      "id": "NFR14.13",
+      "status": "OK",
+      "target": "infrastructure-specification: Postgres, app.recovery_link_use e purge_recovery_link_use"
+    },
+    {
+      "id": "NFR3.31",
+      "status": "OK",
+      "target": "infrastructure-specification: Postgres, funções lock_my_account e delete_my_account na migração escrita à mão"
+    },
+    {
+      "id": "NFR7.17",
+      "status": "OK",
+      "target": "infrastructure-specification: Postgres, delete_my_account remove auth.users em cascata"
+    },
+    {
+      "id": "NFR9.30",
+      "status": "OK",
+      "target": "infrastructure-specification: Postgres, função lock_my_account (for update)"
+    },
+    {
+      "id": "NFR7.18",
+      "status": "OK",
+      "target": "infrastructure-specification: pg_cron, cleanup_unactivated_users"
+    },
+    {
+      "id": "NFR14.9",
+      "status": "N/A",
+      "target": "Sair é código de servidor (signOut local); sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR10.17",
+      "status": "OK",
+      "target": "monitoring-design: pessoas sem perfil há mais de 7 dias; infrastructure-specification: limite de 500 por execução"
+    },
+    {
+      "id": "NFR10.18",
+      "status": "N/A",
+      "target": "volume pequeno; sem mudança de tamanho (Tamanho, sem recurso novo)"
+    },
+    {
+      "id": "NFR9.29",
+      "status": "N/A",
+      "target": "comportamento de erro no código; sem recurso novo"
+    },
+    {
+      "id": "NFR9.31",
+      "status": "N/A",
+      "target": "tratado no código das ações; sem recurso novo"
+    },
+    {
+      "id": "NFR9.32",
+      "status": "OK",
+      "target": "monitoring-design: erros de auth.recovery_request e auth.google"
+    },
+    {
+      "id": "NFR13.15",
+      "status": "OK",
+      "target": "monitoring-design: Logs & Tracing, prefixos auth, policy e account e private.job_run_log"
+    },
+    {
+      "id": "NFR8.7",
+      "status": "N/A",
+      "target": "acessibilidade das telas; verificada pelos testes axe já no CI da U1"
+    },
+    {
+      "id": "NFR13.16",
+      "status": "OK",
+      "target": "monitoring-design: Metrics & KPIs e Alerts da consulta diária"
+    },
+    {
+      "id": "NFR11.10",
+      "status": "OK",
+      "target": "cicd-pipeline: CI com liveIdentity e testes de restauração no Supabase local"
+    }
+  ]
+}

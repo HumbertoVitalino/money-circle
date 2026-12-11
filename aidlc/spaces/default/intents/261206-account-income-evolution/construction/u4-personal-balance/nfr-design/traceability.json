@@ -1,0 +1,320 @@
+{
+  "stage": "nfr-design",
+  "unit": "u4-personal-balance",
+  "upstream_ids": [
+    "NFR1.1",
+    "NFR1.31",
+    "NFR1.32",
+    "NFR1.35",
+    "NFR1.34",
+    "NFR1.33",
+    "NFR1.23",
+    "NFR1.46",
+    "NFR1.36",
+    "NFR1.37",
+    "NFR1.38",
+    "NFR1.39",
+    "NFR1.25",
+    "NFR1.40",
+    "NFR2.1",
+    "NFR2.20",
+    "NFR7.1",
+    "NFR7.16",
+    "NFR2.21",
+    "NFR2.22",
+    "NFR2.23",
+    "NFR2.24",
+    "NFR2.28",
+    "NFR2.25",
+    "NFR2.26",
+    "NFR7.17",
+    "NFR2.27",
+    "NFR4.4",
+    "NFR5.4",
+    "NFR7.12",
+    "NFR1.41",
+    "NFR1.42",
+    "NFR1.43",
+    "NFR1.44",
+    "NFR1.22",
+    "NFR1.45",
+    "NFR3.24",
+    "NFR3.25",
+    "NFR3.26",
+    "NFR7.19",
+    "NFR3.27",
+    "NFR3.28",
+    "NFR3.29",
+    "NFR3.30",
+    "NFR3.31",
+    "NFR3.32",
+    "NFR3.33",
+    "NFR8.8",
+    "NFR8.9",
+    "NFR9.1",
+    "NFR10.8",
+    "NFR10.9"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.1",
+      "status": "OK",
+      "target": "performance-design.md NFR1.40: LCP de até 3 s com o mesmo Lighthouse do deliver.yml"
+    },
+    {
+      "id": "NFR1.31",
+      "status": "OK",
+      "target": "performance-design.md: metas de U1 a U3 continuam; orçamento novo só do saldo"
+    },
+    {
+      "id": "NFR1.32",
+      "status": "OK",
+      "target": "performance-design.md NFR1.32 e orçamento por passo (980 ms) com a conexão única"
+    },
+    {
+      "id": "NFR1.35",
+      "status": "OK",
+      "target": "performance-design.md NFR1.35: Promise.all na porta, teste de ordem com dublês"
+    },
+    {
+      "id": "NFR1.34",
+      "status": "OK",
+      "target": "performance-design.md NFR1.34: app.my_month_splits, uma ida ao banco"
+    },
+    {
+      "id": "NFR1.33",
+      "status": "OK",
+      "target": "performance-design.md NFR1.33: app.my_share_inputs por transaction_organizer_list_idx"
+    },
+    {
+      "id": "NFR1.23",
+      "status": "OK",
+      "target": "performance-design.md NFR1.33: a função restrita substitui a meta de 12 meses (250 ms)"
+    },
+    {
+      "id": "NFR1.46",
+      "status": "OK",
+      "target": "performance-design.md NFR1.46: consulta agrupada de U1 e U2; patrimônio pela chave"
+    },
+    {
+      "id": "NFR1.36",
+      "status": "OK",
+      "target": "performance-design.md NFR1.36: cache() do React só no pedido"
+    },
+    {
+      "id": "NFR1.37",
+      "status": "OK",
+      "target": "performance-design.md NFR1.37: leituras de U3 e listWaitingSplits por intervalo"
+    },
+    {
+      "id": "NFR1.38",
+      "status": "OK",
+      "target": "performance-design.md NFR1.38: outsideTotalCents na mesma consulta"
+    },
+    {
+      "id": "NFR1.39",
+      "status": "OK",
+      "target": "performance-design.md NFR1.39: teste de plano sem Seq Scan; índice de membership_exit"
+    },
+    {
+      "id": "NFR1.25",
+      "status": "OK",
+      "target": "performance-design.md NFR1.39: mesmo método de EXPLAIN de U1 a U3"
+    },
+    {
+      "id": "NFR1.40",
+      "status": "OK",
+      "target": "performance-design.md NFR1.40: Suspense por bloco, Lighthouse em homologação com semente e no verify"
+    },
+    {
+      "id": "NFR2.1",
+      "status": "OK",
+      "target": "security-design.md: defesa em camadas, RLS forçada em toda tabela nova"
+    },
+    {
+      "id": "NFR2.20",
+      "status": "OK",
+      "target": "security-design.md: funções restritas security definer, search_path vazio, catálogo"
+    },
+    {
+      "id": "NFR7.1",
+      "status": "OK",
+      "target": "observability-design.md NFR7.18: mesmo registrador com lista fechada"
+    },
+    {
+      "id": "NFR7.16",
+      "status": "OK",
+      "target": "observability-design.md: códigos novos sem valores, como em U3"
+    },
+    {
+      "id": "NFR2.21",
+      "status": "OK",
+      "target": "security-design.md NFR2.21: starting_wealth, app.set_my_starting_wealth e gatilho"
+    },
+    {
+      "id": "NFR2.22",
+      "status": "OK",
+      "target": "security-design.md NFR2.22: welcome_deferred_at sem grant, app.defer_my_welcome e gatilho"
+    },
+    {
+      "id": "NFR2.23",
+      "status": "OK",
+      "target": "security-design.md NFR2.23: app.my_share_inputs só com somas"
+    },
+    {
+      "id": "NFR2.24",
+      "status": "OK",
+      "target": "security-design.md Q1, janelas e NFR2.24 (2): membership_exit, private.my_membership_windows, app.my_left_month_splits"
+    },
+    {
+      "id": "NFR2.28",
+      "status": "OK",
+      "target": "security-design.md NFR2.28: lista do mês sob a RLS de hoje"
+    },
+    {
+      "id": "NFR2.25",
+      "status": "OK",
+      "target": "security-design.md NFR2.25: app.my_month_splits sem renda; MySplitShareV1 com teste de tipo"
+    },
+    {
+      "id": "NFR2.26",
+      "status": "OK",
+      "target": "security-design.md NFR2.26: CSV sem colunas novas, teste e e2e"
+    },
+    {
+      "id": "NFR7.17",
+      "status": "OK",
+      "target": "security-design.md NFR7.17 e observability-design.md: campos novos validados, sem valores"
+    },
+    {
+      "id": "NFR2.27",
+      "status": "OK",
+      "target": "security-design.md NFR2.27: duas funções de exclusão no padrão do contrato 15"
+    },
+    {
+      "id": "NFR4.4",
+      "status": "OK",
+      "target": "security-design.md NFR4.4: mesmos projetos em sa-east-1 e gru1"
+    },
+    {
+      "id": "NFR5.4",
+      "status": "OK",
+      "target": "security-design.md NFR5.4: nenhum segredo novo"
+    },
+    {
+      "id": "NFR7.12",
+      "status": "OK",
+      "target": "observability-design.md NFR7.18: códigos sem valor, nome ou descrição"
+    },
+    {
+      "id": "NFR1.41",
+      "status": "OK",
+      "target": "scalability-design.md NFR1.41: teto de 6.480 linhas"
+    },
+    {
+      "id": "NFR1.42",
+      "status": "OK",
+      "target": "scalability-design.md NFR1.42: 60 meses, aviso a 1 s e falha a 2 s"
+    },
+    {
+      "id": "NFR1.43",
+      "status": "OK",
+      "target": "scalability-design.md NFR1.43: limit 101 de U3"
+    },
+    {
+      "id": "NFR1.44",
+      "status": "OK",
+      "target": "scalability-design.md NFR1.44: '100 ou mais' sem count"
+    },
+    {
+      "id": "NFR1.22",
+      "status": "OK",
+      "target": "scalability-design.md NFR1.43: mesmo teto das pendências de U3"
+    },
+    {
+      "id": "NFR1.45",
+      "status": "OK",
+      "target": "scalability-design.md NFR1.45: nenhuma infraestrutura nova"
+    },
+    {
+      "id": "NFR3.24",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.24: addCents e subCents com OVERFLOW, regra de lint"
+    },
+    {
+      "id": "NFR3.25",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.25: maior resto em dois níveis, teste de propriedade"
+    },
+    {
+      "id": "NFR3.26",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.26: conferência das quatro somas antes dos blocos"
+    },
+    {
+      "id": "NFR7.19",
+      "status": "OK",
+      "target": "observability-design.md NFR7.19: balance.sum_mismatch e balance.overflow"
+    },
+    {
+      "id": "NFR3.27",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.27: cálculo na leitura, sem estado"
+    },
+    {
+      "id": "NFR3.28",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.28: situação vinda de app.my_month_splits"
+    },
+    {
+      "id": "NFR3.29",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.29: propagação no percurso dos meses"
+    },
+    {
+      "id": "NFR3.30",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.30: janela até ended_month, limite das saídas anteriores"
+    },
+    {
+      "id": "NFR3.31",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.31: insert on conflict, teste de concorrência"
+    },
+    {
+      "id": "NFR3.32",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.32: Suspense e BlockErrorBoundary por bloco"
+    },
+    {
+      "id": "NFR3.33",
+      "status": "OK",
+      "target": "reliability-design.md NFR3.33: ordem do ADR-018, catálogo de eventos"
+    },
+    {
+      "id": "NFR8.8",
+      "status": "OK",
+      "target": "reliability-design.md NFR8.8: teste de equivalência e dublês novos"
+    },
+    {
+      "id": "NFR8.9",
+      "status": "OK",
+      "target": "reliability-design.md NFR8.9: categoryKey única"
+    },
+    {
+      "id": "NFR9.1",
+      "status": "OK",
+      "target": "reliability-design.md NFR9.1: force-dynamic, revalidatePath nas ações"
+    },
+    {
+      "id": "NFR10.8",
+      "status": "OK",
+      "target": "reliability-design.md NFR10.8: migração aditiva, end_membership com a mesma assinatura"
+    },
+    {
+      "id": "NFR10.9",
+      "status": "OK",
+      "target": "reliability-design.md NFR10.9: seção de volta-atras.md"
+    }
+  ]
+}

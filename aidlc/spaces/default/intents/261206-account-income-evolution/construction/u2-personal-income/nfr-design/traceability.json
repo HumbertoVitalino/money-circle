@@ -1,0 +1,254 @@
+{
+  "stage": "nfr-design",
+  "unit": "u2-personal-income",
+  "upstream_ids": [
+    "NFR1.1",
+    "NFR1.9",
+    "NFR1.10",
+    "NFR1.11",
+    "NFR1.12",
+    "NFR1.15",
+    "NFR1.13",
+    "NFR1.14",
+    "NFR1.4",
+    "NFR2.8",
+    "NFR2.9",
+    "NFR2.10",
+    "NFR2.11",
+    "NFR2.12",
+    "NFR2.13",
+    "NFR7.7",
+    "NFR7.8",
+    "NFR2.5",
+    "NFR3.7",
+    "NFR7.6",
+    "NFR5.2",
+    "NFR4.2",
+    "NFR1.6",
+    "NFR1.16",
+    "NFR1.7",
+    "NFR1.17",
+    "NFR1.18",
+    "NFR3.2",
+    "NFR3.6",
+    "NFR10.1",
+    "NFR10.3",
+    "NFR3.8",
+    "NFR3.9",
+    "NFR3.5",
+    "NFR3.10",
+    "NFR3.11",
+    "NFR3.4",
+    "NFR3.12",
+    "NFR3.13",
+    "NFR10.4",
+    "NFR10.5"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.1",
+      "status": "OK",
+      "target": "performance-design: NFR1.13 mede a meta de U1 com ajustes"
+    },
+    {
+      "id": "NFR1.9",
+      "status": "N/A",
+      "target": "u1-thin-slice"
+    },
+    {
+      "id": "NFR1.10",
+      "status": "OK",
+      "target": "performance-design: três leituras na transação da pessoa, por índice"
+    },
+    {
+      "id": "NFR1.11",
+      "status": "OK",
+      "target": "performance-design: saveMonthIncome em até quatro instruções; addOneOff com on conflict do nothing"
+    },
+    {
+      "id": "NFR1.12",
+      "status": "OK",
+      "target": "performance-design: coalesce do ajuste em buildMonthTotalsQuery e soma das avulsas por intervalo"
+    },
+    {
+      "id": "NFR1.15",
+      "status": "OK",
+      "target": "scalability-design: chave (source_id, month), índice (person_id, received_on) e teste de plano com volume de fundo"
+    },
+    {
+      "id": "NFR1.13",
+      "status": "OK",
+      "target": "performance-design: coalesce em person_month_incomes, chamada uma vez por month_split"
+    },
+    {
+      "id": "NFR1.14",
+      "status": "OK",
+      "target": "performance-design: congelamento lê as rendas numa instrução pela mesma função"
+    },
+    {
+      "id": "NFR1.4",
+      "status": "OK",
+      "target": "performance-design: NFR1.14 mede a meta de U1 com ajustes"
+    },
+    {
+      "id": "NFR2.8",
+      "status": "OK",
+      "target": "security-design: RLS forçada com políticas por auth.uid() nas duas tabelas; findMine no caso de uso"
+    },
+    {
+      "id": "NFR2.9",
+      "status": "OK",
+      "target": "security-design: my_month_split_targets plpgsql security definer, search_path vazio, colunas fechadas"
+    },
+    {
+      "id": "NFR2.10",
+      "status": "OK",
+      "target": "security-design e reliability-design D-01: create or replace sem drop; revoke de U1 mantidos"
+    },
+    {
+      "id": "NFR2.11",
+      "status": "OK",
+      "target": "security-design: dois delete novos depois da conferência de app.account_deleting"
+    },
+    {
+      "id": "NFR2.12",
+      "status": "OK",
+      "target": "security-design: handle e guarded com isSameOrigin"
+    },
+    {
+      "id": "NFR2.13",
+      "status": "OK",
+      "target": "security-design: teste de catálogo de NFR2.5 cobre as tabelas novas"
+    },
+    {
+      "id": "NFR7.7",
+      "status": "OK",
+      "target": "security-design: dados por POST de ação; só ?mes na URL"
+    },
+    {
+      "id": "NFR7.8",
+      "status": "OK",
+      "target": "security-design: 0% pelo mesmo caminho de membro pronto, sem reason"
+    },
+    {
+      "id": "NFR2.5",
+      "status": "OK",
+      "target": "security-design: NFR2.13"
+    },
+    {
+      "id": "NFR3.7",
+      "status": "OK",
+      "target": "security-design: check nas faixas, somas bigint como texto e Number.isSafeInteger"
+    },
+    {
+      "id": "NFR7.6",
+      "status": "OK",
+      "target": "security-design: NFR7.8 mantém no-income só no estado esperando"
+    },
+    {
+      "id": "NFR5.2",
+      "status": "OK",
+      "target": "security-design: nada novo em .env.example"
+    },
+    {
+      "id": "NFR4.2",
+      "status": "OK",
+      "target": "security-design e logical-components: mesmos projetos e gru1"
+    },
+    {
+      "id": "NFR1.6",
+      "status": "OK",
+      "target": "scalability-design: NFR1.15 repete o teste de plano de U1"
+    },
+    {
+      "id": "NFR1.16",
+      "status": "OK",
+      "target": "scalability-design: ajuste dentro de person_month_incomes; teste de NFR1.7 com ajustes"
+    },
+    {
+      "id": "NFR1.7",
+      "status": "OK",
+      "target": "scalability-design: NFR1.16 repete o teste de U1"
+    },
+    {
+      "id": "NFR1.17",
+      "status": "OK",
+      "target": "scalability-design: my_month_split_targets em uma instrução, contada por pg_stat_statements"
+    },
+    {
+      "id": "NFR1.18",
+      "status": "OK",
+      "target": "scalability-design: lockMine uma vez no saveMonthIncome"
+    },
+    {
+      "id": "NFR3.2",
+      "status": "N/A",
+      "target": "u1-thin-slice"
+    },
+    {
+      "id": "NFR3.6",
+      "status": "N/A",
+      "target": "u1-thin-slice"
+    },
+    {
+      "id": "NFR10.1",
+      "status": "N/A",
+      "target": "u1-thin-slice"
+    },
+    {
+      "id": "NFR10.3",
+      "status": "N/A",
+      "target": "u1-thin-slice"
+    },
+    {
+      "id": "NFR3.8",
+      "status": "OK",
+      "target": "reliability-design: validação antes da escrita e transação de withPersonTransaction"
+    },
+    {
+      "id": "NFR3.9",
+      "status": "OK",
+      "target": "reliability-design: trava do perfil no começo do salvar"
+    },
+    {
+      "id": "NFR3.5",
+      "status": "OK",
+      "target": "reliability-design: NFR3.9"
+    },
+    {
+      "id": "NFR3.10",
+      "status": "OK",
+      "target": "reliability-design: on conflict (person_id, idempotency_key) e chave de R5 por abertura"
+    },
+    {
+      "id": "NFR3.11",
+      "status": "OK",
+      "target": "reliability-design: deletes novos dentro da função de U1, mesma ordem de AccountDeleted"
+    },
+    {
+      "id": "NFR3.4",
+      "status": "OK",
+      "target": "reliability-design: NFR3.11"
+    },
+    {
+      "id": "NFR3.12",
+      "status": "OK",
+      "target": "reliability-design: setEnd apaga os ajustes depois do fim na mesma transação"
+    },
+    {
+      "id": "NFR3.13",
+      "status": "OK",
+      "target": "reliability-design: campos mantidos, Tentar de novo e chave estável"
+    },
+    {
+      "id": "NFR10.4",
+      "status": "OK",
+      "target": "reliability-design: migração em um arquivo, sem drop (D-01), dois testes"
+    },
+    {
+      "id": "NFR10.5",
+      "status": "OK",
+      "target": "reliability-design: seção nova em volta-atras.md, sem backup"
+    }
+  ]
+}

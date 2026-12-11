@@ -1,0 +1,143 @@
+/*
+ * Orçabeto tokens (design-system/Orçabeto/tokens.css), light and dark themes.
+ * By default the theme follows the device (`@media (prefers-color-scheme: dark)`). This resolves
+ * the design system's two ways of declaring it (`[data-theme="dark"]` and `.dark`), as
+ * design-system-mapping.md asks. `--gold` is defined in both themes (it was missing from
+ * tokens.css).
+ * U7 (BR21.15): the choice "Claro" or "Escuro" of this device puts `.light` or `.dark` on <html>
+ * (server side, before the first paint); "Automático" puts nothing and follows the device. The
+ * dark values are therefore declared twice: for the device preference without `.light`, and for
+ * `.dark` (src/ui-kit/tokens.test.ts checks that both blocks stay equal).
+ * Intent 261209 (FR1.1, FR1.2): the "Grafite e coral" palette replaces the green one. The token
+ * names stay the same: `--primary` is the graphite, `--gold` and `--gold-ink` are the coral
+ * highlight (the "Registrar" call to action uses `--gold` with `--gold-foreground`), and the raw
+ * brand colours keep the names the brand mark and the `gold` button already read.
+ */
+:root {
+  --graphite-950: #141416;
+  --graphite-900: #1c1c1e;
+  --graphite-800: #26262a;
+  --graphite-700: #2c2c31;
+  --coral-700: #a63e22;
+  --coral-600: #c2492a;
+  --coral-400: #ff8a65;
+  --coral-200: #ffb59d;
+  --coral-100: #fbe7e0;
+  /* Theme-independent brand colours of the mark (AppShell) and of the `gold` button. */
+  --gold-500: var(--coral-400);
+  --gold-300: var(--coral-200);
+  --ivory-100: #f5f4f2;
+  --ink-900: var(--graphite-800);
+
+  --background: #f5f4f2;
+  --foreground: #1c1c1e;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  /* The balance cards: the card itself in the light theme, a lighter graphite in the dark one. */
+  --card-hero: var(--card);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #26262a;
+  --primary-foreground: #f5f4f2;
+  --secondary: #ebe9e5;
+  --secondary-foreground: var(--foreground);
+  --muted: #ebe9e5;
+  --muted-foreground: #5f5e5b;
+  --accent: #fbe7e0;
+  --accent-foreground: #a63e22;
+  --destructive: #b3261e;
+  --border: #e2dfda;
+  --input: #8a8782;
+  --ring: var(--primary);
+  --gold: #c2492a;
+  --gold-foreground: #ffffff;
+  --gold-ink: #a63e22;
+  --income: #2f5d8a;
+  --expense: #1c1c1e;
+  --chart-1: #3a3a40;
+  --chart-2: #c2492a;
+  --chart-3: #3e6f9e;
+  --chart-4: #a8742a;
+  --chart-5: #8a8782;
+  --shadow-card: 0 1px 2px rgba(28, 28, 30, 0.06), 0 8px 24px rgba(28, 28, 30, 0.06);
+
+  --radius: 0.625rem;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm-ds: 6px;
+  --radius-md-ds: 10px;
+  --radius-lg-ds: 16px;
+  --radius-full-ds: 999px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --background: #141416;
+    --foreground: #f2f1ee;
+    --card: #1d1d20;
+    --card-hero: #2c2c31;
+    --popover: #1d1d20;
+    --primary: #f2f1ee;
+    --primary-foreground: #141416;
+    --secondary: #2c2c31;
+    --muted: #2c2c31;
+    --muted-foreground: #a5a39f;
+    --accent: #3a221b;
+    --accent-foreground: #ffb59d;
+    --destructive: #f2867d;
+    --border: #2e2e33;
+    --input: #77746f;
+    --gold: #ff8a65;
+    --gold-foreground: #1c1c1e;
+    --gold-ink: #ff9e80;
+    --income: #8db6de;
+    --expense: #f2f1ee;
+    --chart-1: #d9d7d2;
+    --chart-2: #ff8a65;
+    --chart-3: #8db6de;
+    --chart-4: #e0b25c;
+    --chart-5: #8f8c87;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+
+    color-scheme: dark;
+  }
+}
+
+/* U7: "Escuro" chosen on this device, whatever the device preference (same values as above). */
+:root.dark {
+  --background: #141416;
+  --foreground: #f2f1ee;
+  --card: #1d1d20;
+  --card-hero: #2c2c31;
+  --popover: #1d1d20;
+  --primary: #f2f1ee;
+  --primary-foreground: #141416;
+  --secondary: #2c2c31;
+  --muted: #2c2c31;
+  --muted-foreground: #a5a39f;
+  --accent: #3a221b;
+  --accent-foreground: #ffb59d;
+  --destructive: #f2867d;
+  --border: #2e2e33;
+  --input: #77746f;
+  --gold: #ff8a65;
+  --gold-foreground: #1c1c1e;
+  --gold-ink: #ff9e80;
+  --income: #8db6de;
+  --expense: #f2f1ee;
+  --chart-1: #d9d7d2;
+  --chart-2: #ff8a65;
+  --chart-3: #8db6de;
+  --chart-4: #e0b25c;
+  --chart-5: #8f8c87;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}

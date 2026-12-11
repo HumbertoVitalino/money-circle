@@ -1,0 +1,172 @@
+// The panel (intent 261206, U4; R1, F1, F4, BR5.1 to BR5.8): where the person lands. It is
+// rendered on the server for every request (NFR9.1); the month computation starts before the
+// blocks (NFR1.40), which all read it through the same request memory (NFR1.36) and stream in
+// one by one, each in its own Suspense and BlockErrorBoundary (F4.2, NFR3.32). The route has no
+// loading.tsx on purpose: a route-level fallback would be the whole first part of the response and
+// the header, the month selector and the titles (the LCP element) would only come after the
+// awaits below; without it they go out in the first part, with the skeleton of each block
+// (performance-design.md, NFR1.40; R1 "Carregando": the month selector already answers).
+// The blocks show with their slices (BR5.8): cartões with U5, investimentos with U6 (F8); VR/VA
+// comes with its slice. Without "?mes=",
+// a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
+// Work 261209-usability-quick-wins (FR3, NFR2): the (+) of the quick record, outside the blocks
+// and their Suspense; the form's code loads only when it is tapped.
+import { User } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import {
+  computeMonthFor,
+  currentMonth,
+  shouldShowWelcomeFor,
+} from "@/app/_server/personal-balance-use-cases";
+import { requestMeta } from "@/app/_server/request";
+import { orSessionEnded } from "@/app/_server/session-ended";
+import { getIdentity } from "@/platform/auth/identity";
+import { nextCookieJar } from "@/platform/auth/next-cookies";
+import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
+import { BrandLockup } from "@/ui-kit/AppShell/AppShell";
+import { BlockErrorBoundary } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
+import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
+import { LoadingRows } from "@/ui-kit/States/States";
+import { recordTransactionAction } from "../actions";
+import { createCardAction } from "../cartoes/actions";
+import {
+  panelRecordContextAction,
+  recordOptionsAction,
+  undoTransactionAction,
+} from "../ledger-actions";
+import {
+  BalanceBlock,
+  BenefitsBlock,
+  BLOCK_MESSAGES,
+  BlockSection,
+  CardsBlock,
+  CategoriesBlock,
+  ExpensesBlock,
+  OrganizersBlock,
+  PendingBlock,
+  SavingsBlock,
+} from "./blocks";
+import { PanelMonthNav } from "./PanelClient";
+import { panelMonthOf } from "./panel-month";
+import { PanelQuickAdd } from "./PanelQuickAdd";
+
+export const metadata: Metadata = { title: "Painel · Orçabeto" };
+export const dynamic = "force-dynamic";
+
+export default async function PanelPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mes?: string | string[] }>;
+}) {
+  const identity = await getIdentity(await nextCookieJar());
+  if (!identity) redirect("/entrar");
+
+  const now = new Date();
+  const [{ correlationId }, { mes }] = await Promise.all([requestMeta(), searchParams]);
+  const current = currentMonth(now);
+  const month = panelMonthOf(mes, current);
+
+  // F1 (BR2.1): the welcome, only when she arrives without a month in the address.
+  if (mes === undefined && (await orSessionEnded(shouldShowWelcomeFor(identity)))) {
+    redirect("/boas-vindas");
+  }
+
+  // NFR1.40: the computation starts now; each block awaits the same promise. A failure here is
+  // shown by each block itself.
+  void computeMonthFor(identity, month, { correlationId }).catch(() => undefined);
+
+  const block = { session: identity, month, currentMonth: current, options: { correlationId } };
+  const today = civilDateInSaoPaulo(now);
+
+  return (
+    <>
+      <header className="flex items-center justify-between gap-4 pt-6">
+        <h1 className="sr-only">Painel</h1>
+        <BrandLockup />
+        <Link
+          href="/perfil"
+          aria-label="Perfil"
+          data-testid="profile-link"
+          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <User aria-hidden="true" className="size-5" />
+        </Link>
+      </header>
+      <div className="pt-4">
+        <PanelMonthNav month={month} currentMonth={current} />
+      </div>
+
+      {/* Another month starts the blocks over, error boundaries included (BR5.6). */}
+      <main key={month}>
+        <BlockErrorBoundary message={BLOCK_MESSAGES.balance} block="balance">
+          <Suspense fallback={<PersonBalanceCard data={{ state: "loading" }} />}>
+            <BalanceBlock {...block} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        <BlockErrorBoundary message={BLOCK_MESSAGES.pending} block="pending">
+          <Suspense fallback={null}>
+            <PendingBlock {...block} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        {/* Intent 261206, U5 (NFR1.53): the cards in their own Suspense and boundary. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.cards} block="cards">
+          <Suspense fallback={null}>
+            <CardsBlock session={block.session} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        {/* Intent 261206, U6 (F8, NFR1.62): the boxes in their own Suspense and boundary. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.savings} block="savings">
+          <Suspense fallback={<LoadingRows rows={1} />}>
+            <SavingsBlock session={block.session} options={block.options} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        {/* Intent 261206, U7 (F9, NFR1.70): VR/VA in its own Suspense and boundary. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.benefits} block="benefits">
+          <Suspense fallback={<LoadingRows rows={1} />}>
+            <BenefitsBlock session={block.session} options={block.options} />
+          </Suspense>
+        </BlockErrorBoundary>
+
+        <BlockSection id="panel-organizers" title="Gastos por organizador">
+          <BlockErrorBoundary message={BLOCK_MESSAGES.organizers} block="organizers">
+            <Suspense fallback={<LoadingRows rows={2} />}>
+              <OrganizersBlock {...block} />
+            </Suspense>
+          </BlockErrorBoundary>
+        </BlockSection>
+
+        <BlockSection id="panel-categories" title="Gastos por categoria (minha parte)">
+          <BlockErrorBoundary message={BLOCK_MESSAGES.categories} block="categories">
+            <Suspense fallback={<LoadingRows rows={3} />}>
+              <CategoriesBlock {...block} />
+            </Suspense>
+          </BlockErrorBoundary>
+        </BlockSection>
+
+        <BlockSection id="panel-expenses" title="Gastos do mês">
+          <BlockErrorBoundary message={BLOCK_MESSAGES.expenses} block="expenses">
+            <Suspense fallback={<LoadingRows rows={5} />}>
+              <ExpensesBlock {...block} today={today} />
+            </Suspense>
+          </BlockErrorBoundary>
+        </BlockSection>
+      </main>
+
+      <PanelQuickAdd
+        today={today}
+        contextAction={panelRecordContextAction}
+        recordOptionsAction={recordOptionsAction}
+        recordAction={recordTransactionAction}
+        undoAction={undoTransactionAction}
+        createCardAction={createCardAction}
+      />
+    </>
+  );
+}

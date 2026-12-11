@@ -1,0 +1,33 @@
+[
+  {
+    "uuid": "01a21ada-432a-70bd-879f-b30724f0734f",
+    "slug": "finance-organizer",
+    "dirName": "261127-finance-organizer",
+    "scope": "mvp",
+    "status": "complete",
+    "request": "3fc3d7e3"
+  },
+  {
+    "uuid": "01a248c4-d974-7c6d-afe1-7e668c960844",
+    "slug": "account-income-evolution",
+    "dirName": "261206-account-income-evolution",
+    "scope": "feature",
+    "status": "in-flight",
+    "request": "6e15c529"
+  },
+  {
+    "uuid": "01a2582b-01ff-7cd3-89ce-c52d109fad2c",
+    "slug": "homologation-quick-wins",
+    "dirName": "261209-homologation-quick-wins",
+    "scope": "express",
+    "status": "in-flight"
+  },
+  {
+    "uuid": "01a25d36-2331-71cc-b4c9-9e9ab0dd596f",
+    "slug": "usability-quick-wins",
+    "dirName": "261209-usability-quick-wins",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "9e3f26a3"
+  }
+]

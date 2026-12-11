@@ -1,0 +1,27 @@
+{
+  "stage": "nfr-design",
+  "unit": "u6-income-split",
+  "upstream_ids": ["NFR1.21","NFR1.22","NFR1.23","NFR2.5","NFR7.13","NFR3.26","NFR3.27","NFR3.28","NFR3.29","NFR7.14","NFR7.15","NFR14.7","NFR14.2","NFR5.4","NFR10.14","NFR10.15","NFR9.25","NFR9.26","NFR9.27","NFR9.28"],
+  "coverage": [
+    { "id": "NFR1.21", "status": "OK", "target": "performance-design.md: uma transação com app.month_split e app.split_expense_total por índice" },
+    { "id": "NFR1.22", "status": "OK", "target": "performance-design.md: upsert por participação e mês" },
+    { "id": "NFR1.23", "status": "OK", "target": "performance-design.md: congelamento em duas inserções em lote" },
+    { "id": "NFR2.5", "status": "OK", "target": "performance-design.md: Dividida marcada por padrão, sem toque" },
+    { "id": "NFR7.13", "status": "OK", "target": "security-design.md: app.month_split devolve só o valor de quem escolheu amount" },
+    { "id": "NFR3.26", "status": "OK", "target": "security-design.md: monthly_income lida só pela própria participação" },
+    { "id": "NFR3.27", "status": "OK", "target": "security-design.md: RLS e regras de acesso das quatro tabelas novas" },
+    { "id": "NFR3.28", "status": "OK", "target": "security-design.md: app.month_split SECURITY DEFINER com membro ativo" },
+    { "id": "NFR3.29", "status": "OK", "target": "security-design.md: app.freeze_split_on_exit com chamada válida, repetição e chamada indevida" },
+    { "id": "NFR7.14", "status": "OK", "target": "observability-design.md: só códigos e contagens" },
+    { "id": "NFR7.15", "status": "OK", "target": "security-design.md: inserção de renda exige consentimento; app.withdraw_income_consent" },
+    { "id": "NFR14.7", "status": "OK", "target": "security-design.md: ações novas pelo proxy" },
+    { "id": "NFR14.2", "status": "OK", "target": "security-design.md: conferência de origem do proxy" },
+    { "id": "NFR5.4", "status": "OK", "target": "reliability-design.md: cotas em BigInt e proporções inteiras" },
+    { "id": "NFR10.14", "status": "OK", "target": "scalability-design.md: índices das tabelas novas" },
+    { "id": "NFR10.15", "status": "OK", "target": "scalability-design.md: inserções em lote do congelado" },
+    { "id": "NFR9.25", "status": "OK", "target": "reliability-design.md: sobra centavo a centavo com teste de propriedade" },
+    { "id": "NFR9.26", "status": "OK", "target": "reliability-design.md: repetição sem efeito e sem erro" },
+    { "id": "NFR9.27", "status": "OK", "target": "reliability-design.md: digitado mantido e on conflict do update" },
+    { "id": "NFR9.28", "status": "OK", "target": "reliability-design.md: for update nas rendas do organizador" }
+  ]
+}

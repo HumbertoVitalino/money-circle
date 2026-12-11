@@ -1,0 +1,68 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u5-shared-cards",
+  "upstream_ids": [
+    "NFR1",
+    "NFR2",
+    "NFR3",
+    "NFR4",
+    "NFR5",
+    "NFR6",
+    "NFR7",
+    "NFR8",
+    "NFR9",
+    "NFR10"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1",
+      "status": "OK",
+      "target": "NFR1.47, NFR1.48, NFR1.49, NFR1.50, NFR1.51, NFR1.52, NFR1.53, NFR1.54, NFR1.55, NFR1.56, NFR1.57"
+    },
+    {
+      "id": "NFR2",
+      "status": "OK",
+      "target": "NFR2.29, NFR2.30, NFR2.31, NFR2.32, NFR2.33, NFR2.34, NFR2.35, NFR2.36, NFR2.37, NFR2.38"
+    },
+    {
+      "id": "NFR3",
+      "status": "OK",
+      "target": "NFR3.34, NFR3.35, NFR3.36, NFR3.37, NFR3.38, NFR3.39, NFR3.40, NFR3.41, NFR3.42"
+    },
+    {
+      "id": "NFR4",
+      "status": "OK",
+      "target": "NFR4.5"
+    },
+    {
+      "id": "NFR5",
+      "status": "OK",
+      "target": "NFR5.5"
+    },
+    {
+      "id": "NFR6",
+      "status": "OK",
+      "target": "NFR6.6, NFR6.7"
+    },
+    {
+      "id": "NFR7",
+      "status": "OK",
+      "target": "NFR7.22, NFR7.23, NFR7.24, NFR7.25, NFR7.26"
+    },
+    {
+      "id": "NFR8",
+      "status": "OK",
+      "target": "NFR8.10, NFR8.11"
+    },
+    {
+      "id": "NFR9",
+      "status": "OK",
+      "target": "NFR9.2"
+    },
+    {
+      "id": "NFR10",
+      "status": "OK",
+      "target": "NFR10.10, NFR10.11"
+    }
+  ]
+}

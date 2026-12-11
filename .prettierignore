@@ -1,0 +1,19 @@
+.next/
+out/
+build/
+coverage/
+.lighthouseci/
+node_modules/
+playwright-report/
+test-results/
+package-lock.json
+design-system/
+aidlc/
+.claude/
+.mcp.json
+README.md
+supabase/.temp/
+supabase/migrations/meta/
+next-env.d.ts
+# Verbatim copy of the AsyncAPI block of contract 5.
+src/platform/events/catalog.asyncapi.yaml

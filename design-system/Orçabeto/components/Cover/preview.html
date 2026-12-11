@@ -1,0 +1,30 @@
+<!-- @dsCard height=288 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400&display=swap">
+<style>
+html,body{margin:0;background:var(--background)}
+.c{position:relative;width:960px;height:288px;overflow:hidden;background:var(--background)}
+svg{position:absolute;inset:0}
+.e9{fill:var(--emerald-900)}.e7{fill:var(--emerald-700)}.e1{fill:var(--emerald-100)}.g5{fill:var(--gold-500)}
+.dot{fill:var(--emerald-700)}.rim{fill:none;stroke:var(--gold-500);stroke-width:2}
+.t{position:absolute;left:48px;bottom:48px;max-width:440px}
+.n{margin:0;font:600 96px/.95 var(--font-display);letter-spacing:-.02em;color:var(--foreground)}
+.s{margin:12px 0 0;font:400 14px/20px var(--font-sans);color:var(--muted-foreground)}
+</style>
+<div class="c">
+<svg viewBox="0 0 960 288" width="960" height="288">
+<!-- blocks: emerald-900 192×288 slab, emerald-700 168×144, emerald-100 168×144, gold-500 disc r=48 (radius-full); all from x=600, sides on space-12/space-8 multiples
+     arrangement: one tall slab bleeding top and bottom with two stacked satellites to its right, flush edge to edge
+     pattern: literal motif row (coin) - "a moeda com um ç" is the brand's mark, so coins: a gold disc with a rim straddling the seam, and a 3×2 field of emerald-700 discs at space-12 pitch on the tint block
+     steps: space-12 (48) pitch, space-8 (32) disc diameter, radius-lg (16) on the satellites' outer corners, radius-full on every disc -->
+<rect class="e9" x="600" y="0" width="192" height="288"/>
+<rect class="e7" x="792" y="0" width="168" height="144"/>
+<rect class="e1" x="792" y="144" width="168" height="144"/>
+<g>
+<circle class="dot" cx="832" cy="192" r="16"/><circle class="dot" cx="880" cy="192" r="16"/><circle class="dot" cx="928" cy="192" r="16"/>
+<circle class="dot" cx="832" cy="240" r="16"/><circle class="dot" cx="880" cy="240" r="16"/><circle class="dot" cx="928" cy="240" r="16"/>
+</g>
+<circle class="g5" cx="696" cy="144" r="48"/>
+<circle class="rim" cx="696" cy="144" r="60"/>
+</svg>
+<div class="t"><h1 class="n">Orçabeto</h1><p class="s">Seu dinheiro, em ordem. Sozinho ou junto.</p></div>
+</div>

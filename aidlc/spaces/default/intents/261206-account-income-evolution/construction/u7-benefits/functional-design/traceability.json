@@ -1,0 +1,137 @@
+{
+  "stage": "functional-design",
+  "unit": "u7-benefits",
+  "upstream_ids": [
+    "AC6.1.1",
+    "AC6.1.2",
+    "AC6.1.3",
+    "AC6.1.4",
+    "AC6.2.1",
+    "AC6.2.2",
+    "AC6.2.3",
+    "AC6.3.1",
+    "AC6.3.2",
+    "AC6.3.3",
+    "AC7.1.1",
+    "AC7.1.2",
+    "AC7.1.3",
+    "AC7.1.4",
+    "AC7.2.1",
+    "AC7.2.2",
+    "AC7.2.3"
+  ],
+  "coverage": [
+    {
+      "id": "AC6.1.1",
+      "status": "OK",
+      "target": "BR1.2, BR1.3"
+    },
+    {
+      "id": "AC6.1.2",
+      "status": "OK",
+      "target": "BR1.2, BR1.4"
+    },
+    {
+      "id": "AC6.1.3",
+      "status": "OK",
+      "target": "BR1.7"
+    },
+    {
+      "id": "AC6.1.4",
+      "status": "OK",
+      "target": "BR1.8"
+    },
+    {
+      "id": "AC6.2.1",
+      "status": "OK",
+      "target": "BR2.1, BR2.3, BR2.5"
+    },
+    {
+      "id": "AC6.2.2",
+      "status": "OK",
+      "target": "BR2.2, BR2.3"
+    },
+    {
+      "id": "AC6.2.3",
+      "status": "OK",
+      "target": "BR2.1, BR2.3"
+    },
+    {
+      "id": "AC6.3.1",
+      "status": "OK",
+      "target": "BR3.1"
+    },
+    {
+      "id": "AC6.3.2",
+      "status": "OK",
+      "target": "BR3.2"
+    },
+    {
+      "id": "AC6.3.3",
+      "status": "OK",
+      "target": "BR3.3"
+    },
+    {
+      "id": "AC7.1.1",
+      "status": "OK",
+      "target": "BR4.1"
+    },
+    {
+      "id": "AC7.1.2",
+      "status": "OK",
+      "target": "BR4.1"
+    },
+    {
+      "id": "AC7.1.3",
+      "status": "N/A",
+      "target": "u4-personal-balance"
+    },
+    {
+      "id": "AC7.1.4",
+      "status": "OK",
+      "target": "BR4.2"
+    },
+    {
+      "id": "AC7.2.1",
+      "status": "OK",
+      "target": "BR4.3"
+    },
+    {
+      "id": "AC7.2.2",
+      "status": "N/A",
+      "target": "u5-shared-cards"
+    },
+    {
+      "id": "AC7.2.3",
+      "status": "OK",
+      "target": "BR4.3"
+    }
+  ],
+  "reverse": [
+    {
+      "id": "BR1.1",
+      "status": "N/A",
+      "target": "Q1: um benefício ativo de cada tipo"
+    },
+    {
+      "id": "BR1.5",
+      "status": "N/A",
+      "target": "Q4: correção de recarga"
+    },
+    {
+      "id": "BR1.6",
+      "status": "N/A",
+      "target": "Q5: arquivar e restaurar"
+    },
+    {
+      "id": "BR2.4",
+      "status": "N/A",
+      "target": "Q6: recorrentes, parcelados e edição"
+    },
+    {
+      "id": "BR2.6",
+      "status": "N/A",
+      "target": "FR7.5: recálculo do saldo"
+    }
+  ]
+}

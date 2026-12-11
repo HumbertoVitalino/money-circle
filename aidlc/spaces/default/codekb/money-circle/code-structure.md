@@ -1,0 +1,140 @@
+# Estrutura do código
+
+## Árvore principal
+
+```text
+./
+├── src/
+│   ├── proxy.ts                 # proxy do Next.js 16: correlação, origem, sessão, aceite
+│   ├── platform/                # infraestrutura transversal
+│   │   ├── db/                  # schema.ts, client.ts, person-transaction.ts, server-call.ts, errors.ts
+│   │   ├── events/              # bus.ts, events.v1.ts, registry.ts, catalog.asyncapi.yaml
+│   │   ├── auth/                # identity.ts, cookies.ts, supabase-server.ts, next-cookies.ts
+│   │   ├── http/                # origin.ts, security-headers.ts
+│   │   ├── rate-limit/          # limiter.ts, keys.ts
+│   │   └── log/                 # logger.ts, observe.ts
+│   ├── shared-kernel/           # money.ts, month-ref.ts, result.ts, format-brl.ts, amount-input.ts, contracts/result.v1.ts
+│   ├── account/                 # domain/, application/, infrastructure/, contracts/, legal/
+│   ├── organizers/              # domain/, application/, infrastructure/, contracts/
+│   ├── categories/              # domain/, application/, infrastructure/, contracts/
+│   ├── ledger/                  # domain/ (inclui ownership*.ts), application/, infrastructure/, contracts/ (ledger-port.v2.ts)
+│   ├── cards/                   # 261206 U5: cartões, compartilhamento, fatura, pagamento e repasse (domain/, application/, infrastructure/, contracts/)
+│   ├── income-split/            # domain/, application/, infrastructure/
+│   ├── monthly-overview/        # domain/ (month-window.ts), application/, contracts/ (v1 sem uso, v2)
+│   ├── personal-income/         # 261206 U1/U2: fontes de renda da pessoa (domain/, application/, infrastructure/, contracts/)
+│   ├── personal-balance/        # 261206 U4: patrimônio inicial e saldo da pessoa (domain/, application/, infrastructure/, contracts/)
+│   ├── app/                     # App Router (layout.tsx com fontes, viewport e tema; globals.css)
+│   │   ├── _server/             # composição por requisição (casos de uso sobre a transação)
+│   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, cartoes, cartoes/[cardId]/fatura, lancamentos/[id], perfil/* (com rendimentos; perfil/cartoes redireciona para /cartoes)
+│   │   ├── boas-vindas/         # 261206 U4: boas-vindas antes do painel (fora do grupo (app))
+│   │   ├── (auth)/              # entrar, criar-conta, recuperar-senha
+│   │   ├── auth/                # confirmar, google, recuperar, sair (route handlers)
+│   │   ├── convite/, antes-de-comecar/, nova-senha/
+│   │   ├── api/saude/           # saúde geral, configuração e email
+│   │   └── termos-de-uso/, politica-de-privacidade/
+│   ├── ui-kit/                  # componentes, tokens.css, contracts/extension-points.v1.ts, registrations/u1..u7.ts
+│   ├── components/ui/, lib/     # gerados pelo shadcn/ui
+│   └── testing/                 # dublês em memória e harnesses (só testes)
+├── supabase/
+│   ├── migrations/              # *_uN_*.sql (geradas) + *_uN_*_security.sql (à mão) + meta/
+│   ├── config.jsonc             # stack local (Postgres 17, Auth, mail catcher)
+│   └── templates/               # emails de confirmação e recuperação
+├── tests/                       # integração (Vitest, Supabase local): u1..u7, u1-income..u4-balance, u5-cards e support/
+├── e2e/                         # Playwright: u1..u7, u1-income..u4-balance, u5-cards, quick-wins, support/ e homologacao/
+├── scripts/                     # local-env, verify, auth config, backup, ops:redelete, seed-demo
+├── docs/operacao/               # ambientes, backup, liberação, observabilidade, segredos, volta atrás
+├── design-system/Orçabeto/      # protótipo do design system (tokens, previews)
+└── .github/                     # ci.yml, deliver.yml, auth-config.yml, modelo de PR
+```
+
+## Organização por módulo de domínio
+
+Cada módulo segue o mesmo esqueleto (organização por funcionalidade, não por camada global):
+
+| Pasta | Classificação | Papel |
+| --- | --- | --- |
+| `domain/` | Service/UseCase puro e Model | Regras como funções puras que devolvem `Result`; sem I/O. |
+| `application/` | Service/UseCase | Casos de uso que recebem dependências injetadas (repositórios, portas, `now`, `publish`) e rodam dentro de uma transação da pessoa. Inclui as reações a eventos (`on-*.ts`) e a implementação da porta do módulo (`*-port.ts`). |
+| `infrastructure/` | Repository/DAO | Repositórios Drizzle criados sobre `PersonTx` (`createXRepository(tx)`), SQL cru quando os privilégios por coluna exigem listar só as colunas permitidas, e chamadas às funções restritas. |
+| `contracts/` | Model (contrato) | Interfaces `*PortV1` versionadas, consumidas pelos outros módulos. |
+
+Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontados em 2026-12-09 no commit `03d7278` (não recontados no commit `5a798c4`; entre os dois, 134 arquivos de `src/` mudaram, com o módulo `src/cards/` novo):
+
+| Módulo | Linhas | Arquivos de teste |
+| --- | --- | --- |
+| `src/app` | 14.002 | 36 |
+| `src/ui-kit` | 6.272 | 25 |
+| `src/ledger` | 3.959 | 16 |
+| `src/testing` | 3.412 | 0 (é suporte) |
+| `src/platform` | 2.592 | 12 |
+| `src/personal-balance` | 1.620 | 11 |
+| `src/organizers` | 1.606 | 8 |
+| `src/account` | 1.446 | 19 |
+| `src/personal-income` | 1.272 | 6 |
+| `src/income-split` | 1.188 | 7 |
+| `src/monthly-overview` | 676 | 8 |
+| `src/categories` | 637 | 5 |
+| `src/shared-kernel` | 487 | 7 |
+
+## Classificação dos arquivos
+
+| Categoria | Onde |
+| --- | --- |
+| Model/Entity | `src/platform/db/schema.ts` (todas as tabelas do schema `app`), tipos de registro nos repositórios, `src/*/contracts/*.v1.ts`, `src/platform/events/events.v1.ts` |
+| Controller/Handler | `src/app/**/actions.ts` e `*-actions.ts` (Server Actions finas), `src/app/**/*-handlers.ts` (validação zod, origem, `observe`, mapeamento de `Result`), `src/app/**/route.ts` |
+| Service/UseCase | `src/*/application/*.ts`, `src/*/domain/*.ts`, `src/app/_server/*-use-cases.ts` (composição) |
+| Repository/DAO | `src/*/infrastructure/*-repository.ts`, `src/ledger/infrastructure/ledger-cleanup.ts`, `src/income-split/infrastructure/split-repository.ts` |
+| Utility/Helper | `src/shared-kernel/*`, `src/app/(app)/messages.ts` (textos pt-BR), `src/ui-kit/TransactionRow/group-by-day.ts`, `src/ui-kit/BalanceCard/balance-text.ts` |
+| Configuration | arquivos da raiz, `supabase/config.jsonc`, `src/platform/http/security-headers.ts`, `src/ui-kit/extension-registry.ts` |
+| Middleware | `src/proxy.ts`, `src/platform/log/observe.ts`, `src/platform/http/origin.ts`, `src/platform/rate-limit/` |
+| Test | `src/**/*.test.ts(x)`, `tests/integration/**`, `e2e/**`, `scripts/*.test.mjs`, `src/testing/**`, `src/platform/db/testing/fake-postgres.ts` |
+| Migration | `supabase/migrations/*.sql` e `meta/*.json` |
+| Static/Asset | `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/account/legal/**/*.md`, `supabase/templates/*.html`, `design-system/**` |
+
+## Padrões de código recorrentes
+
+- **`Result<T>`** (contrato 7) em todo o domínio: `ok(value)` ou `fail(code, reason, fields?)`, com `reason` como chave estável e sem dado pessoal. Exceções ficam para defeitos (dependência faltando, resposta inesperada do banco).
+- **Injeção de dependências por objeto** (`deps`), inclusive `now` e `newId`, o que permite testes de unidade sobre os dublês em memória.
+- **Composição por requisição** em `src/app/_server`: `servicesFor(tx, personId)` cria repositórios e portas sobre a mesma transação; `splitDepsFor` acrescenta os do IncomeSplit.
+- **Server Action fina → handler testável**: a ação só junta `requestMeta`, cookies e identidade; o handler faz o resto e é testado sem Next.js.
+- **Observabilidade padronizada**: `observe(route, …)` registra uma linha de log sem dados pessoais e a métrica `private.record_metric` depois da resposta; `reportCount` para contagens (meses garantidos, meses congelados).
+- **Pontos de extensão por unidade**: abas (`OrganizerTabV1` com `visibleWhen`), itens do Perfil (`ProfileItemV1`), seções do formulário (`TransactionFormSectionV1`) e marcas (`TransactionMarkV1`) em `src/ui-kit/registrations/uN.ts`, agregados em `extension-registry.ts`.
+- **Rastreabilidade em comentário**: cabeçalho de cada arquivo cita a unidade e as regras (BR, FR, NFR, ADR) que implementa.
+- **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
+- **Telas do App Router** (verificado em 2026-12-09 nas pastas da intenção 261209-usability-quick-wins): `page.tsx` assíncrono no servidor (`getIdentity`, `redirect("/entrar")`, `force-dynamic`, `orSessionEnded`), um `*Screen.tsx` cliente que recebe as Server Actions por props (o que deixa o componente testável com dublês) e `error.tsx` com "Tentar de novo" e só o `digest`. O Painel divide a página em blocos assíncronos, cada um no seu `Suspense` e `BlockErrorBoundary`; a fatura e o Painel não têm `loading.tsx` de propósito (primeira parte da resposta, NFR1.40 e NFR1.52).
+
+## Arquivos centrais para a intenção 261209-usability-quick-wins
+
+| Assunto | Arquivos |
+| --- | --- |
+| Confirmação do registro e fatura (pedido 1) | `src/ui-kit/QuickAdd/QuickAdd.tsx` (`invoicePreview`, `previewOf`, `onRecorded`), `src/app/(app)/inicio/HomeScreen.tsx` (`onRecorded`, toast, `undoButton`), `src/ui-kit/Toast/Toast.tsx` (uma ação), `src/app/(app)/messages.ts` (`APP_MESSAGES.recorded`; precedente `MONTH_INCOME_TOASTS.oneOffAddedIn`), `src/app/_server/use-cases.ts` (`toItems`, `recordTransactionFor`), `src/ledger/application/record-transaction.ts` (primeira parcela), `src/ui-kit/CardList/CardList.tsx` (`invoiceHref`), `src/cards/domain/invoice-month.ts` |
+| Fatura aberta e comprometido à frente (pedido 1) | `src/ui-kit/CardList/CardList.tsx` (`currentInvoice`), `src/ui-kit/InvoiceSummary/InvoiceSummary.tsx`, `src/app/(app)/painel/blocks.tsx` (`CardsBlock`), `src/app/(app)/cartoes/CardsScreen.tsx`, `src/app/(app)/cartoes/[cardId]/fatura/page.tsx` e `InvoiceMonthNav.tsx`, `src/cards/contracts/cards-port.v1.ts` (`CardV1.currentInvoice`), `src/cards/application/cards-port.ts` (`toCardV1`), `src/cards/infrastructure/card-repository.ts`; no banco, `app.my_cards()` e `app.card_invoice` (`supabase/migrations/20261209091739_u5_shared_cards.sql`) |
+| Meses futuros no Painel (pedido 1) | `src/app/(app)/painel/panel-month.ts` (`panelMonthOf`, `panelHref`), `src/app/(app)/painel/PanelClient.tsx` (`PanelMonthNav`), `src/ui-kit/MonthNav/MonthNav.tsx` (`lastMonth`), `src/app/_server/use-cases.ts` (`futureLimit`), `src/personal-balance/application/month-computation.ts` (`checkPanelMonth`, fora do conjunto varrido) |
+| "+" no Painel (pedido 3) | `src/app/(app)/painel/page.tsx`, `src/app/(app)/inicio/HomeScreen.tsx` (`loadQuickAdd`, `fab-add`, props do `QuickAdd`), `src/app/(app)/inicio/page.tsx`, `src/app/_server/use-cases.ts` (`loadHomeFor`, `HomeData`), `src/app/_server/ledger-use-cases.ts` (`RecordOptions`), `src/app/(app)/actions.ts` (`recordTransactionAction` e revalidações), `src/app/(app)/painel/first-part.test.ts` |
+| Navegação inferior (pedido 4) | `src/app/(app)/layout.tsx`, `src/ui-kit/AppShell/AppShell.tsx`, `src/app/(app)/PanelLink.tsx` e seus usuários (Início, "Gastos do mês", Pendências, Resumo), `src/app/(app)/cartoes/CardsScreen.tsx`, `src/app/(app)/perfil/page.tsx`, `src/ui-kit/registrations/u1.ts` (aba "Lançamentos" em `/inicio`) e `u4.ts` (item "Cartões"); camadas fixas: `HomeScreen.tsx` (`fab-add`), `Toast.tsx`, `painel/gastos/MonthExpensesScreen.tsx` (rodapé `sticky`), `QuickAdd.tsx` |
+| Boas-vindas (pedido 5) | `src/app/boas-vindas/WelcomeScreen.tsx` (`WELCOME_TITLE` e texto), `src/app/boas-vindas/page.tsx`, `src/app/_server/personal-balance-use-cases.ts` (`shouldShowWelcomeFor`), `e2e/u4-balance/welcome.spec.ts` |
+| Motivo do "Registrar" desativado (pedido 6) | `src/ui-kit/QuickAdd/QuickAdd.tsx` (`canRecord`, `hint`, `amount-hint`), `src/app/(app)/messages.ts` (`RECORD_MESSAGES["category.invalid"]`) |
+| Cartão à vista no registro (pedido 7) | `src/ui-kit/QuickAdd/sections.tsx` (`InstallmentsSection`, `record-card`), `src/ui-kit/QuickAdd/QuickAdd.tsx` (`moreOpen`, `cardId`), `src/ui-kit/QuickAdd/form-context.ts`, `src/ui-kit/registrations/u4.ts` (seções), `e2e/homologacao/entrega.spec.ts`, `e2e/u5-cards/purchase.spec.ts` |
+| "R$ 0,00" no Painel (pedido 9) | `src/app/(app)/painel/ExpenseLines.tsx`, `src/ui-kit/TransactionRow/TransactionRow.tsx` (`expenseMarkText`, `counts`), `src/personal-balance/domain/expense-lines.ts`, `src/personal-balance/contracts/personal-balance-port.v1.ts` (`MonthExpenseLineV1`) |
+
+## Arquivos centrais para a intenção 261209-homologation-quick-wins (histórico)
+
+| Assunto | Arquivos |
+| --- | --- |
+| Paleta e temas | `src/ui-kit/tokens.css` (valores claro, escuro do aparelho e `.dark`), `src/app/globals.css` (`@theme inline`, variante `dark`), `src/app/layout.tsx` (`themeColor`, fontes Fraunces e Inter), `src/account/domain/theme.ts` (cookie `theme`), exceções cruas em `src/ui-kit/AppShell/AppShell.tsx` (marca), `src/ui-kit/Button/Button.tsx` (variante `gold`), `src/ui-kit/PersonBalanceCard/PersonBalanceCard.tsx` (`text-gold-ink`); fora do conjunto varrido: `src/organizers/infrastructure/invitation-mailer.ts`, `supabase/templates/*.html`, `design-system/Orçabeto/` |
+| Folhas e diálogos com campos | `src/ui-kit/QuickAdd/QuickAdd.tsx`, `src/ui-kit/IncomeSourceForm/IncomeSourceForm.tsx`, `src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.tsx`, `src/ui-kit/StartingWealthForm/StartingWealthForm.tsx`, `src/ui-kit/MonthIncomeDialog/MonthIncomeDialog.tsx`, `src/ui-kit/CardDialog/CardDialog.tsx`, `src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.tsx`, `src/ui-kit/ConfirmDialog/ConfirmDialog.tsx` (com `DeleteAccountDialog`), `src/app/(app)/membros/InviteDialog.tsx`, `src/app/(app)/perfil/categorias/CategoryDialog.tsx`; o `viewport` em `src/app/layout.tsx` |
+| Limites de mês | `src/monthly-overview/domain/month-window.ts` (`resolveMonth`, `nextMonth`), `src/ui-kit/MonthNav/MonthNav.tsx`, `src/app/(app)/painel/panel-month.ts`, `src/personal-balance/application/month-computation.ts` (`checkPanelMonth`), `src/personal-balance/domain/starting-wealth.ts` (`checkBalanceMonth`), `src/app/_server/personal-income-use-cases.ts` (`entriesMonthOf`), `src/income-split/application/read-split.ts` (`income.futureMonth`), telas `inicio/HomeScreen.tsx`, `resumo/SummaryScreen.tsx`, `divisao/SplitScreen.tsx`, `painel/PanelClient.tsx`, `perfil/rendimentos/IncomeSourcesScreen.tsx`; datas: `src/ledger/domain/transaction-rules.ts` (`validateOccurredOn`, `DATE_WINDOW_MONTHS`) e `maxDate` em `QuickAdd.tsx` e `lancamentos/[id]/EditScreen.tsx`; limite novo possível: `LedgerPortV2.getTransactionMonthRange` (`src/ledger/application/ledger-port.ts`, `buildMonthRangeQuery` em `transaction-repository.ts`) |
+| Entrada da compra parcelada | `src/ui-kit/QuickAdd/QuickAdd.tsx` e `sections.tsx` (`InstallmentsSection`), `src/ui-kit/AmountField/AmountField.tsx`, `src/shared-kernel/amount-input.ts`, `src/ledger/domain/installment-rules.ts`, `src/shared-kernel/money.ts` (`splitCents`), `src/ledger/application/record-transaction.ts` (`recordPurchase`), `src/ledger/application/edit-transaction.ts` (`editPurchase`), `src/app/(app)/lancamentos/[id]/EditScreen.tsx`, `src/app/(app)/inicio/HomeScreen.tsx` (`previewOf`); no banco, `app.write_installments` |
+
+## Arquivos centrais para a intenção 261206-account-income-evolution (histórico)
+
+| Assunto | Arquivos |
+| --- | --- |
+| Renda e divisão | `src/income-split/**`, `src/app/_server/income-split-*.ts`, `src/app/(app)/split-*.ts`, `src/app/(app)/divisao/**`, `src/ui-kit/IncomeDialog/`, `src/ui-kit/SplitPanel/`, `src/ui-kit/PendingIncomeBanner/`, `supabase/migrations/20261203200843_u6_income_split.sql`, `supabase/migrations/20261203200900_u6_income_split_security.sql` |
+| Marca de divisão | `src/ledger/domain/transaction-rules.ts` (`resolveSplitMode`), `src/ledger/application/change-split-mode.ts`, `src/ui-kit/SplitMode/SplitModeSection.tsx`, `src/ui-kit/registrations/u6.ts` |
+| Cartões e parcelas | `src/account/domain/card.ts`, `src/account/application/manage-cards.ts`, `src/account/infrastructure/card-repository.ts`, `src/ledger/domain/installment-rules.ts`, `src/ledger/infrastructure/installment-purchase-repository.ts`, `src/app/(app)/perfil/cartoes/**`, `src/ui-kit/CardDialog/`, `supabase/migrations/20261203025700_u4_ledger_security.sql` (nota de 2026-12-09: desde a U5 de 261206 os cartões estão em `src/cards/` e a tela em `src/app/(app)/cartoes/`) |
+| Recorrentes | `src/ledger/domain/recurring-rules.ts`, `src/ledger/application/manage-recurring.ts`, `src/ledger/infrastructure/recurring-series-repository.ts`, `src/app/(app)/perfil/recorrentes/**` |
+| Organizadores e vínculos | `src/organizers/**`, `supabase/migrations/20261129205800_u3_organizers_security.sql` |
+| Início, abas e seletor | `src/app/(app)/inicio/**`, `src/app/_server/overview-use-cases.ts`, `src/app/_server/use-cases.ts`, `src/ui-kit/OrganizerTabs/`, `src/ui-kit/OrganizerSwitcher/`, `src/app/(app)/SwitchArea.tsx`, `src/ui-kit/BalanceCard/` |
+| Perfil | `src/app/(app)/perfil/page.tsx`, `src/ui-kit/registrations/*.ts` (`ProfileItemV1`) |
+| RLS e funções | `supabase/migrations/*_security.sql` |

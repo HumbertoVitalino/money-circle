@@ -1,0 +1,17 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u6-savings",
+  "upstream_ids": ["NFR1", "NFR2", "NFR3", "NFR4", "NFR5", "NFR6", "NFR7", "NFR8", "NFR9", "NFR10"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.58, NFR1.59, NFR1.60, NFR1.61, NFR1.62, NFR1.63, NFR1.64" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.39, NFR2.40, NFR2.41, NFR2.42, NFR2.43" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.43, NFR3.44, NFR3.45, NFR3.46, NFR3.47, NFR3.48, NFR3.49" },
+    { "id": "NFR4", "status": "OK", "target": "NFR4.6" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.6" },
+    { "id": "NFR6", "status": "OK", "target": "NFR6.8" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.27, NFR7.28, NFR7.29" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.12" },
+    { "id": "NFR9", "status": "OK", "target": "NFR9.3" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.12, NFR10.13" }
+  ]
+}

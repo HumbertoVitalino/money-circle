@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Crie uma nova senha</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 24px;
+      background: #f5f4f2;
+      color: #1c1c1e;
+      font-family:
+        Inter,
+        Segoe UI,
+        Arial,
+        sans-serif;
+    "
+  >
+    <h1 style="font-family: Georgia, serif; font-size: 24px; font-weight: 600; margin: 0 0 16px">
+      Crie uma nova senha
+    </h1>
+    <p style="font-size: 15px; line-height: 22px; margin: 0 0 24px">
+      Recebemos um pedido para criar uma nova senha no Orçabeto. Toque no botão abaixo e, na página
+      que abrir, toque em "Continuar". O link vale por 1 hora e só pode ser usado uma vez.
+    </p>
+    <p style="margin: 0 0 24px">
+      <a
+        href="{{ .SiteURL }}/auth/recuperar?token_hash={{ .TokenHash }}"
+        style="
+          display: inline-block;
+          background: #c2492a;
+          color: #ffffff;
+          text-decoration: none;
+          padding: 12px 20px;
+          border-radius: 10px;
+          font-weight: 600;
+        "
+        >Criar nova senha</a
+      >
+    </p>
+    <p style="font-size: 12px; line-height: 16px; color: #5f5e5b; margin: 0">
+      Se você não pediu uma nova senha, ignore este email: sua senha continua a mesma.
+    </p>
+  </body>
+</html>

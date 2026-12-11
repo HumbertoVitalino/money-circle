@@ -27,3 +27,17 @@ aidlc/diagnostics/
 .aidlc/base-source-listing.tsv
 .claude/settings.local.json
 # END AI-DLC:gitignore
+
+# Node
+node_modules/
+.next/
+.env*.local
+coverage/
+# Lighthouse of the panel in `npm run verify` (scripts/lighthouse-dashboard.mjs)
+.lighthouseci/
+
+# graphify knowledge graph (generated)
+graphify-out/
+
+.vercel
+.env*

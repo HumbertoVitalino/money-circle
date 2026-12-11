@@ -1,0 +1,148 @@
+asyncapi: 3.0.0
+info:
+  title: Organizador Financeiro — eventos de domínio
+  version: 1.0.0
+  description: >
+    Eventos publicados e assinados no mesmo processo, dentro da transação da ação que
+    os publica. A falha de qualquer assinante desfaz a transação inteira. Owner de cada
+    canal: o componente publicador.
+defaultContentType: application/json
+channels:
+  AccountActivated:
+    address: account.activated.v1
+    messages:
+      AccountActivated:
+        $ref: '#/components/messages/AccountActivated'
+    x-publisher: Account (U1)
+    x-subscribers:
+      - Organizers (U1): cria o espaço pessoal "Pessoal", uma única vez (FR1.6)
+  OrganizerCreated:
+    address: organizers.organizer-created.v1
+    messages:
+      OrganizerCreated:
+        $ref: '#/components/messages/OrganizerCreated'
+    x-publisher: Organizers (U1 para o espaço pessoal, U3 para os compartilhados)
+    x-subscribers:
+      - Categories (U1): cria a lista padrão de despesa (FR3.1; só gastos desde a intenção 261206)
+  AccountDeleted:
+    address: account.deleted.v1
+    messages:
+      AccountDeleted:
+        $ref: '#/components/messages/AccountDeleted'
+    x-publisher: Account (U7)
+    x-subscribers:
+      - >
+        Organizers (U3): para cada participação da pessoa, nesta ordem:
+        (1) se for a única participante ativa (o espaço pessoal ou um compartilhado
+        sem outros membros), apaga o organizador e publica OrganizerDeleted;
+        (2) senão, se for dona, a posse passa ao membro ativo mais antigo;
+        (3) em seguida a participação vira ex-membro e publica MembershipEnded;
+        (4) apaga os convites pendentes para o email da pessoa;
+        (5) por fim apaga as linhas de app.membership_exit da pessoa
+        (intenção 261206, U4; contrato 15).
+      - >
+        Cards (U5): encerra os compartilhamentos em que a pessoa é convidada, esvazia a pessoa
+        dos repasses e apaga os cartões dela com os compartilhamentos, pagamentos e repasses
+        (app.cards_on_account_deleted; intenção 261206, NFR2.35), logo depois de Organizers;
+        substitui 'Ledger (U4): apaga os cartões da pessoa'
+      - >
+        PersonalIncome (U1): apaga as fontes de rendimento da pessoa e os seus valores
+        (intenção 261206, BR5.4), sempre depois de Organizers, para que cada MembershipEnded
+        congele a Divisão enquanto as fontes ainda existem (ADR-018)
+      - >
+        PersonalBalance (U4): apaga o patrimônio informado da pessoa (intenção 261206, BR8.4,
+        contrato 15), depois de Organizers e de PersonalIncome, na ordem do ADR-018
+      - >
+        Savings (U6): apaga os movimentos e depois as caixinhas da pessoa
+        (app.delete_my_savings_on_account_deletion; intenção 261206, BR3.3, NFR2.42), logo
+        depois de PersonalBalance, sem marcar o saldo de ninguém (NFR3.47)
+      - >
+        Benefits (U7): apaga as recargas e depois os benefícios VR e VA da pessoa
+        (app.delete_my_benefits_on_account_deletion; intenção 261206, BR4.3, NFR2.49), logo
+        depois de Savings; os gastos e as séries pagos com eles perdem o vínculo pelo próprio
+        banco (referência "vazio ao apagar"), sem escrita de Benefits no Ledger
+  MembershipEnded:
+    address: organizers.membership-ended.v1
+    messages:
+      MembershipEnded:
+        $ref: '#/components/messages/MembershipEnded'
+    x-publisher: Organizers (U3), ao sair, ser removido ou na reação a AccountDeleted
+    x-subscribers:
+      - 'IncomeSplit (U6): congela os meses fechados prontos com a renda do perfil e então apaga o consentimento e a preferência de visibilidade da participação'
+      - 'Ledger (U3): depois do IncomeSplit, recusa os gastos, séries e compras que esperam a confirmação da participação que saiu (intenção 261206, BR6.1)'
+      - 'Cards (U5): depois do Ledger, encerra o compartilhamento ativo (no-shared-organizer) e cancela o convite pendente quando dono e convidada deixam de dividir um organizador ativo (app.cards_on_membership_ended; intenção 261206, BR2.6, NFR2.35)'
+  OrganizerDeleted:
+    address: organizers.organizer-deleted.v1
+    messages:
+      OrganizerDeleted:
+        $ref: '#/components/messages/OrganizerDeleted'
+    x-publisher: Organizers (U3), ao apagar um organizador ou na reação a AccountDeleted
+    # Order inside the transaction (U3): publish OrganizerDeleted first, while the caller is still
+    # the active owner (or the only active participant), and only then delete the invitations,
+    # the memberships and the organizer. Categories (U2) requires that order.
+    x-order: publica antes de apagar convites, participações e o organizador, com a dona ainda ativa
+    x-subscribers:
+      - 'Categories (U2): apaga as categorias do organizador'
+      - 'Ledger (U4): apaga lançamentos, séries recorrentes e compras parceladas do organizador'
+      - 'IncomeSplit (U6): apaga consentimentos, preferências e meses congelados do organizador'
+operations:
+  publishAccountActivated: { action: send, channel: { $ref: '#/channels/AccountActivated' } }
+  publishOrganizerCreated: { action: send, channel: { $ref: '#/channels/OrganizerCreated' } }
+  publishAccountDeleted: { action: send, channel: { $ref: '#/channels/AccountDeleted' } }
+  publishMembershipEnded: { action: send, channel: { $ref: '#/channels/MembershipEnded' } }
+  publishOrganizerDeleted: { action: send, channel: { $ref: '#/channels/OrganizerDeleted' } }
+components:
+  schemas:
+    Envelope:
+      type: object
+      required: [eventId, type, version, occurredAt]
+      properties:
+        eventId: { type: string, format: uuid }
+        type: { type: string }
+        version: { type: integer, const: 1 }
+        occurredAt: { type: string, format: date-time }
+  messages:
+    AccountActivated:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [personId]
+            properties:
+              personId: { type: string, format: uuid }
+    OrganizerCreated:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [organizerId, kind]
+            properties:
+              organizerId: { type: string, format: uuid }
+              kind: { type: string, enum: [personal, shared] }
+    AccountDeleted:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [personId]
+            properties:
+              personId: { type: string, format: uuid }
+    MembershipEnded:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [organizerId, membershipId, reason]
+            properties:
+              organizerId: { type: string, format: uuid }
+              membershipId: { type: string, format: uuid }
+              reason: { type: string, enum: [left, removed, account-deleted] }
+    OrganizerDeleted:
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [organizerId, reason]
+            properties:
+              organizerId: { type: string, format: uuid }
+              reason: { type: string, enum: [deleted-by-owner, account-deleted] }
