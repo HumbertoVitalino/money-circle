@@ -84,4 +84,5 @@ npx supabase db push --remote='postgresql://postgres.<ref>:<senha-do-dono>@<host
 
 1. Continue em `liberacao.md`, "Logo depois do merge" e "Apontar o domínio".
 2. Atualize `ambientes.md`, seção 8, com o estado da produção.
-3. Passe o DMARC para `p=quarantine` depois que um email real de produção mostrar DKIM e DMARC aprovados (`ambientes.md`, seção 8).
+3. Com a produção no domínio, crie o monitor de disponibilidade e rode o fluxo `indicators.yml` à mão uma vez (`observabilidade.md`, "Alertas de produção").
+4. Passe o DMARC para `p=quarantine` depois que um email real de produção mostrar DKIM e DMARC aprovados (`ambientes.md`, seção 8).

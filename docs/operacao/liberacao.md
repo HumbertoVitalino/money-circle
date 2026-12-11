@@ -67,3 +67,5 @@ Na primeira publicação de produção, estas conferências são feitas em `orca
 - [ ] O `deliver.yml` foi rodado à mão (`workflow_dispatch`) em `main`, sem pular a conferência, e o `entrega-producao` ficou verde sobre `orcabeto.com.br`.
 - [ ] Um login e um cadastro em `https://orcabeto.com.br` funcionaram, e o link do email de confirmação aponta para o domínio.
 - [ ] `ambientes.md`, seção 8, diz que a produção está no ar no domínio.
+- [ ] O monitor de disponibilidade de `https://orcabeto.com.br/api/saude` foi criado, e o email de teste dele chegou (`observabilidade.md`, "Alertas de produção").
+- [ ] O fluxo `indicators.yml` rodado à mão em `main` terminou verde.
