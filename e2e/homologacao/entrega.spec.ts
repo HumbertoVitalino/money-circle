@@ -33,6 +33,17 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Investimentos" })).toBeVisible();
   await expect(page.getByTestId("savings-box-Reserva (referência)")).toBeVisible();
 
+  // Intent 261206 (U7): the seed accepted the current texts (the check would stop at "Antes de
+  // começar" otherwise) and keeps an active VR, so the block "VR/VA" shows its balance and opens
+  // R14. Read only: no benefit nor recharge is written here.
+  await page.goto("/painel");
+  await expect(page.getByTestId("panel-benefit-vr")).toBeVisible();
+  await expect(page.getByTestId("panel-benefit-balance-vr")).toBeVisible();
+  await page.getByTestId("panel-benefits-open").click();
+  await expect(page).toHaveURL(/\/vr-va$/);
+  await expect(page.getByRole("heading", { level: 1, name: "VR/VA" })).toBeVisible();
+  await expect(page.getByTestId("benefit-balance-vr")).toBeVisible();
+
   // Then Lançamentos, in the Pessoal, where the R$ 50,00 are recorded as before.
   await page.goto("/inicio");
   await expect(page.getByTestId("fab-add")).toBeVisible();
@@ -49,6 +60,8 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   await expect(page.getByTestId("record-card")).toBeVisible();
   await page.getByTestId("record-card").selectOption("");
   await expect(page.getByTestId("record-card")).toHaveValue("");
+  // Intent 261206 (U7, F4): with the seeded VR, "Pago com" shows and starts at "Conta ou cartão".
+  await expect(page.getByTestId("paid-with-account")).toBeChecked();
   await page.getByTestId("category-chip-Alimentação").click();
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");

@@ -17,7 +17,12 @@
 //     database wrote, and gives `card_id` and `invoice_month` to $GITHUB_OUTPUT. No guest: the
 //     homologation has no second test account and no new secret is created (NFR5.5);
 //   - intent 261206, U6: keeps "Reserva (referência)" and "Viagem (referência)", each with one
-//     investment of a fixed key (seed-u6-1, seed-u6-2), so the panel shows "Investimentos".
+//     investment of a fixed key (seed-u6-1, seed-u6-2), so the panel shows "Investimentos";
+//   - intent 261206, U7 (BR3.1): records the account's acceptance of the current versions of the
+//     legal texts (SEED_ACCEPTED_VERSIONS, checked against the catalog by a unit test), with "on
+//     conflict do nothing", so the delivery check never stops at "Antes de começar"; and keeps an
+//     active VR, creating "VR (referência)" only when the account has none, with one recharge of
+//     the fixed key seed-reference-vr-recharge, so the panel shows "VR/VA" with a balance.
 // Organizers, the source and the expenses are written with the account's session (role
 // `authenticated` and its `sub`), so the RLS and the triggers apply as in the product.
 //
@@ -26,6 +31,12 @@
 // the URL nor the password.
 import { appendFileSync } from "node:fs";
 import postgres from "postgres";
+import { SEED_ACCEPTED_VERSIONS } from "./seed-reference-versions.mjs";
+
+/** Intent 261206, U7: the reference VR and its one recharge (fixed key). */
+const VR_NAME = "VR (referência)";
+const VR_RECHARGE_CENTS = 80_000;
+const VR_RECHARGE_KEY = "seed-reference-vr-recharge";
 
 const CARD_NAME = "Cartão (referência)";
 const CARD_CLOSING_DAY = 25;
@@ -272,6 +283,41 @@ try {
                                            ${box.key})`;
         console.log(`semear: aplicação ${box.key} registrada.`);
       }
+    }
+
+    // Intent 261206, U7 (BR3.1): the acceptance of the current versions, through the INSERT the
+    // RLS allows; the same versions twice write nothing (BR3.3).
+    const accepted = await tx`
+      insert into app.policy_acceptance (person_id, policy_version, terms_version, accepted_at,
+                                         channel)
+      values (${person.id}, ${SEED_ACCEPTED_VERSIONS.policyVersion},
+              ${SEED_ACCEPTED_VERSIONS.termsVersion}, now(), 'before-you-start')
+      on conflict (person_id, policy_version, terms_version) do nothing`;
+    if (accepted.count > 0) {
+      console.log(
+        `semear: aceite da política ${SEED_ACCEPTED_VERSIONS.policyVersion} e dos termos ` +
+          `${SEED_ACCEPTED_VERSIONS.termsVersion} registrado.`,
+      );
+    }
+
+    // Intent 261206, U7: an active VR (any name); "VR (referência)" only when there is none, and
+    // one recharge of the fixed key, looked for first so a later run never sends it again.
+    let [vr] = await tx`
+      select id from app.benefit
+      where person_id = ${person.id} and kind = 'vr' and archived_at is null`;
+    if (!vr) {
+      [vr] = await tx`
+        insert into app.benefit (kind, name) values ('vr', ${VR_NAME}) returning id`;
+      console.log(`semear: benefício "${VR_NAME}" criado.`);
+    }
+    const [recharge] = await tx`
+      select id from app.benefit_recharge
+      where person_id = ${person.id} and idempotency_key = ${VR_RECHARGE_KEY}`;
+    if (!recharge) {
+      await tx`
+        insert into app.benefit_recharge (benefit_id, amount_cents, recharged_on, idempotency_key)
+        values (${vr.id}, ${VR_RECHARGE_CENTS}, ${today}::date, ${VR_RECHARGE_KEY})`;
+      console.log(`semear: recarga ${VR_RECHARGE_KEY} registrada.`);
     }
   });
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
