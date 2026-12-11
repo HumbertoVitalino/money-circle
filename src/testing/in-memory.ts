@@ -485,12 +485,15 @@ export function markIdOf(mark: PaidWithBenefitV2 | undefined): string | null {
   return mark && mark !== "other" ? mark.benefitId : null;
 }
 
-/** NFR3.53: app.ensure_series_month copies the mark while the series' author is active. */
+/**
+ * NFR3.53: app.ensure_series_month copies the mark while the series' author is active and the
+ * benefit is not archived.
+ */
 function copiedPaidWith(store: InMemoryStore, series: RecurringSeriesRecord): PaidWithBenefitV2 {
   const author = store.memberships.find((m) => m.id === series.authorMembershipId);
   if (author?.status !== "active" || series.paidWithBenefitId === null) return null;
   const found = store.benefits.find((b) => b.benefitId === series.paidWithBenefitId);
-  return found ? { benefitId: found.benefitId, kind: found.kind } : null;
+  return found && !found.archived ? { benefitId: found.benefitId, kind: found.kind } : null;
 }
 
 /** The refusals of zz_paid_with_benefit_guard, translated as the repositories translate them. */

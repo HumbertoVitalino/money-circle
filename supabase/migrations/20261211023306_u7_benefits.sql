@@ -170,6 +170,13 @@ create trigger benefit_recharge_guard
 --   the write is refused with 23514 `benefit.notUsable`.
 -- card_id is read through to_jsonb, because app.recurring_series has no card (condition 5 does
 -- not apply to it).
+-- Archive race (code review U7, Major 1): when the write sets a new mark (an INSERT, or an UPDATE
+-- that changes it), the benefit row is read FOR SHARE, so a concurrent app.archive_benefit, which
+-- holds it FOR UPDATE, is waited for and its archived_at seen; a series can then never be marked
+-- with a benefit that is being archived. The occurrences the generation of the month inserts
+-- (recurring_series_id set) read it without the lock: their series is already locked by
+-- app.ensure_series_month, and locking the benefit after the series would invert the order of
+-- app.archive_benefit (benefit, then series) and could deadlock.
 create or replace function app.check_paid_with_benefit()
 returns trigger
 language plpgsql
@@ -208,9 +215,17 @@ begin
     return new;
   end if;
 
-  select b.person_id, b.archived_at into v_benefit_person, v_benefit_archived
-  from app.benefit b
-  where b.id = new.paid_with_benefit_id;
+  if (tg_op = 'INSERT' and (to_jsonb(new) ->> 'recurring_series_id') is null)
+     or (tg_op = 'UPDATE' and new.paid_with_benefit_id is distinct from old.paid_with_benefit_id) then
+    select b.person_id, b.archived_at into v_benefit_person, v_benefit_archived
+    from app.benefit b
+    where b.id = new.paid_with_benefit_id
+    for share;
+  else
+    select b.person_id, b.archived_at into v_benefit_person, v_benefit_archived
+    from app.benefit b
+    where b.id = new.paid_with_benefit_id;
+  end if;
   if not found then
     raise exception 'benefit.notUsable' using errcode = '23514';
   end if;
@@ -447,8 +462,9 @@ $$;--> statement-breakpoint
 -- ---------------------------------------------------------------------------------------
 -- app.ensure_series_month of u3_expense_ownership (its last version), recreated: each occurrence
 -- copies paid_with_benefit_id of its series (BR2.4, contract 12). The mark is copied only while
--- the author's membership is active: a benefit is always of the author (condition 3 of the
--- trigger), and the series of a person who left must not stop the month of the organizer.
+-- the author's membership is active and the benefit is not archived: a benefit is always of the
+-- author (condition 3 of the trigger), and neither the series of a person who left nor a mark
+-- left on a series by any path must stop the month of the organizer.
 -- Everything else is as before.
 create or replace function app.ensure_series_month(p_organizer_id uuid, p_month text)
 returns integer
@@ -509,7 +525,12 @@ begin
            s.confirmation_status,
            s.confirmation_answered_at,
            s.confirmation_revision,
-           case when am.status = 'active' then s.paid_with_benefit_id end
+           case
+             when am.status = 'active'
+                  and exists (select 1 from app.benefit b
+                              where b.id = s.paid_with_benefit_id and b.archived_at is null)
+             then s.paid_with_benefit_id
+           end
     from app.recurring_series s
     join app.membership am on am.id = s.author_membership_id
     cross join lateral generate_series(

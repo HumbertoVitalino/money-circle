@@ -122,6 +122,58 @@ describe("archiving and opening the next month at the same time (NFR3.52)", () =
   });
 });
 
+describe("archiving and marking a series at the same time (code review U7, Major 1)", () => {
+  it("archiving first: marking the series waits, sees the archive and is refused", async () => {
+    const vr = await createBenefitAs(appServer, ana.person.id, "vr");
+    const seriesId = await paidSeriesAs(appServer, casa, ana, {
+      startMonth: shiftMonth(month, -1),
+      benefitId: null,
+    });
+    const marking = await firstHolds(
+      ana.person.id,
+      (tx) => tx`select app.archive_benefit(${vr}::uuid)`,
+      () =>
+        asPerson(
+          appServer,
+          ana.person.id,
+          (tx) => tx`update app.recurring_series set paid_with_benefit_id = ${vr}
+                     where id = ${seriesId}`,
+        ),
+    );
+    expect(marking.status).toBe("rejected");
+    expect((marking as PromiseRejectedResult).reason).toMatchObject({ code: "23514" });
+    expect(await isArchived(admin, vr)).toBe(true);
+    expect(await markOf(admin, "recurring_series", seriesId)).toBeNull();
+    const generation = await asPerson(
+      appServer,
+      rafa.person.id,
+      (tx) => tx`select app.ensure_series_month(${casa.organizerId}::uuid, ${month})`,
+    ).then(
+      () => "fulfilled",
+      () => "rejected",
+    );
+    expect(generation).toBe("fulfilled");
+    expect(await occurrenceMarks(seriesId)).toEqual([null]);
+  });
+
+  it("marking first: archiving waits, then removes the mark it now sees", async () => {
+    const vr = await createBenefitAs(appServer, ana.person.id, "vr");
+    const seriesId = await paidSeriesAs(appServer, casa, ana, {
+      startMonth: shiftMonth(month, -1),
+      benefitId: null,
+    });
+    const archive = await firstHolds(
+      ana.person.id,
+      (tx) => tx`update app.recurring_series set paid_with_benefit_id = ${vr}
+                 where id = ${seriesId}`,
+      () => archiveAs(appServer, ana.person.id, vr),
+    );
+    expect(archive.status).toBe("fulfilled");
+    expect(await isArchived(admin, vr)).toBe(true);
+    expect(await markOf(admin, "recurring_series", seriesId)).toBeNull();
+  });
+});
+
 describe("the same recharge key at the same time (NFR3.51)", () => {
   async function rechargesOf(benefitId: string) {
     const rows = await admin<{ amount: string }[]>`
