@@ -32,11 +32,14 @@ async function expectNoViolations(page: Page, name: string) {
   expect(summary, name).toEqual([]);
 }
 
+// The panel gained blocks in intent 261206 (balance, cards, savings, VR/VA), so from where the
+// focus starts it can take more than 40 presses to cycle back to the header: 80, as in e2e/u3-ownership.
 async function tabUntil(page: Page, testId: string, key: "Tab" | "Shift+Tab" = "Tab") {
   const target = page.getByTestId(testId);
+  await expect(target).toBeVisible();
   for (
     let i = 0;
-    i < 40 && !(await target.evaluate((el) => el === document.activeElement));
+    i < 80 && !(await target.evaluate((el) => el === document.activeElement));
     i += 1
   ) {
     await page.keyboard.press(key);
