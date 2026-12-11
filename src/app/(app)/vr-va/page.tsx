@@ -7,6 +7,12 @@ import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity, type Identity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { LoadingRows } from "@/ui-kit/States/States";
+import { recordTransactionAction } from "../actions";
+import {
+  panelRecordContextAction,
+  recordOptionsAction,
+  undoTransactionAction,
+} from "../ledger-actions";
 import {
   archiveBenefitAction,
   createBenefitAction,
@@ -69,6 +75,13 @@ async function BenefitsBody({ identity }: { identity: Identity }) {
       deleteRechargeAction={deleteRechargeAction}
       loadRechargesAction={loadRechargesAction}
       loadUsageAction={loadUsageAction}
+      record={{
+        today: data.today,
+        contextAction: panelRecordContextAction,
+        recordOptionsAction,
+        recordAction: recordTransactionAction,
+        undoAction: undoTransactionAction,
+      }}
     />
   );
 }

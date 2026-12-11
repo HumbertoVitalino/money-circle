@@ -57,6 +57,12 @@ export interface PanelQuickAddProps {
     transactionId: string;
   }) => Promise<ActionResult<{ undone: boolean }>>;
   createCardAction?: (input: CardDraft) => Promise<ActionResult<CardV1>>;
+  /**
+   * Intent 261206, U7 (F4.1): [Lançar gasto] of R14. With it, the form opens from an inline button
+   * instead of the (+), with this benefit already chosen in "Pago com"; the person still picks the
+   * organizer in the form.
+   */
+  launch?: { benefitId: string; label: string; ariaLabel: string; testId: string };
 }
 
 interface FormData {
@@ -108,6 +114,7 @@ export function PanelQuickAdd({
   recordAction,
   undoAction,
   createCardAction,
+  launch,
 }: PanelQuickAddProps) {
   const router = useRouter();
   const fabRef = useRef<HTMLButtonElement>(null);
@@ -219,30 +226,53 @@ export function PanelQuickAdd({
       ? { label: "Desfazer", testId: "toast-undo", onClick: () => void undo(target) }
       : null;
 
+  const trigger = launch ? (
+    <span className="contents">
+      <Button
+        ref={fabRef}
+        size="sm"
+        variant="ghost"
+        aria-label={launch.ariaLabel}
+        aria-busy={loading || undefined}
+        data-testid={launch.testId}
+        onClick={() => void openForm()}
+      >
+        {launch.label}
+      </Button>
+      {error ? (
+        <span role="alert" className="basis-full text-sm font-medium text-destructive">
+          {error}
+        </span>
+      ) : null}
+    </span>
+  ) : (
+    <div className="fixed inset-x-0 bottom-[calc(1.5rem+var(--bottom-nav-offset,0px))] z-30 mx-auto flex w-full max-w-[480px] flex-col items-end gap-2 px-6">
+      {error ? (
+        <p
+          role="alert"
+          data-testid="panel-record-error"
+          className="rounded-md bg-card px-4 py-3 text-sm font-medium text-destructive shadow-card"
+        >
+          {error}
+        </p>
+      ) : null}
+      <Button
+        ref={fabRef}
+        variant="cta"
+        size="fab"
+        aria-label="Registrar lançamento"
+        aria-busy={loading || undefined}
+        data-testid="fab-add"
+        onClick={() => void openForm()}
+      >
+        <Plus aria-hidden="true" />
+      </Button>
+    </div>
+  );
+
   return (
     <>
-      <div className="fixed inset-x-0 bottom-[calc(1.5rem+var(--bottom-nav-offset,0px))] z-30 mx-auto flex w-full max-w-[480px] flex-col items-end gap-2 px-6">
-        {error ? (
-          <p
-            role="alert"
-            data-testid="panel-record-error"
-            className="rounded-md bg-card px-4 py-3 text-sm font-medium text-destructive shadow-card"
-          >
-            {error}
-          </p>
-        ) : null}
-        <Button
-          ref={fabRef}
-          variant="cta"
-          size="fab"
-          aria-label="Registrar lançamento"
-          aria-busy={loading || undefined}
-          data-testid="fab-add"
-          onClick={() => void openForm()}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
-      </div>
+      {trigger}
 
       {form ? (
         <QuickAdd<TransactionItem>
@@ -255,6 +285,7 @@ export function PanelQuickAdd({
           people={form.people}
           cards={form.cards}
           benefits={form.benefits}
+          paidWithBenefitId={launch?.benefitId ?? null}
           today={today}
           loadOptions={loadOptions}
           createCard={createCardAction ? createCard : undefined}

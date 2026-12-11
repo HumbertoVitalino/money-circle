@@ -2,8 +2,8 @@
 
 // R14, /vr-va (intent 261206, U7: F1 to F3, F6 and F7; BR1.1 to BR1.7). On top, each benefit not
 // archived with its balance, always the total up to today (BR1.2), the negative one written with
-// the sign and "(negativo)" (BR1.4), and [Registrar recarga], [Recargas], [Renomear] and
-// [Arquivar]; [Cadastrar benefício] while a kind is missing (BR1.1). Then "Onde gastei", for the
+// the sign and "(negativo)" (BR1.4), and [Registrar recarga], [Lançar gasto] (F4.1), [Recargas],
+// [Renomear] and [Arquivar]; [Cadastrar benefício] while a kind is missing (BR1.1). Then "Onde gastei", for the
 // chosen benefit and the month of MonthNav, one bar per organizer and category with the count of
 // uses (BR1.7); the archived benefits collapsed, with [Restaurar] (BR1.6). The recharges come 50 at
 // a time with "Ver mais" (NFR1.72), and one is deleted after a confirmation (F3.2). After a change
@@ -43,6 +43,7 @@ import {
   usageCountText,
   usageTitle,
 } from "../messages";
+import { PanelQuickAdd, type PanelQuickAddProps } from "../painel/PanelQuickAdd";
 import { BenefitDialog, type DialogAnswer, RechargeDialog } from "./BenefitsDialogs";
 
 type Answer<T> = Promise<ActionResult<T>>;
@@ -61,6 +62,11 @@ export interface BenefitsScreenProps {
     cursor?: string | null;
   }) => Answer<BenefitRechargePageV1>;
   loadUsageAction: (input: { benefitId: string; month: string }) => Answer<BenefitUsageData>;
+  /**
+   * F4.1: [Lançar gasto] on each active benefit opens the quick record (R9) with the benefit
+   * already chosen in "Pago com"; the organizer is chosen in the form. Absent, no button.
+   */
+  record?: Omit<PanelQuickAddProps, "launch">;
   /** Injected by the tests. */
   newKey?: () => string;
 }
@@ -200,6 +206,17 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
                     >
                       Registrar recarga
                     </Button>
+                    {props.record ? (
+                      <PanelQuickAdd
+                        {...props.record}
+                        launch={{
+                          benefitId: benefit.benefitId,
+                          label: "Lançar gasto",
+                          ariaLabel: `Lançar gasto pago com ${benefit.name}`,
+                          testId: `benefit-launch-${benefit.kind}`,
+                        }}
+                      />
+                    ) : null}
                     <Button
                       size="sm"
                       variant="ghost"
