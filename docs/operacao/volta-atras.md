@@ -245,6 +245,82 @@ commit;
 
 Depois disso a exclusão de conta pelo produto funciona. Nenhuma marca de saldo é gravada, como na exclusão pelo código de U6 (NFR3.47).
 
+## Intenção 261206, U7: VR/VA
+
+A migração dos benefícios (intenção 261206, U7: `20261211023306_u7_benefits.sql`) acrescenta: as tabelas `app.benefit` (o VR e o VA de cada pessoa) e `app.benefit_recharge` (as recargas), com Row Level Security ligado e forçado; a coluna `paid_with_benefit_id` ("Pago com") em `app.transaction` e em `app.recurring_series`, com a referência "vazio ao apagar" e os índices parciais; os gatilhos `benefit_recharge_guard` e `zz_paid_with_benefit_guard` (a conferência do "Pago com", BR2.1); e as funções `app.my_benefit_balances`, `app.my_benefit_usage`, `app.archive_benefit`, `app.restore_benefit` e `app.delete_my_benefits_on_account_deletion`. Ela também troca o corpo, com a mesma assinatura e os mesmos privilégios, de `app.ensure_series_month` (a série paga com o benefício gera os lançamentos com a marca), de `app.my_share_inputs` (o gasto pago com o benefício fica fora da Divisão) e de `private.balance_on_transaction` (a mudança do "Pago com" marca o resumo do saldo). Ela não apaga nem renomeia nada que já existia. O catálogo dos textos legais ganha a política `2026-12-v2`, em vigor desde 2026-12-10.
+
+| Mudança                  | Como voltar                                                                                                                                                                                                      | Depois                                                                                                            |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Código de U7 (Vercel)    | Produção: Instant Rollback, como em "Voltar o código (Vercel)". Homologação: apontar o endereço fixo para a publicação anterior, como em "Cartões compartilhados (U5)". Nos dois, conferir `/api/saude` e entrar | Rodar o passo SQL dos resumos e o passo SQL dos aceites (abaixo). Abrir o pull request de correção para `develop` |
+| Migração de U7           | Não é revertida. Nada de apagar tabelas, colunas, funções, políticas ou gatilhos à mão                                                                                                                           | Uma migração nova corrige, compatível com o código atual e o anterior, pelo fluxo normal                          |
+| Semente de U7            | Nada a desfazer: o aceite das versões atuais, o "VR (referência)" e a recarga de chave fixa `seed-reference-vr-recharge` ficam na conta de teste de homologação, e a semente é idempotente                       | Se falhar, corrigir e rodar o fluxo de novo (Actions → deliver → Re-run)                                          |
+| Registrador e documentos | Vão e voltam com o código                                                                                                                                                                                        | —                                                                                                                 |
+
+**O efeito nas contas enquanto o código anterior está no ar:**
+
+- a tela VR/VA, o bloco do painel e o campo "Pago com" somem; os benefícios, as recargas e as marcas dos gastos ficam guardados e voltam a aparecer com U7;
+- os gastos já marcados continuam fora da Divisão, porque é o banco que os tira (`app.my_share_inputs`), mas o código anterior volta a contá-los no saldo do mês de quem os lançou, enquanto os meses do resumo guardado por U7 ainda contam zero: por isso o passo SQL dos resumos;
+- uma série paga com o benefício continua gerando os lançamentos do mês com a marca, porque a geração é do banco (`app.ensure_series_month`);
+- editar com o código anterior um gasto marcado funciona para valor, data, descrição e categoria; mudar o "De quem é" para Dividida ou "Só de" é recusado pelo banco (`benefit.notUsable`) e aparece como erro inesperado;
+- quem tem algum benefício não consegue excluir a conta: a exclusão falha inteira (nada é apagado pela metade), porque o benefício aponta para o perfil sem cascata e o código anterior não roda `app.delete_my_benefits_on_account_deletion`. Ela volta a funcionar quando U7 é publicada de novo;
+- quem já aceitou a política `2026-12-v2` e também tinha aceitado a `2026-12-v1` fica preso em "Antes de começar": o código anterior pede a `2026-12-v1`, o aceite dela já existe e não é gravado de novo, e o último aceite continua sendo o da `2026-12-v2`. Por isso o passo SQL dos aceites.
+
+Por isso a volta atrás deve ser curta.
+
+**Consulta das pessoas com gastos marcados.** Rode como o dono do banco, só em leitura, para saber quem a volta atrás afeta:
+
+```sql
+select distinct m.person_id
+from app.transaction t
+join app.membership m on m.id = t.author_membership_id
+where t.paid_with_benefit_id is not null;
+```
+
+**Passo SQL dos resumos.** Rode como o dono do banco, numa transação só, logo depois de voltar o código e de novo logo depois de publicar U7 outra vez. É o procedimento "Apagar o resumo guardado de uma pessoa", acima, para as pessoas da consulta:
+
+```sql
+begin;
+create temp table u7_people on commit drop as
+  select distinct m.person_id
+  from app.transaction t
+  join app.membership m on m.id = t.author_membership_id
+  where t.paid_with_benefit_id is not null and m.person_id is not null;
+delete from app.balance_month_summary s using u7_people p where s.person_id = p.person_id;
+insert into app.balance_dirty_log (person_id, from_month) select person_id, null from u7_people;
+commit;
+```
+
+Nada se perde: a próxima abertura do painel de cada uma calcula tudo de novo e grava o resumo.
+
+**Passo SQL dos aceites.** Rode como o dono do banco, numa transação só, logo depois de voltar o código. Ele guarda uma cópia dos aceites da `2026-12-v2` numa tabela fora do alcance do produto, como registro, e os tira de `app.policy_acceptance`, para o último aceite voltar a ser o da `2026-12-v1`. Quando U7 for publicada de novo, essas pessoas aceitam a `2026-12-v2` outra vez, em "Antes de começar":
+
+```sql
+begin;
+create table if not exists private.policy_acceptance_u7_rollback
+  (like app.policy_acceptance including all);
+insert into private.policy_acceptance_u7_rollback
+  select * from app.policy_acceptance where policy_version = '2026-12-v2'
+  on conflict do nothing;
+delete from app.policy_acceptance a
+where a.policy_version = '2026-12-v2'
+  and exists (select 1 from app.policy_acceptance v1
+              where v1.person_id = a.person_id and v1.policy_version = '2026-12-v1');
+commit;
+```
+
+Quem só aceitou a `2026-12-v2` (contas criadas depois de U7) não fica preso: o código anterior pede a `2026-12-v1`, que é gravada como um aceite novo. As pessoas da sessão aberta só são lidas de novo quando o cookie de sessão expira ou elas entram outra vez.
+
+**Excluir uma conta enquanto o código anterior está no ar.** Se a pessoa pedir a exclusão nesse intervalo e ela não puder esperar a nova publicação, apague à mão, como o dono do banco, numa transação só e antes de excluir a conta, as recargas e os benefícios dela, como a seção de U6 faz com as caixinhas. O banco solta sozinho o vínculo dos gastos e das séries com o benefício (a referência é "vazio ao apagar"), e eles continuam Só minha de quem os lançou (BR4.3). Ache o identificador pelo email, como em "Apagar o resumo guardado de uma pessoa":
+
+```sql
+begin;
+delete from app.benefit_recharge where person_id = '<person_id>';
+delete from app.benefit where person_id = '<person_id>';
+commit;
+```
+
+Depois disso a exclusão de conta pelo produto funciona. Os gastos que perderam a marca não mudam o saldo de mais ninguém: um gasto Só minha conta só para quem o lançou, e é a conta dela que está sendo excluída.
+
 ## Exclusão de conta
 
 A exclusão de conta não tem volta por desenho. Uma restauração de backup é sempre seguida de `ops:redelete` (`backup.md`), para não trazer de volta quem se excluiu.
