@@ -12,6 +12,22 @@ import { DeleteAccountDialog } from "@/ui-kit/DeleteAccountDialog/DeleteAccountD
 import { ThemeSelector } from "@/ui-kit/ThemeSelector/ThemeSelector";
 import type { ActionResult } from "../app-handlers";
 
+/**
+ * Intent 261213 (FR6): the mail app opens with the recipient and the subject already filled in.
+ * Nothing is sent by the app and nothing of the person goes with it: no identifier, no body.
+ */
+export const FEEDBACK_EMAIL = "contato@orcabeto.com.br";
+export const FEEDBACK_SUBJECT = "Sugestão ou problema no Orçabeto";
+export const FEEDBACK_HREF = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(FEEDBACK_SUBJECT)}`;
+
+export function FeedbackItem() {
+  return (
+    <a href={FEEDBACK_HREF} data-testid="profile-feedback" className="block text-foreground">
+      Enviar sugestão ou relatar problema
+    </a>
+  );
+}
+
 export function ThemeItem({
   theme,
   setThemeAction,

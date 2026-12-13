@@ -180,6 +180,51 @@ describe("handleProxy, U7 (security-design §2; BR21.4, BR21.12)", () => {
     expect(location(pending)).toBe("/antes-de-comecar");
   });
 
+  describe.each([
+    "/cartoes",
+    "/cartoes/33333333-3333-4333-8333-333333333333/fatura",
+    "/investimentos",
+    "/admin",
+  ])("protects %s like the other pages (intent 261213, FR1.1, FR1.2, FR3.1)", (path) => {
+    it("without a session goes to Entrar", async () => {
+      const signedOut = await proxy(new NextRequest(`${ORIGIN}${path}`));
+      expect(signedOut.status).toBe(307);
+      expect(new URL(signedOut.headers.get("location") ?? "").pathname).toBe("/entrar");
+    });
+
+    it("with a pending acceptance goes to Antes de começar", async () => {
+      const pending = await handleProxy(
+        request(path),
+        deps({ latestAcceptance: vi.fn(async () => null) }),
+      );
+      expect(location(pending)).toBe("/antes-de-comecar");
+    });
+
+    it("ends a session idle for more than 30 days and goes to Entrar", async () => {
+      const d = deps();
+      const idle = await handleProxy(
+        request(path, { cookie: metaCookie(NOW.getTime() - 721 * HOUR) }),
+        d,
+      );
+      expect(location(idle)).toBe("/entrar");
+      expect(d.signOutLocal).toHaveBeenCalledTimes(1);
+      expect(idle.cookies.get(SESSION_META_COOKIE)?.value).toBe("");
+    });
+
+    it("marks its Server Actions pending while the acceptance is pending", async () => {
+      const action = await handleProxy(
+        request(path, { method: "POST", action: true }),
+        deps({ latestAcceptance: vi.fn(async () => null) }),
+      );
+      expect(action.headers.get("x-middleware-request-x-acceptance-pending")).toBe("1");
+    });
+
+    it("lets the page through with a session and the current acceptance", async () => {
+      const open = await handleProxy(request(path), deps());
+      expect(open.headers.get("x-middleware-next")).toBe("1");
+    });
+  });
+
   it("lets a Server Action through marked pending, and refuses other writes with 403", async () => {
     const d = deps({ latestAcceptance: vi.fn(async () => null) });
     const action = await handleProxy(request("/inicio", { method: "POST", action: true }), d);

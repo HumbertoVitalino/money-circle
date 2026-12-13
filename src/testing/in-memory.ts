@@ -3,6 +3,18 @@
 // organizers where she has an active membership. Used only by tests.
 import { randomUUID } from "node:crypto";
 import type { AccountDeletionRepository } from "@/account/infrastructure/account-deletion-repository";
+import {
+  type AdminOverviewV1,
+  FUNNEL_METRICS_V1,
+  type FunnelMetricV1,
+  type JobRunV1,
+  type RecordedMetricV1,
+} from "@/admin-insights/contracts/admin-insights-port.v1";
+import {
+  type AdminInsightsRepository,
+  InvalidSeriesDaysError,
+  isSeriesDays,
+} from "@/admin-insights/infrastructure/admin-insights-repository";
 import type {
   BenefitKindV1,
   BenefitUsageRowV1,
@@ -244,6 +256,16 @@ export interface InMemoryStore {
   benefitRecharges: StoredBenefitRecharge[];
   /** What the invalidation saw of each watched table at its last run (syncBalanceInvalidation). */
   balanceShadow?: Map<string, { signature: string; row: Record<string, unknown> }>[];
+  /**
+   * Intent 261213-pre-release-admin: private.admin (person ids), private.daily_metric, and the
+   * rows of private.request_metric, private.job_run_log and the application counter of
+   * private.invite_quota the panel reads.
+   */
+  admins: string[];
+  dailyMetrics: StoredDailyMetric[];
+  requestMetrics: StoredRequestMetric[];
+  jobRuns: JobRunV1[];
+  inviteCounts: StoredInviteCount[];
   clock: number;
   /** U4: the instant the stand-ins of the database functions use for "now" (BR15.6). */
   now: () => Date;
@@ -338,6 +360,25 @@ export interface StoredBenefitRecharge {
   createdAt: number;
 }
 
+/** Intent 261213: one row of private.daily_metric. */
+export interface StoredDailyMetric extends RecordedMetricV1 {
+  recordedAt: Date;
+}
+
+/** Intent 261213: one row of private.request_metric (the Brasília day of the request). */
+export interface StoredRequestMetric {
+  day: string;
+  route: string;
+  outcome: string;
+  durationMs: number;
+}
+
+/** Intent 261213: the application counter of private.invite_quota of one UTC day. */
+export interface StoredInviteCount {
+  utcDay: string;
+  count: number;
+}
+
 /** U6: a frozen month with its shares (split_snapshot and split_snapshot_share). */
 export interface StoredSnapshot {
   organizerId: string;
@@ -382,6 +423,11 @@ export function createInMemoryStore(): InMemoryStore {
     savingsMovements: [],
     benefits: [],
     benefitRecharges: [],
+    admins: [],
+    dailyMetrics: [],
+    requestMetrics: [],
+    jobRuns: [],
+    inviteCounts: [],
     clock: 0,
     now: () => new Date(),
   };
@@ -4502,6 +4548,170 @@ export function inMemoryBenefits(
 
     async callerPersonId() {
       return personId;
+    },
+  };
+}
+
+// --- AdminInsights (intent 261213-pre-release-admin) ------------------------------------------
+
+/** `date` ("YYYY-MM-DD") moved by `days` (negative goes back). */
+function shiftCivilDate(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+/** PostgreSQL's percentile_cont(0.95), rounded to the millisecond; null without samples. */
+function p95Of(samples: number[]): number | null {
+  if (samples.length === 0) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const position = 0.95 * (sorted.length - 1);
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  const low = sorted[lower]!;
+  const high = sorted[upper]!;
+  return Math.round(low + (position - lower) * (high - low));
+}
+
+/** The routes of the record action (scripts/check-daily-indicators.mjs). */
+const RECORD_ROUTES = new Set(["action:recordTransaction", "transaction.record"]);
+
+/**
+ * Intent 261213: the AdminInsightsRepository over the store, standing for app.admin_overview and
+ * app.admin_series: null for anyone outside `store.admins` (the 42501 the repository translates),
+ * InvalidSeriesDaysError for a window other than 30 or 90 days, and the counts computed with the
+ * definitions of the migration (registered entries exclude the recurring occurrences and the
+ * installments; each profile stands for a row of auth.users).
+ */
+export function inMemoryAdminInsights(
+  store: InMemoryStore,
+  personId: string,
+): AdminInsightsRepository {
+  const isAdmin = () => store.admins.includes(personId);
+  const dayOf = (instant: Date | string) =>
+    civilDateInSaoPaulo(typeof instant === "string" ? new Date(instant) : instant);
+  const personOfMembership = (membershipId: string) =>
+    store.memberships.find((m) => m.id === membershipId)?.personId ?? null;
+  const registered = () =>
+    store.transactions.filter((t) => !t.recurringSeriesId && !t.installmentPurchaseId);
+  const sharedIds = () =>
+    new Set(store.organizers.filter((o) => o.kind === "shared").map((o) => o.id));
+
+  /** The days of each funnel number: one entry per counted event. */
+  function events(): Record<FunnelMetricV1, string[]> {
+    const shared = sharedIds();
+    const firsts = new Map<string, string>();
+    for (const t of registered().filter((r) => r.kind === "expense")) {
+      const who = personOfMembership(t.authorMembershipId);
+      if (!who) continue;
+      const known = firsts.get(who);
+      if (!known || t.createdAt < known) firsts.set(who, t.createdAt);
+    }
+    const lastRecorded = store.dailyMetrics
+      .filter((d) => d.metric === "invitations_sent")
+      .reduce<string | null>((last, d) => (last === null || d.day > last ? d.day : last), null);
+    return {
+      signups: store.profiles.map((p) => dayOf(p.createdAt)),
+      activations: store.profiles.flatMap((p) => (p.activatedAt ? [dayOf(p.activatedAt)] : [])),
+      acceptances_signup: store.acceptances
+        .filter((a) => a.channel === "signup-form")
+        .map((a) => dayOf(a.acceptedAt)),
+      acceptances_before_you_start: store.acceptances
+        .filter((a) => a.channel === "before-you-start")
+        .map((a) => dayOf(a.acceptedAt)),
+      shared_organizers: store.organizers
+        .filter((o) => o.kind === "shared")
+        .map((o) => dayOf(o.createdAt ?? store.now())),
+      invitations_sent: [
+        ...store.dailyMetrics
+          .filter((d) => d.metric === "invitations_sent")
+          .flatMap((d) => Array<string>(d.value).fill(d.day)),
+        ...store.inviteCounts
+          .filter((c) => lastRecorded === null || c.utcDay > lastRecorded)
+          .flatMap((c) => Array<string>(c.count).fill(c.utcDay)),
+      ],
+      invitations_accepted: store.memberships
+        .filter((m) => m.role === "member" && shared.has(m.organizerId))
+        .map((m) => dayOf(m.joinedAt)),
+      first_expenses: [...firsts.values()].map(dayOf),
+    };
+  }
+
+  return {
+    async overview(): Promise<AdminOverviewV1 | null> {
+      if (!isAdmin()) return null;
+      const now = store.now();
+      const yesterday = shiftCivilDate(dayOf(now), -1);
+      const all = events();
+      const funnel = Object.fromEntries(
+        FUNNEL_METRICS_V1.map((metric) => [
+          metric,
+          {
+            total: all[metric].length,
+            yesterday: all[metric].filter((d) => d === yesterday).length,
+          },
+        ]),
+      ) as AdminOverviewV1["funnel"];
+      const activeSince = (days: number) => {
+        const since = now.getTime() - days * 86_400_000;
+        return new Set(
+          registered()
+            .filter((t) => new Date(t.createdAt).getTime() >= since)
+            .map((t) => personOfMembership(t.authorMembershipId))
+            .filter((who): who is string => who !== null),
+        ).size;
+      };
+      const requests = store.requestMetrics.filter((r) => r.day === yesterday);
+      const records = requests.filter((r) => RECORD_ROUTES.has(r.route));
+      const lastJobs = new Map<string, JobRunV1>();
+      for (const run of store.jobRuns) {
+        const known = lastJobs.get(run.job);
+        if (!known || run.ranAt >= known.ranAt) lastJobs.set(run.job, run);
+      }
+      return {
+        computedAt: now,
+        yesterday,
+        funnel,
+        usage: {
+          active7d: activeSince(7),
+          active30d: activeSince(30),
+          expensesYesterday: registered().filter(
+            (t) => t.kind === "expense" && dayOf(t.createdAt) === yesterday,
+          ).length,
+          peopleWithCard: new Set(store.cards.filter((c) => !c.archivedAt).map((c) => c.personId))
+            .size,
+          peopleWithSavingsBox: new Set(
+            store.savingsBoxes.filter((s) => !s.archivedAt).map((s) => s.personId),
+          ).size,
+          peopleWithBenefit: new Set(
+            store.benefits.filter((b) => !b.archived).map((b) => b.personId),
+          ).size,
+        },
+        health: {
+          requests: requests.length,
+          unexpected: requests.filter((r) => r.outcome === "unexpected").length,
+          records: records.length,
+          recordP95Ms: p95Of(records.map((r) => r.durationMs)),
+          jobs: [...lastJobs.values()]
+            .sort((a, b) => a.job.localeCompare(b.job))
+            .map((run) => ({ ...run })),
+        },
+      };
+    },
+
+    async series(days) {
+      if (!isSeriesDays(days)) throw new InvalidSeriesDaysError();
+      if (!isAdmin()) return null;
+      const to = shiftCivilDate(dayOf(store.now()), -1);
+      const from = shiftCivilDate(to, -(days - 1));
+      const rows = store.dailyMetrics
+        .filter((d) => d.day >= from && d.day <= to)
+        .sort((a, b) => a.day.localeCompare(b.day) || a.metric.localeCompare(b.metric))
+        .map(({ day, metric, value }) => ({ day, metric, value }));
+      const lastRecordedAt = store.dailyMetrics.reduce<Date | null>(
+        (last, d) => (last === null || d.recordedAt > last ? d.recordedAt : last),
+        null,
+      );
+      return { from, to, rows, lastRecordedAt };
     },
   };
 }

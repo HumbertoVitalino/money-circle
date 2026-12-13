@@ -7,19 +7,20 @@
 
 export const LANDING_META = {
   title: "Orçabeto · As contas da casa, divididas do jeito justo",
+  // Intent 261213 (FR5.1, FR5.2): free during the launch, financial data kept in Brazil.
   description:
-    "Organizem os gastos da casa a dois e dividam as contas pela renda de cada um. Grátis, sem anúncios e com os dados guardados no Brasil.",
+    "Organizem os gastos da casa a dois e dividam as contas pela renda de cada um. Grátis durante o lançamento, sem anúncios e com os dados financeiros guardados no Brasil.",
   headline: "As contas da casa, divididas do jeito justo",
-  ogTagline: "Grátis · Sem anúncios · Dados guardados no Brasil",
+  ogTagline: "Grátis durante o lançamento · Sem anúncios · Dados financeiros guardados no Brasil",
   ogImageAlt:
-    "Orçabeto: as contas da casa, divididas do jeito justo. Grátis, sem anúncios e com os dados guardados no Brasil.",
+    "Orçabeto: as contas da casa, divididas do jeito justo. Grátis durante o lançamento, sem anúncios e com os dados financeiros guardados no Brasil.",
 } as const;
 
 export const LANDING_CTA = {
   signup: "Criar conta grátis",
   signin: "Entrar",
   signinLead: "Já tem conta?",
-  microcopy: "Grátis. Sem cartão de crédito.",
+  microcopy: "Grátis durante o lançamento. Sem cartão de crédito.",
 } as const;
 
 /** The opening: a point of view, with one word in the brand's terracotta (FR2.1). */
@@ -158,7 +159,7 @@ export const LANDING_PRIVACY = {
     {
       id: "brasil",
       title: "Guardados no Brasil.",
-      text: "Os dados ficam no Brasil, na região de São Paulo.",
+      text: "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo.",
     },
     {
       id: "sem-anuncios",
@@ -182,13 +183,13 @@ export const LANDING_FAQ: readonly { id: string; question: string; answer: strin
     id: "custo",
     question: "Quanto custa?",
     answer:
-      "Nada. O Orçabeto é grátis, como dizem os termos de uso em vigor, e não pede cartão de crédito.",
+      "Hoje o Orçabeto não custa nada e não pede cartão de crédito. Se um dia houver um plano pago, você fica sabendo antes, e nada muda sem o seu aceite.",
   },
   {
     id: "seguranca",
     question: "Meus dados estão seguros?",
     answer:
-      "Os dados ficam no Brasil, cada organizador só é visto pelas pessoas que participam dele e a sua renda aparece para a outra pessoa só como proporção, a não ser que você escolha mostrar o valor. Não vendemos dados nem mostramos anúncios.",
+      "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo. Cada organizador só é visto pelas pessoas que participam dele e a sua renda aparece para a outra pessoa só como proporção, a não ser que você escolha mostrar o valor. Não vendemos dados nem mostramos anúncios.",
   },
   {
     id: "divisao",

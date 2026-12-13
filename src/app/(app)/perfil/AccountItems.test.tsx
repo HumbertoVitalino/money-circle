@@ -2,7 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DeleteAccountItem, SignOutItem, ThemeItem } from "./AccountItems";
+import { DeleteAccountItem, FeedbackItem, SignOutItem, ThemeItem } from "./AccountItems";
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -80,5 +80,35 @@ describe("U7 Perfil items (F6–F8)", () => {
       "Nada foi apagado.",
     );
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("Enviar sugestão ou relatar problema (intent 261213, FR6)", () => {
+  it("opens the mail app to contato@orcabeto.com.br with the subject filled in", () => {
+    render(<FeedbackItem />);
+    const link = screen.getByRole("link", { name: "Enviar sugestão ou relatar problema" });
+    const href = link.getAttribute("href") ?? "";
+    expect(href).toBe(
+      "mailto:contato@orcabeto.com.br?subject=Sugest%C3%A3o%20ou%20problema%20no%20Or%C3%A7abeto",
+    );
+    const url = new URL(href);
+    expect(url.protocol).toBe("mailto:");
+    expect(url.pathname).toBe("contato@orcabeto.com.br");
+    expect(url.searchParams.get("subject")).toBe("Sugestão ou problema no Orçabeto");
+  });
+
+  it("carries nothing of the person: no body, no other field", () => {
+    render(<FeedbackItem />);
+    const url = new URL(screen.getByTestId("profile-feedback").getAttribute("href") ?? "");
+    expect([...url.searchParams.keys()]).toEqual(["subject"]);
+    expect(url.href).not.toMatch(/body=|cc=|bcc=|[0-9a-f]{8}-[0-9a-f]{4}/i);
+  });
+
+  it("is a plain link that sends nothing through the app", () => {
+    render(<FeedbackItem />);
+    const link = screen.getByTestId("profile-feedback");
+    expect(link.tagName).toBe("A");
+    expect(link.closest("form")).toBeNull();
+    expect(link).not.toHaveAttribute("target");
   });
 });

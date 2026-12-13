@@ -16,7 +16,7 @@ import {
   THEME_PROFILE_ITEM_ID,
 } from "@/ui-kit/registrations/u7";
 import { deleteAccountAction, setThemeAction, signOutAction } from "./account-actions";
-import { DeleteAccountItem, SignOutItem, ThemeItem } from "./AccountItems";
+import { DeleteAccountItem, FeedbackItem, SignOutItem, ThemeItem } from "./AccountItems";
 import { ExportDataForm } from "./ExportDataForm";
 
 export const metadata: Metadata = { title: "Perfil · Orçabeto" };
@@ -62,7 +62,15 @@ export default async function ProfilePage() {
         </dl>
         {items.length > 0 ? (
           <ul className="mt-6 rounded-lg bg-card px-4">
-            {items.map((item) => (
+            {items.flatMap((item) => [
+              // Intent 261213 (FR6): "Enviar sugestão ou relatar problema", just before "Sair".
+              ...(item.id === SIGN_OUT_PROFILE_ITEM_ID
+                ? [
+                    <li key="feedback" className="border-b border-border py-3">
+                      <FeedbackItem />
+                    </li>,
+                  ]
+                : []),
               <li key={item.id} className="border-b border-border py-3 last:border-b-0">
                 {item.id === EXPORT_PROFILE_ITEM_ID ? (
                   // U5 (F5): a form that posts to the export, never a link (NFR14.6).
@@ -85,8 +93,8 @@ export default async function ProfilePage() {
                     {item.label}
                   </Link>
                 )}
-              </li>
-            ))}
+              </li>,
+            ])}
           </ul>
         ) : null}
       </main>

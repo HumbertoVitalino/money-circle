@@ -56,6 +56,11 @@ const PROTECTED_PREFIXES = [
   "/divisao",
   // Intent 261206, U7 (BR3.2): R14, the VR/VA benefits, also after the acceptance.
   "/vr-va",
+  // Intent 261213 (FR1.1, FR3.1): Cartões (with "/cartoes/<id>/fatura"), Investimentos and the
+  // administrator's panel; the panel itself answers 404 to anyone outside private.admin.
+  "/cartoes",
+  "/investimentos",
+  "/admin",
 ];
 
 /** U7: pages that need a session but not the acceptance (F3 itself and the recovery's F5). */
