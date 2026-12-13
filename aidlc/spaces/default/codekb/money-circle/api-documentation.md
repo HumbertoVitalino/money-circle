@@ -73,7 +73,7 @@ Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem
 | Método e caminho | Arquivo | Propósito |
 | --- | --- | --- |
 | `GET /api/saude` | `src/app/api/saude/route.ts` | saúde: banco alcançável e migrado (`private.health`) |
-| `GET /api/saude/config` | `src/app/api/saude/config/route.ts` | conferência da configuração obrigatória (sem valores) |
+| `GET /api/saude/config` | `src/app/api/saude/config/route.ts` | conferência da configuração obrigatória (sem valores); também compara com `HEALTH_CHECK_TOKEN` (`route.ts` L10, visto em 2026-12-13) |
 | `GET /api/saude/email` | `src/app/api/saude/email/route.ts` | saúde do SMTP, exige o cabeçalho `x-health-check-token` |
 | `GET /auth/confirmar` | `src/app/auth/confirmar/route.ts` | confirmação do email do cadastro |
 | `GET /auth/confirmar/convite/[codigo]` | `src/app/auth/confirmar/convite/[codigo]/route.ts` | confirmação de cadastro vinda de um convite |
@@ -97,7 +97,7 @@ O que o `proxy` exige de cada página (verificado em 2026-12-11, `src/proxy.ts`;
 | Só sessão (`SESSION_ONLY_PATHS`) | `/antes-de-comecar`, `/nova-senha` | `/entrar`; em `/antes-de-comecar` com aceite em dia, GET vai para `/painel` |
 | Nenhuma (públicas) | `/`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/termos-de-uso`, `/politica-de-privacidade`, `/convite`, `/auth/*`, `/api/*` | — |
 
-Em toda página o `proxy` gera o id de correlação (`x-correlation-id` na resposta), recusa com 403 a escrita de outra origem e, fora de `/api/`, tenta ler a identidade. `/cartoes` (com a fatura) e `/investimentos` não estão em `PROTECTED_PREFIXES`: a própria página exige sessão (`getIdentity` e `redirect("/entrar")`, conferido em 2026-12-11), mas nenhuma camada exige ali o aceite das versões atuais (risco em `code-quality-assessment.md`).
+Em toda página o `proxy` gera o id de correlação (`x-correlation-id` na resposta), recusa com 403 a escrita de outra origem e, fora de `/api/`, tenta ler a identidade. `/cartoes` (com a fatura) e `/investimentos` não estão em `PROTECTED_PREFIXES`: a própria página exige sessão (`getIdentity` e `redirect("/entrar")`, conferido em 2026-12-11), mas nenhuma camada exige ali o aceite das versões atuais (risco em `code-quality-assessment.md`). Reconferido em 2026-12-13 no commit `1272e9c`: a tabela acima continua valendo, e nesses dois caminhos também não vale a inatividade de 30 dias do cookie `session_meta` nem o cabeçalho `x-acceptance-pending` para as Server Actions (fluxo em `architecture.md`, Interação 14). Desde o commit `4de02c7`, `/` mostra a apresentação ao visitante (não relido).
 
 Metadados das páginas públicas (2026-12-11): `/entrar` "Entrar · Orçabeto", `/criar-conta` "Criar conta · Orçabeto", `/recuperar-senha` "Recuperar senha · Orçabeto", `/termos-de-uso` "Termos de uso · Orçabeto", `/politica-de-privacidade` "Política de privacidade · Orçabeto"; o padrão do layout raiz é "Orçabeto" com a descrição "Seu dinheiro, em ordem. Sozinho ou junto.". Nenhuma página declara Open Graph, `canonical` ou `robots`.
 
@@ -194,6 +194,8 @@ Todas `SECURITY DEFINER` com `search_path = ''`; conferem o chamador sozinhas (o
 
 **Para `app_server` (caminho sem pessoa, `withServerCall`, lista fechada):** `private.check_attempt`, `private.is_blocked`, `private.record_failure`, `private.health`, `private.record_metric`, `private.invitation_preview`, `private.take_invite_quota`, `private.assert_live_session`, `app.mark_recovery_link_used`, `app.recovery_link_was_used`.
 
+Nota de 2026-12-13 (intenção 261213-pre-release-admin): a lista fechada do caminho sem pessoa está em `ServerFunctions` (`src/platform/db/server-call.ts`); nenhuma função `app.*` ou `private.*` devolve números de várias pessoas, e nenhuma é de administração. As colunas que um funil leria estão em `dependencies.md` (Dados do funil).
+
 **Sem papel cliente:** `private.split_expense_total` (só chamada por `month_split` e `freeze_split_on_exit`), `private.auth_users_references`, e as tarefas do pg_cron `private.revoke_idle_sessions`, `private.cleanup_unactivated_users`, `private.purge_deletion_log`, `private.purge_recovery_link_use`.
 
 **Gatilhos:** `membership_copy_display_name`, `installment_purchase_card_change` (`app.check_purchase_card_change`, SECURITY INVOKER), `monthly_income_frozen_month` (`app.refuse_income_in_frozen_month`).
@@ -218,7 +220,7 @@ Mês congelado acrescenta `status: "frozen"`, `frozenAt`, `reason`, `reasonMembe
 | `TransactionMarkV1 { id, render(tx) }` | recorrente, n/N, texto de "de quem é" do ponto de vista de quem vê (`rowMark`; Dividida e Pessoal sem marca) |
 | `OrganizerSwitcherBalanceSlotV1 { getBalances(ids) }` | preenchido pelo U5 |
 
-Não existe ponto de extensão de navegação global: nenhuma unidade registra itens de uma barra de navegação (2026-12-09). Confirmado em 2026-12-11: o `BottomNav` tem os quatro destinos fixos em `src/ui-kit/BottomNav/destinations.ts` (`DESTINATIONS`), fora do contrato 8; nenhum ponto de extensão cobre páginas públicas.
+Não existe ponto de extensão de navegação global: nenhuma unidade registra itens de uma barra de navegação (2026-12-09). Confirmado em 2026-12-11: o `BottomNav` tem os quatro destinos fixos em `src/ui-kit/BottomNav/destinations.ts` (`DESTINATIONS`), fora do contrato 8; nenhum ponto de extensão cobre páginas públicas. Relido em 2026-12-13: o Perfil (`src/app/(app)/perfil/page.tsx`) tira o item `account` (o nome e o email são desenhados à parte), desenha `export`, `theme`, `sign-out` e `delete-account` como controles e qualquer outro item como `Link` para o `href`, com `data-testid="profile-item-<id>"` e cor de destrutivo quando `destructive`; um item novo com `href` `mailto:` cabe nesse ramo sem código novo na página.
 
 ## 8. Integrações externas
 
@@ -226,4 +228,5 @@ Não existe ponto de extensão de navegação global: nenhuma unidade registra i
 - **Supabase Management API** (só scripts e `deliver.yml`): conferência e aplicação da configuração do Auth.
 - **SMTP Brevo** (`nodemailer`): convites (remetente `contato@orcabeto.com.br`) e emails do Auth.
 - **Vercel CLI** (só `deliver.yml`): `pull`, `build`, `deploy --environment`.
+- **Postgres de produção como dono do banco** (só `indicators.yml`, 2026-12-13): uma consulta diária a `private.request_metric` pelo pooler em modo sessão (ver `architecture.md`, Interação 15).
 - Nenhuma integração de análise de visitas, pagamento, captação de contatos ou chat existe (2026-12-11); a CSP bloquearia qualquer uma delas no navegador sem uma exceção explícita (ver `architecture.md`, "Superfície pública e CSP").

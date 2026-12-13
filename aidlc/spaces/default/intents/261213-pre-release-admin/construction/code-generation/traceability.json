@@ -1,0 +1,95 @@
+{
+  "stage": "code-generation",
+  "upstream_ids": [
+    "FR1.1",
+    "FR1.2",
+    "FR2.1",
+    "FR2.2",
+    "FR2.3",
+    "FR3.1",
+    "FR3.2",
+    "FR3.3",
+    "FR3.4",
+    "FR3.5",
+    "FR3.6",
+    "FR3.7",
+    "FR3.8",
+    "FR4.1",
+    "FR4.2",
+    "FR4.3",
+    "FR4.4",
+    "FR5.1",
+    "FR5.2",
+    "FR5.3",
+    "FR6.1",
+    "FR6.2",
+    "NFR1",
+    "NFR2",
+    "NFR3",
+    "NFR4",
+    "NFR5",
+    "NFR6"
+  ],
+  "coverage": [
+    { "id": "FR1.1", "status": "OK", "target": "src/proxy.ts" },
+    { "id": "FR1.2", "status": "OK", "target": "e2e/admin/protected-routes.spec.ts" },
+    {
+      "id": "FR2.1",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    },
+    { "id": "FR2.2", "status": "OK", "target": "docs/operacao/admin.md" },
+    { "id": "FR2.3", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
+    { "id": "FR3.1", "status": "OK", "target": "src/app/(app)/admin/page.tsx" },
+    { "id": "FR3.2", "status": "OK", "target": "src/app/_landing/public-routes.ts" },
+    { "id": "FR3.3", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
+    {
+      "id": "FR3.4",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    },
+    {
+      "id": "FR3.5",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    },
+    {
+      "id": "FR3.6",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    },
+    { "id": "FR3.7", "status": "OK", "target": "src/admin-insights/domain/metrics.ts" },
+    { "id": "FR3.8", "status": "OK", "target": "src/app/(app)/admin/AdminPanel.tsx" },
+    {
+      "id": "FR4.1",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    },
+    { "id": "FR4.2", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
+    { "id": "FR4.3", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
+    {
+      "id": "FR4.4",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    },
+    { "id": "FR5.1", "status": "OK", "target": "src/app/_landing/landing-content.ts" },
+    { "id": "FR5.2", "status": "OK", "target": "src/app/_landing/landing-content.ts" },
+    { "id": "FR5.3", "status": "OK", "target": "src/app/_landing/LandingPage.test.tsx" },
+    { "id": "FR6.1", "status": "OK", "target": "src/app/(app)/perfil/AccountItems.tsx" },
+    { "id": "FR6.2", "status": "OK", "target": "src/app/(app)/perfil/AccountItems.test.tsx" },
+    {
+      "id": "NFR1",
+      "status": "OK",
+      "target": "src/admin-insights/infrastructure/admin-insights-repository.ts"
+    },
+    { "id": "NFR2", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
+    { "id": "NFR3", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
+    { "id": "NFR4", "status": "OK", "target": "src/admin-insights/domain/format.ts" },
+    { "id": "NFR5", "status": "OK", "target": "e2e/admin/admin.spec.ts" },
+    {
+      "id": "NFR6",
+      "status": "OK",
+      "target": "supabase/migrations/20261213120000_admin_insights.sql"
+    }
+  ]
+}
