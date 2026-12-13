@@ -2,7 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 // Delivery check in homologação (cicd-pipeline.md, stage 7): sign in with the fixed test
-// account, record R$ 50,00 in Alimentação and see it at the top of the list. U1 has no
+// account, check that /admin answers 404 to it, record R$ 50,00 in Alimentação and see it at the
+// top of the list. U1 has no
 // description field yet (U4), so the run is identified by the amount and the time only.
 // Runs only with E2E_BASE_URL, from .github/workflows/deliver.yml.
 const email = process.env.E2E_TEST_EMAIL ?? "";
@@ -43,6 +44,14 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   await expect(page).toHaveURL(/\/vr-va$/);
   await expect(page.getByRole("heading", { level: 1, name: "VR/VA" })).toBeVisible();
   await expect(page.getByTestId("benefit-balance-vr")).toBeVisible();
+
+  // Intent 261213 (FR3.1, deployment-pipeline Q1 C): the fixed account is not an admin, so the
+  // admin panel of the published environment answers 404, also with the 90-day window. Nobody is
+  // added to private.admin here.
+  const adminPanel = await page.goto("/admin");
+  expect(adminPanel?.status()).toBe(404);
+  const adminSeries = await page.goto("/admin?dias=90");
+  expect(adminSeries?.status()).toBe(404);
 
   // Then Lançamentos, in the Pessoal, where the R$ 50,00 are recorded as before.
   await page.goto("/inicio");
