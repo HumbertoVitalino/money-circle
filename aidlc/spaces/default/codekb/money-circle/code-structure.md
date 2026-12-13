@@ -23,11 +23,15 @@
 │   ├── monthly-overview/        # domain/ (month-window.ts), application/, contracts/ (v1 sem uso, v2)
 │   ├── personal-income/         # 261206 U1/U2: fontes de renda da pessoa (domain/, application/, infrastructure/, contracts/)
 │   ├── personal-balance/        # 261206 U4: patrimônio inicial e saldo da pessoa (domain/, application/, infrastructure/, contracts/)
+│   ├── savings/                 # 261206 U6: caixinhas, aplicar e resgatar (só percorrido em 2026-12-11)
+│   ├── benefits/                # 261206 U7: VR/VA, recargas e "Pago com" (só percorrido em 2026-12-11)
 │   ├── app/                     # App Router (layout.tsx com fontes, viewport e tema; globals.css)
+│   │   ├── page.tsx             # "/": só redireciona para /painel
+│   │   ├── LegalPage.tsx        # casca das duas páginas públicas de texto legal
 │   │   ├── _server/             # composição por requisição (casos de uso sobre a transação)
-│   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, cartoes, cartoes/[cardId]/fatura, lancamentos/[id], perfil/* (com rendimentos; perfil/cartoes redireciona para /cartoes)
+│   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, cartoes, cartoes/[cardId]/fatura, lancamentos/[id], perfil/* (com rendimentos; perfil/cartoes redireciona para /cartoes), investimentos (U6), vr-va (U7); layout.tsx com AppShell e BottomNav
 │   │   ├── boas-vindas/         # 261206 U4: boas-vindas antes do painel (fora do grupo (app))
-│   │   ├── (auth)/              # entrar, criar-conta, recuperar-senha
+│   │   ├── (auth)/              # entrar, criar-conta, recuperar-senha (layout com BrandLockup e a frase da marca)
 │   │   ├── auth/                # confirmar, google, recuperar, sair (route handlers)
 │   │   ├── convite/, antes-de-comecar/, nova-senha/
 │   │   ├── api/saude/           # saúde geral, configuração e email
@@ -39,13 +43,15 @@
 │   ├── migrations/              # *_uN_*.sql (geradas) + *_uN_*_security.sql (à mão) + meta/
 │   ├── config.jsonc             # stack local (Postgres 17, Auth, mail catcher)
 │   └── templates/               # emails de confirmação e recuperação
-├── tests/                       # integração (Vitest, Supabase local): u1..u7, u1-income..u4-balance, u5-cards e support/
-├── e2e/                         # Playwright: u1..u7, u1-income..u4-balance, u5-cards, quick-wins, support/ e homologacao/
-├── scripts/                     # local-env, verify, auth config, backup, ops:redelete, seed-demo
+├── tests/                       # integração (Vitest, Supabase local): u1..u7, u1-income..u4-balance, u5-cards, u6-savings, u7-benefits e support/
+├── e2e/                         # Playwright: u1..u7, u1-income..u4-balance, u5-cards, u6-savings, u7-benefits, quick-wins, usability, support/ e homologacao/
+├── scripts/                     # local-env, verify, auth config, backup, ops:redelete, seed-demo, seeds de referência, Lighthouse, indicadores diários
 ├── docs/operacao/               # ambientes, backup, liberação, observabilidade, segredos, volta atrás
-├── design-system/Orçabeto/      # protótipo do design system (tokens, previews)
+├── design-system/Orçabeto/      # protótipo do design system (tokens, previews, assets/Logos/orcabeto-mark*.svg, components/Cover)
 └── .github/                     # ci.yml, deliver.yml, auth-config.yml, modelo de PR
 ```
+
+Não existe pasta `public/` (verificado em 2026-12-11): a aplicação não serve nenhum arquivo estático próprio além do que o Next.js gera (`/_next/static`, fontes do `next/font`). Também não há, em `src/app/`, `favicon.ico`, `icon.*`, `apple-icon.*`, `opengraph-image.*`, `robots.ts`, `sitemap.ts` nem `manifest.ts`.
 
 ## Organização por módulo de domínio
 
@@ -83,25 +89,38 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 | Model/Entity | `src/platform/db/schema.ts` (todas as tabelas do schema `app`), tipos de registro nos repositórios, `src/*/contracts/*.v1.ts`, `src/platform/events/events.v1.ts` |
 | Controller/Handler | `src/app/**/actions.ts` e `*-actions.ts` (Server Actions finas), `src/app/**/*-handlers.ts` (validação zod, origem, `observe`, mapeamento de `Result`), `src/app/**/route.ts` |
 | Service/UseCase | `src/*/application/*.ts`, `src/*/domain/*.ts`, `src/app/_server/*-use-cases.ts` (composição) |
-| Repository/DAO | `src/*/infrastructure/*-repository.ts`, `src/ledger/infrastructure/ledger-cleanup.ts`, `src/income-split/infrastructure/split-repository.ts` |
-| Utility/Helper | `src/shared-kernel/*`, `src/app/(app)/messages.ts` (textos pt-BR), `src/ui-kit/TransactionRow/group-by-day.ts`, `src/ui-kit/BalanceCard/balance-text.ts` |
-| Configuration | arquivos da raiz, `supabase/config.jsonc`, `src/platform/http/security-headers.ts`, `src/ui-kit/extension-registry.ts` |
+| Repository/DAO | `src/*/infrastructure/*-repository.ts`, `src/ledger/infrastructure/ledger-cleanup.ts`, `src/income-split/infrastructure/split-repository.ts`, `src/account/legal/read-document.ts` (lê do disco só versões do catálogo) |
+| Utility/Helper | `src/shared-kernel/*`, `src/app/(app)/messages.ts` (textos pt-BR), `src/app/(auth)/messages.ts` (textos de cadastro e entrada), `src/account/legal/markdown.ts` (subconjunto de Markdown dos textos legais, transformado em dados, nunca em HTML), `src/ui-kit/TransactionRow/group-by-day.ts`, `src/ui-kit/BalanceCard/balance-text.ts` |
+| Configuration | arquivos da raiz, `supabase/config.jsonc`, `src/platform/http/security-headers.ts`, `src/ui-kit/extension-registry.ts`, `src/account/legal/catalog.ts` (versões e datas de vigência) |
 | Middleware | `src/proxy.ts`, `src/platform/log/observe.ts`, `src/platform/http/origin.ts`, `src/platform/rate-limit/` |
 | Test | `src/**/*.test.ts(x)`, `tests/integration/**`, `e2e/**`, `scripts/*.test.mjs`, `src/testing/**`, `src/platform/db/testing/fake-postgres.ts` |
 | Migration | `supabase/migrations/*.sql` e `meta/*.json` |
-| Static/Asset | `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/account/legal/**/*.md`, `supabase/templates/*.html`, `design-system/**` |
+| Static/Asset | `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/account/legal/**/*.md`, `supabase/templates/*.html`, `design-system/**` (não servido pela aplicação); a marca usada nas telas é um SVG embutido em `src/ui-kit/AppShell/AppShell.tsx` (`BrandLockup`) |
 
 ## Padrões de código recorrentes
 
 - **`Result<T>`** (contrato 7) em todo o domínio: `ok(value)` ou `fail(code, reason, fields?)`, com `reason` como chave estável e sem dado pessoal. Exceções ficam para defeitos (dependência faltando, resposta inesperada do banco).
 - **Injeção de dependências por objeto** (`deps`), inclusive `now` e `newId`, o que permite testes de unidade sobre os dublês em memória.
 - **Composição por requisição** em `src/app/_server`: `servicesFor(tx, personId)` cria repositórios e portas sobre a mesma transação; `splitDepsFor` acrescenta os do IncomeSplit.
-- **Server Action fina → handler testável**: a ação só junta `requestMeta`, cookies e identidade; o handler faz o resto e é testado sem Next.js.
+- **Server Action fina → handler testável**: a ação só junta `requestMeta`, cookies e identidade; o handler faz o resto e é testado sem Next.js. O mesmo vale para o `proxy` (`handleProxy(request, deps)` com `ProxyDeps` injetáveis).
 - **Observabilidade padronizada**: `observe(route, …)` registra uma linha de log sem dados pessoais e a métrica `private.record_metric` depois da resposta; `reportCount` para contagens (meses garantidos, meses congelados).
 - **Pontos de extensão por unidade**: abas (`OrganizerTabV1` com `visibleWhen`), itens do Perfil (`ProfileItemV1`), seções do formulário (`TransactionFormSectionV1`) e marcas (`TransactionMarkV1`) em `src/ui-kit/registrations/uN.ts`, agregados em `extension-registry.ts`.
 - **Rastreabilidade em comentário**: cabeçalho de cada arquivo cita a unidade e as regras (BR, FR, NFR, ADR) que implementa.
 - **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
 - **Telas do App Router** (verificado em 2026-12-09 nas pastas da intenção 261209-usability-quick-wins): `page.tsx` assíncrono no servidor (`getIdentity`, `redirect("/entrar")`, `force-dynamic`, `orSessionEnded`), um `*Screen.tsx` cliente que recebe as Server Actions por props (o que deixa o componente testável com dublês) e `error.tsx` com "Tentar de novo" e só o `digest`. O Painel divide a página em blocos assíncronos, cada um no seu `Suspense` e `BlockErrorBoundary`; a fatura e o Painel não têm `loading.tsx` de propósito (primeira parte da resposta, NFR1.40 e NFR1.52).
+- **Páginas públicas** (verificado em 2026-12-11): cada `page.tsx` exporta `metadata` só com `title` no formato "Tela · Orçabeto"; o formulário é um componente cliente que recebe as Server Actions por props (`SignInForm`, `SignUpForm`, `RecoveryForm`), guarda o que foi digitado depois de qualquer falha, valida ao sair do campo e leva `data-testid` em todo elemento interativo. Os textos ficam em `messages.ts` do grupo, e o domínio devolve só chaves (`email.invalid`, `password.weak`).
+
+## Arquivos centrais para a intenção 261211-sales-landing-page
+
+| Assunto | Arquivos |
+| --- | --- |
+| Entrada pública e redirecionamentos | `src/app/page.tsx` (`redirect("/painel")`), `src/proxy.ts` (`PROTECTED_PREFIXES`, `SESSION_ONLY_PATHS`, `config.matcher`), `src/app/(auth)/actions.ts` (destino depois de entrar), `src/app/(auth)/auth-handlers.ts` (`landingAfterSignIn`) |
+| Casca, metadados e marca | `src/app/layout.tsx` (`metadata`, `viewport`, fontes, tema), `src/app/(auth)/layout.tsx` (frase "Seu dinheiro, em ordem. Sozinho ou junto."), `src/ui-kit/AppShell/AppShell.tsx` (`AppShell`, `BrandLockup`), `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/ui-kit/Button/Button.tsx` (variantes `primary`, `cta`, `outline`, `link`; `buttonVariants` para links com cara de botão); fora do código servido: `design-system/Orçabeto/assets/Logos/` e `components/Cover/preview.html` |
+| Segurança do navegador | `src/platform/http/security-headers.ts` e o teste ao lado, `next.config.ts` (`headers()`, `poweredByHeader: false`), `e2e/u1/privacy.spec.ts` (nenhum pedido a outro domínio durante o uso) |
+| Conferências da entrega que tocam páginas públicas | `.github/workflows/deliver.yml` (os dois textos legais respondem 200 sem sessão; `/auth/google/retorno` leva a `/entrar`; Lighthouse só de `/painel` e da fatura, `scripts/lighthouse-landed.mjs`) |
+| Cadastro a partir da página | `src/app/(auth)/criar-conta/page.tsx` e `SignUpForm.tsx`, `src/ui-kit/PolicyAcceptance/`, `src/ui-kit/LegalDocumentDialog/`, `src/app/(auth)/InviteBanner.tsx`, `src/app/(auth)/messages.ts` |
+| Textos legais e vendas | `src/account/legal/catalog.ts` (`LEGAL_DOCUMENTS`, `LEGAL_DOCUMENT_PATHS`, `currentVersions`), `src/account/legal/terms/2026-12-v1.md` ("sem custo"), `src/account/legal/privacy-policy/2026-12-v2.md`, `src/account/legal/seed-versions.test.ts` (com `scripts/seed-reference-versions.mjs`, fora do conjunto varrido), `src/app/LegalPage.tsx`, `src/app/termos-de-uso/page.tsx`, `src/app/politica-de-privacidade/page.tsx` |
+| Primeiros passos depois do cadastro | `src/app/boas-vindas/page.tsx` e `WelcomeScreen.tsx` (`WELCOME_TITLE`, `WELCOME_TEXT`) |
 
 ## Arquivos centrais para a intenção 261209-usability-quick-wins
 
@@ -116,6 +135,8 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 | Motivo do "Registrar" desativado (pedido 6) | `src/ui-kit/QuickAdd/QuickAdd.tsx` (`canRecord`, `hint`, `amount-hint`), `src/app/(app)/messages.ts` (`RECORD_MESSAGES["category.invalid"]`) |
 | Cartão à vista no registro (pedido 7) | `src/ui-kit/QuickAdd/sections.tsx` (`InstallmentsSection`, `record-card`), `src/ui-kit/QuickAdd/QuickAdd.tsx` (`moreOpen`, `cardId`), `src/ui-kit/QuickAdd/form-context.ts`, `src/ui-kit/registrations/u4.ts` (seções), `e2e/homologacao/entrega.spec.ts`, `e2e/u5-cards/purchase.spec.ts` |
 | "R$ 0,00" no Painel (pedido 9) | `src/app/(app)/painel/ExpenseLines.tsx`, `src/ui-kit/TransactionRow/TransactionRow.tsx` (`expenseMarkText`, `counts`), `src/personal-balance/domain/expense-lines.ts`, `src/personal-balance/contracts/personal-balance-port.v1.ts` (`MonthExpenseLineV1`) |
+
+Nota de 2026-12-11: a navegação inferior do pedido 4 ficou em `src/ui-kit/BottomNav/` (`BottomNav.tsx`, `destinations.ts` e testes), com a altura reservada por `--bottom-nav-offset` em `src/app/globals.css`; o (+) do Painel (pedido 3) em `src/app/(app)/painel/PanelQuickAdd.tsx`, com `panelRecordContextAction` e a memória do aparelho `src/ui-kit/QuickAdd/device-memory.ts`; o toast da fatura (pedido 1) em `src/app/(app)/recorded-toast.ts` e no `link` do `Toast`.
 
 ## Arquivos centrais para a intenção 261209-homologation-quick-wins (histórico)
 

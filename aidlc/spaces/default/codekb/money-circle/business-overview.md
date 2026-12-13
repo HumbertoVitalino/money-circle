@@ -6,6 +6,8 @@ O money-circle (nome do produto: **Orçabeto**) é um organizador financeiro pes
 
 A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em homologação desde 2026-12-05; a intenção 261206-account-income-evolution acrescentou as unidades U1 a U4 da fatia 1 ("Núcleo"), integradas em `develop` (commit `03d7278`), e a U5 da fatia 2 (cartões compartilhados, fatura, pagamento e repasse; PR #11, presente no commit `5a798c4`). A intenção 261209-homologation-quick-wins (paleta "Grafite e coral", folhas acima do teclado, meses futuros na Início e no Resumo, valor da parcela) também está no código desse commit. A produção ainda depende dos passos listados em `docs/operacao/ambientes.md`, seção 8.
 
+Nota de 2026-12-11 (intenção 261211-sales-landing-page, commit `faf3f4f`): nas pastas lidas, já estão no código as entregas da intenção 261209-usability-quick-wins (barra de navegação inferior `BottomNav`, botão (+) do registro rápido no Painel, toast que nomeia a fatura com "Ver fatura" e o texto novo das boas-vindas), as U6 (caixinhas de investimento, `src/savings/`, tela `/investimentos`) e U7 (VR/VA, `src/benefits/`, tela `/vr-va`) da intenção 261206, só percorridas, e a versão `2026-12-v2` da política de privacidade (em vigor desde 2026-12-10), que cobre rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado. O produto hoje é gratuito: os termos de uso em vigor (`2026-12-v1`) dizem que o serviço é oferecido "como está, sem custo". Não existe no código nenhum conceito de plano, preço, assinatura, cobrança ou período de teste (busca em `src/` em 2026-12-11; "plano contratado" na política fala do plano dos fornecedores, e a variante `gold` do `Button`, "reservada para o premium", só aparece num teste).
+
 ## Conceitos do domínio
 
 | Conceito | O que é hoje no código |
@@ -26,6 +28,7 @@ A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em
 | Divisão do mês | Cotas dos gastos "divididos" do mês proporcionais às rendas dos membros ativos, calculadas pelo banco. Estados: `frozen`, `missing`, `no-split`, `complete`. |
 | Mês congelado | Divisão guardada (`app.split_snapshot` e `app.split_snapshot_share`) quando um membro sai, é removido, exclui a conta ou retira o consentimento. |
 | Saldo do mês | Entradas menos gastos de um organizador num mês (BalanceCard), a partir dos lançamentos. |
+| Texto legal (versão) | Política de privacidade e termos de uso, cada versão um arquivo Markdown imutável em `src/account/legal/<tipo>/<versão>.md`, com data de vigência no fuso de Brasília (`LEGAL_DOCUMENTS` em `catalog.ts`). A versão atual de cada tipo é a de vigência mais recente já alcançada; quem aceitou outra volta para "Antes de começar". Verificado em 2026-12-11. |
 
 ## Funcionalidades existentes (por unidade da entrega anterior)
 
@@ -45,6 +48,8 @@ A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em
 - O consentimento de uso da renda é dado por organizador ("Concordo em usar minha renda só para calcular a divisão deste organizador").
 - O CSV de exportação nunca leva dados de renda (FR9.1).
 - Eventos de domínio carregam só identificadores, nunca nome, email ou valor.
+- Uma versão publicada de um texto legal nunca muda; qualquer mudança é uma versão nova, com data de vigência, e pede o aceite de novo de toda conta (BR21.4, BR21.23).
+- Nenhum dado pessoal é vendido nem usado para anúncios (política `2026-12-v2`, "Para que usamos").
 
 ## Evolução da intenção 261206-account-income-evolution (U1 a U5, já no código)
 
@@ -55,6 +60,20 @@ Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.m
 - **U3, "De quem é"**: a marca `split`/`individual` deu lugar a `ownership` (`split` "Dividida", `author` "Só de quem lançou", `member` "Só de [nome]", com confirmação `pending`/`confirmed`/`refused` decidida pelo banco), escolhida em `OwnershipChoice` dentro de "Mais opções"; Pendências decide os gastos recusados ou pendentes.
 - **U4, saldo da pessoa e painel**: patrimônio inicial (`StartingWealthForm`), saldo do mês da pessoa (`src/personal-balance/`), Painel (`/painel`) com blocos por organizador e categoria, "Gastos do mês" (`/painel/gastos`), Pendências (`/pendencias`) e boas-vindas (`/boas-vindas`). O topo de cada organizador mostra "Saídas do mês" e "Minha parte".
 - **U5, cartões compartilhados** (verificado em 2026-12-09, intenção 261209-usability-quick-wins): tela `/cartoes` (seus cartões com "(seu)", os compartilhados com você com "(de [nome])", convites recebidos, arquivados), fatura `/cartoes/[cardId]/fatura?mes=` com total, situação, "Pago", "Falta pagar" e, com compartilhamento, parte do convidado, repasse e "Falta repassar"; bloco "Cartões" no Painel; escolha do cartão em qualquer gasto do registro rápido (começa em "Sem cartão") com a prévia "Entra na fatura de [mês]". `/perfil/cartoes` redireciona para `/cartoes`.
+- **U6, investimentos** (só percorrido em 2026-12-11): caixinhas da pessoa com aplicar e resgatar (`src/savings/`, `SavingsPortV1`, migração `20261210114600_u6_savings.sql`), tela `/investimentos` e bloco "Investimentos" no Painel; o patrimônio total soma saldo e caixinhas.
+- **U7, VR/VA** (só percorrido em 2026-12-11): benefícios VR e VA da pessoa com recargas e a marca "Pago com" nos gastos (`src/benefits/`, `BenefitsPortV1`, migração `20261211023306_u7_benefits.sql`), tela `/vr-va` com "Lançar gasto" em cada benefício ativo (o mesmo `PanelQuickAdd`, com `launch`), bloco "VR/VA" no Painel; gasto pago com VR/VA é só da pessoa e fica fora da Divisão.
+
+## Contexto para a intenção 261211-sales-landing-page
+
+Pedido da pessoa: "queria fazer algo para viabilizar a venda, começar com uma landpaging eu acho". Varredura focada na superfície pública em 2026-12-11. Cada achado está registrado uma vez, no artefato indicado:
+
+1. **Não há página pública de apresentação**: `/` só redireciona para `/painel`, e quem não tem sessão acaba em `/entrar`. As únicas páginas sem sessão são entrar, criar conta, recuperar senha e os dois textos legais. Ver `architecture.md` (Interação 13) e `api-documentation.md` (seção 3).
+2. **A política de segurança do navegador só aceita a própria origem**: imagens, fontes, scripts (análise de visitas, chat, pagamento), vídeos incorporados e formulários de terceiros são bloqueados. Ver `architecture.md` (Key Design Decisions, "Superfície pública e CSP").
+3. **Vender muda os termos**: os termos em vigor dizem "sem custo"; cobrar exige uma versão nova dos termos (e talvez da política), que manda toda conta de volta para "Antes de começar". Ver `code-quality-assessment.md` (Riscos para a intenção 261211-sales-landing-page).
+4. **Marca e estilo já disponíveis no código**: marca em SVG (`BrandLockup`), frase "Seu dinheiro, em ordem. Sozinho ou junto.", fontes Fraunces e Inter servidas pela própria aplicação, paleta "Grafite e coral" em temas claro e escuro. Faltam favicon, imagem de compartilhamento e metadados de busca. Ver `technology-stack.md` (Tokens e temas; Metadados e ativos públicos).
+5. **Uma só casca de página, pensada para o celular**: `AppShell` é uma coluna de até 480 px. Ver `component-inventory.md` (UiKit).
+6. **Qualquer fornecedor novo muda a política de privacidade**: a política `2026-12-v2` lista quem recebe dados (Supabase, Vercel, Brevo, Google) e diz "Não vendemos dados, não mostramos anúncios e não usamos os seus dados para outros fins". Uma ferramenta de análise de visitas, de captura de contatos ou de pagamento entra como versão nova da política. Ver `code-quality-assessment.md` (Riscos para a intenção 261211-sales-landing-page).
+7. **Nenhuma captura de interesse fora do cadastro**: o único formulário público que guarda algo é "Criar conta"; não há lista de espera, contato comercial nem registro de origem da visita. Ver `api-documentation.md` (seção 1).
 
 ## Contexto para a intenção 261209-usability-quick-wins
 
@@ -67,6 +86,8 @@ Pedido da pessoa: um pacote rápido de usabilidade nas telas existentes, achado 
 6. **"Registrar" desativado sem motivo**: falta categoria e nenhum texto diz isso. Ver `component-inventory.md` (UiKit).
 7. **Cartão escondido**: a escolha do cartão fica em "Mais opções", fechado, com "Sem cartão" de início. Ver `component-inventory.md` (UiKit).
 9. **"R$ 0,00" no gasto aguardando confirmação**: a linha do Painel mostra o que conta para a pessoa, que é zero enquanto o gasto não é confirmado. Ver `architecture.md` (Interação 12).
+
+Nota de 2026-12-11 (intenção 261211-sales-landing-page): os pedidos 3, 4 e 5 e a confirmação do pedido 1 estão no código lido (`PanelQuickAdd` com o (+) no Painel; `BottomNav` com Painel, Lançamentos, Cartões e Perfil; boas-vindas "Bem-vindo ao Orçabeto" para quem acabou de chegar; toast "Compra lançada na fatura de [mês]." ou "N parcelas a partir da fatura de [mês]." com "Ver fatura" por 8 s, `recorded-toast.ts`). O Painel continua sem meses futuros (`panelMonthOf`); os pedidos 6, 7 e 9 não foram revarridos.
 
 ## Contexto para a intenção 261209-homologation-quick-wins (histórico)
 

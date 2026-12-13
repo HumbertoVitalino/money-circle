@@ -9,7 +9,9 @@ Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, a
 | Arquivo | Ações | Caso de uso |
 | --- | --- | --- |
 | `src/app/(app)/actions.ts` | `recordTransactionAction`, `loadMoreTransactionsAction`, `retryActivationAction` | registrar lançamento (revalida `/perfil/recorrentes`, `/divisao`, o layout de `/cartoes` e o saldo do painel); próxima página do mês (cursor opaco); repetir ativação |
-| `src/app/(app)/ledger-actions.ts` | `undoTransactionAction`, `editTransactionAction`, `changeOwnershipAction`, `confirmExpenseAction`, `refuseExpenseAction`, `decideRefusedAction`, `editPurchaseAction`, `deleteTransactionAction`, `deletePurchaseAction`, `endSeriesAction`, `recordOptionsAction` | desfazer (10 s no servidor), editar (só este mês ou este e os próximos), mudar "de quem é", confirmar ou recusar um gasto "Só de [nome]", decidir um recusado, editar compra parcelada (pelo total), excluir, encerrar série, opções do registro (categorias ordenadas, pessoas) |
+| `src/app/(app)/ledger-actions.ts` | `undoTransactionAction`, `editTransactionAction`, `changeOwnershipAction`, `confirmExpenseAction`, `refuseExpenseAction`, `decideRefusedAction`, `editPurchaseAction`, `deleteTransactionAction`, `deletePurchaseAction`, `endSeriesAction`, `recordOptionsAction`, `panelRecordContextAction` | desfazer (10 s no servidor), editar (só este mês ou este e os próximos), mudar "de quem é", confirmar ou recusar um gasto "Só de [nome]", decidir um recusado, editar compra parcelada (pelo total), excluir, encerrar série, opções do registro (categorias ordenadas, pessoas); contexto do (+) do Painel (organizadores, Pessoal, cartões e benefícios; desde 2026-12-11) |
+| `src/app/(app)/investimentos/actions.ts` (U6 de 261206, só percorrido) | `createBoxAction`, `renameBoxAction`, `updateBoxValueAction`, `archiveBoxAction`, `restoreBoxAction`, `investAction`, `redeemAction`, `deleteMovementAction`, `loadMovementsAction` | caixinhas e seus movimentos |
+| `src/app/(app)/vr-va/actions.ts` (U7 de 261206, só percorrido) | `createBenefitAction`, `renameBenefitAction`, `archiveBenefitAction`, `restoreBenefitAction`, `rechargeAction`, `deleteRechargeAction`, `loadRechargesAction`, `loadUsageAction` | benefícios VR/VA, recargas e uso do mês |
 | `src/app/(app)/organizer-actions.ts` | `createOrganizerAction`, `switchOrganizerAction`, `deleteOrganizerAction`, `leaveOrganizerAction`, `removeMemberAction`, `inviteAction`, `resendInvitationAction`, `cancelInvitationAction` | organizadores, membros e convites |
 | `src/app/(app)/overview-actions.ts` | `monthOverviewAction`, `switcherBalancesAction` | resumo do mês (mês por `resolveMonth`, com o topo do organizador); totais do seletor |
 | `src/app/(app)/split-actions.ts` | `splitMonthAction`, `giveConsentAction`, `chooseVisibilityAction`, `withdrawConsentAction` | Divisão do mês; consentimento; visibilidade; parar de usar a renda (o `saveIncomeAction` saiu com a renda por vínculo) |
@@ -24,6 +26,29 @@ Todas são POST do próprio Next.js, protegidas pelo `proxy` (origem, sessão, a
 | `src/app/nova-senha/actions.ts` | `savePassword` | nova senha |
 | `src/app/convite/actions.ts` | `acceptInvitationAction` | aceitar convite |
 | `src/app/antes-de-comecar/actions.ts` | `acceptPolicyAction`, `giveUpSignupAction` | aceite de política e termos; desistir do cadastro |
+
+Ações públicas de conta (lidas a fundo em 2026-12-11, `src/app/(auth)/`): não usam `ActionResult`, e sim o estado de formulário de `useActionState`.
+
+```ts
+// AuthFormState (auth-handlers.ts); a mesma forma para signUp, signIn e resendConfirmation
+{ status: "idle" | "invalid" | "sent" | "resent" | "wrong_credentials" | "unconfirmed"
+        | "rate_limited" | "unavailable" | "email_failed" | "forbidden" | "signed_in";
+  message?: string;                         // texto pt-BR de AUTH_MESSAGES
+  fieldErrors?: { email?, password?, displayName?, accepted? };
+  values: { email: string; displayName?: string };   // nunca a senha
+  landing?: "/painel" | "/antes-de-comecar" }        // so em signed_in
+
+// signUp: FormData com email, password, displayName e accepted = "on" (cada texto cortado em 500)
+// signIn: FormData com email e password; em signed_in redireciona para /convite (com convite),
+//         ou para landing
+// resendConfirmation: FormData com email
+// requestRecovery: FormData com email; responde sempre "sent" com a mesma mensagem (BR21.9)
+```
+
+- `signUp` (`handleSignUp`): confere a origem; valida email, senha (8 ou mais caracteres, com letras e números), nome (até 60) e a caixa de aceite (`signupAcceptanceFor` com as versões atuais do catálogo); aplica `allowSignUp` por endereço; chama `auth.signUp` com `display_name` e o aceite em `user_metadata` e `emailRedirectTo` para `/auth/confirmar` (com `/convite/<código>` quando há convite). Conta existente, email recém-enviado e sucesso dão a mesma resposta `sent` (BR1.4).
+- `signIn` (`handleSignIn`): mesma mensagem para email ou senha errados (BR1.7), `unconfirmed` com "Reenviar link", limite por email e endereço; nunca ativa a conta; descarta o `session_meta` antigo e escolhe o destino por `landingAfterSignIn` (sem conseguir ler o aceite, `/painel`, onde o `proxy` confere de novo).
+- `resendConfirmation` (`handleResend`): no máximo um por email a cada 60 s; nunca revela se o email existe.
+- Não há nenhuma outra ação ou rota pública que receba dados de quem visita (lista de espera, contato, origem da visita): o cadastro é a única porta de entrada que grava algo (2026-12-11).
 
 Exemplos de contrato (entrada):
 
@@ -58,9 +83,23 @@ Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem
 | `GET /convite/[codigo]` | `src/app/convite/[codigo]/route.ts` | abre um link de convite (limitado por endereço) |
 | `POST /perfil/exportar` | `src/app/(app)/perfil/exportar/route.ts` | CSV dos lançamentos dos organizadores da pessoa (nunca renda) |
 
+O `proxy` não lê a identidade nas rotas `/api/*` (`src/proxy.ts` L148), e o `matcher` deixa de fora `_next/static`, `_next/image`, `favicon.ico` e arquivos `svg`, `png`, `jpg`, `jpeg`, `webp`, `ico`, `woff` e `woff2` (verificado em 2026-12-11).
+
 ## 3. Páginas
 
-`/` (redireciona para `/painel` desde a U4 de 261206), `/painel`, `/painel/gastos`, `/pendencias`, `/boas-vindas`, `/inicio`, `/resumo`, `/divisao`, `/membros`, `/cartoes` (U5 de 261206), `/cartoes/[cardId]/fatura` (U5 de 261206), `/lancamentos/[id]`, `/perfil`, `/perfil/rendimentos`, `/perfil/cartoes` (redireciona de forma permanente para `/cartoes`), `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador levam o mês por `?mes=YYYY-MM` (`OrganizerTabs`, só quando não é o mês atual).
+`/` (redireciona para `/painel` desde a U4 de 261206), `/painel`, `/painel/gastos`, `/pendencias`, `/boas-vindas`, `/inicio`, `/resumo`, `/divisao`, `/membros`, `/cartoes` (U5 de 261206), `/cartoes/[cardId]/fatura` (U5 de 261206), `/lancamentos/[id]`, `/perfil`, `/perfil/rendimentos`, `/perfil/cartoes` (redireciona de forma permanente para `/cartoes`), `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/investimentos` (U6 de 261206), `/vr-va` (U7 de 261206), `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador levam o mês por `?mes=YYYY-MM` (`OrganizerTabs`, só quando não é o mês atual).
+
+O que o `proxy` exige de cada página (verificado em 2026-12-11, `src/proxy.ts`; o fluxo do visitante está em `architecture.md`, Interação 13):
+
+| Exigência | Páginas | Sem a exigência cumprida |
+| --- | --- | --- |
+| Sessão e aceite das versões atuais (`PROTECTED_PREFIXES`) | `/painel`, `/pendencias`, `/boas-vindas`, `/inicio`, `/perfil`, `/membros`, `/lancamentos`, `/resumo`, `/divisao`, `/vr-va` e as subpáginas | sem sessão: `/entrar`; aceite pendente: GET vai para `/antes-de-comecar`, Server Action segue com `x-acceptance-pending` (a ação recusa sem efeito), outra escrita recebe 403 |
+| Só sessão (`SESSION_ONLY_PATHS`) | `/antes-de-comecar`, `/nova-senha` | `/entrar`; em `/antes-de-comecar` com aceite em dia, GET vai para `/painel` |
+| Nenhuma (públicas) | `/`, `/entrar`, `/criar-conta`, `/recuperar-senha`, `/termos-de-uso`, `/politica-de-privacidade`, `/convite`, `/auth/*`, `/api/*` | — |
+
+Em toda página o `proxy` gera o id de correlação (`x-correlation-id` na resposta), recusa com 403 a escrita de outra origem e, fora de `/api/`, tenta ler a identidade. `/cartoes` (com a fatura) e `/investimentos` não estão em `PROTECTED_PREFIXES`: a própria página exige sessão (`getIdentity` e `redirect("/entrar")`, conferido em 2026-12-11), mas nenhuma camada exige ali o aceite das versões atuais (risco em `code-quality-assessment.md`).
+
+Metadados das páginas públicas (2026-12-11): `/entrar` "Entrar · Orçabeto", `/criar-conta` "Criar conta · Orçabeto", `/recuperar-senha` "Recuperar senha · Orçabeto", `/termos-de-uso` "Termos de uso · Orçabeto", `/politica-de-privacidade` "Política de privacidade · Orçabeto"; o padrão do layout raiz é "Orçabeto" com a descrição "Seu dinheiro, em ordem. Sozinho ou junto.". Nenhuma página declara Open Graph, `canonical` ou `robots`.
 
 Regra do mês do endereço, por tela (verificada em 2026-12-09 na intenção 261209-homologation-quick-wins; o fluxo está em `architecture.md`, Interação 8):
 
@@ -94,6 +133,9 @@ A data de um lançamento vai até o mesmo dia 12 meses à frente (`validateOccur
 | `MonthlyOverviewPortV2` (`src/monthly-overview/contracts/monthly-overview-port.v2.ts`) | MonthlyOverview | `getMonthExpenseTotals(organizerIds, month)` com `expenseCents` e `outsideTotalCents`; o V1 fica sem uso |
 | `PersonalBalancePortV1` (`src/personal-balance/contracts/personal-balance-port.v1.ts`) | PersonalBalance | `getStartingWealth`, `setStartingWealth`, `getMonthBalance`, `getMyMonthBreakdown`, `getMyMonthExpenses`, `getMyOrganizerShare`, `getTotalWealth`; mês futuro é `month.invalid`, antes do início é `month.beforeStart`. `MonthExpenseLineV1` (linha de "Gastos do mês") traz `amountCents` (o gasto inteiro) e `myValueCents` (o que conta para a pessoa; zero para pendente, recusado e "Só de outra pessoa") |
 | `CardsPortV1` (`src/cards/contracts/cards-port.v1.ts`, U5 de 261206, ADR-013; lido em 2026-12-09) | Cards | cartões, compartilhamento, convites, `listEligibleGuests`, fatura (`getInvoice(cardId, invoiceMonth)`), pagamentos e repasses (`recordPayment`, `recordTransfer`, `deletePayment`, `deleteTransfer`), dia de fechamento ao Ledger. `CardV1.currentInvoice` = `{ invoiceMonth, totalCents, status }` da fatura do **mês do calendário** de São Paulo, lida na mesma consulta da lista. NOT_FOUND para cartão que a pessoa não pode ver (nunca FORBIDDEN) |
+| `SavingsPortV1` (`src/savings/contracts/savings-port.v1.ts`, U6 de 261206; só o cabeçalho lido em 2026-12-11) | Savings | caixinhas da pessoa (`SavingsBoxV1` com `currentValueCents` em centavos inteiros), aplicações e resgates, movimentos paginados (50); sempre a pessoa da sessão |
+| `BenefitsPortV1` (`src/benefits/contracts/benefits-port.v1.ts`, U7 de 261206; só o cabeçalho lido em 2026-12-11) | Benefits | benefícios `vr` e `va` (um ativo de cada tipo por pessoa), recargas paginadas (50), saldo de cada benefício e uso do mês; sempre a pessoa da sessão |
+| Catálogo legal (`src/account/legal/catalog.ts`; lido em 2026-12-11) | Account | não é porta versionada, mas é lido pelo `proxy`, pelos handlers de conta e pelas páginas públicas: `LEGAL_DOCUMENTS` (tipo, versão, `effectiveFrom`, `whatChanged?`), `LEGAL_DOCUMENT_TITLES`, `LEGAL_DOCUMENT_PATHS`, `currentVersion(kind, now)`, `currentVersions(now)` (`{ policyVersion, termsVersion }`), `isPublishedVersion`; `readLegalDocument(kind, version)` (só no servidor) e `parseLegalMarkdown` |
 
 `TransactionViewV1` (linha da lista) trazia `splitMode: "split" | "individual" | null`, `recurring` e `installment: { number, count } | null`; a vista do V2 (`ExpenseViewV2`) troca `splitMode` por `ownership` (com confirmação e nomes) e mantém `recurring` e `installment`.
 
@@ -176,7 +218,7 @@ Mês congelado acrescenta `status: "frozen"`, `frozenAt`, `reason`, `reasonMembe
 | `TransactionMarkV1 { id, render(tx) }` | recorrente, n/N, texto de "de quem é" do ponto de vista de quem vê (`rowMark`; Dividida e Pessoal sem marca) |
 | `OrganizerSwitcherBalanceSlotV1 { getBalances(ids) }` | preenchido pelo U5 |
 
-Não existe ponto de extensão de navegação global: nenhuma unidade registra itens de uma barra de navegação (2026-12-09).
+Não existe ponto de extensão de navegação global: nenhuma unidade registra itens de uma barra de navegação (2026-12-09). Confirmado em 2026-12-11: o `BottomNav` tem os quatro destinos fixos em `src/ui-kit/BottomNav/destinations.ts` (`DESTINATIONS`), fora do contrato 8; nenhum ponto de extensão cobre páginas públicas.
 
 ## 8. Integrações externas
 
@@ -184,3 +226,4 @@ Não existe ponto de extensão de navegação global: nenhuma unidade registra i
 - **Supabase Management API** (só scripts e `deliver.yml`): conferência e aplicação da configuração do Auth.
 - **SMTP Brevo** (`nodemailer`): convites (remetente `contato@orcabeto.com.br`) e emails do Auth.
 - **Vercel CLI** (só `deliver.yml`): `pull`, `build`, `deploy --environment`.
+- Nenhuma integração de análise de visitas, pagamento, captação de contatos ou chat existe (2026-12-11); a CSP bloquearia qualquer uma delas no navegador sem uma exceção explícita (ver `architecture.md`, "Superfície pública e CSP").
