@@ -150,13 +150,15 @@ describe("purge_recovery_link_use (NFR9.33)", () => {
 });
 
 describe("scheduling and access", () => {
-  it("schedules the four jobs in UTC at the designed times", async () => {
+  // record_daily_metrics comes from 20261213120000_admin_insights.sql (intent 261213, FR4.1).
+  it("schedules every job in UTC at the designed times", async () => {
     const rows = await admin<{ jobname: string; schedule: string }[]>`
       select jobname, schedule from cron.job order by jobname`;
     expect(rows).toEqual([
       { jobname: "cleanup_unactivated_users", schedule: "30 6 * * *" },
       { jobname: "purge_deletion_log", schedule: "45 6 * * *" },
       { jobname: "purge_recovery_link_use", schedule: "0 7 * * *" },
+      { jobname: "record_daily_metrics", schedule: "0 6 * * *" },
       { jobname: "revoke_idle_sessions", schedule: "15 6 * * *" },
     ]);
   });
