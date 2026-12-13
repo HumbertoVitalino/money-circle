@@ -61,6 +61,14 @@ select cron.unschedule('purge_recovery_link_use');
 
 Desligue só a tarefa com problema. Sem `purge_deletion_log` e `purge_recovery_link_use`, as linhas passam dos prazos de 35 e 2 dias; sem `revoke_idle_sessions`, os 30 dias parados continuam valendo neste aparelho pelo `session_meta`, mas as sessões ficam no banco; sem `cleanup_unactivated_users`, as pessoas sem perfil ficam além dos 7 dias. Religue com uma migração que agende de novo, com os mesmos nomes e horários da migração da U7.
 
+## Painel administrativo (intenção 261213)
+
+A migração `20261213120000_admin_insights.sql` só acrescenta: as tabelas `private.admin` e `private.daily_metric`, as funções do painel, a tarefa `record_daily_metrics` e o nome dela aceito em `private.job_run_log`. Ela não é revertida.
+
+- **Voltar o código:** pela Vercel, como em "Voltar o código (Vercel)". O código anterior não usa nada da migração e funciona com ela no banco; `/cartoes` e `/investimentos` voltam a não passar pela conferência do aceite, e `/admin` deixa de existir.
+- **Desligar só a tarefa diária**, se ela causar problema: uma migração nova com `select cron.unschedule('record_daily_metrics');`, pelo fluxo normal. Os dias sem gravação aparecem como "sem registro" no painel; religue com uma migração que agende de novo, com o mesmo nome e o horário `0 6 * * *`.
+- **Tirar o acesso ao painel** sem mexer no código: o SQL de "Tirar o administrador" em `admin.md`.
+
 ## Migração da renda (U1)
 
 A migração da renda do perfil (intenção 261206, U1: `20261206151733_u1_income_profile.sql`) é a exceção declarada à regra das duas entregas (`team.md`, Deployment): numa entrega só, ela apaga as entradas, as séries e as categorias de entrada, os consentimentos e as rendas por participação, e troca a estrutura (só gastos nos organizadores; fontes de renda no perfil). Por isso a volta atrás dela é diferente das outras:
