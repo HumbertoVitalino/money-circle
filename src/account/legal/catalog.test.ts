@@ -77,9 +77,33 @@ describe("legal catalog (BR21.4, BR21.23)", () => {
       policyVersion: "2026-12-v2",
       termsVersion: "2026-12-v1",
     });
-    expect(currentVersion("privacy-policy", new Date("2026-12-11T12:00:00Z")).whatChanged).toBe(
+    expect(currentVersion("privacy-policy", new Date("2026-12-10T12:00:00Z")).whatChanged).toBe(
       "A política agora trata de rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado.",
     );
+  });
+
+  it("makes the policy 2026-12-v3 current from 2026-12-11 in Brasília, with the same terms (intent 261211, FR6.1, FR6.2)", () => {
+    // 2026-12-11T02:59Z is still 2026-12-10 in Brasília: the v2 stays current on the eve.
+    expect(currentVersions(new Date("2026-12-11T02:59:00Z"))).toEqual({
+      policyVersion: "2026-12-v2",
+      termsVersion: "2026-12-v1",
+    });
+    expect(currentVersions(new Date("2026-12-11T03:00:00Z"))).toEqual({
+      policyVersion: "2026-12-v3",
+      termsVersion: "2026-12-v1",
+    });
+    expect(currentVersion("privacy-policy", new Date("2026-12-12T12:00:00Z")).whatChanged).toBe(
+      "A política agora explica os cookies que o Orçabeto usa.",
+    );
+  });
+
+  it("keeps the policy 2026-12-v2 published and unchanged beside the v3 (BR21.4)", async () => {
+    expect(isPublishedVersion("privacy-policy", "2026-12-v2")).toBe(true);
+    const v2 = await readLegalDocument("privacy-policy", "2026-12-v2");
+    expect(v2).toContain("Versão 2026-12-v2, em vigor desde 10 de dezembro de 2026.");
+    expect(v2).not.toContain("## Cookies");
+    const v3 = await readLegalDocument("privacy-policy", "2026-12-v3");
+    expect(v3).toContain("Versão 2026-12-v3, em vigor desde 11 de dezembro de 2026.");
   });
 
   it("covers the VR/VA data, who sees it and its deletion in the policy 2026-12-v2 (NFR2.52)", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEGAL_DOCUMENTS } from "./catalog";
-import { parseInline, parseLegalMarkdown } from "./markdown";
+import { headingId, parseInline, parseLegalMarkdown } from "./markdown";
 import { readLegalDocument } from "./read-document";
 
 describe("legal Markdown subset", () => {
@@ -24,7 +24,7 @@ describe("legal Markdown subset", () => {
     expect(blocks).toEqual([
       { type: "h1", text: "Título" },
       { type: "p", content: [{ text: "Primeira linha segunda linha.", strong: false }] },
-      { type: "h2", text: "Seção" },
+      { type: "h2", text: "Seção", id: "secao" },
       {
         type: "ul",
         items: [
@@ -60,6 +60,29 @@ describe("legal Markdown subset", () => {
       { type: "p", content: [{ text: "B", strong: false }] },
     ]);
     expect(parseLegalMarkdown("")).toEqual([]);
+  });
+
+  // Intent 261211 (FR6.3): the cookie notice links to /politica-de-privacidade#cookies.
+  it("gives every section an anchor: ## Cookies is #cookies", () => {
+    expect(parseLegalMarkdown("# Política\n\n## Cookies")).toEqual([
+      { type: "h1", text: "Política" },
+      { type: "h2", text: "Cookies", id: "cookies" },
+    ]);
+  });
+
+  it("builds the anchor without accents, punctuation or spaces", () => {
+    expect(headingId("O que mudou nesta versão")).toBe("o-que-mudou-nesta-versao");
+    expect(headingId("Quem vê o quê dentro do Orçabeto")).toBe("quem-ve-o-que-dentro-do-orcabeto");
+    expect(headingId("  Para quê?  ")).toBe("para-que");
+  });
+
+  it("keeps repeated anchors distinct and leaves a heading with no letters without one", () => {
+    const blocks = parseLegalMarkdown("## Cookies\n\n## Cookies\n\n## ???");
+    expect(blocks).toEqual([
+      { type: "h2", text: "Cookies", id: "cookies" },
+      { type: "h2", text: "Cookies", id: "cookies-2" },
+      { type: "h2", text: "???" },
+    ]);
   });
 
   it("parses every published text, starting with its title", async () => {

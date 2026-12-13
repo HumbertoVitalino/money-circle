@@ -1,0 +1,218 @@
+import { type Browser, type BrowserContextOptions, devices, expect, test } from "@playwright/test";
+import { consentStorageState } from "../support/consent-state";
+import { expectNoViolations } from "../support/month-income";
+import {
+  confirmedAccount,
+  resetAuthAttempts,
+  SIGNED_IN_LANDING,
+  signIn,
+} from "../support/organizers";
+
+// Intent 261211: the landing page at "/" (FR1 to FR4, NFR1, NFR2). The default context has the
+// cookie notice already accepted (playwright.config.ts); the runs "with the notice open" start
+// from a context without it.
+const NO_CONSENT = { cookies: [], origins: [] };
+const DESKTOP = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } };
+
+test.beforeEach(async () => {
+  await resetAuthAttempts();
+});
+
+async function contextFor(
+  browser: Browser,
+  baseURL: string,
+  options: BrowserContextOptions & { noticeOpen: boolean },
+) {
+  const { noticeOpen, ...rest } = options;
+  return browser.newContext({
+    ...rest,
+    storageState: noticeOpen ? NO_CONSENT : consentStorageState(baseURL),
+  });
+}
+
+test("o visitante recebe a página em /, sem redirecionamento, e os botões levam ao cadastro e à entrada (FR1.1, FR1.3)", async ({
+  page,
+}) => {
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+  expect(response?.request().redirectedFrom()).toBeNull();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("landing-page")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Metade-metade nem sempre é justo.",
+  );
+
+  await page.getByTestId("landing-signup").click();
+  await expect(page).toHaveURL(/\/criar-conta$/);
+  await page.goto("/");
+  await page.getByTestId("landing-header-signin").click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await page.goto("/");
+  await page.getByTestId("landing-signup-bottom").click();
+  await expect(page).toHaveURL(/\/criar-conta$/);
+});
+
+test("o simulador da abertura faz a conta da Divisão no navegador, em centavos (FR2.1)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const simulator = page.getByTestId("landing-simulator");
+  await expect(simulator.getByTestId("simulator-share-higher")).toHaveText(/^R\$\s1\.181,82$/);
+  await expect(simulator.getByTestId("simulator-share-lower")).toHaveText(/^R\$\s818,18$/);
+  await expect(simulator.getByTestId("simulator-half-lower")).toHaveText(/^R\$\s1\.000,00$/);
+  await expect(simulator.getByTestId("simulator-proportion-higher")).toHaveText("59,1% da conta");
+
+  // Typed by the person: the parts change at once and add up to the bill, to the cent.
+  await simulator.getByLabel("Renda de quem ganha menos").fill("3000");
+  await simulator.getByLabel("Conta do mês").fill("1234,57");
+  await expect(simulator.getByTestId("simulator-input-lower")).toHaveValue("3.000");
+  await expect(simulator.getByTestId("simulator-share-higher")).toHaveText(/^R\$\s844,71$/);
+  await expect(simulator.getByTestId("simulator-share-lower")).toHaveText(/^R\$\s389,86$/);
+  await expect(simulator.getByTestId("simulator-proportion-lower")).toHaveText("31,6% da conta");
+
+  // An empty field asks for it instead of showing a wrong split.
+  await simulator.getByLabel("Conta do mês").fill("");
+  await expect(simulator.getByTestId("simulator-message")).toHaveText("Falta a conta do mês.");
+  await expect(simulator.getByTestId("simulator-result")).toHaveAttribute("aria-live", "polite");
+});
+
+test("quem entrou e abre / vai para o Painel (FR1.2)", async ({ page }) => {
+  const account = await confirmedAccount("Ana");
+  await signIn(page, account, SIGNED_IN_LANDING);
+  await page.goto("/");
+  await expect(page).toHaveURL(SIGNED_IN_LANDING);
+  await expect(page.getByTestId("landing-page")).toHaveCount(0);
+});
+
+test("nenhum pedido sai da própria origem ao abrir / (NFR1)", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(request.url()));
+  await page.goto("/");
+  // The simulator computes in the page and sends nothing.
+  await page.getByTestId("simulator-input-bill").fill("1500");
+  await expect(page.getByTestId("simulator-share-higher")).toHaveText(/^R\$\s886,37$/);
+  // Every lazy screenshot of the page.
+  for (const screen of ["registro-rapido", "divisao", "fatura", "painel"]) {
+    const image = page.getByTestId(`landing-screen-${screen}`);
+    await image.scrollIntoViewIfNeeded();
+    await expect(image).toHaveJSProperty("complete", true);
+  }
+  await page.getByTestId("landing-footer-terms").scrollIntoViewIfNeeded();
+  await page.waitForLoadState("networkidle");
+  expect(requested.length).toBeGreaterThan(0);
+  const foreign = requested.filter((url) => !url.startsWith(origin) && !url.startsWith("data:"));
+  expect(foreign).toEqual([]);
+});
+
+test("o axe não encontra violação em /, nos temas claro e escuro, com a faixa aberta e fechada, no celular e no computador (NFR2, FR3.2)", async ({
+  browser,
+  baseURL,
+}) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const [device, options] of [
+      ["Pixel 7", devices["Pixel 7"]],
+      ["1280 px", DESKTOP],
+    ] as const) {
+      for (const noticeOpen of [true, false]) {
+        const context = await contextFor(browser, baseURL!, {
+          ...options,
+          colorScheme,
+          noticeOpen,
+        });
+        const page = await context.newPage();
+        await page.goto("/");
+        await expect(page.getByTestId("cookie-notice")).toHaveCount(noticeOpen ? 1 : 0);
+        await expectNoViolations(
+          page,
+          `/ ${colorScheme} ${device} faixa ${noticeOpen ? "aberta" : "fechada"}`,
+        );
+        await context.close();
+      }
+    }
+  }
+});
+
+test("não há rolagem horizontal em 360, 1280 e 1920 px (FR3.1)", async ({ browser, baseURL }) => {
+  for (const [width, options] of [
+    [360, devices["Pixel 7"]],
+    [1280, DESKTOP],
+    [1920, DESKTOP],
+  ] as const) {
+    const context = await contextFor(browser, baseURL!, {
+      ...options,
+      viewport: { width, height: 900 },
+      noticeOpen: true,
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
+    // Two columns from 1280 px on: the opening's text and the simulator side by side.
+    if (width >= 1280) {
+      const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+      const simulator = await page.getByTestId("landing-simulator").boundingBox();
+      expect(simulator!.x).toBeGreaterThan(title!.x + title!.width - 1);
+      expect(simulator!.y).toBeLessThan(title!.y + title!.height);
+    }
+    await context.close();
+  }
+});
+
+test("título, descrição, imagem de compartilhamento e favicon (FR4.1 a FR4.3)", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Orçabeto · As contas da casa, divididas do jeito justo");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /dividam as contas pela renda de cada um/,
+  );
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    "Orçabeto · As contas da casa, divididas do jeito justo",
+  );
+  const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(ogImage).toMatch(/^https?:\/\/.+\/opengraph-image/);
+  const image = await request.get(new URL(ogImage!).pathname + new URL(ogImage!).search);
+  expect(image.status()).toBe(200);
+  expect(image.headers()["content-type"]).toContain("image/png");
+  await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
+
+  const icon = await page.locator('link[rel="icon"]').first().getAttribute("href");
+  expect(icon).toBeTruthy();
+  const favicon = await request.get(icon!);
+  expect(favicon.status()).toBe(200);
+  expect(favicon.headers()["content-type"]).toContain("image/svg+xml");
+  // FR4.2: on every page, not only on the landing page.
+  await page.goto("/entrar");
+  await expect(page.locator('link[rel="icon"]')).not.toHaveCount(0);
+});
+
+test("robots.txt bloqueia tudo fora da produção e sitemap.xml lista as cinco páginas (FR4.4)", async ({
+  request,
+  baseURL,
+}) => {
+  const robots = await request.get("/robots.txt");
+  expect(robots.status()).toBe(200);
+  const text = await robots.text();
+  expect(text).toMatch(/User-Agent: \*/i);
+  expect(text).toMatch(/Disallow: \/\s*$/m);
+  expect(text).not.toMatch(/^Allow:/m);
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(sitemap.status()).toBe(200);
+  const xml = await sitemap.text();
+  const origin = new URL(baseURL!).origin;
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  expect(locs).toEqual([
+    `${origin}/`,
+    `${origin}/entrar`,
+    `${origin}/criar-conta`,
+    `${origin}/termos-de-uso`,
+    `${origin}/politica-de-privacidade`,
+  ]);
+});

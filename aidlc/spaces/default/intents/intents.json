@@ -12,7 +12,7 @@
     "slug": "account-income-evolution",
     "dirName": "261206-account-income-evolution",
     "scope": "feature",
-    "status": "in-flight",
+    "status": "complete",
     "request": "6e15c529"
   },
   {
@@ -29,5 +29,13 @@
     "scope": "express",
     "status": "in-flight",
     "request": "9e3f26a3"
+  },
+  {
+    "uuid": "01a26708-83ce-7048-ab82-085d39348a1c",
+    "slug": "sales-landing-page",
+    "dirName": "261211-sales-landing-page",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "3deeef82"
   }
 ]

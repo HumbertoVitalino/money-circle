@@ -21,6 +21,15 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 - [ ] A promoção leva as quatro fatias da intenção 261206 juntas (Ideação D-07, D-21): `develop` tem U1 a U7 publicadas e conferidas em homologação, e nada da intenção foi para produção antes.
 - [ ] O backup de produção do dia foi feito, porque a promoção traz migrações (as das quatro fatias).
 
+### Intenção 261211: página de apresentação e aviso de cookies
+
+- [ ] Em homologação, numa janela anônima, `/` mostra a página de apresentação; com sessão, `/` leva ao Painel. O simulador da divisão responde aos valores digitados, e "Criar conta" e "Entrar" levam às telas certas.
+- [ ] O aviso de cookies aparece na primeira visita (na página, em "Entrar" e no app), não cobre a barra de navegação nem os botões, e depois de "Aceitar" não volta mais. O link dele abre a seção "Cookies" da política em vigor.
+- [ ] O Lighthouse da página de apresentação no `conferir` teve mediana de 90 ou mais em desempenho, acessibilidade, boas práticas e SEO (NFR3), sem medida fora de `/`.
+- [ ] `https://orcabeto-homologacao.vercel.app/robots.txt` bloqueia tudo (`Disallow: /`). Depois do merge, `robots.txt` de produção libera `/`, bloqueia as telas logadas e aponta o `sitemap.xml`, e o `sitemap.xml` lista a página e os textos legais com o domínio de produção.
+- [ ] O dono do produto revisou `src/account/legal/privacy-policy/2026-12-v3.md`, a seção "Cookies" (cada cookie com nome, finalidade, categoria e duração), e a data de vigência no catálogo (`2026-12-11`) é a do dia da liberação ou anterior. Uma conta que só tinha aceitado a `2026-12-v2` passou por "Antes de começar" e seguiu depois do aceite.
+- [ ] A imagem de compartilhamento (`/opengraph-image`) e o ícone aparecem ao colar o endereço numa conversa.
+
 ### Login real pelo Google em homologação
 
 - [ ] Uma conta Google nova entra, passa por "Antes de começar", aceita e chega ao Início com o espaço Pessoal.
@@ -67,3 +76,5 @@ Na primeira publicação de produção, estas conferências são feitas em `orca
 - [ ] O `deliver.yml` foi rodado à mão (`workflow_dispatch`) em `main`, sem pular a conferência, e o `entrega-producao` ficou verde sobre `orcabeto.com.br`.
 - [ ] Um login e um cadastro em `https://orcabeto.com.br` funcionaram, e o link do email de confirmação aponta para o domínio.
 - [ ] `ambientes.md`, seção 8, diz que a produção está no ar no domínio.
+- [ ] O monitor de disponibilidade de `https://orcabeto.com.br/api/saude` foi criado, e o email de teste dele chegou (`observabilidade.md`, "Alertas de produção").
+- [ ] O fluxo `indicators.yml` rodado à mão em `main` terminou verde.

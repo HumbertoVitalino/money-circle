@@ -2,39 +2,59 @@
 
 ## Run Record
 
-- Date: 2026-12-09
-- Commit: 5a798c4cf798f3a0b2440de7bee8abfc71a622f5
+- Date: 2026-12-11T22:21:44Z
+- Commit: faf3f4fdbc4f740f2963d8c5a57573be17c7e88d
 
-Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261209-usability-quick-wins`, sobre uma base desatualizada (a varredura anterior, de 2026-12-09 no commit `03d7278`, para a intenção `261209-homologation-quick-wins`, ficou para trás com a U5 da intenção 261206, cartões compartilhados, e com a própria entrega de `homologation-quick-wins`). Foram lidos a fundo o Painel (`painel/`, com "Gastos do mês"), Cartões e Fatura (`cartoes/`), a Início (`inicio/`), o layout do grupo `(app)`, `messages.ts`, `PanelLink`, as boas-vindas e, no UiKit, `QuickAdd`, `AppShell`, `CardList`, `InvoiceSummary`, `MyShareList`, `Toast` e `TransactionRow`; os arquivos de teste dessas pastas foram só percorridos pelos nomes dos casos. Foram só percorridos, fora desse conjunto, o módulo `src/cards/`, a migração da U5 (`app.my_cards`, `app.invoice_month`, `counting_month`), as linhas do mês do PersonalBalance, partes de `src/app/_server/` e do Ledger, o `MonthNav`, os registros do UiKit, os tokens, o layout raiz e três specs ponta a ponta. A prosa da base fora dessas áreas foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não pôde ser reverificada. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os arquivos `.env*`, o grafo gerado, a pasta `.ux-review/` e a instalação do AI-DLC.
+Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261211-sales-landing-page` ("algo para viabilizar a venda, começar com uma landing page"), sobre uma base desatualizada (a varredura anterior, de 2026-12-09 no commit `5a798c4`, para a intenção `261209-usability-quick-wins`, ficou para trás com 47 commits: a própria entrega de `usability-quick-wins`, as U6 e U7 da intenção 261206, investimentos e VR/VA, e a política de privacidade `2026-12-v2`). Foram lidos a fundo a superfície pública e a casca do produto: a raiz (`src/app/page.tsx`), o layout raiz e `globals.css`, o `proxy`, `next.config.ts`, o grupo `(auth)` (entrar, criar conta, recuperar senha, com as ações e os estados), "Antes de começar", as boas-vindas, `LegalPage` e as duas páginas legais, o layout do grupo `(app)`, `PanelLink`, a página do Painel com o (+) `PanelQuickAdd` e `panel-month.ts`, e no UiKit `AppShell` (com `BrandLockup`), `Button`, `BottomNav`, `TextField`, `ViewportFit`, `PolicyAcceptance` e `tokens.css`, além do protótipo `design-system/`. Foram só percorridos, fora desse conjunto, os cabeçalhos de segurança e a origem (`src/platform/http/`), a leitura da identidade, o catálogo e os textos legais, o toast de registro, os módulos e as telas de investimentos e VR/VA, `deliver.yml`, `e2e/u1/privacy.spec.ts`, `vercel.json` e o restante das telas de Painel, Início e Cartões (por diferença ou por nome). A prosa da base fora dessas áreas foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não foi reverificada por inteiro. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os arquivos `.env*`, o grafo gerado, a pasta `.ux-review/`, a instalação do AI-DLC e os arquivos não versionados `Orçabeto.zip` e `melhorias.txt`.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: partial
-intent: usability-quick-wins
-fingerprint: ec8d4ab908f16ea23a5854897e27138444ed271f
+intent: sales-landing-page
+fingerprint: ed29854eddf7ca788cffcedad0c65aec0c4b5d5e
 analyzed:
   paths:
-    - src/app/(app)/painel/
-    - src/app/(app)/cartoes/
-    - src/app/(app)/inicio/
-    - src/app/(app)/layout.tsx
-    - src/app/(app)/messages.ts
-    - src/app/(app)/PanelLink.tsx
+    - src/app/page.tsx
+    - src/app/layout.tsx
+    - src/app/globals.css
+    - src/app/(auth)/
+    - src/app/antes-de-comecar/
     - src/app/boas-vindas/
-    - src/ui-kit/QuickAdd/
+    - src/app/LegalPage.tsx
+    - src/app/politica-de-privacidade/
+    - src/app/termos-de-uso/
+    - src/app/(app)/layout.tsx
+    - src/app/(app)/PanelLink.tsx
+    - src/app/(app)/painel/page.tsx
+    - src/app/(app)/painel/PanelQuickAdd.tsx
+    - src/app/(app)/painel/panel-month.ts
+    - src/proxy.ts
+    - next.config.ts
     - src/ui-kit/AppShell/
-    - src/ui-kit/CardList/
-    - src/ui-kit/InvoiceSummary/
-    - src/ui-kit/MyShareList/
-    - src/ui-kit/Toast/
-    - src/ui-kit/TransactionRow/
+    - src/ui-kit/Button/
+    - src/ui-kit/BottomNav/
+    - src/ui-kit/TextField/
+    - src/ui-kit/ViewportFit/
+    - src/ui-kit/PolicyAcceptance/
+    - src/ui-kit/tokens.css
+    - design-system/
   components:
     - Web App
     - UiKit
 shallow:
   paths:
+    - src/app/(app)/painel/
+    - src/app/(app)/cartoes/
+    - src/app/(app)/inicio/
+    - src/app/(app)/messages.ts
+    - src/ui-kit/QuickAdd/
+    - src/ui-kit/CardList/
+    - src/ui-kit/InvoiceSummary/
+    - src/ui-kit/MyShareList/
+    - src/ui-kit/Toast/
+    - src/ui-kit/TransactionRow/
     - ./
     - src/ui-kit/
     - src/components/ui/
@@ -55,24 +75,16 @@ shallow:
     - tests/
     - e2e/
     - docs/operacao/
-    - design-system/
-    - src/ui-kit/tokens.css
-    - src/app/globals.css
-    - src/app/layout.tsx
     - src/ui-kit/QuickAdd/QuickAdd.tsx
     - src/ui-kit/QuickAdd/sections.tsx
     - src/ui-kit/QuickAdd/form-context.ts
     - src/ui-kit/AmountField/AmountField.tsx
-    - src/ui-kit/TextField/TextField.tsx
     - src/ui-kit/MonthNav/MonthNav.tsx
-    - src/ui-kit/AppShell/AppShell.tsx
-    - src/ui-kit/Button/Button.tsx
     - src/monthly-overview/domain/month-window.ts
     - src/shared-kernel/month-ref.ts
     - src/shared-kernel/amount-input.ts
     - src/ledger/domain/installment-rules.ts
     - src/ledger/domain/transaction-rules.ts
-    - src/app/(app)/painel/panel-month.ts
     - src/app/(app)/inicio/HomeScreen.tsx
     - src/app/(app)/inicio/page.tsx
     - src/personal-balance/domain/starting-wealth.ts
@@ -90,4 +102,14 @@ shallow:
     - e2e/u5-cards/purchase.spec.ts
     - e2e/u4-balance/welcome.spec.ts
     - package.json
+    - src/platform/http/
+    - src/platform/auth/identity.ts
+    - src/app/(app)/recorded-toast.ts
+    - src/savings/
+    - src/benefits/
+    - src/app/(app)/investimentos/
+    - src/app/(app)/vr-va/
+    - .github/workflows/deliver.yml
+    - e2e/u1/privacy.spec.ts
+    - vercel.json
 ```

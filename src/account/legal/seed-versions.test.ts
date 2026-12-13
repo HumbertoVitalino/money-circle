@@ -9,9 +9,17 @@ describe("versions accepted by the reference seed", () => {
     expect({ ...SEED_ACCEPTED_VERSIONS }).toEqual(currentVersions(new Date()));
   });
 
-  it("are the versions in force from the effective date of the policy 2026-12-v2", () => {
+  // Intent 261211 (FR6.2): the policy 2026-12-v3, with the "Cookies" section.
+  it("are the versions in force from the effective date of the policy 2026-12-v3", () => {
     expect({ ...SEED_ACCEPTED_VERSIONS }).toEqual(
-      currentVersions(new Date("2026-12-10T03:00:00Z")),
+      currentVersions(new Date("2026-12-11T03:00:00Z")),
+    );
+    expect(SEED_ACCEPTED_VERSIONS.policyVersion).toBe("2026-12-v3");
+  });
+
+  it("are not the versions of the eve, when the policy 2026-12-v2 was still in force", () => {
+    expect({ ...SEED_ACCEPTED_VERSIONS }).not.toEqual(
+      currentVersions(new Date("2026-12-11T02:59:00Z")),
     );
   });
 });

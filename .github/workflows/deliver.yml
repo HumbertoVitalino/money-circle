@@ -210,7 +210,8 @@ jobs:
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'producao' || 'homologacao' }}
-    timeout-minutes: 20
+    # 25: intent 261211 added the landing page Lighthouse (3 more runs) to homologação.
+    timeout-minutes: 25
     env:
       APP_URL: ${{ needs.publish.outputs.url }}
       STATUS_CONTEXT: ${{ github.ref_name == 'main' && 'entrega-producao' || 'entrega-homologacao' }}
@@ -319,6 +320,10 @@ jobs:
           invoice="/cartoes/$CARD_ID/fatura?mes=$INVOICE_MONTH"
           cookie=$(cat coverage/homologacao/session-cookie.txt)
           echo "::add-mask::$cookie"
+          # Intent 261211 (FR5): measure the screens as someone who already accepted the cookie
+          # notice, so the notice does not take part in the LCP. The value is
+          # serializeConsent(COOKIE_NOTICE_VERSION, ["necessary"]) of src/account/domain/cookie-consent.ts.
+          cookie="$cookie; cookie_consent=2026-12-v1:necessary"
           headers=$(node -e 'console.log(JSON.stringify({Cookie: process.argv[1]}))' "$cookie")
           npx --yes "$LHCI_CLI" collect --url="$APP_URL/painel" --url="$APP_URL$invoice" \
             --numberOfRuns=3 --settings.extraHeaders="$headers" \
@@ -326,6 +331,23 @@ jobs:
           node scripts/lighthouse-landed.mjs /painel "$invoice"
           npx --yes "$LHCI_CLI" assert \
             --assertions.largest-contentful-paint='["error",{"maxNumericValue":3000,"aggregationMethod":"median"}]'
+
+      # Intent 261211 (NFR3): the landing page at /, as a first-time visitor (no session, no
+      # cookie: the cookie notice is open, as on a real first visit), mobile with simulated 4G,
+      # median of 3, with at least 90 in performance, accessibility, best practices and SEO.
+      # lighthouserc.landing.json skips only `is-crawlable`: homologação answers robots.txt with
+      # Disallow: / on purpose (FR4.4), which that audit fails by design; production indexing is
+      # covered by robotsFor (src/app/_landing/public-routes.ts) and its tests.
+      - name: Lighthouse of the landing page as a visitor, mobile with simulated 4G, median of 3 (homologação, NFR3)
+        if: github.ref_name == 'develop'
+        run: |
+          set -euo pipefail
+          # The step above leaves the /painel and invoice reports in .lighthouseci, already
+          # asserted; start empty so these assertions read only the runs of /.
+          rm -rf .lighthouseci
+          npx --yes "$LHCI_CLI" collect --config=./lighthouserc.landing.json --url="$APP_URL/"
+          node scripts/lighthouse-landed.mjs /
+          npx --yes "$LHCI_CLI" assert --config=./lighthouserc.landing.json
 
       - name: Commit status
         if: always()

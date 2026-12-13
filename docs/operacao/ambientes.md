@@ -162,3 +162,8 @@ Atualizado em 2026-12-05, depois da primeira entrega completa de homologação. 
 - **Falta:** em produção, apontar o domínio para a Vercel e trocar o `APP_ORIGIN`, rodando de novo o script da seção 2.
 
 **Antes de produção:** publicar a tela de consentimento do Google, revisar os textos legais (incluindo o Brevo como operador) e conferir o backup.
+
+**Conferido em 2026-12-11 (intenção 261206, Environment Provisioning):**
+
+- **Homologação:** `/api/saude` respondeu `ok`, e o `entrega-homologacao` está verde no último commit de `develop` (fatias 1 a 3, com 21 migrações). O ambiente `homologacao` do GitHub tem as 4 variáveis e os 7 segredos da seção 4. A fatia 4 (U7, a 22ª migração) entra com o PR #14.
+- **Produção:** nada criado ainda; o ambiente `producao` do GitHub tem 0 segredos e 0 variáveis. A ordem para criar tudo está em `producao.md`.

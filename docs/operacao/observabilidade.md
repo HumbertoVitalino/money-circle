@@ -1,6 +1,23 @@
 # Observabilidade
 
-A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda, depois de cada resposta, uma métrica em `private.request_metric` (90 dias, sem dados pessoais). Não há serviço de alertas no MVP: confira os indicadores uma vez por dia.
+A aplicação escreve uma linha JSON por pedido nos registros da Vercel e guarda, depois de cada resposta, uma métrica em `private.request_metric` (90 dias, sem dados pessoais). Em produção, dois alertas automáticos avisam por email (seção "Alertas de produção"). Em homologação, as conferências de cada entrega fazem esse papel.
+
+## Alertas de produção
+
+Escolhidos na intenção 261206 (Observability Setup, Q1), para a abertura da produção. Os limites ficam abaixo dos das "Metas internas (SLO)", para dar tempo de agir antes de a meta ser rompida.
+
+| Alerta              | O que olha                                                                                                                                                | Quando avisa                                                                                                                                 | Como avisa                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Produção fora do ar | Um monitor externo chama `https://<domínio de produção>/api/saude` a cada 5 minutos                                                                       | 2 falhas seguidas (cerca de 10 minutos sem `200`)                                                                                            | Email do monitor                                                                                   |
+| Indicadores do dia  | O fluxo `indicators.yml`, todo dia às 08:00 de Brasília, lê os pedidos do dia anterior em `private.request_metric` (`scripts/check-daily-indicators.mjs`) | Erros inesperados acima de **0,5%** dos pedidos, com pelo menos 3 erros; ou p95 do registro acima de **600 ms**, com pelo menos 20 registros | O GitHub manda email quando o fluxo agendado falha; o resumo da execução traz só os números do dia |
+
+- **Fora do Brasil:** nenhum dos dois envia dados de pessoas para fora. O monitor só chama a URL de saúde, e o fluxo só lê totais do dia.
+- **Quando os alertas começam a valer:** o fluxo agendado só roda na branch `main`, que é onde o ambiente `producao` é liberado. Ele passa a valer na primeira promoção. Para rodar à mão: **Actions → indicators → Run workflow**, em `main`.
+- **Para criar o monitor (uma vez, depois que a produção estiver no domínio):**
+  1. Crie uma conta gratuita num monitor de disponibilidade (por exemplo UptimeRobot) com o seu email.
+  2. Crie um monitor HTTP(s) de `https://orcabeto.com.br/api/saude`, a cada 5 minutos, que procure a palavra-chave `"ok"` na resposta.
+  3. Configure o aviso para depois de 2 falhas seguidas, mande para o seu email e teste o envio.
+- **Quando um alerta chega:** siga `docs/operacao/incidentes.md`.
 
 ## Linha de registro
 
@@ -469,3 +486,6 @@ where u.created_at < now() - interval '7 days'
 | Pedidos sem erro inesperado                      | 99%              | 30 dias corridos |
 | Registros com resposta do servidor em até 700 ms | 95%              | 30 dias corridos |
 | Conferências pós-publicação aprovadas            | 100% em produção | por publicação   |
+| `/api/saude` respondendo `ok` (monitor externo)  | 99,5%            | 30 dias corridos |
+
+Os alertas de produção avisam antes de cada meta ser rompida (seção "Alertas de produção"). Quando a taxa de erros dos 30 dias passar de 1%, a próxima entrega é de correção.

@@ -37,8 +37,15 @@ export function LegalText({
               </h1>
             ) : null;
           case "h2":
+            // Intent 261211 (FR6.3): on the public page each section has its anchor, so
+            // /politica-de-privacidade#cookies opens at "Cookies". Not inside a dialog, where two
+            // texts may share a page and repeat an anchor.
             return headingLevel === 1 ? (
-              <h2 key={index} className="pt-3 text-lg leading-[26px] font-semibold">
+              <h2
+                key={index}
+                id={block.id}
+                className="scroll-mt-6 pt-3 text-lg leading-[26px] font-semibold"
+              >
                 {block.text}
               </h2>
             ) : (
