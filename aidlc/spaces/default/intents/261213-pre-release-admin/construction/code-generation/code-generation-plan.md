@@ -10,17 +10,17 @@ Metodologia: test-after (Testing Contract do time). Cada camada é implementada 
 
 ## Passos
 
-- [x] **Step 1: Branch.**
+- [ ] **Step 1: Branch.**
   - Criar `feature/pre-release-admin` a partir de `origin/develop`, já com o merge dos PRs #16 e #17 (`git fetch origin` e depois `git switch -c feature/pre-release-admin origin/develop`).
   - Os registros do AI-DLC ainda sem commit vão junto.
   - Se o Git recusar por conflito, parar e perguntar.
 
-- [x] **Step 2: Executor de testes.**
+- [ ] **Step 2: Executor de testes.**
   - Conferir que os comandos de `unit-test-instructions.md` rodam: `vitest` nos projetos `unit` e `integration`, e o Playwright.
   - O Supabase local deve estar de pé (`npm run db:start`).
   - Não entra nenhuma dependência nova.
 
-- [x] **Step 3: Banco, implementar (FR2, FR3.3 a FR3.8, FR4, NFR1, NFR2, NFR6).** Migração nova `supabase/migrations/<timestamp>_admin_insights.sql`. Ela só acrescenta: nada é apagado nem renomeado.
+- [ ] **Step 3: Banco, implementar (FR2, FR3.3 a FR3.8, FR4, NFR1, NFR2, NFR6).** Migração nova `supabase/migrations/<timestamp>_admin_insights.sql`. Ela só acrescenta: nada é apagado nem renomeado.
   - **`private.admin`** (FR2.1):
     - colunas `person_id` (chave, referência à pessoa de `app.user_profile` com `on delete cascade`, que atende o FR2.3 e mantém a regra de que só `app.user_profile` referencia `auth.users`) e `created_at`;
     - sem email.
@@ -46,7 +46,7 @@ Metodologia: test-after (Testing Contract do time). Cada camada é implementada 
     - `grant execute` só para `authenticated`.
   - **`app.admin_series(p_days int)`** (FR3.7, FR3.8): mesma conferência e mesmo `grant`. Aceita só 30 ou 90. Devolve por dia e por número o valor de `private.daily_metric`, ou a ausência dele, e a data da última gravação.
 
-- [x] **Step 4: Banco, testes de integração** (`tests/integration/admin/admin-insights.test.ts`, contra o Supabase local com as migrações reaplicadas do zero):
+- [ ] **Step 4: Banco, testes de integração** (`tests/integration/admin/admin-insights.test.ts`, contra o Supabase local com as migrações reaplicadas do zero):
   - as duas tabelas negam leitura e escrita a `authenticated`, `anon` e `app_server`;
   - `app.admin_overview` e `app.admin_series` recusam quem não é administrador e aceitam quem é;
   - o resultado não tem nenhuma chave com identificador, nome, email ou valor em reais (NFR2);
@@ -56,38 +56,38 @@ Metodologia: test-after (Testing Contract do time). Cada camada é implementada 
   - `app.admin_series(7)` é recusado;
   - os dias sem gravação voltam como ausentes, não como zero.
 
-- [x] **Step 5: Acesso aos dados, implementar** (`src/admin-insights/`, no esqueleto do time):
+- [ ] **Step 5: Acesso aos dados, implementar** (`src/admin-insights/`, no esqueleto do time):
   - `contracts/admin-insights-port.v1.ts` (`AdminInsightsPortV1`);
   - `infrastructure/admin-insights-repository.ts`, que chama as duas funções pela transação da pessoa (`withPersonTransaction`, o caminho 1 permitido pelo ESLint) e traduz `insufficient_privilege` em "não é administrador";
   - o dublê em memória em `src/testing/in-memory.ts`, que acompanha as funções novas (regra do time).
 
-- [x] **Step 6: Acesso aos dados, testes.**
+- [ ] **Step 6: Acesso aos dados, testes.**
   - `src/admin-insights/infrastructure/admin-insights-repository.test.ts`: a tradução do erro, o formato do retorno e a recusa a qualquer `days` fora de 30 e 90;
   - teste do dublê.
 
-- [x] **Step 7: Regras e caso de uso, implementar:**
+- [ ] **Step 7: Regras e caso de uso, implementar:**
   - `domain/metrics.ts`: o catálogo fechado de números, com os rótulos em pt-BR; o percentual de erros com uma casa; a série completada dia a dia com "sem registro" (FR3.7);
   - `domain/format.ts`: `1.234` e `dd/mm/aaaa` (NFR4);
   - `application/get-admin-overview.ts`: devolve "não encontrado" para quem não é administrador e, para o administrador, o painel montado.
 
-- [x] **Step 8: Regras e caso de uso, testes:**
+- [ ] **Step 8: Regras e caso de uso, testes:**
   - `metrics.test.ts`, `format.test.ts` e `get-admin-overview.test.ts`, com o dublê;
   - os casos de borda: série vazia, dia faltando, nenhum pedido no dia (percentual sem divisão por zero) e não administrador.
 
-- [x] **Step 9: Rotas, implementar (FR1, FR3.1, FR3.2):**
+- [ ] **Step 9: Rotas, implementar (FR1, FR3.1, FR3.2):**
   - `src/proxy.ts`: `"/cartoes"`, `"/investimentos"` e `"/admin"` entram em `PROTECTED_PREFIXES`;
   - `src/app/_landing/public-routes.ts`: `"/admin"` entra em `APP_PREFIXES` (o `robots.txt` de produção o bloqueia).
 
-- [x] **Step 10: Rotas, testes:**
+- [ ] **Step 10: Rotas, testes:**
   - `src/proxy.test.ts`, com casos iguais aos de `/vr-va` para `/cartoes`, `/cartoes/<id>/fatura`, `/investimentos` e `/admin`: aceite pendente leva a "Antes de começar"; sessão parada há mais de 30 dias é encerrada; sem sessão leva a "Entrar";
   - `src/app/robots.test.ts`: `/admin` bloqueado em produção.
 
-- [x] **Step 11: Telas, implementar:**
+- [ ] **Step 11: Telas, implementar:**
   - `src/app/(app)/admin/page.tsx` (FR3.1, FR3.3 a FR3.8, NFR4): componente de servidor que chama o caso de uso e usa `notFound()` para quem não é administrador. Tem as seções "Funil", "Uso", "Saúde técnica" e "Série", esta com a troca 30/90 por parâmetro de busca (`?dias=90`). Usa os componentes do UiKit, mobile primeiro, `data-testid` nos elementos de interação, sem link em nenhuma navegação. Metadados `robots: noindex`.
   - `src/app/_landing/landing-content.ts` (FR5.1, FR5.2): "Grátis durante o lançamento. Sem cartão de crédito."; a resposta nova de "Quanto custa?"; "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo" na privacidade e no FAQ; "dados financeiros guardados no Brasil" e "Grátis durante o lançamento" nas descrições e no `ogTagline`. Nada mais muda (FR5.3).
   - `src/app/(app)/perfil/AccountItems.tsx` e `page.tsx` (FR6): o item "Enviar sugestão ou relatar problema", um link `mailto:contato@orcabeto.com.br?subject=Sugest%C3%A3o%20ou%20problema%20no%20Or%C3%A7abeto`, sem nenhum dado da pessoa.
 
-- [x] **Step 12: Telas, testes:**
+- [ ] **Step 12: Telas, testes:**
   - `src/app/(app)/admin/AdminPanel.test.tsx`: as seções, os números formatados, "sem registro" e o momento do cálculo;
   - `src/app/_landing/LandingPage.test.tsx`: os textos novos, ajustados aos de agora;
   - `src/app/(app)/perfil/AccountItems.test.tsx`: o link, o destino e o assunto, sem dado da pessoa;
@@ -96,17 +96,24 @@ Metodologia: test-after (Testing Contract do time). Cada camada é implementada 
     - `e2e/admin/protected-routes.spec.ts`: uma conta com aceite pendente que abre `/cartoes` e `/investimentos` cai em "Antes de começar".
   - Os textos da página e o link do Perfil entram em `e2e/landing/landing.spec.ts`, que já existe.
 
-- [x] **Step 13: Configuração de ambiente.**
+- [ ] **Step 13: Configuração de ambiente.**
   - Nenhuma variável nova.
   - `contato@orcabeto.com.br` não é segredo e fica no código.
   - A migração é aplicada pelo `deliver.yml`, como as outras.
 
-- [x] **Step 14: Documentação e rastreabilidade:**
+- [ ] **Step 14: Documentação e rastreabilidade:**
   - `docs/operacao/admin.md` (novo, FR2.2): como cadastrar e tirar o administrador em cada ambiente, por SQL do dono do banco, achando a pessoa pelo email sem gravá-lo; o que o painel mostra e o significado de cada número (as premissas);
   - `docs/operacao/liberacao.md`: cadastrar o administrador de produção logo depois do primeiro merge em `main`, e conferir o `/admin`;
   - `docs/operacao/volta-atras.md`: a migração nova não é revertida, e o código volta pela Vercel;
   - `docs/operacao/observabilidade.md`: a tarefa `record_daily_metrics`;
   - `graphify update .`, `code-summary.md` e `traceability.json`.
+
+- [x] **Step 15: Testes existentes que a migração nova afeta** (Loop-back 1 do Build and Test, NFR5, NFR6). Ajustar os testes que já existiam aos fatos novos, sem afrouxar nenhuma conferência:
+  - `tests/integration/u7/jobs.test.ts`: a lista exata de tarefas agendadas passa a ter `record_daily_metrics` (`0 6 * * *`), e o nome do teste deixa de dizer "four";
+  - `tests/integration/u6-savings/migration.test.ts` e `tests/integration/u7-benefits/migration.test.ts`: `isOfLaterUnits` reconhece os objetos criados por `20261213120000_admin_insights.sql`, e só eles;
+  - `tests/integration/u7/restore.test.ts`: o `truncate` usa `cascade`, como o procedimento de `docs/operacao/backup.md`;
+  - `docs/operacao/backup.md`: a restauração esvazia `private.admin`, que não entra no backup, e o administrador é cadastrado de novo pelo SQL de `admin.md`;
+  - rodar os 5 arquivos de teste afetados, mais `tests/integration/u6/repositories.test.ts`, e atualizar `code-summary.md` e `traceability.json`.
 
 ## Testing Contract
 

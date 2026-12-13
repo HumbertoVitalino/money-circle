@@ -144,3 +144,24 @@ Ficam para o Build and Test, conforme a instrução da etapa:
 6. **"Ontem" no painel:** vem de `private.metric_counts` na hora, como o plano pede, e não da linha gravada.
 7. **Cenário de integração:** usa um dia fixo de Brasília (14/07/2019), longe dos dados dos outros testes. Os totais são conferidos pela diferença antes e depois de semear.
 8. **Item do Perfil:** "Enviar sugestão ou relatar problema" foi posto logo antes de "Sair", na mesma lista dos itens do Perfil.
+
+## Loop-back 1
+
+Volta do Build and Test (passo 15 do plano, NFR5 e NFR6). A migração nova mudou fatos que 5 testes de integração existentes fixavam. Os testes foram ajustados a esses fatos sem afrouxar nenhuma conferência; o código do app e a migração não mudaram.
+
+### O que mudou
+
+- `tests/integration/u7/jobs.test.ts`: a lista exata de tarefas agendadas passou a ter `record_daily_metrics` (`0 6 * * *`), e o teste deixou de dizer "four" ("schedules every job in UTC at the designed times"). A comparação continua exata.
+- `tests/integration/u6-savings/migration.test.ts` e `tests/integration/u7-benefits/migration.test.ts`: o filtro de objetos das migrações posteriores reconhece só as 4 linhas que `20261213120000_admin_insights.sql` acrescenta ao retrato da estrutura, conferidas no banco local antes da escolha: as funções `app.admin_overview()`, `app.admin_series(integer)`, `private.metric_counts(date,date)` e `private.record_daily_metrics()`, pela assinatura exata (`ADDED_BY_ADMIN_INSIGHTS`). As tabelas novas ficam em `private`, fora do retrato. Um padrão por nome, como `metric`, também pegaria `private.record_metric`, que já existia, e por isso não foi usado. Na U7 o filtro só vale para "everything new belongs to Benefits"; "nothing ... changes or goes away" ficou como estava.
+- `tests/integration/u7/restore.test.ts`: o `truncate` usa `cascade`, como o procedimento de `docs/operacao/backup.md`. Agora `private.admin` referencia `app.user_profile`, e é a única chave estrangeira do esquema `private`.
+- `docs/operacao/backup.md`: o passo 3 da restauração diz que o `cascade` esvazia `private.admin`, que não entra no backup, e que o administrador é cadastrado de novo pelo SQL de `admin.md`; a restauração em produção ganhou o passo 7 (cadastrar o administrador de novo e conferir o `/admin`).
+
+### Resultados
+
+| Comando | Resultado |
+| --- | --- |
+| `npx vitest run --project integration` nos 5 arquivos afetados, mais `tests/integration/u6/repositories.test.ts` e `tests/integration/admin` | 6 arquivos, 50 testes, todos passaram |
+| `npm run lint` e `npm run typecheck` | Sem erro e sem aviso |
+| `npx prettier --check` nos arquivos alterados | Sem diferença |
+
+`tests/integration/u6/repositories.test.ts` (a conferência do índice, NFR10.14) passou de novo. A suíte inteira com cobertura, o `next build` e a ponta a ponta inteira ficam para o Build and Test.

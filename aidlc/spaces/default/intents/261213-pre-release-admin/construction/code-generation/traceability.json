@@ -85,7 +85,11 @@
     { "id": "NFR2", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
     { "id": "NFR3", "status": "OK", "target": "tests/integration/admin/admin-insights.test.ts" },
     { "id": "NFR4", "status": "OK", "target": "src/admin-insights/domain/format.ts" },
-    { "id": "NFR5", "status": "OK", "target": "e2e/admin/admin.spec.ts" },
+    {
+      "id": "NFR5",
+      "status": "OK",
+      "target": "e2e/admin/admin.spec.ts"
+    },
     {
       "id": "NFR6",
       "status": "OK",
