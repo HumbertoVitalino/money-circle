@@ -18,6 +18,7 @@
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage",
+    "shots:landing": "playwright test --config playwright.screenshots.config.ts",
     "db:start": "supabase start && node scripts/local-env.mjs",
     "db:reset": "supabase db reset --no-seed && node scripts/local-env.mjs",
     "db:generate": "drizzle-kit generate",

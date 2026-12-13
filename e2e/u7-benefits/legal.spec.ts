@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { currentVersion } from "../../src/account/legal/catalog";
 import { acceptancesOf, todaysVersions } from "../support/account-flows";
 import { expectNoViolations } from "../support/month-income";
 import { confirmedAccount, resetAuthAttempts, signIn, withAdmin } from "../support/organizers";
@@ -10,9 +11,17 @@ test.beforeEach(async () => {
   await resetAuthAttempts();
 });
 
-test("quem só aceitou a política v1 aceita a 2026-12-v2 antes de continuar", async ({ page }) => {
+// Intent 261211 (FR6.2): the policy in force is now the 2026-12-v3; the screen says what the policy
+// in force covers and from when, so the test reads both from the catalog.
+const policyInForce = currentVersion("privacy-policy", new Date());
+const [year, month, day] = policyInForce.effectiveFrom.split("-");
+
+test("quem só aceitou a política v1 aceita a política em vigor antes de continuar", async ({
+  page,
+}) => {
   const current = todaysVersions();
-  expect(current.policyVersion).toBe("2026-12-v2");
+  expect(current.policyVersion).toBe(policyInForce.version);
+  expect(["2026-12-v2", "2026-12-v3"]).toContain(current.policyVersion);
   const account = await confirmedAccount("Ana");
   await signIn(page, account);
 
@@ -33,11 +42,10 @@ test("quem só aceitou a política v1 aceita a 2026-12-v2 antes de continuar", a
     await expect(page).toHaveURL(/\/antes-de-comecar$/);
   }
   const intro = page.getByTestId("before-intro");
-  await expect(intro).toContainText(
-    "A política agora trata de rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado.",
-  );
-  await expect(intro).toContainText("Em vigor desde 10/12/2026");
-  await expectNoViolations(page, "Antes de começar com a política 2026-12-v2 (R2)");
+  expect(policyInForce.whatChanged, "the policy in force says what changed").toBeTruthy();
+  await expect(intro).toContainText(policyInForce.whatChanged!);
+  await expect(intro).toContainText(`Em vigor desde ${day}/${month}/${year}`);
+  await expectNoViolations(page, `Antes de começar com a política ${policyInForce.version} (R2)`);
 
   // F8.3: Continuar stays disabled until the box is ticked.
   await expect(page.getByTestId("before-continue")).toBeDisabled();
@@ -48,7 +56,7 @@ test("quem só aceitou a política v1 aceita a 2026-12-v2 antes de continuar", a
   // BR3.3: the versions and the date are recorded, and the screen does not come back.
   const stored = await acceptancesOf(account.email);
   expect(stored[0]).toMatchObject({
-    policyVersion: "2026-12-v2",
+    policyVersion: policyInForce.version,
     termsVersion: current.termsVersion,
     channel: "before-you-start",
   });

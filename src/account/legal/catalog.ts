@@ -44,6 +44,14 @@ export const LEGAL_DOCUMENTS: readonly LegalDocumentVersion[] = [
     whatChanged:
       "A política agora trata de rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado.",
   },
+  // Intent 261211 (FR6.1, FR6.2): the policy gains the "Cookies" section the cookie notice links
+  // to; the terms do not change. Reviewed by the product owner before production.
+  {
+    kind: "privacy-policy",
+    version: "2026-12-v3",
+    effectiveFrom: "2026-12-11",
+    whatChanged: "A política agora explica os cookies que o Orçabeto usa.",
+  },
 ];
 
 /** The versions a person must have accepted to use the product. */

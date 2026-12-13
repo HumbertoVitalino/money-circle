@@ -4,6 +4,6 @@
 // (src/account/legal/seed-versions.test.ts) compares them with currentVersions of the catalog: a
 // new version in the catalog without this list updated fails the CI before the delivery.
 export const SEED_ACCEPTED_VERSIONS = Object.freeze({
-  policyVersion: "2026-12-v2",
+  policyVersion: "2026-12-v3",
   termsVersion: "2026-12-v1",
 });

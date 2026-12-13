@@ -71,11 +71,19 @@
 /* Work 261209-usability-quick-wins (FR2.4): the height the bottom navigation bar takes, with the
    phone's safe area, while it is on the page (src/ui-kit/BottomNav); 0 elsewhere. The (+), the
    toast, the bottom space of AppShell and the footer of "Gastos do mês" keep clear of it. */
+/* Intent 261211 (FR5.5): while the cookie notice is open it writes its height in
+   `--cookie-notice-offset` on <body> (src/ui-kit/CookieNotice) and sits right above the bar
+   (`--nav-bar-height`); the offset adds both, so everything that keeps clear of the bar also keeps
+   clear of the notice. */
 :root {
   --bottom-nav-offset: 0px;
 }
+body {
+  --nav-bar-height: 0px;
+  --bottom-nav-offset: calc(var(--nav-bar-height) + var(--cookie-notice-offset, 0px));
+}
 body:has([data-testid="bottom-nav"]) {
-  --bottom-nav-offset: calc(4rem + env(safe-area-inset-bottom));
+  --nav-bar-height: calc(4rem + env(safe-area-inset-bottom));
 }
 
 @layer base {

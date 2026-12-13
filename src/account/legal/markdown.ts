@@ -8,9 +8,21 @@ export interface InlineSegment {
 }
 
 export type LegalBlock =
-  | { type: "h1" | "h2"; text: string }
+  | { type: "h1"; text: string }
+  /** `id` is the anchor of the section (e.g. "cookies" for `#cookies`, intent 261211 FR6.3). */
+  | { type: "h2"; text: string; id?: string }
   | { type: "p"; content: InlineSegment[] }
   | { type: "ul"; items: InlineSegment[][] };
+
+/** The anchor of a heading: lower case, without accents, words joined by hyphens. */
+export function headingId(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 
 export function parseInline(text: string): InlineSegment[] {
   const parts = text.split("**");
@@ -28,6 +40,17 @@ export function parseLegalMarkdown(source: string): LegalBlock[] {
   const blocks: LegalBlock[] = [];
   let paragraph: string[] = [];
   let list: string[] | null = null;
+  const usedIds = new Set<string>();
+
+  // Two sections with the same title still get distinct anchors ("-2", "-3", ...).
+  const uniqueId = (text: string): string | undefined => {
+    const base = headingId(text);
+    if (base.length === 0) return undefined;
+    let id = base;
+    for (let n = 2; usedIds.has(id); n += 1) id = `${base}-${n}`;
+    usedIds.add(id);
+    return id;
+  };
 
   const flushParagraph = () => {
     if (paragraph.length > 0) blocks.push({ type: "p", content: parseInline(paragraph.join(" ")) });
@@ -49,7 +72,13 @@ export function parseLegalMarkdown(source: string): LegalBlock[] {
     if (heading) {
       flushParagraph();
       flushList();
-      blocks.push({ type: heading[1] === "#" ? "h1" : "h2", text: heading[2]!.trim() });
+      const text = heading[2]!.trim();
+      if (heading[1] === "#") {
+        blocks.push({ type: "h1", text });
+      } else {
+        const id = uniqueId(text);
+        blocks.push(id ? { type: "h2", text, id } : { type: "h2", text });
+      }
       continue;
     }
     const item = /^- (.+)$/.exec(line);
