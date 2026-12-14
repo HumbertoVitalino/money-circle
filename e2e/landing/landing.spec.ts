@@ -216,3 +216,48 @@ test("robots.txt bloqueia tudo fora da produção e sitemap.xml lista as cinco p
     `${origin}/politica-de-privacidade`,
   ]);
 });
+
+test("a página diz grátis durante o lançamento e os dados financeiros guardados no Brasil (intent 261213, FR5.1, FR5.2)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByTestId("landing-microcopy")).toHaveText(
+    "Grátis durante o lançamento. Sem cartão de crédito.",
+  );
+  await expect(page.getByTestId("landing-privacy")).toContainText(
+    "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo.",
+  );
+  await page.getByTestId("landing-faq-custo-question").click();
+  await expect(page.getByTestId("landing-faq-custo-answer")).toContainText(
+    "Se um dia houver um plano pago, você fica sabendo antes, e nada muda sem o seu aceite.",
+  );
+  await page.getByTestId("landing-faq-seguranca-question").click();
+  await expect(page.getByTestId("landing-faq-seguranca-answer")).toContainText(
+    "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo.",
+  );
+  for (const selector of [
+    'meta[name="description"]',
+    'meta[property="og:description"]',
+    'meta[property="og:image:alt"]',
+  ]) {
+    await expect(page.locator(selector).first(), selector).toHaveAttribute(
+      "content",
+      /Grátis durante o lançamento.*dados financeiros guardados no Brasil/,
+    );
+  }
+});
+
+test("o Perfil tem o link Enviar sugestão ou relatar problema, por email (intent 261213, FR6)", async ({
+  page,
+}) => {
+  const account = await confirmedAccount("Dora");
+  await signIn(page, account, SIGNED_IN_LANDING);
+  await page.goto("/perfil");
+  const link = page.getByTestId("profile-feedback");
+  await expect(link).toHaveText("Enviar sugestão ou relatar problema");
+  await expect(link).toHaveAttribute(
+    "href",
+    "mailto:contato@orcabeto.com.br?subject=Sugest%C3%A3o%20ou%20problema%20no%20Or%C3%A7abeto",
+  );
+  await expectNoViolations(page, "/perfil com o link de sugestão");
+});

@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { LANDING_FEATURE_IDS, LANDING_SCREEN_ALT } from "./landing-content";
+import { LANDING_FEATURE_IDS, LANDING_META, LANDING_SCREEN_ALT } from "./landing-content";
 import { LandingPage } from "./LandingPage";
 
 // In the unit run a PNG import is a plain URL; next/image needs the size of a static import.
@@ -21,6 +21,25 @@ vi.mock("./screens", () => {
 function renderPage(contactEmail: string | null = "privacidade@orcabeto.com.br") {
   return render(<LandingPage contactEmail={contactEmail} />);
 }
+
+describe("the short descriptions (intent 261213, FR5.1, FR5.2)", () => {
+  it("say free during the launch and financial data kept in Brazil, never only 'Grátis'", () => {
+    for (const text of [
+      LANDING_META.description,
+      LANDING_META.ogTagline,
+      LANDING_META.ogImageAlt,
+    ]) {
+      expect(text).toContain("Grátis durante o lançamento");
+      expect(text.toLowerCase()).toContain("dados financeiros guardados no brasil");
+      expect(text).not.toMatch(/Grátis(?! durante o lançamento)/);
+    }
+  });
+
+  it("keep the proposal of the page as it was (FR5.3)", () => {
+    expect(LANDING_META.title).toBe("Orçabeto · As contas da casa, divididas do jeito justo");
+    expect(LANDING_META.description).toContain("dividam as contas pela renda de cada um");
+  });
+});
 
 describe("LandingPage (intent 261211, Step 18)", () => {
   it("leads to the sign-up from the header, the opening and the end, and to Entrar (FR1.3)", () => {
@@ -52,8 +71,9 @@ describe("LandingPage (intent 261211, Step 18)", () => {
     expect(screen.getByTestId("landing-hero-support")).toHaveTextContent(
       "na proporção da renda de cada um",
     );
+    // Intent 261213 (FR5.1): free during the launch.
     expect(screen.getByTestId("landing-microcopy")).toHaveTextContent(
-      "Grátis. Sem cartão de crédito.",
+      "Grátis durante o lançamento. Sem cartão de crédito.",
     );
     const hero = screen.getByTestId("landing-hero");
     expect(within(hero).getByTestId("landing-simulator")).toBeInTheDocument();
@@ -111,7 +131,10 @@ describe("LandingPage (intent 261211, Step 18)", () => {
     const section = screen.getByTestId("landing-section-privacidade");
     expect(section).toHaveClass("bg-foreground", "text-background");
     const privacy = screen.getByTestId("landing-privacy");
-    expect(privacy).toHaveTextContent("no Brasil, na região de São Paulo");
+    // Intent 261213 (FR5.2).
+    expect(privacy).toHaveTextContent(
+      "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo.",
+    );
     expect(privacy).toHaveTextContent("Não mostramos anúncios.");
     expect(privacy).toHaveTextContent("Não vendemos os seus dados.");
     expect(privacy).toHaveTextContent("excluir a conta e todos os dados quando quiser");
@@ -135,7 +158,15 @@ describe("LandingPage (intent 261211, Step 18)", () => {
     expect(screen.getByTestId("landing-faq-custo")).not.toHaveAttribute("open");
     await userEvent.click(question);
     expect(screen.getByTestId("landing-faq-custo")).toHaveAttribute("open");
-    expect(screen.getByTestId("landing-faq-custo-answer")).toHaveTextContent(/grátis/);
+    // Intent 261213 (FR5.1): free today, told before any paid plan, nothing without her consent.
+    const answer = screen.getByTestId("landing-faq-custo-answer");
+    expect(answer).toHaveTextContent("Hoje o Orçabeto não custa nada");
+    expect(answer).toHaveTextContent("Se um dia houver um plano pago, você fica sabendo antes");
+    expect(answer).toHaveTextContent("nada muda sem o seu aceite");
+    // FR5.2: the FAQ says where the financial data are kept.
+    expect(screen.getByTestId("landing-faq-seguranca")).toHaveTextContent(
+      "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo",
+    );
     for (const text of [
       "Meus dados estão seguros?",
       "Como funciona a divisão pela renda?",

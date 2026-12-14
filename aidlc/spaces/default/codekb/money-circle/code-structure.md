@@ -26,7 +26,8 @@
 │   ├── savings/                 # 261206 U6: caixinhas, aplicar e resgatar (só percorrido em 2026-12-11)
 │   ├── benefits/                # 261206 U7: VR/VA, recargas e "Pago com" (só percorrido em 2026-12-11)
 │   ├── app/                     # App Router (layout.tsx com fontes, viewport e tema; globals.css)
-│   │   ├── page.tsx             # "/": só redireciona para /painel
+│   │   ├── page.tsx             # "/": até 2026-12-11 só redirecionava para /painel; desde 4de02c7 mostra a apresentação ao visitante (não relido)
+│   │   ├── _landing/            # 261211: página de apresentação; landing-content.ts com todos os textos (lido em 2026-12-13)
 │   │   ├── LegalPage.tsx        # casca das duas páginas públicas de texto legal
 │   │   ├── _server/             # composição por requisição (casos de uso sobre a transação)
 │   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, cartoes, cartoes/[cardId]/fatura, lancamentos/[id], perfil/* (com rendimentos; perfil/cartoes redireciona para /cartoes), investimentos (U6), vr-va (U7); layout.tsx com AppShell e BottomNav
@@ -109,6 +110,16 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 - **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
 - **Telas do App Router** (verificado em 2026-12-09 nas pastas da intenção 261209-usability-quick-wins): `page.tsx` assíncrono no servidor (`getIdentity`, `redirect("/entrar")`, `force-dynamic`, `orSessionEnded`), um `*Screen.tsx` cliente que recebe as Server Actions por props (o que deixa o componente testável com dublês) e `error.tsx` com "Tentar de novo" e só o `digest`. O Painel divide a página em blocos assíncronos, cada um no seu `Suspense` e `BlockErrorBoundary`; a fatura e o Painel não têm `loading.tsx` de propósito (primeira parte da resposta, NFR1.40 e NFR1.52).
 - **Páginas públicas** (verificado em 2026-12-11): cada `page.tsx` exporta `metadata` só com `title` no formato "Tela · Orçabeto"; o formulário é um componente cliente que recebe as Server Actions por props (`SignInForm`, `SignUpForm`, `RecoveryForm`), guarda o que foi digitado depois de qualquer falha, valida ao sair do campo e leva `data-testid` em todo elemento interativo. Os textos ficam em `messages.ts` do grupo, e o domínio devolve só chaves (`email.invalid`, `password.weak`).
+
+## Arquivos centrais para a intenção 261213-pre-release-admin
+
+| Assunto | Arquivos |
+| --- | --- |
+| Proteção de rotas | `src/proxy.ts` (`PROTECTED_PREFIXES` L47 a L59, `SESSION_ONLY_PATHS` L63, `matches` L86 a L88, `handleProxy` com `ProxyDeps` injetáveis), `src/proxy.test.ts` (padrão de teste de `/vr-va`, L173 a L177), `src/account/domain/session-meta.ts` (`IDLE_LIMIT_MS` de 720 h, `REWRITE_AFTER_MS` de 1 h, `decideSessionMeta`), `src/account/legal/catalog.ts` (`currentVersions`), `src/app/_server/request.ts` (`ACCEPTANCE_PENDING_HEADER`), `src/app/(app)/cartoes/page.tsx` e `src/app/(app)/investimentos/page.tsx` (só `getIdentity`), `tests/integration/u7/server.test.ts` (`proxyGet`) |
+| Item novo no Perfil | `src/app/(app)/perfil/page.tsx` (itens de `profileItems()` sem o `account`; quatro ids viram controles, o resto vira `Link` com `data-testid="profile-item-<id>"`), `src/ui-kit/extension-registry.ts` (`PROFILE_ITEMS`, ordenado por `order`), `src/ui-kit/registrations/u1.ts` a `u7.ts` (ordens em uso: 10, 15, 20, 30, 40, 50, 60, 70, 80, 90), `src/ui-kit/contracts/extension-points.v1.ts` (`ProfileItemV1`); precedente de `mailto:` em `src/app/(app)/perfil/privacidade/PrivacyScreen.tsx` L68 e `src/app/_landing/LandingPage.tsx` L338, os dois com `PRIVACY_CONTACT_EMAIL` |
+| Textos da apresentação | `src/app/_landing/landing-content.ts` ("Grátis": `LANDING_META` L11, L13 e L15, `LANDING_CTA` L19 e L22, FAQ `custo` L185; "Brasil": `LANDING_META`, `LANDING_PRIVACY` fato `brasil` L160 e L161, FAQ `seguranca` L191), `src/app/_landing/LandingPage.test.tsx` (lê os mesmos textos) |
+| Indicadores e funil | `scripts/check-daily-indicators.mjs` (`LIMITS`, `RECORD_ROUTES`, `yesterdayInSaoPaulo`, `evaluate`, `readDay`, `main` com `connect` injetável), `scripts/check-daily-indicators.test.mjs` (`node --test`, rodado pelo `ci.yml` L54), `.github/workflows/indicators.yml`, `docs/operacao/observabilidade.md` (tabela "Indicadores do dia"); tabelas e funções do funil em `dependencies.md` (Dados do funil) |
+| Acesso ao banco | `src/platform/db/client.ts` (pool único, `DATABASE_URL`), `src/platform/db/person-transaction.ts` (caminho 1), `src/platform/db/server-call.ts` (caminho 2, `ServerFunctions`), `eslint.config.mjs` (`DB_PATH_FILES`, L7 a L34), `supabase/migrations/20261128211700_u1_security.sql` (papel `app_server`, schema `private`, `request_metric`), `supabase/migrations/20261204011300_u7_account_security.sql` (`private.job_run_log` e as quatro tarefas do `pg_cron`) |
 
 ## Arquivos centrais para a intenção 261211-sales-landing-page
 

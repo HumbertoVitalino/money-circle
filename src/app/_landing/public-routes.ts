@@ -28,6 +28,8 @@ export const APP_PREFIXES = [
   "/vr-va",
   "/cartoes",
   "/investimentos",
+  // Intent 261213 (FR3.2): the administrator's panel, never indexed.
+  "/admin",
   "/antes-de-comecar",
   "/nova-senha",
   "/recuperar-senha",

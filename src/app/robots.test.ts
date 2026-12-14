@@ -40,6 +40,14 @@ describe("robots.txt (intent 261211, FR4.4)", () => {
     }
   });
 
+  it("disallows the administrator's panel in production (intent 261213, FR3.2)", () => {
+    const disallow = rulesOf(robotsFor("production", ORIGIN)).disallow;
+    expect(disallow).toContain("/admin");
+    expect(rulesOf(robotsFor("production", ORIGIN)).allow).not.toContain("/admin");
+    // The panel stays out of the sitemap too.
+    expect(PUBLIC_PAGES).not.toContain("/admin" as never);
+  });
+
   it("asks homologação (preview), development and an unset environment to index nothing", () => {
     for (const env of ["preview", "development", undefined, "Production"]) {
       const result = robotsFor(env, ORIGIN);

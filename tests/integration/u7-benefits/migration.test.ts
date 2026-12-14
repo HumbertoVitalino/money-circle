@@ -20,11 +20,20 @@ import { currentMonth, shiftMonth } from "../support/ledger";
 // balance inputs and the Divisão of every member are the same. The U1 to U6 integration suites
 // run over this same migrated database (`npx vitest run --project integration`). This file resets
 // the local database; it leaves it with every migration applied.
+// `supabase migration up` applies every later migration too, so the lines that belong to the
+// migrations after U7 are set aside: 20261213120000_admin_insights.sql (intent 261213) adds exactly
+// the four functions of ADDED_BY_ADMIN_INSIGHTS.
 const U6 = "20261210114600";
 const RECREATED = [
   "app.ensure_series_month(uuid,text)",
   "app.my_share_inputs(text,text)",
   "private.balance_on_transaction()",
+];
+const ADDED_BY_ADMIN_INSIGHTS = [
+  "app.admin_overview()",
+  "app.admin_series(integer)",
+  "private.metric_counts(date,date)",
+  "private.record_daily_metrics()",
 ];
 
 function resetTo(version: string): void {
@@ -79,8 +88,10 @@ async function structureOf(admin: Sql): Promise<string[]> {
   return rows.map((r) => r.line);
 }
 
-const isRecreated = (line: string) =>
-  RECREATED.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
+const isFunctionOf = (signatures: string[], line: string) =>
+  signatures.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
+const isRecreated = (line: string) => isFunctionOf(RECREATED, line);
+const isOfLaterUnits = (line: string) => isFunctionOf(ADDED_BY_ADMIN_INSIGHTS, line);
 
 let admin: Sql;
 let appServer: Sql;
@@ -141,7 +152,9 @@ describe("over the data of U6 (NFR10.14)", () => {
 
   it("everything new belongs to Benefits", () => {
     const before = new Set(structureBefore);
-    const added = structureAfter.filter((line) => !before.has(line) && !isRecreated(line));
+    const added = structureAfter.filter(
+      (line) => !before.has(line) && !isRecreated(line) && !isOfLaterUnits(line),
+    );
     expect(added.length).toBeGreaterThan(0);
     expect(added.filter((line) => !/benefit/.test(line))).toEqual([]);
   });

@@ -87,11 +87,11 @@ Nas telas lidas a fundo em 2026-12-09, os valores usam `formatBRL` e `formatSign
 | pg_cron | tarefas diárias de limpeza (sessões ociosas, contas não ativadas, registro de exclusões, marcadores de link usado) |
 | Brevo (SMTP) | emails de convite e do Auth |
 | Google OAuth | "Entrar com Google" via Supabase Auth |
-| GitHub Actions | CI, entrega e conferência semanal do Auth; gitleaks para segredos |
+| GitHub Actions | CI, entrega e conferência semanal do Auth; gitleaks para segredos; alerta diário de indicadores da produção (`indicators.yml`, desde a intenção 261206) |
 
 ## Variáveis de ambiente (nomes, sem valores)
 
-Lidas só no servidor (nenhuma com `NEXT_PUBLIC_`): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_ATTEMPT_HMAC_SECRET`, `APP_ORIGIN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `INVITE_FROM`, `HEALTH_CHECK_TOKEN`, `SESSION_META_SECRET`, `PRIVACY_CONTACT_EMAIL`. Segredos dos ambientes do GitHub: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, `E2E_TEST_PASSWORD`, `HEALTH_CHECK_TOKEN`. Toda variável nova entra em `.env.example`, `scripts/local-env.mjs` (se o local precisar), na seção 3 de `docs/operacao/ambientes.md` e nos passos manuais da Vercel. Nas pastas lidas em 2026-12-11: `APP_ORIGIN` é lida por `src/platform/http/origin.ts` (falta dela lança `ServerConfigurationError`), `SUPABASE_URL` por `next.config.ts` no build (CSP) e `SESSION_META_SECRET` pelo `proxy`.
+Lidas só no servidor (nenhuma com `NEXT_PUBLIC_`): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_ATTEMPT_HMAC_SECRET`, `APP_ORIGIN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `INVITE_FROM`, `HEALTH_CHECK_TOKEN`, `SESSION_META_SECRET`, `PRIVACY_CONTACT_EMAIL`. Segredos dos ambientes do GitHub: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, `E2E_TEST_PASSWORD`, `HEALTH_CHECK_TOKEN`. Toda variável nova entra em `.env.example`, `scripts/local-env.mjs` (se o local precisar), na seção 3 de `docs/operacao/ambientes.md` e nos passos manuais da Vercel. Nas pastas lidas em 2026-12-11: `APP_ORIGIN` é lida por `src/platform/http/origin.ts` (falta dela lança `ServerConfigurationError`), `SUPABASE_URL` por `next.config.ts` no build (CSP) e `SESSION_META_SECRET` pelo `proxy`. Verificado em 2026-12-13: `.env.example` não tem nenhuma variável de administrador ou operador; `DATABASE_URL` é lida só por `src/platform/db/client.ts`; `PRIVACY_CONTACT_EMAIL` é o email de contato mostrado na apresentação e em "Privacidade e dados"; o fluxo `indicators.yml` usa ainda as variáveis `SUPABASE_PROJECT_REF` e `SUPABASE_POOLER_HOST` do ambiente `producao` do GitHub e monta `INDICATORS_DB_URL` (dono do banco) só durante a execução.
 
 ## Servidores MCP do projeto
 

@@ -41,6 +41,8 @@ bash scripts/backup.sh
 
    As duas tabelas da U7 entram no `truncate` porque não dependem de `auth.users`. Se precisar recriar a estrutura (banco sem as migrações), aplique `schema.sql` antes de `data.sql`.
 
+   O `cascade` também esvazia `private.admin`, que referencia `app.user_profile`. Como o esquema `private` não entra no backup, o administrador não volta com a restauração: depois dela, cadastre-o de novo pelo SQL de "Cadastrar o administrador" em `admin.md`.
+
 4. **Reexclua quem se excluiu depois do backup (U7, NFR12.3):** veja "Depois de restaurar" abaixo, com o banco local no lugar da produção.
 5. Confira: as contagens de `app.user_profile`, `app.organizer` e `app.transaction` batem com as da produção, e uma conta de teste consegue entrar.
 6. Apague `backup.tar.gz`, `schema.sql` e `data.sql` depois do teste.
@@ -85,6 +87,7 @@ Antes de um pull request para `develop` com uma migração que apaga dados (a pr
 4. Siga os passos 2 e 3 de "Restaurar num Supabase local" apontando o `psql` para a URL do pooler em modo de sessão da produção.
 5. **Depois de restaurar:** reexclua as contas da lista excluídas depois da data do backup restaurado (veja abaixo).
 6. Confira `/api/saude`, entre com a sua conta e confira as contagens.
+7. Cadastre de novo o administrador de produção pelo SQL de `admin.md` e confira o `/admin`: a restauração esvaziou `private.admin`.
 
 ## Depois de restaurar: `ops:redelete` (U7, NFR12.3)
 

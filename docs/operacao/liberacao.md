@@ -30,6 +30,14 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 - [ ] O dono do produto revisou `src/account/legal/privacy-policy/2026-12-v3.md`, a seção "Cookies" (cada cookie com nome, finalidade, categoria e duração), e a data de vigência no catálogo (`2026-12-11`) é a do dia da liberação ou anterior. Uma conta que só tinha aceitado a `2026-12-v2` passou por "Antes de começar" e seguiu depois do aceite.
 - [ ] A imagem de compartilhamento (`/opengraph-image`) e o ícone aparecem ao colar o endereço numa conversa.
 
+### Intenção 261213: ajustes antes da primeira subida e painel administrativo
+
+- [ ] Em homologação, uma conta com aceite pendente que abre `/cartoes` e `/investimentos` cai em "Antes de começar"; sem sessão, as duas levam a "Entrar".
+- [ ] Em homologação, uma conta comum recebe "página não encontrada" em `/admin`; a sua conta, cadastrada em `private.admin` pelo SQL de `admin.md`, vê "Funil", "Uso", "Saúde técnica" e "Série", e a troca para 90 dias funciona.
+- [ ] A página de apresentação diz "Grátis durante o lançamento. Sem cartão de crédito." e "Seus dados financeiros ficam guardados no Brasil, na região de São Paulo", e "Quanto custa?" diz que nada muda sem o aceite da pessoa.
+- [ ] No Perfil, "Enviar sugestão ou relatar problema" abre o aplicativo de email para `contato@orcabeto.com.br` com o assunto "Sugestão ou problema no Orçabeto", e a caixa `contato@orcabeto.com.br` recebe emails.
+- [ ] A tarefa `record_daily_metrics` aparece em `private.job_run_log` de homologação com `ok = true` depois das 03:00 de Brasília (`observabilidade.md`).
+
 ### Login real pelo Google em homologação
 
 - [ ] Uma conta Google nova entra, passa por "Antes de começar", aceita e chega ao Início com o espaço Pessoal.
@@ -66,6 +74,7 @@ Na primeira publicação de produção, estas conferências são feitas em `orca
 - [ ] A verificação `entrega-producao` ficou verde.
 - [ ] Um login em produção com uma conta Google que **não** está na lista de teste do Google Cloud funcionou (prova que a tela de consentimento está mesmo em "Em produção").
 - [ ] Criar conta com email em produção pede a caixa de aceite e o email de confirmação chega.
+- [ ] Intenção 261213: entre em produção com a sua conta (para ela ter perfil), cadastre-se como administrador de produção pelo SQL de `admin.md`, rodado como dono do banco de produção, e confira que `/admin` abre com as quatro seções. Confira também que `robots.txt` de produção bloqueia `/admin`.
 - [ ] Se algo falhar: `volta-atras.md` ("Primeira publicação de produção", na primeira vez).
 
 ## Apontar o domínio (só na primeira publicação de produção)

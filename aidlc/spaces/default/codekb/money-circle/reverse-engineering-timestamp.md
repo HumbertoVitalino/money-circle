@@ -2,20 +2,67 @@
 
 ## Run Record
 
-- Date: 2026-12-11T22:21:44Z
-- Commit: faf3f4fdbc4f740f2963d8c5a57573be17c7e88d
+- Date: 2026-12-13
+- Commit: 1272e9c5ca721c94806272e15d0dee42e775bc05
 
-Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261211-sales-landing-page` ("algo para viabilizar a venda, começar com uma landing page"), sobre uma base desatualizada (a varredura anterior, de 2026-12-09 no commit `5a798c4`, para a intenção `261209-usability-quick-wins`, ficou para trás com 47 commits: a própria entrega de `usability-quick-wins`, as U6 e U7 da intenção 261206, investimentos e VR/VA, e a política de privacidade `2026-12-v2`). Foram lidos a fundo a superfície pública e a casca do produto: a raiz (`src/app/page.tsx`), o layout raiz e `globals.css`, o `proxy`, `next.config.ts`, o grupo `(auth)` (entrar, criar conta, recuperar senha, com as ações e os estados), "Antes de começar", as boas-vindas, `LegalPage` e as duas páginas legais, o layout do grupo `(app)`, `PanelLink`, a página do Painel com o (+) `PanelQuickAdd` e `panel-month.ts`, e no UiKit `AppShell` (com `BrandLockup`), `Button`, `BottomNav`, `TextField`, `ViewportFit`, `PolicyAcceptance` e `tokens.css`, além do protótipo `design-system/`. Foram só percorridos, fora desse conjunto, os cabeçalhos de segurança e a origem (`src/platform/http/`), a leitura da identidade, o catálogo e os textos legais, o toast de registro, os módulos e as telas de investimentos e VR/VA, `deliver.yml`, `e2e/u1/privacy.spec.ts`, `vercel.json` e o restante das telas de Painel, Início e Cartões (por diferença ou por nome). A prosa da base fora dessas áreas foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não foi reverificada por inteiro. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os arquivos `.env*`, o grafo gerado, a pasta `.ux-review/`, a instalação do AI-DLC e os arquivos não versionados `Orçabeto.zip` e `melhorias.txt`.
+Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261213-pre-release-admin` (ajustes antes da primeira subida para a produção: proteger `/cartoes` e `/investimentos` no `proxy`, números diários do funil junto do `indicators.yml`, duas frases da página de apresentação, link de retorno no Perfil e um painel administrativo), sobre uma base desatualizada (a varredura anterior, de 2026-12-11 no commit `faf3f4f`, para a intenção `261211-sales-landing-page`, ficou para trás com a própria entrega da página de apresentação e a política `2026-12-v3`). Foram lidos a fundo o `proxy`, a página do Perfil e os seus controles, as páginas de Cartões e de Investimentos, os textos da apresentação, o catálogo legal e o cookie de sessão do Account, os dois caminhos ao banco e o pool da Platform, o script e o fluxo dos indicadores diários e as migrações U1, U3 e U7 com tabelas, papéis e tarefas agendadas. Foram só percorridos o restante de `src/account/`, `src/platform/`, das pastas de Perfil, Cartões, Investimentos e da apresentação, o registro de itens do Perfil, `src/app/_server/request.ts` e `account-use-cases.ts`, as rotas de saúde, a segurança da U3, a tabela `card_share`, os nomes das demais migrações, o teste do script de indicadores, `ops-redelete.ts`, `local-env.mjs`, `eslint.config.mjs`, os nomes de `.env.example` e a linha do `node --test` no `ci.yml`. A prosa da base fora dessas áreas foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não foi reverificada. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os valores dos arquivos `.env*`, o grafo gerado, a pasta `.ux-review/`, a instalação do AI-DLC e os arquivos não versionados `Orçabeto.zip` e `melhorias.txt`.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: partial
-intent: sales-landing-page
-fingerprint: ed29854eddf7ca788cffcedad0c65aec0c4b5d5e
+intent: pre-release-admin
+fingerprint: cb4f050ad263fd0e69cfda9cb3798221e2c84fd9
 analyzed:
   paths:
+    - src/proxy.ts
+    - src/app/(app)/perfil/page.tsx
+    - src/app/(app)/perfil/AccountItems.tsx
+    - src/app/(app)/cartoes/page.tsx
+    - src/app/(app)/investimentos/page.tsx
+    - src/app/_landing/landing-content.ts
+    - src/account/legal/catalog.ts
+    - src/account/domain/session-meta.ts
+    - src/platform/db/client.ts
+    - src/platform/db/person-transaction.ts
+    - src/platform/db/server-call.ts
+    - scripts/check-daily-indicators.mjs
+    - .github/workflows/indicators.yml
+    - supabase/migrations/20261128211632_u1_tables.sql
+    - supabase/migrations/20261128211700_u1_security.sql
+    - supabase/migrations/20261129205737_u3_organizers.sql
+    - supabase/migrations/20261204011236_u7_account.sql
+    - supabase/migrations/20261204011300_u7_account_security.sql
+  components:
+    - Web App
+    - Account
+    - Platform
+    - Database
+    - Operations Scripts
+    - CI/CD Pipelines
+shallow:
+  paths:
+    - src/app/(app)/perfil/
+    - src/app/(app)/cartoes/
+    - src/app/(app)/investimentos/
+    - src/app/(app)/layout.tsx
+    - src/app/_landing/
+    - src/app/_server/request.ts
+    - src/app/_server/account-use-cases.ts
+    - src/app/api/saude/
+    - src/account/
+    - src/platform/
+    - src/ui-kit/extension-registry.ts
+    - src/ui-kit/registrations/
+    - supabase/migrations/20261129205800_u3_organizers_security.sql
+    - supabase/migrations/
+    - scripts/check-daily-indicators.test.mjs
+    - scripts/ops-redelete.ts
+    - scripts/local-env.mjs
+    - eslint.config.mjs
+    - .env.example
+    - .github/workflows/ci.yml
     - src/app/page.tsx
     - src/app/layout.tsx
     - src/app/globals.css
@@ -25,12 +72,10 @@ analyzed:
     - src/app/LegalPage.tsx
     - src/app/politica-de-privacidade/
     - src/app/termos-de-uso/
-    - src/app/(app)/layout.tsx
     - src/app/(app)/PanelLink.tsx
     - src/app/(app)/painel/page.tsx
     - src/app/(app)/painel/PanelQuickAdd.tsx
     - src/app/(app)/painel/panel-month.ts
-    - src/proxy.ts
     - next.config.ts
     - src/ui-kit/AppShell/
     - src/ui-kit/Button/
@@ -40,13 +85,7 @@ analyzed:
     - src/ui-kit/PolicyAcceptance/
     - src/ui-kit/tokens.css
     - design-system/
-  components:
-    - Web App
-    - UiKit
-shallow:
-  paths:
     - src/app/(app)/painel/
-    - src/app/(app)/cartoes/
     - src/app/(app)/inicio/
     - src/app/(app)/messages.ts
     - src/ui-kit/QuickAdd/
@@ -55,7 +94,6 @@ shallow:
     - src/ui-kit/MyShareList/
     - src/ui-kit/Toast/
     - src/ui-kit/TransactionRow/
-    - ./
     - src/ui-kit/
     - src/components/ui/
     - src/app/
@@ -69,7 +107,6 @@ shallow:
     - src/testing/
     - src/lib/
     - src/account/legal/
-    - supabase/migrations/
     - supabase/config.jsonc
     - supabase/templates/
     - tests/
@@ -94,10 +131,8 @@ shallow:
     - src/personal-balance/contracts/personal-balance-port.v1.ts
     - src/app/_server/
     - src/ledger/application/record-transaction.ts
-    - src/ui-kit/registrations/
     - src/app/(app)/actions.ts
     - src/app/(app)/ledger-actions.ts
-    - src/app/(app)/perfil/page.tsx
     - e2e/homologacao/entrega.spec.ts
     - e2e/u5-cards/purchase.spec.ts
     - e2e/u4-balance/welcome.spec.ts
@@ -107,9 +142,9 @@ shallow:
     - src/app/(app)/recorded-toast.ts
     - src/savings/
     - src/benefits/
-    - src/app/(app)/investimentos/
     - src/app/(app)/vr-va/
     - .github/workflows/deliver.yml
     - e2e/u1/privacy.spec.ts
     - vercel.json
+    - ./
 ```

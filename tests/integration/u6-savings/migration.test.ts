@@ -21,16 +21,26 @@ import { currentMonth, shiftMonth } from "../support/ledger";
 // every migration applied.
 // `supabase migration up` applies every later migration too, so the lines that belong to the
 // migrations after U6 are set aside: U7 (VR/VA) adds only lines naming `benefit` and recreates
-// three functions (tests/integration/u7-benefits/migration.test.ts checks those on its own).
+// three functions (tests/integration/u7-benefits/migration.test.ts checks those on its own), and
+// 20261213120000_admin_insights.sql (intent 261213) adds exactly the four functions below.
 const U5 = "20261209091739";
 const RECREATED_LATER = [
   "app.ensure_series_month(uuid,text)",
   "app.my_share_inputs(text,text)",
   "private.balance_on_transaction()",
 ];
+const ADDED_BY_ADMIN_INSIGHTS = [
+  "app.admin_overview()",
+  "app.admin_series(integer)",
+  "private.metric_counts(date,date)",
+  "private.record_daily_metrics()",
+];
+const isFunctionOf = (signatures: string[], line: string) =>
+  signatures.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
 const isOfLaterUnits = (line: string) =>
   /benefit/.test(line) ||
-  RECREATED_LATER.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
+  isFunctionOf(RECREATED_LATER, line) ||
+  isFunctionOf(ADDED_BY_ADMIN_INSIGHTS, line);
 
 function resetTo(version: string): void {
   execSync(`npx supabase db reset --no-seed --version ${version}`, { stdio: "pipe" });

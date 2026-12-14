@@ -479,6 +479,30 @@ where u.created_at < now() - interval '7 days'
 - **Na Vercel (registros):** as falhas de `account.delete` aparecem com `"outcome":"unexpected"` e o `correlationId`; as entradas por Google, pedidos de recuperação, trocas de senha, "Sair", aceites (`policy.accept`) e desistências (`account.give_up`) aparecem com as rotas `auth.*`, `policy.accept` e `account.give_up`, sem email, nome, código ou link.
 - **Atenção:** uma tarefa com `ok = false`, ou sem execução nas últimas 26 horas, ou `sem_perfil_esperando` crescendo dia após dia, pede investigação no mesmo dia. Exclusões com falha nunca apagam nada pela metade (a exclusão é tudo ou nada); a pessoa pode tentar de novo.
 
+### Série diária do painel administrativo (intenção 261213)
+
+A tarefa `record_daily_metrics` roda no banco pelo `pg_cron` todo dia às 06:00 UTC (03:00 de Brasília), antes de `cleanup_unactivated_users` (06:30 UTC), e grava em `private.daily_metric` uma linha por número do dia anterior de Brasília, só com o dia, o nome do número e a contagem (`admin.md`). Ela é idempotente: rodar de novo no mesmo dia não duplica nem muda a linha. Cada execução escreve uma linha em `private.job_run_log`, com `ok`; para esta tarefa, `removed` é o número de linhas gravadas (9 numa execução normal, 0 numa repetida) e `pending` é sempre 0. Ela termina em até 30 s com o volume de referência (NFR3).
+
+```sql
+-- Últimas execuções da tarefa diária.
+select ran_at, ok, removed as linhas_gravadas
+from private.job_run_log
+where job = 'record_daily_metrics'
+order by ran_at desc
+limit 7;
+
+-- Dias dos últimos 14 sem gravação (aparecem como "sem registro" no painel).
+select d.day::date as dia_sem_gravacao
+from generate_series((now() at time zone 'America/Sao_Paulo')::date - 14,
+                     (now() at time zone 'America/Sao_Paulo')::date - 1, interval '1 day') as d(day)
+where not exists (select 1 from private.daily_metric m where m.day = d.day::date)
+order by 1;
+```
+
+- **No painel:** a seção "Saúde técnica" mostra a última execução de cada tarefa, esta incluída, e a "Série" mostra a data da última gravação.
+- **Na Vercel (registros):** o painel aparece com a rota `admin.panel`; um `NOT_FOUND` é alguém que não é administrador abrindo `/admin`. Nenhuma linha leva identificador.
+- **Atenção:** `ok = false`, ou nenhuma execução nas últimas 26 horas, pede investigação no mesmo dia: o dia perdido não é reconstruído depois (FR4.3).
+
 ## Metas internas (SLO)
 
 | Indicador                                        | Meta             | Janela           |

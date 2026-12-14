@@ -8,6 +8,8 @@ A primeira entrega (intenção 261127, sete unidades U1 a U7) está publicada em
 
 Nota de 2026-12-11 (intenção 261211-sales-landing-page, commit `faf3f4f`): nas pastas lidas, já estão no código as entregas da intenção 261209-usability-quick-wins (barra de navegação inferior `BottomNav`, botão (+) do registro rápido no Painel, toast que nomeia a fatura com "Ver fatura" e o texto novo das boas-vindas), as U6 (caixinhas de investimento, `src/savings/`, tela `/investimentos`) e U7 (VR/VA, `src/benefits/`, tela `/vr-va`) da intenção 261206, só percorridas, e a versão `2026-12-v2` da política de privacidade (em vigor desde 2026-12-10), que cobre rendimentos, patrimônio, investimentos, VR/VA e cartão compartilhado. O produto hoje é gratuito: os termos de uso em vigor (`2026-12-v1`) dizem que o serviço é oferecido "como está, sem custo". Não existe no código nenhum conceito de plano, preço, assinatura, cobrança ou período de teste (busca em `src/` em 2026-12-11; "plano contratado" na política fala do plano dos fornecedores, e a variante `gold` do `Button`, "reservada para o premium", só aparece num teste).
 
+Nota de 2026-12-13 (intenção 261213-pre-release-admin, commit `1272e9c`): a intenção 261211-sales-landing-page já está no código (página de apresentação pública em `src/app/_landing/`, commit `4de02c7`, e política de privacidade `2026-12-v3`, em vigor desde 2026-12-11, com a seção de cookies). A produção ainda não foi publicada.
+
 ## Conceitos do domínio
 
 | Conceito | O que é hoje no código |
@@ -62,6 +64,16 @@ Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.m
 - **U5, cartões compartilhados** (verificado em 2026-12-09, intenção 261209-usability-quick-wins): tela `/cartoes` (seus cartões com "(seu)", os compartilhados com você com "(de [nome])", convites recebidos, arquivados), fatura `/cartoes/[cardId]/fatura?mes=` com total, situação, "Pago", "Falta pagar" e, com compartilhamento, parte do convidado, repasse e "Falta repassar"; bloco "Cartões" no Painel; escolha do cartão em qualquer gasto do registro rápido (começa em "Sem cartão") com a prévia "Entra na fatura de [mês]". `/perfil/cartoes` redireciona para `/cartoes`.
 - **U6, investimentos** (só percorrido em 2026-12-11): caixinhas da pessoa com aplicar e resgatar (`src/savings/`, `SavingsPortV1`, migração `20261210114600_u6_savings.sql`), tela `/investimentos` e bloco "Investimentos" no Painel; o patrimônio total soma saldo e caixinhas.
 - **U7, VR/VA** (só percorrido em 2026-12-11): benefícios VR e VA da pessoa com recargas e a marca "Pago com" nos gastos (`src/benefits/`, `BenefitsPortV1`, migração `20261211023306_u7_benefits.sql`), tela `/vr-va` com "Lançar gasto" em cada benefício ativo (o mesmo `PanelQuickAdd`, com `launch`), bloco "VR/VA" no Painel; gasto pago com VR/VA é só da pessoa e fica fora da Divisão.
+
+## Contexto para a intenção 261213-pre-release-admin
+
+Pedido da pessoa (2026-12-13), antes da primeira subida para a produção: proteger `/cartoes` e `/investimentos` no `proxy`; números diários do funil (cadastros, aceites, organizadores compartilhados, convites aceitos e primeiro gasto) junto do alerta `indicators.yml`; duas frases da página de apresentação ("Grátis durante o lançamento" e "Seus dados financeiros ficam guardados no Brasil"); um link "Enviar sugestão ou relatar problema" no Perfil para `contato@orcabeto.com.br`; e um painel administrativo para acompanhar os dados que viabilizam a ideia. Varredura focada no commit `1272e9c`. Cada achado está registrado uma vez, no artefato indicado:
+
+1. **`/cartoes` e `/investimentos` escapam do `proxy`** (confirmado): não estão em `PROTECTED_PREFIXES`; a página só confere a identidade, sem aceite das versões atuais e sem a inatividade de 30 dias pelo cookie. Ver `architecture.md` (Interação 14) e `code-quality-assessment.md` (item 21 e Riscos para a intenção 261213-pre-release-admin).
+2. **Não existe administrador**: nenhum papel, tela, variável de ambiente nem tabela de administração; o operador só age fora da aplicação, como dono do banco (scripts na máquina da pessoa e o fluxo de indicadores). Ver `architecture.md` (Key Design Decisions, "Acesso ao banco e operador").
+3. **O alerta diário só mede saúde técnica**: `scripts/check-daily-indicators.mjs` lê `private.request_metric` (erros inesperados e p95 do registro), só em `main` e na produção. Ver `architecture.md` (Interação 15) e `component-inventory.md` (Operations Scripts).
+4. **Os dados do funil existem, mas o passado se perde**: convite aceito é apagado, vínculo encerrado perde a pessoa, conta excluída leva o aceite e o perfil, conta não ativada some em 7 dias. Ver `dependencies.md` (Dados do funil).
+5. **Textos da apresentação num arquivo só** (`src/app/_landing/landing-content.ts`) e **itens do Perfil por registro** (`ProfileItemV1`). Ver `code-structure.md` (Arquivos centrais para a intenção 261213-pre-release-admin).
 
 ## Contexto para a intenção 261211-sales-landing-page
 

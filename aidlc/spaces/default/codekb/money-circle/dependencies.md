@@ -104,6 +104,23 @@ As chaves de categoria em `transaction`, `recurring_series` e `installment_purch
 
 Acrescentado pela U5 de 261206 (visto por cima em 2026-12-09, sem conferir cada chave): `transaction.card_id` (com `closing_day_used`, `invoice_month` e `counting_month`, índice `transaction_card_month_idx` e `transaction_counting_month_list_idx`), `card_share` (dona e convidado), `invoice_payment` e `invoice_transfer` por `(card_id, invoice_month)`.
 
+## Dados do funil (verificado em 2026-12-13, intenção 261213-pre-release-admin)
+
+Onde cada etapa do funil pedido aparece hoje, lido nas migrações U1, U3 e U7 de 261127 (e `card_share` da U5 de 261206, por cima). Todas as tabelas de `app` têm RLS ligada e forçada por pessoa ou por organizador; `app_server` não tem privilégio nelas; só o dono do banco ou uma função `SECURITY DEFINER` lê linhas de várias pessoas.
+
+| Etapa | Onde está | Colunas de data e filtro | O que apaga o passado |
+| --- | --- | --- | --- |
+| Cadastro enviado | `auth.users` (Supabase Auth) | `created_at` | `private.cleanup_unactivated_users` (06:30 UTC) apaga quem não ativou em 7 dias; a exclusão de conta apaga a linha |
+| Conta ativada | `app.user_profile` | `created_at`, `activated_at`; escrita na primeira entrada válida, junto do aceite (`activate-person.ts`) | exclusão de conta (`app.delete_my_account`) apaga a linha; `app.account_deletion_log` guarda só `person_id` e `deleted_at`, limpa por `private.purge_deletion_log` |
+| Aceite da política e dos termos | `app.policy_acceptance` | `accepted_at`, `channel` (`signup-form` ou `before-you-start`), `policy_version`, `terms_version`; única por pessoa e par de versões | exclusão de conta apaga todas as linhas da pessoa |
+| Organizador compartilhado criado | `app.organizer` | `kind = 'shared'`, `created_at` (a dona entra como `membership` `owner` no mesmo instante, `app.create_shared_organizer`) | `app.delete_organizer` e a exclusão da conta da única dona apagam o organizador |
+| Convite enviado | `app.invitation` (`sent_at`, `created_at`, `expires_at` de 7 dias); `private.invite_quota` com `kind = 'app'` conta os emails do dia | — | a linha some ao ser aceita, ao vencer (na próxima tentativa ou na tela de membros, BR10.8), ao ser cancelada ou com o organizador |
+| Convite aceito | não há registro próprio: `app.accept_invitation` insere `app.membership` (`role = 'member'`, `status = 'active'`, `joined_at = now()`) e apaga o convite | `membership.joined_at` de vínculo `member` em organizador `shared` | `app.end_membership` zera `person_id`, `display_name` e `last_used_at` (o vínculo fica, com `ended_at`); a passagem de posse pode trocar o `role` para `owner` |
+| Primeiro gasto | `app.transaction` | `kind = 'expense'`, `created_at`, autor por `author_membership_id` → `membership.person_id` | lançamento excluído some; vínculo encerrado perde a pessoa; ocorrências recorrentes e parcelas são escritas pelo banco com `created_at` do momento em que foram geradas |
+| Cartão compartilhado (fora do funil pedido) | `app.card_share` | `invited_at`, `answered_at`, `status` | — |
+
+Consequência: contar hoje "quantos por dia" nas tabelas vivas dá o retrato do que sobrou, não a história; um agregado diário guardado no dia (sem pessoa, só números) preserva a série. O único precedente de registro diário sem pessoa é `private.job_run_log`, escrito pelas tarefas do `pg_cron` (`supabase/migrations/20261204011300_u7_account_security.sql`).
+
 ## Ordem exigida entre reações (contrato de eventos)
 
 - `OrganizerDeleted`: Categories (U2) → Ledger (U4) → IncomeSplit (U6), publicado enquanto quem chama ainda é dono ativo e **antes** de apagar vínculos e organizador (as rendas e cotas congeladas apontam para os vínculos).

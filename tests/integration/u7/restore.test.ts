@@ -66,7 +66,11 @@ function backup(): void {
   });
 }
 
-/** Replaces the data of every dumped table with the backup's, as docs/operacao/backup.md. */
+/**
+ * Replaces the data of every dumped table with the backup's, as docs/operacao/backup.md:
+ * `truncate ... cascade`, which also empties private.admin (it references app.user_profile and the
+ * backup leaves `private` out).
+ */
 async function restore(): Promise<void> {
   const dump = readFileSync(dumpPath, "utf8");
   const tables = [
@@ -80,7 +84,7 @@ async function restore(): Promise<void> {
   const owner = postgres(ownerUrl, { max: 1, prepare: false, onnotice: () => {} });
   try {
     await owner.begin(async (tx) => {
-      await tx.unsafe(`truncate ${tables.join(", ")}`);
+      await tx.unsafe(`truncate ${tables.join(", ")} cascade`);
       await tx.unsafe(statements);
       await tx.unsafe("set session_replication_role = origin");
     });
