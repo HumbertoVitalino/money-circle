@@ -84,6 +84,9 @@
   --text-title--line-height: 1.1;
   --text-section: 1.1875rem;
   --text-section--line-height: 1.25;
+  /* The title of a sheet: the section title a little larger (design-system-mapping.md). */
+  --text-sheet: 1.375rem;
+  --text-sheet--line-height: 1.25;
   --text-amount-hero: 2.125rem;
   --text-amount-hero--line-height: 1.05;
   --text-body: 1rem;
@@ -106,10 +109,28 @@
   --radius-card: 20px;
   --radius-sheet: 28px;
   --radius-full: 999px;
-  /* Motion (interaction-spec.md): `duration-enter`, `duration-exit` and `duration-quick`. */
+  /* Motion (interaction-spec.md): `duration-enter`, `duration-exit` and `duration-quick`. Nothing
+     lasts more than 300 ms; the utilities `motion-*` of src/app/globals.css read these, and with
+     "reduzir movimento" none of them runs (src/ui-kit/motion/motion.test.ts). */
   --motion-enter: 240ms;
   --motion-exit: 180ms;
   --motion-quick: 120ms;
+  /* Intent 261214, U3 (FR9.1): the toast, the cards that settle and the change of theme. */
+  --motion-notice: 200ms;
+  --motion-settle: 220ms;
+  --motion-settle-step: 40ms;
+  --motion-theme: 200ms;
+  --motion-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-ease-exit: ease-in;
+
+  /* Intent 261214, U3 (interaction-spec.md, "Aviso de cookies e camadas fixas"): the fixed layers,
+     from the bottom up. A sheet (src/ui-kit/Sheet) computes its own from `--layer-sheet`: the
+     overlay sits 10 below it, and each sheet opened from inside another one 20 above. */
+  --layer-bar: 30;
+  --layer-cookie-notice: 31;
+  --layer-fab: 32;
+  --layer-toast: 45;
+  --layer-sheet: 50;
 
   color-scheme: light;
 }

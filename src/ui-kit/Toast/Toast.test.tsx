@@ -3,7 +3,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Toast } from "./Toast";
+import { Toast, TOAST_EXIT_MS } from "./Toast";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -68,5 +68,76 @@ describe("Toast", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
     rerender(<Toast message={null} onDismiss={onDismiss} />);
     expect(screen.queryByTestId("toast")).not.toBeInTheDocument();
+  });
+});
+
+// Intent 261214, U3 (FR9.1; interaction-spec.md): it comes up and goes away in 200 ms.
+describe("Toast motion (FR9.1)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("comes up with the entry motion, on its named layer", () => {
+    render(<Toast message="Gasto registrado." onDismiss={vi.fn()} />);
+    const box = screen.getByTestId("toast").parentElement!;
+    expect(box).toHaveClass("motion-notice");
+    expect(box).toHaveAttribute("data-state", "open");
+    expect(screen.getByRole("status")).toHaveClass("z-(--layer-toast)");
+  });
+
+  it("keeps the text on the screen while it goes away, inert and silent, then removes it", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(
+      <Toast
+        message="Gasto registrado."
+        onDismiss={vi.fn()}
+        action={{ label: "Desfazer", onClick: vi.fn(), testId: "toast-undo" }}
+      />,
+    );
+    rerender(<Toast message={null} onDismiss={vi.fn()} />);
+    const leaving = screen.getByTestId("toast-leaving");
+    expect(leaving).toHaveTextContent("Gasto registrado.");
+    expect(leaving).toHaveAttribute("data-state", "closed");
+    expect(leaving).toHaveAttribute("aria-hidden", "true");
+    expect(leaving).toHaveAttribute("inert");
+    // Nothing that is going away can be found or used as the current toast.
+    expect(screen.queryByTestId("toast")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("toast-undo")).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(TOAST_EXIT_MS - 1));
+    expect(screen.getByTestId("toast-leaving")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByTestId("toast-leaving")).not.toBeInTheDocument();
+  });
+
+  it("shows a new message at once, even while the last one goes away", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Toast message="Gasto registrado." onDismiss={vi.fn()} />);
+    rerender(<Toast message={null} onDismiss={vi.fn()} />);
+    expect(screen.getByTestId("toast-leaving")).toBeInTheDocument();
+    rerender(<Toast message="Gasto apagado." onDismiss={vi.fn()} />);
+    expect(screen.queryByTestId("toast-leaving")).not.toBeInTheDocument();
+    expect(screen.getByTestId("toast")).toHaveTextContent("Gasto apagado.");
+    // One message straight after another: only the new one is there.
+    rerender(<Toast message="Gasto registrado de novo." onDismiss={vi.fn()} />);
+    expect(screen.getAllByText(/Gasto/)).toHaveLength(1);
+    expect(screen.queryByTestId("toast-leaving")).not.toBeInTheDocument();
+  });
+
+  it("with reduced motion it simply disappears", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query.includes("reduce"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    const { rerender } = render(<Toast message="Gasto registrado." onDismiss={vi.fn()} />);
+    rerender(<Toast message={null} onDismiss={vi.fn()} />);
+    act(() => vi.advanceTimersByTime(0));
+    expect(screen.queryByTestId("toast-leaving")).not.toBeInTheDocument();
   });
 });

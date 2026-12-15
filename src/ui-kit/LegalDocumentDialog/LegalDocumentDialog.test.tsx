@@ -56,6 +56,16 @@ describe("LegalDocumentDialog", () => {
     await waitFor(() => expect(link).toHaveFocus());
   });
 
+  it("rises like the sheets, on their layer, with the card corners and the hand-lettered title (intent 261214, U3)", async () => {
+    await userEvent.click(setup());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveClass("motion-sheet", "rounded-card", "z-(--layer-sheet)");
+    expect(screen.getByTestId("policy-overlay")).toHaveClass("motion-overlay", "bg-overlay");
+    expect(screen.getByRole("heading", { name: "Política de privacidade" })).toHaveClass(
+      "type-section",
+    );
+  });
+
   it("closes with Escape", async () => {
     await userEvent.click(setup());
     await screen.findByRole("dialog");

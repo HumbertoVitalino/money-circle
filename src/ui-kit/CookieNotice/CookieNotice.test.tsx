@@ -69,6 +69,14 @@ describe("CookieNotice (intent 261211)", () => {
     expect(document.body.style.getPropertyValue(COOKIE_NOTICE_OFFSET_PROPERTY)).toBe("");
   });
 
+  it("is a card of the new identity on its named layer, between the bar and the (+) (intent 261214, U3)", () => {
+    render(<CookieNotice />);
+    const region = screen.getByRole("region", { name: "Aviso de cookies" });
+    expect(region).toHaveClass("rounded-t-card", "bg-card", "z-(--layer-cookie-notice)");
+    expect(region.className).not.toMatch(/\bz-\d/);
+    expect(screen.getByTestId("cookie-notice-more")).toHaveClass("text-accent-ink");
+  });
+
   it("writes the whole-site, one-year, Lax cookie, Secure only over https", () => {
     expect(consentCookieString(true)).toBe(
       "cookie_consent=2026-12-v1:necessary; Path=/; Max-Age=31536000; SameSite=Lax; Secure",

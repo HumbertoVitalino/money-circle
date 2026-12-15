@@ -87,6 +87,25 @@ describe("AmountField (BR4.2, AC2.1.3)", () => {
     ]);
   });
 
+  it("is a field of the Aconchego identity: 14 px corners, 1.5 px border, 2 px focus (U3)", () => {
+    render(<Harness />);
+    expect(screen.getByTestId("amount-field")).toHaveClass(
+      "rounded-field",
+      "border-[1.5px]",
+      "border-input",
+      "focus-within:ring-2",
+      "focus-within:ring-foreground",
+    );
+    // The amount stays large, with digits of the same width (FR2.2).
+    expect(screen.getByTestId("amount-input")).toHaveClass("tabular-nums");
+  });
+
+  it("marks the box when the amount is invalid", () => {
+    render(<AmountField value="0" onValueChange={vi.fn()} invalid />);
+    expect(screen.getByTestId("amount-field")).toHaveClass("border-destructive");
+    expect(screen.getByTestId("amount-input")).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("moves on with Enter", async () => {
     const onEnter = vi.fn();
     render(<Harness onEnter={onEnter} />);

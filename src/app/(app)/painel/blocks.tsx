@@ -422,7 +422,10 @@ export async function CategoriesBlock({ session, month, options }: BlockProps) {
     );
   }
   const bars = categoryBarsOf(block.value);
-  if (bars.length === 0) return <EmptyState>Nenhum gasto em {monthWord(month)}</EmptyState>;
+  // Intent 261214, U3 (FR3.3): the kitten never goes in a block with amounts.
+  if (bars.length === 0) {
+    return <EmptyState mascot={false}>Nenhum gasto em {monthWord(month)}</EmptyState>;
+  }
   return <PanelCategories bars={bars} />;
 }
 
@@ -449,7 +452,7 @@ export async function ExpensesBlock({
     );
   }
   if (lines.value.length === 0) {
-    return <EmptyState>Nenhum gasto em {monthWord(month)}</EmptyState>;
+    return <EmptyState mascot={false}>Nenhum gasto em {monthWord(month)}</EmptyState>;
   }
   return (
     <>

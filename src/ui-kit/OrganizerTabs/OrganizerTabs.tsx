@@ -1,6 +1,9 @@
 // The tabs of an organizer (T5, contract 8), below the switcher: the current one is marked and
 // the others are links to their screen. Each Unit registers its own tab. U5 (F3): the month
-// chosen in the navigation goes along to Lançamentos and Resumo, which share it (BR19.6).
+// chosen in the navigation goes along to Lançamentos and Resumo, which share it (BR19.6). Intent
+// 261214, U3 (design-system-mapping.md): the current tab has a 3 px underline in apricot
+// (`--accent`, a mark that is not text, over 3:1) and bold text, so the colour is never the only
+// sign; `aria-current` says it to screen readers.
 import Link from "next/link";
 import { visibleTabs } from "@/ui-kit/extension-registry";
 
@@ -25,10 +28,10 @@ export function OrganizerTabs({
       <ul className="flex gap-6">
         {tabs.map((tab) => {
           const isCurrent = tab.id === current;
-          const className = `inline-block border-b-2 pb-2 text-[13px] font-medium ${
+          const className = `inline-flex min-h-11 items-end border-b-[3px] pb-2 text-[13px] ${
             isCurrent
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              ? "border-accent font-bold text-foreground"
+              : "border-transparent font-medium text-muted-foreground hover:text-foreground"
           }`;
           return (
             <li key={tab.id}>

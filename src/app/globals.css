@@ -91,6 +91,12 @@
   line-height: var(--text-section--line-height);
   font-weight: 700;
 }
+@utility type-sheet {
+  font-family: var(--font-display);
+  font-size: var(--text-sheet);
+  line-height: var(--text-sheet--line-height);
+  font-weight: 700;
+}
 @utility type-amount-hero {
   font-family: var(--font-sans);
   font-size: var(--text-amount-hero);
@@ -154,18 +160,124 @@ body:has([data-testid="bottom-nav"]) {
   body {
     @apply bg-background text-foreground;
   }
+  /* Intent 261214, U3 (FR9.1): a short change of colour when the theme changes, on the root only. */
+  html,
+  body {
+    transition:
+      background-color var(--motion-theme) linear,
+      color var(--motion-theme) linear;
+  }
   :focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
 }
 
+/* Intent 261214, U3 (FR9.1; interaction-spec.md, "Regras de movimento"): the motion of the app,
+   with CSS only. Nothing lasts more than 300 ms, and only `transform` and `opacity` move (plus the
+   colours of the root when the theme changes), so nothing around them is laid out again.
+   - `motion-sheet` and `motion-overlay`: a sheet or dialog rises from below and goes back down; its
+     overlay fades. They read Radix's `data-state`, and Radix waits for the exit before removing them.
+   - `motion-notice`: the toast comes up 8 px and fades in, and goes away the same way.
+   - `motion-settle`: the first five cards of a screen settle, 40 ms apart. The first one only rises
+     and is never transparent: on the Painel it is the balance card, the LCP element, which must be
+     painted at once.
+   - `motion-press`: a button shrinks a little while pressed. */
+@keyframes motion-rise-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes motion-rise-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes motion-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes motion-notice-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes motion-settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes motion-settle-in-solid {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+@layer components {
+  .motion-sheet[data-state="open"] {
+    animation: motion-rise-in var(--motion-enter) var(--motion-ease-enter);
+  }
+  .motion-sheet[data-state="closed"] {
+    animation: motion-rise-out var(--motion-exit) var(--motion-ease-exit) forwards;
+  }
+  .motion-overlay[data-state="open"] {
+    animation: motion-fade-in var(--motion-enter) var(--motion-ease-enter);
+  }
+  .motion-overlay[data-state="closed"] {
+    animation: motion-fade-out var(--motion-exit) var(--motion-ease-exit) forwards;
+  }
+  .motion-notice[data-state="open"] {
+    animation: motion-notice-in var(--motion-notice) ease-out;
+  }
+  .motion-notice[data-state="closed"] {
+    animation: motion-notice-out var(--motion-notice) ease-out forwards;
+  }
+  .motion-settle > :nth-child(-n + 5) {
+    animation: motion-settle-in var(--motion-settle) ease-out backwards;
+  }
+  .motion-settle > :first-child {
+    animation-name: motion-settle-in-solid;
+  }
+  .motion-settle > :nth-child(2) {
+    animation-delay: var(--motion-settle-step);
+  }
+  .motion-settle > :nth-child(3) {
+    animation-delay: calc(var(--motion-settle-step) * 2);
+  }
+  .motion-settle > :nth-child(4) {
+    animation-delay: calc(var(--motion-settle-step) * 3);
+  }
+  .motion-settle > :nth-child(5) {
+    animation-delay: calc(var(--motion-settle-step) * 4);
+  }
+  .motion-press {
+    transition: transform var(--motion-quick) ease-out;
+  }
+  .motion-press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* FR9.2, NFR4: with "reduzir movimento" nothing moves, and the theme changes at once. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

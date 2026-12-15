@@ -9,6 +9,7 @@ import {
   transactionMarks,
   visibleTabs,
 } from "@/ui-kit/extension-registry";
+import { hasCatName } from "@/ui-kit/brand/brand-scan";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import { EmptyState, ErrorState, LoadingRows } from "./States";
 
@@ -37,6 +38,75 @@ describe("states (FR10.3)", () => {
   });
 });
 
+// Intent 261214, U3 (FR7.1, FR7.2, FR13.1, FR3.3; interaction-spec.md "EmptyState com a gatinha").
+describe("the empty state with the kitten (FR7.1)", () => {
+  it("shows the kitten asleep, hidden from screen readers, with the title as an h2, the sentence and the action", () => {
+    render(
+      <EmptyState title="Nada por aqui ainda." action={<Button>Registrar gasto</Button>}>
+        Que tal registrar o primeiro gasto?
+      </EmptyState>,
+    );
+    const mascot = screen.getByTestId("brand-mascot");
+    expect(mascot).toHaveAttribute("data-pose", "sleeping");
+    expect(mascot).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("heading", { level: 2, name: "Nada por aqui ainda." })).toBeVisible();
+    expect(screen.getByText("Que tal registrar o primeiro gasto?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar gasto" })).toBeInTheDocument();
+    // Nothing of the drawing reaches the text of the state.
+    expect(screen.getByTestId("empty-state")).toHaveTextContent(
+      /^Nada por aqui ainda\.Que tal registrar o primeiro gasto\?Registrar gasto$/,
+    );
+  });
+
+  it("leaves the kitten out inside a block with amounts (mascot={false}, FR3.3)", () => {
+    render(<EmptyState mascot={false}>Nenhum gasto em dezembro</EmptyState>);
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+    expect(screen.getByTestId("empty-state")).toHaveTextContent("Nenhum gasto em dezembro");
+  });
+
+  it("keeps working for a screen that passes only the sentence, with no title and no action (regression)", () => {
+    render(<EmptyState>Sem gastos neste mês.</EmptyState>);
+    expect(screen.getByTestId("empty-state").textContent).toBe("Sem gastos neste mês.");
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByTestId("brand-mascot")).toBeInTheDocument();
+  });
+
+  it("never names the kitten in what it writes", () => {
+    render(
+      <EmptyState title="Nada por aqui ainda.">Que tal registrar o primeiro gasto?</EmptyState>,
+    );
+    expect(hasCatName(screen.getByTestId("empty-state").outerHTML)).toBe(false);
+  });
+});
+
+describe("the error and the loading states in the new design (FR7.2)", () => {
+  it("keeps the message, the test ids and the retry, without a code when there is none", async () => {
+    const onRetry = vi.fn();
+    render(<ErrorState message="Não foi possível carregar o painel." onRetry={onRetry} />);
+    const alert = screen.getByTestId("error-state");
+    expect(alert).toHaveAttribute("role", "alert");
+    expect(alert).toHaveClass("rounded-card", "bg-card");
+    expect(alert).toHaveTextContent(/^Não foi possível carregar o painel\.Tentar de novo$/);
+    expect(screen.queryByText(/Código/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("retry-button"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes another label for the action", () => {
+    render(<ErrorState onRetry={vi.fn()} actionLabel="Recarregar" />);
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+  });
+
+  it("draws the loading rows with the new corners and stops the pulse with reduced motion", () => {
+    render(<LoadingRows rows={2} />);
+    const shapes = screen.getByTestId("loading-state").querySelectorAll(".animate-pulse");
+    expect(shapes).toHaveLength(8);
+    for (const shape of shapes) expect(shape).toHaveClass("motion-reduce:animate-none");
+    expect(shapes[0]).toHaveClass("rounded-field");
+  });
+});
+
 describe("toast and button", () => {
   it("announces the toast politely and closes it after 5 s", () => {
     vi.useFakeTimers();
@@ -59,7 +129,11 @@ describe("toast and button", () => {
       </>,
     );
     expect(screen.getByRole("button", { name: "Registrar" })).toHaveAttribute("type", "button");
-    expect(screen.getByRole("button", { name: "Registrar" })).toHaveClass("bg-primary");
+    // Intent 261214, U3 (decision 6): `primary` is an outline in the colour of the text.
+    expect(screen.getByRole("button", { name: "Registrar" })).toHaveClass(
+      "border-foreground",
+      "bg-transparent",
+    );
     expect(screen.getByRole("button", { name: "Fechar" })).toHaveAttribute("type", "button");
     expect(screen.getByRole("button", { name: "Fechar" })).toHaveClass("bg-secondary");
   });

@@ -7,7 +7,9 @@
 // `--bottom-nav-offset` (src/app/globals.css), so the (+), the toast, the sticky footers and the
 // landing page's sticky bar move up and are never covered. The root layout mounts it only when the
 // `cookie_consent` cookie has no choice for the current version (needsNotice), so who accepted
-// never sees it flash. The choice lives only in this browser.
+// never sees it flash. The choice lives only in this browser. Intent 261214, U3 (interaction-spec.md,
+// "Aviso de cookies e camadas fixas"): a card with the rounded top corners of the brand, on its
+// named layer, between the bar and the (+) (`--layer-cookie-notice`).
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -67,10 +69,10 @@ export function CookieNotice() {
       ref={region}
       aria-label="Aviso de cookies"
       data-testid="cookie-notice"
-      className="fixed inset-x-0 bottom-[var(--nav-bar-height,0px)] z-30 border-t border-border bg-card text-card-foreground shadow-card"
+      className="fixed inset-x-0 bottom-[var(--nav-bar-height,0px)] z-(--layer-cookie-notice) rounded-t-card border-t border-border bg-card text-card-foreground"
     >
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-3 px-4 py-3 sm:px-6 md:flex-row md:items-center md:gap-6">
-        <div className="flex flex-col gap-1 text-sm leading-5">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-3 px-5 py-4 sm:px-6 md:flex-row md:items-center md:gap-6">
+        <div className="flex flex-col gap-1 type-caption">
           <p data-testid="cookie-notice-text">
             O Orçabeto usa só cookies necessários: para manter você conectado, lembrar o tema e
             abrir convites. Não usamos cookies de medição nem de anúncios.
@@ -78,7 +80,7 @@ export function CookieNotice() {
           <ul className="text-muted-foreground" data-testid="cookie-notice-categories">
             {cookieSummaryByCategory().map((group) => (
               <li key={group.category}>
-                <strong className="font-semibold text-foreground">{group.label}:</strong>{" "}
+                <strong className="font-bold text-foreground">{group.label}:</strong>{" "}
                 {LIST.format(group.cookies)}.
               </li>
             ))}
@@ -87,7 +89,7 @@ export function CookieNotice() {
             <Link
               href="/politica-de-privacidade#cookies"
               data-testid="cookie-notice-more"
-              className="font-medium text-foreground underline underline-offset-4"
+              className="font-bold text-accent-ink underline underline-offset-4"
             >
               Saiba mais<span className="sr-only"> sobre os cookies</span>
             </Link>

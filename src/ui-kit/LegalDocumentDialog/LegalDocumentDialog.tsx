@@ -3,7 +3,9 @@
 // LegalDocumentDialog (F1, BR21.1; NFR8.7): the link of a legal text opens it over the current
 // screen, so the form keeps what was typed. The dialog's title is the document's name, Esc or
 // "Fechar" closes it, and the focus goes back to the link that opened it. The link keeps its
-// address, so a new tab (Ctrl, Cmd or Shift click) opens the public page instead.
+// address, so a new tab (Ctrl, Cmd or Shift click) opens the public page instead. Intent 261214,
+// U3 (FR9.1): the corners of a card, the title in the hand-lettered font, and the motion and the
+// layer of the sheets (`motion-sheet`, `--layer-sheet`).
 import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 import type { LegalBlock } from "@/account/legal/markdown";
@@ -41,7 +43,10 @@ export function LegalDocumentDialog({ title, blocks, href, testId }: LegalDocume
       </a>
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
+          <Dialog.Overlay
+            data-testid={`${testId}-overlay`}
+            className="motion-overlay fixed inset-0 z-[calc(var(--layer-sheet)_-_10)] bg-overlay"
+          />
           <Dialog.Content
             data-testid={`${testId}-dialog`}
             aria-describedby={undefined}
@@ -49,9 +54,9 @@ export function LegalDocumentDialog({ title, blocks, href, testId }: LegalDocume
               event.preventDefault();
               linkRef.current?.focus();
             }}
-            className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] w-[calc(100%-32px)] max-w-[560px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-card shadow-card"
+            className="motion-sheet fixed top-1/2 left-1/2 z-(--layer-sheet) flex max-h-[calc(100dvh-48px)] w-[calc(100%-32px)] max-w-[560px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-card bg-card text-card-foreground"
           >
-            <Dialog.Title className="px-6 pt-6 text-lg leading-[26px] font-semibold first-letter:uppercase">
+            <Dialog.Title className="px-6 pt-6 type-section first-letter:uppercase">
               {title}
             </Dialog.Title>
             <div className="mt-2 overflow-y-auto px-6" tabIndex={0} aria-label={title}>
