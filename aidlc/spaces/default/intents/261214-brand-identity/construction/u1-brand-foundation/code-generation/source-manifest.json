@@ -32,6 +32,7 @@
     { "path": "src/ui-kit/brand/brand-rules.test.ts" },
     { "path": "src/ui-kit/brand/mascot-art.ts" },
     { "path": "src/ui-kit/brand/mascot-svg.ts" },
+    { "path": "eslint.config.mjs" },
     { "path": "e2e/homologacao/entrega.spec.ts" },
     { "path": "e2e/landing/landing.spec.ts" },
     { "path": "e2e/support/cards.ts" },

@@ -7,9 +7,5 @@ export const size = { width: 512, height: 512 };
 export const contentType = "image/png";
 
 export default function Icon() {
-  return new ImageResponse(
-    // eslint-disable-next-line @next/next/no-img-element -- next/og draws plain <img>.
-    <img src={svgDataUrl(brandIconSvg())} {...size} alt="" />,
-    size,
-  );
+  return new ImageResponse(<img src={svgDataUrl(brandIconSvg())} {...size} alt="" />, size);
 }

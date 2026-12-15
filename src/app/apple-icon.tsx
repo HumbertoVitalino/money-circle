@@ -8,7 +8,6 @@ export const contentType = "image/png";
 
 export default function AppleIcon() {
   return new ImageResponse(
-    // eslint-disable-next-line @next/next/no-img-element -- next/og draws plain <img>.
     <img src={svgDataUrl(brandIconSvg({ rounded: false }))} {...size} alt="" />,
     size,
   );

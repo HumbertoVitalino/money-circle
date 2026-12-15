@@ -34,11 +34,9 @@ export default async function OpenGraphImage() {
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain <img>. */}
           <img src={svgDataUrl(mascotSvg("face"))} width={128} height={128} alt="" />
           <div style={{ display: "flex", fontSize: 96 }}>orçabeto</div>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain <img>. */}
         <img src={svgDataUrl(mascotSvg("lying"))} width={368} height={224} alt="" />
       </div>
       <div style={{ display: "flex", marginTop: 40, fontSize: 60, lineHeight: 1.15 }}>
