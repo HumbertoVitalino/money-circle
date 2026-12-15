@@ -139,7 +139,7 @@ export function TransactionRow({
     <>
       <span
         aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"
+        className="flex size-9 shrink-0 items-center justify-center rounded-field bg-secondary text-secondary-foreground"
       >
         <CategoryIcon name={categoryName} className="size-5" />
       </span>
@@ -169,7 +169,7 @@ export function TransactionRow({
         data-testid={testId}
         className={cn(
           className,
-          "-mx-4 px-4 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "-mx-4 px-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         )}
       >
         {content}

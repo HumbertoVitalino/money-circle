@@ -2,6 +2,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/ui-kit/Theme/ThemeProvider";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { DeleteAccountItem, FeedbackItem, SignOutItem, ThemeItem } from "./AccountItems";
 
 const replace = vi.fn();
@@ -36,14 +38,20 @@ describe("U7 Perfil items (F6–F8)", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("Tema keeps the choice through the action", async () => {
+  it("Tema keeps the choice through the action, the same of the theme button (FR4.4)", async () => {
     const setThemeAction = vi.fn(async () => ({
       ok: true as const,
       value: { theme: "dark" as const },
     }));
-    render(<ThemeItem theme="automatic" setThemeAction={setThemeAction} />);
+    render(
+      <ThemeProvider initial="automatic" save={setThemeAction} formAction={async () => undefined}>
+        <ThemeToggle />
+        <ThemeItem />
+      </ThemeProvider>,
+    );
     await userEvent.click(screen.getByRole("radio", { name: "Escuro" }));
     await waitFor(() => expect(setThemeAction).toHaveBeenCalledWith({ theme: "dark" }));
+    expect(screen.getByRole("button", { name: "Usar tema claro" })).toBeInTheDocument();
   });
 
   it("a finished deletion goes to Entrar with 'Sua conta foi excluída.'", async () => {

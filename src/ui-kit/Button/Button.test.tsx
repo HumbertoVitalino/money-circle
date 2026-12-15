@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { Button, buttonVariants } from "./Button";
+
+// Intent 261214 (FR1.4, decision 6): the button of the Aconchego identity, always a pill, with the
+// `accent` call to action in place of the old one and neutral hovers.
+describe("Button", () => {
+  it("is a primary button that never submits a form by accident", () => {
+    const onClick = vi.fn();
+    render(<Button onClick={onClick}>Salvar</Button>);
+    const button = screen.getByRole("button", { name: "Salvar" });
+    expect(button).toHaveAttribute("type", "button");
+    expect(button).toHaveClass("bg-primary", "text-primary-foreground");
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the call to action in apricot with the ink text", () => {
+    render(<Button variant="accent">Registrar</Button>);
+    const button = screen.getByRole("button", { name: "Registrar" });
+    expect(button).toHaveClass("bg-accent", "text-accent-foreground");
+    expect(button).not.toHaveClass("bg-primary");
+  });
+
+  it("is a pill in every variant and size", () => {
+    for (const variant of [
+      "primary",
+      "accent",
+      "secondary",
+      "outline",
+      "ghost",
+      "destructive",
+      "link",
+    ] as const) {
+      expect(buttonVariants({ variant }), variant).toContain("rounded-full");
+      expect(buttonVariants({ variant }), variant).not.toContain("rounded-md");
+    }
+    expect(buttonVariants({ size: "fab" })).toContain("rounded-full");
+  });
+
+  it("only the call to action gets the apricot: the hovers of the others are neutral", () => {
+    for (const variant of ["primary", "secondary", "outline", "ghost", "destructive"] as const) {
+      expect(buttonVariants({ variant }), variant).not.toMatch(/accent/);
+    }
+    expect(buttonVariants({ variant: "outline" })).toContain("hover:bg-muted");
+    expect(buttonVariants({ variant: "ghost" })).toContain("hover:bg-muted");
+  });
+
+  it("shows a 3 px focus ring in the ring colour (NFR1)", () => {
+    expect(buttonVariants()).toContain("focus-visible:outline-3");
+    expect(buttonVariants()).toContain("focus-visible:outline-ring");
+  });
+
+  it("disabled, it does not answer to a click", () => {
+    const onClick = vi.fn();
+    render(
+      <Button disabled onClick={onClick}>
+        Salvar
+      </Button>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("takes the whole width with `block`, and the classes of the caller", () => {
+    render(
+      <Button block type="submit" className="mt-4">
+        Entrar
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Entrar" });
+    expect(button).toHaveAttribute("type", "submit");
+    expect(button).toHaveClass("w-full", "mt-4");
+  });
+});

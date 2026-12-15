@@ -96,7 +96,7 @@ export function CardShareDialog(props: CardShareDialogProps) {
           its overlay never covers the confirmation; it comes back when the person cancels. */}
       <Dialog.Root open={!confirmEnd} onOpenChange={(open) => (open ? undefined : props.onClose())}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
+          <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
           <Dialog.Content
             data-testid="card-share-dialog"
             aria-describedby={undefined}

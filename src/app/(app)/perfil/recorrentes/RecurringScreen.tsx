@@ -13,6 +13,7 @@ import { formatBRL } from "@/shared-kernel/format-brl";
 import { addMonths, monthRange } from "@/shared-kernel/month-ref";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
 import { LEDGER_TOASTS } from "../../messages";
@@ -91,9 +92,10 @@ export function RecurringScreen(props: RecurringScreenProps) {
           <ChevronLeft aria-hidden="true" className="size-4" />
           Perfil
         </Link>
-        <h1 className="pt-4 font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Recorrentes
-        </h1>
+        <div className="flex items-center justify-between gap-4 pt-2">
+          <h1 className="type-title">Recorrentes</h1>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="flex flex-col gap-6 pt-8">

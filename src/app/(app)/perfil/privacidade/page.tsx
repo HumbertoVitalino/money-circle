@@ -6,6 +6,7 @@ import { readPrivacyFor } from "@/app/_server/account-use-cases";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { PrivacyScreen } from "./PrivacyScreen";
 
 export const metadata: Metadata = { title: "Privacidade e dados · Orçabeto" };
@@ -28,9 +29,10 @@ export default async function PrivacyPage() {
           <ChevronLeft aria-hidden="true" className="size-4" />
           Perfil
         </Link>
-        <h1 className="pt-4 font-display text-[32px] leading-[38px] font-semibold tracking-tight">
-          Privacidade e dados
-        </h1>
+        <div className="flex items-center justify-between gap-4 pt-2">
+          <h1 className="type-title">Privacidade e dados</h1>
+          <ThemeToggle />
+        </div>
       </header>
       <main className="pt-6 pb-12">{view.ok ? <PrivacyScreen view={view.value} /> : null}</main>
     </>

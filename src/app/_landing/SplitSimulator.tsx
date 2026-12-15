@@ -84,7 +84,7 @@ function ShareRow({
       </dt>
       <dd className="flex shrink-0 flex-col items-end text-right">
         <span
-          className="font-display text-2xl leading-8 font-medium tracking-tight tabular-nums sm:text-3xl sm:leading-9"
+          className="text-2xl leading-8 font-semibold tracking-tight tabular-nums sm:text-3xl sm:leading-9"
           data-testid={`simulator-share-${who}`}
         >
           {formatBRL(share.shareCents)}
@@ -174,7 +174,7 @@ export function SplitSimulator() {
                 style={{ width: basisPointsWidth(result.higher.proportionBasisPoints) }}
               />
               <span
-                className="h-full bg-gold"
+                className="h-full bg-accent"
                 style={{ width: basisPointsWidth(result.lower.proportionBasisPoints) }}
               />
             </div>
@@ -189,7 +189,7 @@ export function SplitSimulator() {
                 who="lower"
                 label={LANDING_SIMULATOR.rows.lower}
                 share={result.lower}
-                swatch="bg-gold"
+                swatch="bg-accent"
               />
             </dl>
             {comparison ? (

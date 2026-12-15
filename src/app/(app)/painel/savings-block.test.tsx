@@ -63,7 +63,13 @@ describe("SavingsBlock (F8; BR2.4, NFR1.62)", () => {
       },
     });
     render(await SavingsBlock({ session, options }));
-    expect(screen.getByRole("heading", { name: "Investimentos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Investimentos" })).toHaveClass("type-section");
+    // Intent 261214 (FR6.2): the block is one card, and the kitten is not in it (FR6.3).
+    expect(screen.getByRole("region", { name: "Investimentos" })).toHaveClass(
+      "rounded-card",
+      "bg-card",
+    );
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
     expect(screen.getByTestId("panel-savings-count")).toHaveTextContent("2 caixinhas");
     expect(screen.getByTestId("panel-savings-total")).toHaveTextContent("R$ 8.000,00");
     expect(screen.getByTestId("panel-savings-open")).toHaveAttribute("href", "/investimentos");

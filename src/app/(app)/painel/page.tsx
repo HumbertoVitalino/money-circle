@@ -11,7 +11,6 @@
 // a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
 // Work 261209-usability-quick-wins (FR3, NFR2): the (+) of the quick record, outside the blocks
 // and their Suspense; the form's code loads only when it is tapped.
-import { User } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,8 +27,10 @@ import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { BrandLockup } from "@/ui-kit/AppShell/AppShell";
 import { BlockErrorBoundary } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
 import { LoadingRows } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { recordTransactionAction } from "../actions";
 import { createCardAction } from "../cartoes/actions";
 import {
@@ -41,6 +42,7 @@ import {
   BalanceBlock,
   BenefitsBlock,
   BLOCK_MESSAGES,
+  BlockLoading,
   BlockSection,
   CardsBlock,
   CategoriesBlock,
@@ -52,6 +54,7 @@ import {
 import { PanelMonthNav } from "./PanelClient";
 import { panelMonthOf } from "./panel-month";
 import { PanelQuickAdd } from "./PanelQuickAdd";
+import { personInitial } from "./person-initial";
 
 export const metadata: Metadata = { title: "Painel · Orçabeto" };
 export const dynamic = "force-dynamic";
@@ -80,24 +83,26 @@ export default async function PanelPage({
 
   const block = { session: identity, month, currentMonth: current, options: { correlationId } };
   const today = civilDateInSaoPaulo(now);
+  const initial = personInitial(identity);
 
   return (
     <>
       <header className="flex items-center justify-between gap-4 pt-6">
         <h1 className="sr-only">Painel</h1>
-        <BrandLockup />
-        <Link
-          href="/perfil"
-          aria-label="Perfil"
-          data-testid="profile-link"
-          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <User aria-hidden="true" className="size-5" />
-        </Link>
+        <BrandLockup size="small" />
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          <Link
+            href="/perfil"
+            aria-label="Perfil"
+            data-testid="profile-link"
+            className="flex size-11 items-center justify-center rounded-full bg-secondary text-[15px] font-bold text-secondary-foreground hover:bg-secondary/80"
+          >
+            {initial ? <span aria-hidden="true">{initial}</span> : <Icon name="profile" />}
+          </Link>
+        </div>
       </header>
-      <div className="pt-4">
-        <PanelMonthNav month={month} currentMonth={current} />
-      </div>
+      <PanelMonthNav month={month} currentMonth={current} />
 
       {/* Another month starts the blocks over, error boundaries included (BR5.6). */}
       <main key={month}>
@@ -122,14 +127,14 @@ export default async function PanelPage({
 
         {/* Intent 261206, U6 (F8, NFR1.62): the boxes in their own Suspense and boundary. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.savings} block="savings">
-          <Suspense fallback={<LoadingRows rows={1} />}>
+          <Suspense fallback={<BlockLoading />}>
             <SavingsBlock session={block.session} options={block.options} />
           </Suspense>
         </BlockErrorBoundary>
 
         {/* Intent 261206, U7 (F9, NFR1.70): VR/VA in its own Suspense and boundary. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.benefits} block="benefits">
-          <Suspense fallback={<LoadingRows rows={1} />}>
+          <Suspense fallback={<BlockLoading />}>
             <BenefitsBlock session={block.session} options={block.options} />
           </Suspense>
         </BlockErrorBoundary>

@@ -69,7 +69,8 @@ describe("BenefitsBlock (F9; BR1.8, NFR1.70)", () => {
     // BR1.4: the negative balance in text, with its sign, and highlighted.
     const negative = screen.getByTestId("panel-benefit-balance-va");
     expect(negative).toHaveTextContent("−R$ 50,00 (negativo)");
-    expect(negative).toHaveClass("text-gold-ink");
+    expect(negative).toHaveClass("text-destructive");
+    expect(screen.getByTestId("panel-benefit-balance-vr")).not.toHaveClass("text-destructive");
     expect(screen.queryByText("VA antigo")).not.toBeInTheDocument();
     expect(screen.getByTestId("panel-benefits-open")).toHaveAttribute("href", "/vr-va");
   });

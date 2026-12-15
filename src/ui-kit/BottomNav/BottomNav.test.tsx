@@ -54,6 +54,24 @@ describe("BottomNav", () => {
     expect(marked()).toEqual([label]);
   });
 
+  it("has the icons of the brand, with the pill only behind the current one (intent 261214, FR6.1)", () => {
+    pathname = "/cartoes";
+    render(<BottomNav />);
+    const links = screen.getAllByRole("link");
+    const icons = links.map((link) => link.querySelector("svg")!);
+    expect(icons.map((icon) => icon.getAttribute("data-icon"))).toEqual([
+      "dashboard",
+      "transactions",
+      "cards",
+      "profile",
+    ]);
+    const withPill = icons.filter((icon) => icon.parentElement!.classList.contains("bg-secondary"));
+    expect(withPill.map((icon) => icon.getAttribute("data-icon"))).toEqual(["cards"]);
+    // Never only the colour: the label of the current one is also bold.
+    expect(screen.getByTestId("bottom-nav-cartoes")).toHaveClass("font-bold");
+    expect(screen.getByTestId("bottom-nav-painel")).not.toHaveClass("font-bold");
+  });
+
   it("marks nothing on Pendências", () => {
     pathname = "/pendencias";
     render(<BottomNav />);

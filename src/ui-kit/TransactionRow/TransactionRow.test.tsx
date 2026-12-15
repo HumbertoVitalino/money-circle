@@ -13,6 +13,19 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+describe("TransactionRow with the icons of the brand (intent 261214, FR3.4)", () => {
+  it.each([
+    ["Moradia", "housing"],
+    ["Plantas", "other"],
+  ])("shows the icon of %s in the sand square, hidden from screen readers", (category, icon) => {
+    render(<TransactionRow categoryName={category} amountCents={1_000} dateLabel="01/11" />);
+    const svg = screen.getByTestId("transaction-row").querySelector("svg")!;
+    expect(svg).toHaveAttribute("data-icon", icon);
+    expect(svg.parentElement).toHaveClass("rounded-field", "bg-secondary");
+    expect(svg.parentElement).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
 describe("TransactionRow of U4 (T5, BR14.8)", () => {
   it("shows the marks recorrente and n/N in the metadata and reads them", () => {
     render(

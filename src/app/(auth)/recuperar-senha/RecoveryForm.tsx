@@ -77,7 +77,7 @@ export function RecoveryForm({ requestAction }: { requestAction: RecoveryAction 
           role={state.status === "sent" ? "status" : "alert"}
           className={
             state.status === "sent"
-              ? "rounded-md bg-accent px-4 py-3 text-sm text-accent-foreground"
+              ? "rounded-md bg-muted px-4 py-3 text-sm text-foreground"
               : "text-sm font-medium text-destructive"
           }
           data-testid="recovery-message"

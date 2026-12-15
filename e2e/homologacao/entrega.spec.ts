@@ -25,6 +25,13 @@ test("entrar, registrar R$ 50,00 e ver no topo", async ({ page, context }) => {
   const balance = page.getByTestId("person-balance");
   await expect(balance).toHaveAttribute("data-state", "balance");
   await expect(balance.getByTestId("balance-closing")).toBeVisible();
+  // Intent 261214 (FR4.1 to FR4.3): the theme button changes the published panel and changes it
+  // back. The choice lives only in the cookie of this browser, so nothing is written.
+  await page.getByRole("button", { name: "Usar tema escuro" }).click();
+  await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+  await page.getByRole("button", { name: "Usar tema claro" }).click();
+  await expect(page.locator("html")).toHaveClass(/(^|\s)light(\s|$)/);
+  await expect(page.getByTestId("theme-error")).toHaveCount(0);
   // Intent 261206 (U6): the seeded boxes make the block "Investimentos" and the total wealth of
   // the current month show; the block opens R13. Read only: no box nor movement is written here.
   await expect(balance.getByTestId("balance-total-wealth")).toBeVisible();

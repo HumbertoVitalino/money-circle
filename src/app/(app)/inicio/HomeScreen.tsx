@@ -12,8 +12,8 @@
 // record (BR1.4); U4: the top shows "Saídas do mês", "Minha parte" in a shared organizer and what
 // stayed out of the total (R8, BR7.1 to BR7.4), and "< Painel" goes back to the panel. Intent
 // 261209: ">" reaches future months up to `lastMonth` (FR3.1), and in a future month the quick
-// record starts with a date of that month (FR3.5); the (+) and "Registrar" are the coral call to
-// action of "Grafite e coral" (FR1.4). Work 261209-usability-quick-wins: a purchase on a card
+// record starts with a date of that month (FR3.5); the (+) and "Registrar" are the apricot call to
+// action (intent 261214, FR1.4). Work 261209-usability-quick-wins: a purchase on a card
 // names its invoice in the toast, with "Ver fatura" next to "Desfazer", for 8 s (FR1.1, FR1.2);
 // the (+) stays above the bottom navigation bar (FR2.4).
 import { Plus, User } from "lucide-react";
@@ -38,6 +38,7 @@ import type {
   QuickAddProps,
   QuickAddResult,
 } from "@/ui-kit/QuickAdd/QuickAdd";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast, type ToastAction, type ToastLink } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
@@ -226,21 +227,21 @@ export function HomeScreen({
       <PanelLink />
       <header className="flex items-center justify-between gap-4 pt-2">
         {switcher ?? (
-          <h1
-            className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
-            data-testid="organizer-name"
-          >
+          <h1 className="min-w-0 type-title break-words" data-testid="organizer-name">
             {data.organizer.name}
           </h1>
         )}
-        <Link
-          href="/perfil"
-          aria-label="Perfil"
-          data-testid="profile-link"
-          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <User aria-hidden="true" className="size-5" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1">
+          <ThemeToggle />
+          <Link
+            href="/perfil"
+            aria-label="Perfil"
+            data-testid="profile-link"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+          >
+            <User aria-hidden="true" className="size-5" />
+          </Link>
+        </div>
       </header>
 
       <OrganizerTabs
@@ -280,7 +281,7 @@ export function HomeScreen({
       <div className="fixed inset-x-0 bottom-[calc(1.5rem+var(--bottom-nav-offset,0px))] z-30 mx-auto flex w-full max-w-[480px] justify-end px-6">
         <Button
           ref={fabRef}
-          variant="cta"
+          variant="accent"
           size="fab"
           aria-label="Registrar lançamento"
           data-testid="fab-add"

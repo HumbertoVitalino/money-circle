@@ -18,6 +18,7 @@ import {
   jobLabel,
   SERIES_METRICS,
 } from "@/admin-insights/domain/metrics";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 
 export const NO_RECORD = "sem registro";
 
@@ -67,9 +68,10 @@ export function AdminPanel({ panel }: { panel: AdminPanelV1 }) {
   return (
     <>
       <header className="pt-6">
-        <h1 className="font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Painel administrativo
-        </h1>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="type-title">Painel administrativo</h1>
+          <ThemeToggle />
+        </div>
         <p className="pt-2 text-sm text-muted-foreground" data-testid="admin-computed-at">
           Números calculados agora, em {formatInstant(overview.computedAt)}. Só contagens, sem
           nenhuma pessoa.

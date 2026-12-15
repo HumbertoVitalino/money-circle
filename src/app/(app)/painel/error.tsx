@@ -4,6 +4,7 @@
 // the page, with "Tentar de novo". Only the framework's opaque digest is shown, never the error
 // message (NFR13.2).
 import { ErrorState } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 
 export default function PanelError({ error, retry }: { error: unknown; retry: () => void }) {
   const digest =
@@ -15,6 +16,7 @@ export default function PanelError({ error, retry }: { error: unknown; retry: ()
       : undefined;
   return (
     <div className="pt-6">
+      <ThemeToggle className="justify-end" />
       <ErrorState
         message="Não foi possível carregar o painel."
         onRetry={retry}

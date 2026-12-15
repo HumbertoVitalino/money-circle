@@ -13,6 +13,7 @@ import { formatBRL } from "@/shared-kernel/format-brl";
 import { Button } from "@/ui-kit/Button/Button";
 import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { EmptyState } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
 import { PanelLink } from "../../PanelLink";
 import { ExpenseLines } from "../ExpenseLines";
@@ -95,9 +96,10 @@ export function MonthExpensesScreen({
     <>
       <PanelLink href={panelHref(month, currentMonth)} />
       <header className="pt-2">
-        <h1 className="font-display text-[32px] leading-[40px] font-semibold tracking-tight">
-          Gastos de {word}
-        </h1>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="type-title">Gastos de {word}</h1>
+          <ThemeToggle />
+        </div>
         <p className="sr-only">{monthTitle(month)}</p>
         <div className="flex gap-3 pt-4">
           <div className="flex flex-1 flex-col gap-1.5">

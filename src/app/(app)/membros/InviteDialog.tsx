@@ -58,7 +58,7 @@ export function InviteDialog({ invite, onInvited, onClose, returnFocus }: Invite
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
         <Dialog.Content
           data-testid="invite-dialog"
           aria-describedby={undefined}

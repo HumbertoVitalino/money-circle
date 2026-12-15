@@ -199,7 +199,7 @@ export function QuickAdd<T>(props: QuickAddProps<T>) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
         <Dialog.Content
           data-testid="quick-add"
           aria-describedby={undefined}
@@ -560,7 +560,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
                 "inline-flex h-9 items-center gap-1.5 rounded-sm border px-3 text-[13px] font-medium",
                 selected
                   ? "border-primary bg-primary text-primary-foreground"
-                  : "border-input bg-transparent text-foreground hover:bg-accent",
+                  : "border-input bg-transparent text-foreground hover:bg-muted",
               )}
             >
               <CategoryIcon name={category.name} className="size-4" />
@@ -575,7 +575,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
             data-testid="category-more"
             aria-expanded={false}
             onClick={() => setShowAll(true)}
-            className="inline-flex h-9 items-center rounded-sm border border-input px-3 text-[13px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex h-9 items-center rounded-sm border border-input px-3 text-[13px] font-medium text-foreground hover:bg-muted"
           >
             Mais
           </button>
@@ -730,7 +730,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
         </p>
         <Button
           type="submit"
-          variant="cta"
+          variant="accent"
           block
           disabled={!canRecord}
           aria-disabled={!canRecord}

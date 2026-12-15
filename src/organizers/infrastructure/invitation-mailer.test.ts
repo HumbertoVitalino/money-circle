@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BRAND_COLORS } from "@/ui-kit/brand/brand-colors";
 import {
   buildInvitationMessage,
   createInvitationMailer,
@@ -52,6 +53,19 @@ describe("invitation mailer", () => {
     expect(message?.html).toContain(`href="${EMAIL.link}"`);
     // No amount, no other email than the recipient's own address in the envelope.
     expect(`${message?.text}${message?.html}`).not.toMatch(/R\$|@/);
+  });
+
+  it("paints the email with the colours of the brand (intent 261214, FR1.3)", () => {
+    const { html } = buildInvitationMessage(EMAIL, "convites@x.local");
+    const button = /<a [^>]*style="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(button).toContain(`background:${BRAND_COLORS["apricot-500"]}`);
+    expect(button).toContain(`color:${BRAND_COLORS["ink-900"]}`);
+    expect(html).toContain(`background:${BRAND_COLORS["cream-50"]}`);
+    const known: string[] = Object.values(BRAND_COLORS);
+    const used = html.match(/#[0-9a-f]{6}\b/gi) ?? [];
+    expect(used.length).toBeGreaterThan(3);
+    expect(used.filter((color) => !known.includes(color))).toEqual([]);
+    expect(html).not.toContain("undefined");
   });
 
   it("escapes the names in the HTML body", () => {

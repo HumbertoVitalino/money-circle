@@ -5,7 +5,6 @@
 // the deletion's notice is chosen by a fixed value of the address.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import type { Theme } from "@/account/domain/theme";
 import { ACCOUNT_MESSAGES } from "@/app/account-messages";
 import { Button } from "@/ui-kit/Button/Button";
 import { DeleteAccountDialog } from "@/ui-kit/DeleteAccountDialog/DeleteAccountDialog";
@@ -28,19 +27,11 @@ export function FeedbackItem() {
   );
 }
 
-export function ThemeItem({
-  theme,
-  setThemeAction,
-}: {
-  theme: Theme;
-  setThemeAction: (input: { theme: string }) => Promise<ActionResult<{ theme: Theme }>>;
-}) {
+/** Intent 261214 (FR4.4): the same choice as the theme button at the top of the screens. */
+export function ThemeItem() {
   return (
     <div id="tema">
-      <ThemeSelector
-        value={theme}
-        onChange={async (next) => (await setThemeAction({ theme: next })).ok}
-      />
+      <ThemeSelector />
     </div>
   );
 }

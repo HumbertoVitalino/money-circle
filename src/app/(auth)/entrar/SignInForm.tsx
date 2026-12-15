@@ -57,7 +57,7 @@ export function SignInForm({
       {linkNotice ? (
         <p
           role="alert"
-          className="rounded-md bg-accent px-4 py-3 text-sm text-accent-foreground"
+          className="rounded-md bg-muted px-4 py-3 text-sm text-foreground"
           data-testid="link-notice"
         >
           {linkNotice === "invalido"
@@ -68,7 +68,7 @@ export function SignInForm({
       {notice ? (
         <p
           role="status"
-          className="rounded-md bg-accent px-4 py-3 text-sm text-accent-foreground"
+          className="rounded-md bg-muted px-4 py-3 text-sm text-foreground"
           data-testid="signin-notice"
         >
           {notice}

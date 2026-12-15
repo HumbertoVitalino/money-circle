@@ -27,6 +27,15 @@ describe("CategoryBars", () => {
     expect(fill).toHaveStyle({ width: "53%" });
   });
 
+  it("paints the bars with the chart colours of the theme, never a colour of its own (FR6.2)", () => {
+    render(<CategoryBars bars={BARS} />);
+    const fills = screen.getAllByTestId("category-bar-fill");
+    expect(fills.map((fill) => fill.style.backgroundColor)).toEqual([
+      "var(--chart-1)",
+      "var(--chart-2)",
+    ]);
+  });
+
   it("shows Sem gastos neste mês. without expenses (AC3.2.2)", () => {
     render(<CategoryBars bars={[]} />);
     expect(screen.getByTestId("empty-state")).toHaveTextContent("Sem gastos neste mês.");

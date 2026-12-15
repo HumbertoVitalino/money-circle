@@ -146,7 +146,7 @@ export function OrganizerSwitcher({
   return (
     <>
       <Popover.Root open={open} onOpenChange={setOpen}>
-        <h1 className="min-w-0 font-display text-[40px] leading-[46px] font-semibold tracking-tight">
+        <h1 className="min-w-0 type-title">
           <Popover.Trigger asChild>
             <button
               ref={triggerRef}
@@ -211,7 +211,7 @@ export function OrganizerSwitcher({
                         void choose(organizer.organizerId);
                       }
                     }}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-[15px] outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-[15px] outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="min-w-0 flex-1 truncate">{organizer.name}</span>
                     {balance !== undefined ? (
@@ -320,7 +320,7 @@ function CreateOrganizerDialog({
   return (
     <Dialog.Root open onOpenChange={(next) => (next ? undefined : onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
         <Dialog.Content
           data-testid="create-organizer-dialog"
           aria-describedby={undefined}

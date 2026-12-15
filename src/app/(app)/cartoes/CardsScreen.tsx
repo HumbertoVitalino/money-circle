@@ -16,6 +16,7 @@ import { CardDialog, type CardDraft } from "@/ui-kit/CardDialog/CardDialog";
 import { CardList } from "@/ui-kit/CardList/CardList";
 import { CardShareDialog } from "@/ui-kit/CardShareDialog/CardShareDialog";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, CARD_TOASTS } from "../messages";
@@ -90,10 +91,9 @@ export function CardsScreen(props: CardsScreenProps) {
 
   return (
     <>
-      <header className="pt-6">
-        <h1 className="font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Cartões
-        </h1>
+      <header className="flex items-center justify-between gap-4 pt-6">
+        <h1 className="type-title">Cartões</h1>
+        <ThemeToggle />
       </header>
 
       <main className="flex flex-col gap-6 pt-8">
@@ -230,7 +230,7 @@ export function CardsScreen(props: CardsScreenProps) {
           <Collapsible.Root>
             <Collapsible.Trigger
               data-testid="cards-archived"
-              className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-accent"
+              className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
             >
               Arquivados ({archived.length})
               <ChevronDown

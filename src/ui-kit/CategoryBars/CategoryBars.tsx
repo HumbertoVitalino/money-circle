@@ -33,10 +33,10 @@ export function CategoryBars({ bars }: { bars: readonly CategoryBar[] }) {
       {bars.map((bar, index) => (
         <li key={bar.categoryId} data-testid="category-bar">
           <p className="text-sm leading-5 text-foreground tabular-nums">{categoryBarText(bar)}</p>
-          <div aria-hidden="true" className="mt-1 h-2 w-full rounded-full bg-muted">
+          <div aria-hidden="true" className="mt-1 h-2.5 w-full rounded-full bg-muted">
             <div
               data-testid="category-bar-fill"
-              className="h-2 rounded-full"
+              className="h-2.5 rounded-full"
               style={{ width: `${bar.percent}%`, backgroundColor: chartColor(index) }}
             />
           </div>

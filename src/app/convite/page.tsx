@@ -5,6 +5,7 @@ import { requestMeta } from "@/app/_server/request";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { AcceptInvitation } from "./AcceptInvitation";
 import { acceptInvitationAction } from "./actions";
 import { inviteCodeFrom } from "./invite-cookie";
@@ -37,7 +38,7 @@ export default async function InvitationPage() {
   }
 
   return (
-    <AppShell>
+    <AppShell corner={<ThemeToggle />}>
       <header className="flex flex-col gap-2 pt-12 pb-8">
         <BrandLockup />
       </header>

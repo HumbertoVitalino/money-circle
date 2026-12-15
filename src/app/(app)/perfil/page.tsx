@@ -1,9 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { parseTheme, THEME_COOKIE } from "@/account/domain/theme";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { loadProfile } from "@/app/_server/use-cases";
 import { getIdentity } from "@/platform/auth/identity";
@@ -15,7 +13,8 @@ import {
   SIGN_OUT_PROFILE_ITEM_ID,
   THEME_PROFILE_ITEM_ID,
 } from "@/ui-kit/registrations/u7";
-import { deleteAccountAction, setThemeAction, signOutAction } from "./account-actions";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { deleteAccountAction, signOutAction } from "./account-actions";
 import { DeleteAccountItem, FeedbackItem, SignOutItem, ThemeItem } from "./AccountItems";
 import { ExportDataForm } from "./ExportDataForm";
 
@@ -28,7 +27,6 @@ export default async function ProfilePage() {
   if (!identity) redirect("/entrar");
   const profile = await orSessionEnded(loadProfile(identity));
   const items = profileItems().filter((item) => item.id !== "account");
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
 
   return (
     <>
@@ -41,9 +39,10 @@ export default async function ProfilePage() {
           <ChevronLeft aria-hidden="true" className="size-4" />
           Voltar
         </Link>
-        <h1 className="pt-4 font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Perfil
-        </h1>
+        <div className="flex items-center justify-between gap-4 pt-2">
+          <h1 className="type-title">Perfil</h1>
+          <ThemeToggle />
+        </div>
       </header>
       <main className="pt-8">
         <dl className="rounded-lg bg-card px-4" data-testid="profile-details">
@@ -77,7 +76,7 @@ export default async function ProfilePage() {
                   <ExportDataForm label={item.label} action={item.href} />
                 ) : item.id === THEME_PROFILE_ITEM_ID ? (
                   // U7 (F7.2): a radio group; the choice stays in this device only.
-                  <ThemeItem theme={theme} setThemeAction={setThemeAction} />
+                  <ThemeItem />
                 ) : item.id === SIGN_OUT_PROFILE_ITEM_ID ? (
                   <SignOutItem signOutAction={signOutAction} label={item.label} />
                 ) : item.id === DELETE_ACCOUNT_PROFILE_ITEM_ID ? (

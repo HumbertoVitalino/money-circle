@@ -52,6 +52,20 @@ describe("MyShareList", () => {
     );
   });
 
+  it("shows the arrow of the brand only on the organizers that open (intent 261214, FR3.4)", () => {
+    render(
+      <MyShareList
+        rows={[row(null, 5_000, { left: true }), row("Casa", 4_000)]}
+        totalCents={9_000}
+        onOpen={vi.fn()}
+      />,
+    );
+    const [left, casa] = screen.getAllByTestId("my-share-row");
+    expect(left!.querySelector("svg")).toBeNull();
+    expect(casa!.querySelector("svg")).toHaveAttribute("data-icon", "forward");
+    expect(casa!.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("opens an organizer and shows the message when it could not", async () => {
     const onOpen = vi.fn().mockResolvedValueOnce("Organizador não encontrado.");
     render(<MyShareList rows={[row("Casa", 1_000)]} totalCents={1_000} onOpen={onOpen} />);

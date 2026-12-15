@@ -54,13 +54,15 @@ describe("PersonBalanceCard", () => {
     expect(region).toHaveAttribute("data-state", "balance");
     expect(screen.getByTestId("balance-opening")).toHaveTextContent("Saldo anterior");
     expect(screen.getByTestId("balance-opening")).toHaveTextContent("R$ 10.000,00");
-    expect(screen.getByTestId("balance-income")).toHaveTextContent("+ Entradas");
+    expect(screen.getByTestId("balance-income")).toHaveTextContent("Entradas");
+    expect(screen.getByTestId("balance-income")).toHaveTextContent("+ R$ 6.000,00");
     expect(screen.getByTestId("balance-income")).toHaveTextContent("mais R$ 6.000,00");
-    expect(screen.getByTestId("balance-my-expenses")).toHaveTextContent("− Minha parte nas saídas");
+    expect(screen.getByTestId("balance-my-expenses")).toHaveTextContent("Minha parte nas saídas");
+    expect(screen.getByTestId("balance-my-expenses")).toHaveTextContent("− R$ 2.820,00");
     expect(screen.getByTestId("balance-my-expenses")).toHaveTextContent("menos R$ 2.820,00");
     expect(screen.getByTestId("balance-invested")).toHaveTextContent("menos R$ 500,00");
     expect(screen.queryByTestId("balance-redeemed")).not.toBeInTheDocument();
-    expect(screen.getByTestId("balance-closing")).toHaveTextContent("= Saldo final");
+    expect(screen.getByTestId("balance-closing")).toHaveTextContent("Saldo final");
     expect(screen.getByTestId("balance-closing")).toHaveTextContent("R$ 12.680,00");
     expect(screen.getByTestId("balance-income-open")).toBeInTheDocument();
     expect(screen.queryByTestId("balance-partial")).not.toBeInTheDocument();
@@ -68,7 +70,42 @@ describe("PersonBalanceCard", () => {
 
   it("shows Resgates only when there is one (BR4.1)", () => {
     balance({ redeemedCents: 10_000, closingCents: 1_278_000 });
-    expect(screen.getByTestId("balance-redeemed")).toHaveTextContent("+ Resgates");
+    expect(screen.getByTestId("balance-redeemed")).toHaveTextContent("Resgates");
+    expect(screen.getByTestId("balance-redeemed")).toHaveTextContent("+ R$ 100,00");
+  });
+
+  it("is the highlight card: Saldo final first and large, what comes in sage (intent 261214, FR6.1)", () => {
+    balance();
+    const region = screen.getByRole("region", { name: "Saldo do mês" });
+    expect(region).toHaveClass("bg-card-hero", "rounded-card");
+    expect(
+      [...region.querySelectorAll("dl > div")].map((line) => line.getAttribute("data-testid")),
+    ).toEqual([
+      "balance-closing",
+      "balance-opening",
+      "balance-income",
+      "balance-my-expenses",
+      "balance-invested",
+    ]);
+    expect(within(screen.getByTestId("balance-closing")).getByRole("definition")).toHaveClass(
+      "type-amount-hero",
+    );
+    expect(within(screen.getByTestId("balance-income")).getByRole("definition")).toHaveClass(
+      "text-income",
+    );
+    expect(within(screen.getByTestId("balance-my-expenses")).getByRole("definition")).toHaveClass(
+      "text-expense",
+    );
+  });
+
+  it("writes every amount with digits of the same width, never hand-lettered (FR2.2)", () => {
+    balance({ redeemedCents: 10_000 });
+    const amounts = screen.getAllByRole("definition");
+    expect(amounts).toHaveLength(6);
+    for (const amount of amounts) {
+      expect(amount.className).toMatch(/(^|\s)(tabular-nums|type-amount-hero)(\s|$)/);
+      expect(amount.className).not.toMatch(/font-display|type-(title|section|display)/);
+    }
   });
 
   it("shows the total wealth only when given, in the current month (intent 261206, U6; BR2.3, F8)", () => {
@@ -97,7 +134,7 @@ describe("PersonBalanceCard", () => {
     expect(closing).toHaveTextContent("−R$ 350,00 (negativo)");
     expect(closing).toHaveTextContent("menos R$ 350,00, negativo");
     expect(within(closing).getByText("−R$ 350,00 (negativo)").parentElement).toHaveClass(
-      "text-gold-ink",
+      "text-destructive",
     );
   });
 

@@ -74,7 +74,7 @@ export function OneOffIncomeForm(props: OneOffIncomeFormProps) {
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-[80] bg-overlay" />
         <Dialog.Content
           data-testid="one-off-dialog"
           aria-describedby={undefined}

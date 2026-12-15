@@ -28,7 +28,7 @@ import { CardList } from "@/ui-kit/CardList/CardList";
 import type { CategoryBar } from "@/ui-kit/CategoryBars/CategoryBars";
 import { monthWord, signedAmount } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
-import { EmptyState } from "@/ui-kit/States/States";
+import { EmptyState, LoadingRows } from "@/ui-kit/States/States";
 import {
   addOneOffAction,
   removeOneOffAction,
@@ -160,7 +160,10 @@ export async function CardsBlock({ session }: Pick<BlockProps, "session">) {
   if (active.length === 0) return null;
   return (
     <BlockSection id="panel-cards" title="Cartões">
-      <CardList cards={active} testId="panel-card-list" />
+      {/* The list brings its own card and side space: out to the edges of the block. */}
+      <div className="-mx-4 -my-2">
+        <CardList cards={active} testId="panel-card-list" />
+      </div>
     </BlockSection>
   );
 }
@@ -177,10 +180,7 @@ export async function SavingsBlock({ session, options }: Pick<BlockProps, "sessi
   const active = list.value.boxes.filter((box) => !box.archived);
   return (
     <BlockSection id="panel-savings" title="Investimentos">
-      <div
-        className="flex flex-col items-start gap-2 rounded-lg bg-card p-4"
-        data-testid="panel-savings"
-      >
+      <div className="flex flex-col items-start gap-3" data-testid="panel-savings">
         {active.length === 0 ? (
           <p className="text-[15px] text-muted-foreground" data-testid="panel-savings-empty">
             {SAVINGS_TEXTS.empty}
@@ -220,10 +220,7 @@ export async function BenefitsBlock({ session, options }: Pick<BlockProps, "sess
   const active = list.value.filter((benefit) => !benefit.archived);
   return (
     <BlockSection id="panel-benefits" title={BENEFITS_TEXTS.title}>
-      <div
-        className="flex flex-col items-start gap-2 rounded-lg bg-card p-4"
-        data-testid="panel-benefits"
-      >
+      <div className="flex flex-col items-start gap-3" data-testid="panel-benefits">
         {active.length === 0 ? (
           <p className="text-[15px] text-muted-foreground" data-testid="panel-benefits-empty">
             {BENEFITS_TEXTS.empty}
@@ -238,7 +235,7 @@ export async function BenefitsBlock({ session, options }: Pick<BlockProps, "sess
               >
                 <span className="min-w-0 break-words">{benefit.name}</span>
                 <span
-                  className={`tabular-nums ${benefit.balanceCents < 0 ? "font-semibold text-gold-ink" : "font-semibold"}`}
+                  className={`tabular-nums ${benefit.balanceCents < 0 ? "font-semibold text-destructive" : "font-semibold"}`}
                   data-testid={`panel-benefit-balance-${benefit.kind}`}
                 >
                   {signedAmount(benefit.balanceCents)}
@@ -277,9 +274,9 @@ export async function PendingBlock({ session, options }: BlockProps) {
     <section
       aria-labelledby="panel-pending"
       data-testid="panel-pending"
-      className="mt-6 rounded-lg bg-accent p-4 text-accent-foreground"
+      className="mt-4 rounded-card bg-secondary p-4 text-secondary-foreground"
     >
-      <h2 id="panel-pending" className="text-base font-semibold">
+      <h2 id="panel-pending" className="type-section">
         Pendências
       </h2>
       <ul className="flex flex-col gap-1 pt-2 text-sm">
@@ -298,6 +295,9 @@ export async function PendingBlock({ session, options }: BlockProps) {
   );
 }
 
+/** Intent 261214 (FR6.2): each block is a card, with its title in the hand-lettered font. */
+const BLOCK_CARD = "mt-4 rounded-card bg-card p-4";
+
 export function BlockSection({
   id,
   title,
@@ -308,12 +308,21 @@ export function BlockSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="pt-8" data-testid={id}>
-      <h2 id={id} className="pb-3 text-base font-semibold">
+    <section aria-labelledby={id} className={BLOCK_CARD} data-testid={id}>
+      <h2 id={id} className="pb-3 type-section">
         {title}
       </h2>
       {children}
     </section>
+  );
+}
+
+/** A block that shows only once it is read, while it loads: the same card, without a title. */
+export function BlockLoading() {
+  return (
+    <div className={BLOCK_CARD}>
+      <LoadingRows rows={1} />
+    </div>
   );
 }
 
@@ -428,7 +437,12 @@ export async function ExpensesBlock({
   }
   return (
     <>
-      <ExpenseLines lines={lines.value.slice(0, PANEL_LINES)} today={today} testId="panel-lines" />
+      <ExpenseLines
+        lines={lines.value.slice(0, PANEL_LINES)}
+        today={today}
+        testId="panel-lines"
+        inBlock
+      />
       <Link
         href={panelHref(month, currentMonth, "/painel/gastos")}
         data-testid="panel-lines-all"

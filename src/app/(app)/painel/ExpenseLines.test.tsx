@@ -41,6 +41,16 @@ function renderOne(view: ExpenseLineView) {
   return screen.getByTestId("month-line");
 }
 
+describe("ExpenseLines in a block of the panel (intent 261214, FR6.2)", () => {
+  it("leaves the card to the block; on its own screen each day is a card", () => {
+    const { rerender } = render(<ExpenseLines lines={[line({})]} today="2026-12-09" inBlock />);
+    expect(screen.getByTestId("month-lines").querySelector(".bg-card")).toBeNull();
+    expect(screen.getByTestId("month-line")).toBeInTheDocument();
+    rerender(<ExpenseLines lines={[line({})]} today="2026-12-09" />);
+    expect(screen.getByTestId("month-lines").querySelector(".bg-card")).not.toBeNull();
+  });
+});
+
 describe("ExpenseLines outside the person's part (FR7)", () => {
   it("shows R$ 150,00 muted, without a sign, waiting for Rafa's confirmation (FR7.1)", () => {
     const row = renderOne(line({}));

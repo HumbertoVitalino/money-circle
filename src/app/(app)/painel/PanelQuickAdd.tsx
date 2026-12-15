@@ -7,7 +7,6 @@
 // enters the first part of the panel (NFR2). After a record the person stays on the panel, sees the
 // toast (with "Ver fatura" for a purchase on a card, and "Desfazer") and the panel is read again,
 // so its blocks count the expense (FR3.3).
-import { Plus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
@@ -17,6 +16,7 @@ import type { TransactionItem } from "@/app/_server/use-cases";
 import { installmentPreview, installmentSchedule } from "@/ledger/domain/installment-rules";
 import { Button } from "@/ui-kit/Button/Button";
 import type { CardDraft } from "@/ui-kit/CardDialog/CardDialog";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { readLastRecord } from "@/ui-kit/QuickAdd/device-memory";
 import type {
   QuickAddCard,
@@ -258,14 +258,14 @@ export function PanelQuickAdd({
       ) : null}
       <Button
         ref={fabRef}
-        variant="cta"
+        variant="accent"
         size="fab"
         aria-label="Registrar lançamento"
         aria-busy={loading || undefined}
         data-testid="fab-add"
         onClick={() => void openForm()}
       >
-        <Plus aria-hidden="true" />
+        <Icon name="plus" />
       </Button>
     </div>
   );
