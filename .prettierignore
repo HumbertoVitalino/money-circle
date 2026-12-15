@@ -13,6 +13,7 @@ aidlc/
 .mcp.json
 README.md
 supabase/.temp/
+.ux-review/
 supabase/migrations/meta/
 next-env.d.ts
 # Verbatim copy of the AsyncAPI block of contract 5.
