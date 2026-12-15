@@ -1,0 +1,74 @@
+{
+  "stage": "code-generation",
+  "unit": "u5-emails-kit-guide",
+  "upstream_ids": [
+    "FR1.4",
+    "FR10.1",
+    "FR10.2",
+    "FR11.1",
+    "FR12.1",
+    "FR12.2",
+    "FR13.1",
+    "FR13.2",
+    "NFR1",
+    "NFR5",
+    "NFR6"
+  ],
+  "coverage": [
+    {
+      "id": "FR1.4",
+      "status": "OK",
+      "target": "src/ui-kit/brand/email-templates.test.ts"
+    },
+    {
+      "id": "FR10.1",
+      "status": "OK",
+      "target": "src/organizers/infrastructure/invitation-mailer.ts"
+    },
+    {
+      "id": "FR10.2",
+      "status": "OK",
+      "target": "src/ui-kit/brand/email-templates.test.ts"
+    },
+    {
+      "id": "FR11.1",
+      "status": "OK",
+      "target": "scripts/brand-kit.mjs"
+    },
+    {
+      "id": "FR12.1",
+      "status": "OK",
+      "target": "docs/marca/README.md"
+    },
+    {
+      "id": "FR12.2",
+      "status": "OK",
+      "target": "design-system/README.md"
+    },
+    {
+      "id": "FR13.1",
+      "status": "OK",
+      "target": "src/organizers/infrastructure/invitation-mailer.test.ts"
+    },
+    {
+      "id": "FR13.2",
+      "status": "OK",
+      "target": "supabase/templates/recovery.html"
+    },
+    {
+      "id": "NFR1",
+      "status": "OK",
+      "target": "src/ui-kit/brand/email-templates.test.ts"
+    },
+    {
+      "id": "NFR5",
+      "status": "OK",
+      "target": "src/app/email/logo.png/route.tsx"
+    },
+    {
+      "id": "NFR6",
+      "status": "OK",
+      "target": "src/ui-kit/brand/brand-guide.test.ts"
+    }
+  ]
+}
