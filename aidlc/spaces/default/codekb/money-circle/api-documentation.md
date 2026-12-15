@@ -68,6 +68,20 @@ Na compra parcelada, o contrato só conhece o total: `amountCents` vira `install
 
 Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem` (`src/app/_server/use-cases.ts`) com `transactionId`, `amountCents`, `occurredOn`, `categoryName`, `author`, `description`, `recurring`, `installment` e `ownership`. Na compra parcelada é a **primeira parcela**. O `ExpenseViewV2` que o Ledger devolve traz `card: { cardId, invoiceMonth }`, mas `toItems` não o copia: quem registra não recebe o mês da fatura nem o mês em que o gasto conta (ver `architecture.md`, Interação 9).
 
+Contrato do tema (lido em 2026-12-14, intenção 261214-brand-identity):
+
+```ts
+// setThemeAction (src/app/(app)/perfil/account-actions.ts) -> handleSetTheme (account-handlers.ts)
+input:  { theme: "automatic" | "light" | "dark" }
+output: ActionResult<{ theme: Theme }>
+// - recusa outra origem com FORBIDDEN (isSameOrigin); valor fora de THEMES -> kind "validation", reason "theme"
+// - NAO exige identidade nem le o banco: so grava o cookie `theme`
+//   (path "/", sameSite "lax", secure, httpOnly, maxAge de um ano; BR21.15, nunca dado pessoal)
+// - no sucesso, revalidatePath("/", "layout"): o layout raiz reaplica a classe de <html> na proxima renderizacao
+```
+
+A ação é postada para o caminho da página que a monta; hoje só o Perfil (`/perfil`, em `PROTECTED_PREFIXES`), então o `proxy` exige sessão e aceite antes de chegar nela. Montada numa página pública (apresentação, entrar, criar conta), a mesma ação funcionaria sem sessão, porque o handler não pede identidade. O navegador não consegue ler nem escrever o cookie (`httpOnly`); o `ThemeSelector` troca a classe de `<html>` sozinho e conta com a ação para guardar a escolha.
+
 ## 2. Route handlers HTTP
 
 | Método e caminho | Arquivo | Propósito |
@@ -85,6 +99,8 @@ Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem
 
 O `proxy` não lê a identidade nas rotas `/api/*` (`src/proxy.ts` L148), e o `matcher` deixa de fora `_next/static`, `_next/image`, `favicon.ico` e arquivos `svg`, `png`, `jpg`, `jpeg`, `webp`, `ico`, `woff` e `woff2` (verificado em 2026-12-11).
 
+Rotas de metadados geradas pelo App Router (desde a intenção 261211, lidas em 2026-12-14): `GET /icon.svg` (de `src/app/icon.svg`), `GET /opengraph-image` (PNG 1200 x 630 de `src/app/opengraph-image.tsx`, `alt` de `LANDING_META.ogImageAlt`), `GET /robots.txt` (`src/app/robots.ts`) e `GET /sitemap.xml` (`src/app/sitemap.ts`, as páginas de `PUBLIC_PAGES` em produção). As quatro são públicas; `icon.svg` fica fora do `matcher` do `proxy` pela extensão.
+
 ## 3. Páginas
 
 `/` (redireciona para `/painel` desde a U4 de 261206), `/painel`, `/painel/gastos`, `/pendencias`, `/boas-vindas`, `/inicio`, `/resumo`, `/divisao`, `/membros`, `/cartoes` (U5 de 261206), `/cartoes/[cardId]/fatura` (U5 de 261206), `/lancamentos/[id]`, `/perfil`, `/perfil/rendimentos`, `/perfil/cartoes` (redireciona de forma permanente para `/cartoes`), `/perfil/categorias`, `/perfil/recorrentes`, `/perfil/privacidade`, `/investimentos` (U6 de 261206), `/vr-va` (U7 de 261206), `/entrar`, `/criar-conta`, `/recuperar-senha`, `/auth/recuperar`, `/nova-senha`, `/convite`, `/antes-de-comecar`, `/termos-de-uso`, `/politica-de-privacidade`. As abas do organizador levam o mês por `?mes=YYYY-MM` (`OrganizerTabs`, só quando não é o mês atual).
@@ -99,7 +115,9 @@ O que o `proxy` exige de cada página (verificado em 2026-12-11, `src/proxy.ts`;
 
 Em toda página o `proxy` gera o id de correlação (`x-correlation-id` na resposta), recusa com 403 a escrita de outra origem e, fora de `/api/`, tenta ler a identidade. `/cartoes` (com a fatura) e `/investimentos` não estão em `PROTECTED_PREFIXES`: a própria página exige sessão (`getIdentity` e `redirect("/entrar")`, conferido em 2026-12-11), mas nenhuma camada exige ali o aceite das versões atuais (risco em `code-quality-assessment.md`). Reconferido em 2026-12-13 no commit `1272e9c`: a tabela acima continua valendo, e nesses dois caminhos também não vale a inatividade de 30 dias do cookie `session_meta` nem o cabeçalho `x-acceptance-pending` para as Server Actions (fluxo em `architecture.md`, Interação 14). Desde o commit `4de02c7`, `/` mostra a apresentação ao visitante (não relido).
 
-Metadados das páginas públicas (2026-12-11): `/entrar` "Entrar · Orçabeto", `/criar-conta` "Criar conta · Orçabeto", `/recuperar-senha` "Recuperar senha · Orçabeto", `/termos-de-uso` "Termos de uso · Orçabeto", `/politica-de-privacidade` "Política de privacidade · Orçabeto"; o padrão do layout raiz é "Orçabeto" com a descrição "Seu dinheiro, em ordem. Sozinho ou junto.". Nenhuma página declara Open Graph, `canonical` ou `robots`.
+Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): `PROTECTED_PREFIXES` traz agora também `/cartoes` (com a fatura), `/investimentos` e `/admin` (intenção 261213); a página `/admin` responde "página não encontrada" (`notFound()`, página padrão do Next.js) a quem não é administrador e pede `robots: noindex, nofollow`. `/` foi relida: o visitante vê a apresentação (`LandingPage`), quem tem sessão é redirecionado para `/painel` (`rootDestination`), e uma falha ao ler a identidade conta como visitante. A lista de páginas acima ganha `/admin`.
+
+Metadados das páginas públicas (2026-12-11): `/entrar` "Entrar · Orçabeto", `/criar-conta` "Criar conta · Orçabeto", `/recuperar-senha` "Recuperar senha · Orçabeto", `/termos-de-uso` "Termos de uso · Orçabeto", `/politica-de-privacidade` "Política de privacidade · Orçabeto"; o padrão do layout raiz é "Orçabeto" com a descrição "Seu dinheiro, em ordem. Sozinho ou junto.". Nenhuma página declara Open Graph, `canonical` ou `robots`. Nota de 2026-12-14: `/` declara `title` absoluto e `description` de `LANDING_META`, `canonical` `/`, Open Graph e Twitter; o layout raiz define `metadataBase` a partir de `APP_ORIGIN`; `/admin` declara `robots` sem indexação (detalhe em `technology-stack.md`, Metadados e ativos públicos).
 
 Regra do mês do endereço, por tela (verificada em 2026-12-09 na intenção 261209-homologation-quick-wins; o fluxo está em `architecture.md`, Interação 8):
 
@@ -136,6 +154,7 @@ A data de um lançamento vai até o mesmo dia 12 meses à frente (`validateOccur
 | `SavingsPortV1` (`src/savings/contracts/savings-port.v1.ts`, U6 de 261206; só o cabeçalho lido em 2026-12-11) | Savings | caixinhas da pessoa (`SavingsBoxV1` com `currentValueCents` em centavos inteiros), aplicações e resgates, movimentos paginados (50); sempre a pessoa da sessão |
 | `BenefitsPortV1` (`src/benefits/contracts/benefits-port.v1.ts`, U7 de 261206; só o cabeçalho lido em 2026-12-11) | Benefits | benefícios `vr` e `va` (um ativo de cada tipo por pessoa), recargas paginadas (50), saldo de cada benefício e uso do mês; sempre a pessoa da sessão |
 | Catálogo legal (`src/account/legal/catalog.ts`; lido em 2026-12-11) | Account | não é porta versionada, mas é lido pelo `proxy`, pelos handlers de conta e pelas páginas públicas: `LEGAL_DOCUMENTS` (tipo, versão, `effectiveFrom`, `whatChanged?`), `LEGAL_DOCUMENT_TITLES`, `LEGAL_DOCUMENT_PATHS`, `currentVersion(kind, now)`, `currentVersions(now)` (`{ policyVersion, termsVersion }`), `isPublishedVersion`; `readLegalDocument(kind, version)` (só no servidor) e `parseLegalMarkdown` |
+| Tema (`src/account/domain/theme.ts`; lido em 2026-12-14) | Account | não é porta versionada: `THEMES`, `DEFAULT_THEME`, `THEME_COOKIE`, `THEME_COOKIE_MAX_AGE`, `THEME_LABELS`, `isTheme`, `parseTheme`, `themeClassName`; lido pelo layout raiz, pelo Perfil, pelo `ThemeSelector` e por `handleSetTheme` |
 
 `TransactionViewV1` (linha da lista) trazia `splitMode: "split" | "individual" | null`, `recurring` e `installment: { number, count } | null`; a vista do V2 (`ExpenseViewV2`) troca `splitMode` por `ownership` (com confirmação e nomes) e mantém `recurring` e `installment`.
 
@@ -222,6 +241,8 @@ Mês congelado acrescenta `status: "frozen"`, `frozenAt`, `reason`, `reasonMembe
 
 Não existe ponto de extensão de navegação global: nenhuma unidade registra itens de uma barra de navegação (2026-12-09). Confirmado em 2026-12-11: o `BottomNav` tem os quatro destinos fixos em `src/ui-kit/BottomNav/destinations.ts` (`DESTINATIONS`), fora do contrato 8; nenhum ponto de extensão cobre páginas públicas. Relido em 2026-12-13: o Perfil (`src/app/(app)/perfil/page.tsx`) tira o item `account` (o nome e o email são desenhados à parte), desenha `export`, `theme`, `sign-out` e `delete-account` como controles e qualquer outro item como `Link` para o `href`, com `data-testid="profile-item-<id>"` e cor de destrutivo quando `destructive`; um item novo com `href` `mailto:` cabe nesse ramo sem código novo na página.
 
+Nota de 2026-12-14 (intenção 261214-brand-identity): nenhum ponto de extensão cobre cabeçalho, atalho de tema, marca ou casca de página; o item `theme` (`THEME_PROFILE_ITEM_ID` em `registrations/u7.ts`) é desenhado pelo Perfil como `ThemeItem`, e o link de retorno ("Enviar sugestão ou relatar problema") como `FeedbackItem`, fora do registro.
+
 ## 8. Integrações externas
 
 - **Supabase Auth** (`@supabase/ssr`): validação do token por chave pública (ou `getClaims`), cookies HTTP-only, confirmação por email, Google OAuth, recuperação de senha.
@@ -230,3 +251,4 @@ Não existe ponto de extensão de navegação global: nenhuma unidade registra i
 - **Vercel CLI** (só `deliver.yml`): `pull`, `build`, `deploy --environment`.
 - **Postgres de produção como dono do banco** (só `indicators.yml`, 2026-12-13): uma consulta diária a `private.request_metric` pelo pooler em modo sessão (ver `architecture.md`, Interação 15).
 - Nenhuma integração de análise de visitas, pagamento, captação de contatos ou chat existe (2026-12-11); a CSP bloquearia qualquer uma delas no navegador sem uma exceção explícita (ver `architecture.md`, "Superfície pública e CSP").
+- **Google Fonts** (2026-12-14): só no build, por `next/font/google`; o navegador nunca fala com o Google para fontes. Nenhuma biblioteca de ilustração, animação ou ícone é buscada de fora em tempo de execução.

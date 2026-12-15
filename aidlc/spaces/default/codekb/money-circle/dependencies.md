@@ -83,6 +83,46 @@ Regras de dependência observadas:
 - Não há dependência circular entre módulos de domínio em tempo de execução: Organizers ↔ Ledger se resolve porque Organizers recebe só `countOrganizerTransactions` por injeção e Ledger recebe `OrganizersPortV1` por injeção. Cards ↔ Ledger: o Cards importa só uma função pura do domínio do Ledger, e o Ledger recebe o dia de fechamento por injeção.
 - **Quem lê o catálogo legal** (verificado em 2026-12-11): `src/proxy.ts` (`currentVersions`, a cada sessão sem cookie `session_meta` válido), `src/app/(auth)/auth-handlers.ts` (aceite do cadastro e destino depois de entrar), as páginas públicas pelos carregadores de `src/app/_server/legal-documents.ts`, o `PolicyAcceptance` do UiKit (só o tipo `LegalBlock`) e a semente de homologação (`scripts/seed-reference-versions.mjs`, conferida por `seed-versions.test.ts`). Uma versão nova de um texto alcança todos esses pontos pelo catálogo; o `next.config.ts` leva os `.md` ao pacote do servidor (`outputFileTracingIncludes`).
 
+## Dependências da camada visual (verificado em 2026-12-14, intenção 261214-brand-identity)
+
+Quem lê o quê na aparência do produto, nas pastas lidas a fundo (`src/ui-kit/`, `src/app/`, `design-system/`).
+
+```mermaid
+flowchart TD
+  Tokens["src/ui-kit/tokens.css"] --> Globals["src/app/globals.css"]
+  TwAnimate["tw-animate-css"] --> Globals
+  Shadcn["shadcn/tailwind.css"] --> Globals
+  Globals --> RootLayout["src/app/layout.tsx"]
+  Fonts["next/font/google"] --> RootLayout
+  Theme["src/account/domain/theme.ts"] --> RootLayout
+  Theme --> ThemeSelector["ui-kit ThemeSelector"]
+  Theme --> ProfilePage["perfil page e account-actions"]
+  Consent["src/account/domain/cookie-consent.ts"] --> RootLayout
+  Consent --> CookieNotice["ui-kit CookieNotice"]
+  RootLayout --> Pages["paginas e componentes"]
+  Pages --> UiKitComp["componentes do ui-kit"]
+  UiKitComp --> Radix["radix-ui"]
+  UiKitComp --> Lucide["lucide-react"]
+  UiKitComp --> Cva["class-variance-authority"]
+  Landing["src/app/_landing"] --> NextImage["next/image e screens/*.png"]
+  OgImage["src/app/opengraph-image.tsx"] --> NextOg["next/og"]
+  OgImage --> LandingContent["_landing/landing-content.ts"]
+  Proto["design-system/Orcabeto"] -.->|so origem historica| Tokens
+```
+
+<!-- Text fallback: src/ui-kit/tokens.css, tw-animate-css e shadcn/tailwind.css entram em src/app/globals.css, importado pelo layout raiz; o layout raiz também usa next/font/google, theme.ts e cookie-consent.ts; theme.ts é lido também pelo ThemeSelector e pela página e ações do Perfil; cookie-consent.ts também pelo CookieNotice; as páginas usam os componentes do ui-kit, que usam radix-ui, lucide-react e class-variance-authority; a apresentação usa next/image e as capturas PNG; a imagem de compartilhamento usa next/og e os textos de landing-content.ts; o protótipo design-system/Orçabeto é só origem histórica, sem import. -->
+
+Texto alternativo e detalhes:
+
+- **Cor**: `src/ui-kit/tokens.css` é a única fonte das cores semânticas; `src/app/globals.css` importa o arquivo e expõe cada token como classe do Tailwind (`@theme inline`); componentes e páginas usam as classes. Quem lê os tokens crus ou cores fixas fora desse caminho está em `technology-stack.md` (Tokens e temas, "Exceções"). `tokens.test.ts` lê o próprio `tokens.css` como texto e confere valores, contraste e a ausência dos verdes antigos em `src/` e em `supabase/templates/`.
+- **Fontes**: `next/font/google` em `src/app/layout.tsx` gera `--font-fraunces` e `--font-inter`; `globals.css` liga essas variáveis a `--font-display` e `--font-sans`; os componentes só usam as classes `font-display` e `font-sans`. `opengraph-image.tsx` não usa nenhuma das duas (fonte embutida do `next/og`).
+- **Tema**: `src/account/domain/theme.ts` é lido por `src/app/layout.tsx` (classe de `<html>`), por `src/app/(app)/perfil/page.tsx` (valor inicial), pelo `ThemeSelector` (opções e rótulos) e por `handleSetTheme` (`src/app/(app)/perfil/account-handlers.ts`), chamado por `setThemeAction` em `src/app/(app)/perfil/account-actions.ts`. O CSS depende só das classes `.light` e `.dark` (`tokens.css` e o `@custom-variant dark` de `globals.css`); nenhum componente lê o tema em JavaScript, além do próprio `ThemeSelector`.
+- **Aviso de cookies**: `src/account/domain/cookie-consent.ts` → layout raiz (decide se monta) e `CookieNotice` (texto e categorias); o `CookieNotice` publica `--cookie-notice-offset`, somado em `--bottom-nav-offset`, de que dependem `AppShell`, `BottomNav`, `Toast`, o (+) da Início e do Painel e o espaço de baixo da apresentação.
+- **Marca**: o `BrandLockup` (em `src/ui-kit/AppShell/AppShell.tsx`) é importado pelo layout `(auth)`, pelas páginas `antes-de-comecar`, `auth/recuperar`, `boas-vindas`, `convite`, `nova-senha`, por `LegalPage.tsx`, pelo Painel e pela apresentação (`LandingPage.tsx`, que o passa ao `LandingHeader` e o repete no rodapé). `icon.svg` e `opengraph-image.tsx` repetem o desenho sem importar o `BrandLockup`.
+- **Ícones**: `lucide-react` em 23 arquivos de `src/ui-kit/` e `src/app/`, sem contar testes (contagem de 2026-12-14); `TransactionRow/category-icon.tsx` liga o nome de cada categoria padrão a um ícone.
+- **Capturas da apresentação**: `src/app/_landing/screens.ts` importa os quatro PNG de `screens/`, que dependem da aparência atual do produto e de `e2e/screenshots/landing-screens.spec.ts` para serem refeitos.
+- **Protótipo**: nenhum arquivo de `src/` importa nada de `design-system/`; o cabeçalho de `tokens.css` e o comentário do `BrandLockup` só citam o protótipo como origem.
+
 ## Dependências de dados (chaves estrangeiras relevantes)
 
 | Tabela | Aponta para | Como |

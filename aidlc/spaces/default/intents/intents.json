@@ -45,5 +45,13 @@
     "scope": "express",
     "status": "in-flight",
     "request": "83c5efba"
+  },
+  {
+    "uuid": "01a275cf-a02e-76fc-be3a-a7d56ab26565",
+    "slug": "brand-identity",
+    "dirName": "261214-brand-identity",
+    "scope": "bugfix",
+    "status": "in-flight",
+    "request": "e5ba18fb"
   }
 ]

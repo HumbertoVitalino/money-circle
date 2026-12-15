@@ -14,7 +14,7 @@
 │   │   ├── rate-limit/          # limiter.ts, keys.ts
 │   │   └── log/                 # logger.ts, observe.ts
 │   ├── shared-kernel/           # money.ts, month-ref.ts, result.ts, format-brl.ts, amount-input.ts, contracts/result.v1.ts
-│   ├── account/                 # domain/, application/, infrastructure/, contracts/, legal/
+│   ├── account/                 # domain/ (inclui theme.ts e cookie-consent.ts), application/, infrastructure/, contracts/, legal/
 │   ├── organizers/              # domain/, application/, infrastructure/, contracts/
 │   ├── categories/              # domain/, application/, infrastructure/, contracts/
 │   ├── ledger/                  # domain/ (inclui ownership*.ts), application/, infrastructure/, contracts/ (ledger-port.v2.ts)
@@ -25,19 +25,23 @@
 │   ├── personal-balance/        # 261206 U4: patrimônio inicial e saldo da pessoa (domain/, application/, infrastructure/, contracts/)
 │   ├── savings/                 # 261206 U6: caixinhas, aplicar e resgatar (só percorrido em 2026-12-11)
 │   ├── benefits/                # 261206 U7: VR/VA, recargas e "Pago com" (só percorrido em 2026-12-11)
-│   ├── app/                     # App Router (layout.tsx com fontes, viewport e tema; globals.css)
-│   │   ├── page.tsx             # "/": até 2026-12-11 só redirecionava para /painel; desde 4de02c7 mostra a apresentação ao visitante (não relido)
-│   │   ├── _landing/            # 261211: página de apresentação; landing-content.ts com todos os textos (lido em 2026-12-13)
+│   ├── app/                     # App Router (layout.tsx com fontes, metadados, viewport, tema e aviso de cookies; globals.css)
+│   │   ├── page.tsx             # "/": apresentação para o visitante, redirecionamento para /painel para quem tem sessão (relido em 2026-12-14)
+│   │   ├── icon.svg             # 261211: favicon (símbolo com cores fixas)
+│   │   ├── opengraph-image.tsx  # 261211: imagem de compartilhamento 1200 x 630 por next/og
+│   │   ├── robots.ts, sitemap.ts # 261211: dinâmicos por VERCEL_ENV, com testes ao lado
+│   │   ├── _landing/            # 261211: LandingPage, LandingHeader, SplitSimulator, landing-content.ts, public-routes.ts, root-destination.ts, screens.ts e screens/*.png
 │   │   ├── LegalPage.tsx        # casca das duas páginas públicas de texto legal
+│   │   ├── account-messages.ts  # textos de conta compartilhados
 │   │   ├── _server/             # composição por requisição (casos de uso sobre a transação)
-│   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, cartoes, cartoes/[cardId]/fatura, lancamentos/[id], perfil/* (com rendimentos; perfil/cartoes redireciona para /cartoes), investimentos (U6), vr-va (U7); layout.tsx com AppShell e BottomNav
+│   │   ├── (app)/               # telas autenticadas: painel, painel/gastos, pendencias, inicio, resumo, divisao, membros, cartoes, cartoes/[cardId]/fatura, lancamentos/[id], perfil/* (com rendimentos; perfil/cartoes redireciona para /cartoes), investimentos (U6), vr-va (U7), admin (261213); layout.tsx com AppShell e BottomNav
 │   │   ├── boas-vindas/         # 261206 U4: boas-vindas antes do painel (fora do grupo (app))
 │   │   ├── (auth)/              # entrar, criar-conta, recuperar-senha (layout com BrandLockup e a frase da marca)
 │   │   ├── auth/                # confirmar, google, recuperar, sair (route handlers)
 │   │   ├── convite/, antes-de-comecar/, nova-senha/
 │   │   ├── api/saude/           # saúde geral, configuração e email
 │   │   └── termos-de-uso/, politica-de-privacidade/
-│   ├── ui-kit/                  # componentes, tokens.css, contracts/extension-points.v1.ts, registrations/u1..u7.ts
+│   ├── ui-kit/                  # componentes, tokens.css e tokens.test.ts, contracts/extension-points.v1.ts, registrations/u1..u7.ts
 │   ├── components/ui/, lib/     # gerados pelo shadcn/ui
 │   └── testing/                 # dublês em memória e harnesses (só testes)
 ├── supabase/
@@ -45,14 +49,14 @@
 │   ├── config.jsonc             # stack local (Postgres 17, Auth, mail catcher)
 │   └── templates/               # emails de confirmação e recuperação
 ├── tests/                       # integração (Vitest, Supabase local): u1..u7, u1-income..u4-balance, u5-cards, u6-savings, u7-benefits e support/
-├── e2e/                         # Playwright: u1..u7, u1-income..u4-balance, u5-cards, u6-savings, u7-benefits, quick-wins, usability, support/ e homologacao/
+├── e2e/                         # Playwright: u1..u7, u1-income..u4-balance, u5-cards, u6-savings, u7-benefits, quick-wins, usability, landing, admin, screenshots, support/ e homologacao/
 ├── scripts/                     # local-env, verify, auth config, backup, ops:redelete, seed-demo, seeds de referência, Lighthouse, indicadores diários
 ├── docs/operacao/               # ambientes, backup, liberação, observabilidade, segredos, volta atrás
-├── design-system/Orçabeto/      # protótipo do design system (tokens, previews, assets/Logos/orcabeto-mark*.svg, components/Cover)
+├── design-system/Orçabeto/      # protótipo do design system (tokens, previews, assets/Logos/orcabeto-mark*.svg, components/Cover); identidade verde anterior, não servido
 └── .github/                     # ci.yml, deliver.yml, auth-config.yml, modelo de PR
 ```
 
-Não existe pasta `public/` (verificado em 2026-12-11): a aplicação não serve nenhum arquivo estático próprio além do que o Next.js gera (`/_next/static`, fontes do `next/font`). Também não há, em `src/app/`, `favicon.ico`, `icon.*`, `apple-icon.*`, `opengraph-image.*`, `robots.ts`, `sitemap.ts` nem `manifest.ts`.
+Não existe pasta `public/` (verificado em 2026-12-11): a aplicação não serve nenhum arquivo estático próprio além do que o Next.js gera (`/_next/static`, fontes do `next/font`). Também não há, em `src/app/`, `favicon.ico`, `icon.*`, `apple-icon.*`, `opengraph-image.*`, `robots.ts`, `sitemap.ts` nem `manifest.ts`. Nota de 2026-12-14: `public/` continua não existindo, mas a intenção 261211 acrescentou em `src/app/` o `icon.svg`, o `opengraph-image.tsx`, o `robots.ts` e o `sitemap.ts`; continuam faltando `favicon.ico`, `apple-icon.*` e `manifest.ts`. As capturas da apresentação são importadas pelo código (`src/app/_landing/screens.ts`) e servidas por `next/image`.
 
 ## Organização por módulo de domínio
 
@@ -83,6 +87,8 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 | `src/categories` | 637 | 5 |
 | `src/shared-kernel` | 487 | 7 |
 
+Nota de 2026-12-14: `src/ui-kit/` tem agora 34 arquivos de teste (40 pastas de componente); as linhas não foram recontadas.
+
 ## Classificação dos arquivos
 
 | Categoria | Onde |
@@ -96,7 +102,7 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 | Middleware | `src/proxy.ts`, `src/platform/log/observe.ts`, `src/platform/http/origin.ts`, `src/platform/rate-limit/` |
 | Test | `src/**/*.test.ts(x)`, `tests/integration/**`, `e2e/**`, `scripts/*.test.mjs`, `src/testing/**`, `src/platform/db/testing/fake-postgres.ts` |
 | Migration | `supabase/migrations/*.sql` e `meta/*.json` |
-| Static/Asset | `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/account/legal/**/*.md`, `supabase/templates/*.html`, `design-system/**` (não servido pela aplicação); a marca usada nas telas é um SVG embutido em `src/ui-kit/AppShell/AppShell.tsx` (`BrandLockup`) |
+| Static/Asset | `src/app/globals.css`, `src/ui-kit/tokens.css`, `src/account/legal/**/*.md`, `supabase/templates/*.html`, `design-system/**` (não servido pela aplicação); a marca usada nas telas é um SVG embutido em `src/ui-kit/AppShell/AppShell.tsx` (`BrandLockup`). Desde a intenção 261211 (lido em 2026-12-14): `src/app/icon.svg`, `src/app/opengraph-image.tsx` (imagem gerada) e `src/app/_landing/screens/*.png` |
 
 ## Padrões de código recorrentes
 
@@ -110,6 +116,23 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 - **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
 - **Telas do App Router** (verificado em 2026-12-09 nas pastas da intenção 261209-usability-quick-wins): `page.tsx` assíncrono no servidor (`getIdentity`, `redirect("/entrar")`, `force-dynamic`, `orSessionEnded`), um `*Screen.tsx` cliente que recebe as Server Actions por props (o que deixa o componente testável com dublês) e `error.tsx` com "Tentar de novo" e só o `digest`. O Painel divide a página em blocos assíncronos, cada um no seu `Suspense` e `BlockErrorBoundary`; a fatura e o Painel não têm `loading.tsx` de propósito (primeira parte da resposta, NFR1.40 e NFR1.52).
 - **Páginas públicas** (verificado em 2026-12-11): cada `page.tsx` exporta `metadata` só com `title` no formato "Tela · Orçabeto"; o formulário é um componente cliente que recebe as Server Actions por props (`SignInForm`, `SignUpForm`, `RecoveryForm`), guarda o que foi digitado depois de qualquer falha, valida ao sair do campo e leva `data-testid` em todo elemento interativo. Os textos ficam em `messages.ts` do grupo, e o domínio devolve só chaves (`email.invalid`, `password.weak`).
+- **Estilo dos componentes** (verificado em 2026-12-14): classes do Tailwind escritas direto no JSX, juntadas por `cn`; variantes só no `Button` (`cva`); cores sempre por classes semânticas (`bg-card`, `text-muted-foreground`, `bg-gold`) ou, nas exceções, por `bg-(--token)`; tamanhos de texto em pixels arbitrários (`text-[15px] leading-[22px]`); nenhum arquivo CSS por componente, nenhum CSS-in-JS. Componentes de cliente marcados com `"use client"`; ícones do lucide com `aria-hidden`; alvos de toque com `min-h-11 min-w-11`; `data-testid` em todo elemento que os testes tocam.
+
+## Arquivos centrais para a intenção 261214-brand-identity
+
+| Assunto | Arquivos |
+| --- | --- |
+| Paleta e tokens | `src/ui-kit/tokens.css` (cores cruas L16 a L30, claro L32 a L77, escuro do aparelho L80 a L111, `.dark` L113 a L143), `src/ui-kit/tokens.test.ts` (valores claros L93 a L103, escuros L105 a L115, pares de contraste, verdes proibidos), `src/app/globals.css` (`@theme inline` L19 a L60, `sheet-fit` L65 a L69, deslocamentos L78 a L87, foco, movimento reduzido L105 a L113) |
+| Fontes e metadados | `src/app/layout.tsx` (Fraunces e Inter L14 a L25, `generateMetadata`, `viewport.themeColor` L45 a L48, classe do tema em `<html>`, `ViewportFit`, `CookieNotice`) |
+| Tema | `src/account/domain/theme.ts`, `src/ui-kit/ThemeSelector/ThemeSelector.tsx` e teste, `src/app/(app)/perfil/page.tsx` (`ThemeItem`), `src/app/(app)/perfil/account-actions.ts` (`setThemeAction`), `src/app/(app)/perfil/account-handlers.ts` (`handleSetTheme`), `src/ui-kit/registrations/u7.ts` (item `theme`, ordem 60), `e2e/u7/a11y-keyboard.spec.ts` (L139 a L161) |
+| Marca | `src/ui-kit/AppShell/AppShell.tsx` (`BrandLockup` L20 a L38 e assinatura), `src/app/icon.svg`, `src/app/opengraph-image.tsx` (L30 a L48), `src/app/(auth)/layout.tsx` (frase da marca), `design-system/Orçabeto/assets/Logos/` |
+| Cascas e navegação | `src/ui-kit/AppShell/AppShell.tsx` (`AppShell`), `src/app/(app)/layout.tsx`, `src/ui-kit/BottomNav/BottomNav.tsx` e `destinations.ts`, `src/ui-kit/CookieNotice/CookieNotice.tsx`, `src/ui-kit/Toast/Toast.tsx`, `src/app/LegalPage.tsx`, `page.tsx` próprios de `antes-de-comecar`, `auth/recuperar`, `boas-vindas`, `convite`, `nova-senha` |
+| Componentes de base | `src/ui-kit/Button/Button.tsx` (variantes e tamanhos), `src/ui-kit/TextField/TextField.tsx`, `src/ui-kit/AmountField/AmountField.tsx`, `src/ui-kit/States/States.tsx`, `src/ui-kit/MonthNav/MonthNav.tsx`, `src/ui-kit/BalanceCard/`, `src/ui-kit/PersonBalanceCard/`, `src/ui-kit/TransactionRow/` (com `category-icon.tsx`), `src/ui-kit/CategoryBars/`, `src/ui-kit/MonthlyBars/`, `src/components/ui/button.tsx` (sem uso) |
+| Folhas e diálogos | as 13 folhas listadas em `component-inventory.md` (UiKit, "Diálogos e folhas"), `src/ui-kit/ConfirmDialog/`, `src/ui-kit/LegalDocumentDialog/`, `src/ui-kit/ViewportFit/` |
+| Apresentação | `src/app/_landing/LandingPage.tsx` (439 linhas; `Phone` L57 a L64, abertura L125, chamada L109), `LandingHeader.tsx`, `SplitSimulator.tsx`, `landing-content.ts`, `screens.ts` e `screens/*.png`, `LandingPage.test.tsx` (L70, L132, L219), `SplitSimulator.test.tsx`, `e2e/landing/landing.spec.ts`, `e2e/screenshots/landing-screens.spec.ts`, `playwright.screenshots.config.ts`, `lighthouserc.landing.json` |
+| Telas do grupo `(app)` | cada `*Screen.tsx` e `page.tsx` listado em `component-inventory.md` (Web App, "Mapa visual das rotas"); `src/app/(app)/painel/blocks.tsx`, `PanelQuickAdd.tsx`, `src/app/(app)/admin/AdminPanel.tsx`; os `loading.tsx` e `error.tsx` de cada rota |
+| Restrições do navegador | `src/platform/http/security-headers.ts` e teste, `next.config.ts`, `src/proxy.ts` (`config.matcher`), `e2e/u1/privacy.spec.ts` |
+| Emails com a marca | `src/organizers/infrastructure/invitation-mailer.ts`, `supabase/templates/confirmation.html`, `supabase/templates/recovery.html`, `scripts/apply-auth-config.mjs` (aplica os modelos por ambiente) |
 
 ## Arquivos centrais para a intenção 261213-pre-release-admin
 

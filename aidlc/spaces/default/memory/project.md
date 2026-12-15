@@ -62,6 +62,8 @@
 
 - NEVER colocar senhas, chaves ou outros segredos no código ou no repositório. (affirmed 2026-11-27)
 
+- NEVER escrever o nome da gata mascote (Oceana) em textos do produto; ela aparece só como desenho. (learned 2026-12-14) <!-- cid:261214-brand-identity:approval-handoff:d2790d68588f6e810b57a3fa6bc50aac1ac8e87d26dd86a752ad4ffc0b53875c -->
+
 ## Mandated
 
 <!-- Populated by practices-discovery affirmation gate. -->

@@ -2,19 +2,28 @@
 
 ## Run Record
 
-- Date: 2026-12-13
-- Commit: 1272e9c5ca721c94806272e15d0dee42e775bc05
+- Date: 2026-12-14
+- Commit: 7a7a5599cc4a740f6bf1beb18f6110371859ea7a
 
-Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261213-pre-release-admin` (ajustes antes da primeira subida para a produção: proteger `/cartoes` e `/investimentos` no `proxy`, números diários do funil junto do `indicators.yml`, duas frases da página de apresentação, link de retorno no Perfil e um painel administrativo), sobre uma base desatualizada (a varredura anterior, de 2026-12-11 no commit `faf3f4f`, para a intenção `261211-sales-landing-page`, ficou para trás com a própria entrega da página de apresentação e a política `2026-12-v3`). Foram lidos a fundo o `proxy`, a página do Perfil e os seus controles, as páginas de Cartões e de Investimentos, os textos da apresentação, o catálogo legal e o cookie de sessão do Account, os dois caminhos ao banco e o pool da Platform, o script e o fluxo dos indicadores diários e as migrações U1, U3 e U7 com tabelas, papéis e tarefas agendadas. Foram só percorridos o restante de `src/account/`, `src/platform/`, das pastas de Perfil, Cartões, Investimentos e da apresentação, o registro de itens do Perfil, `src/app/_server/request.ts` e `account-use-cases.ts`, as rotas de saúde, a segurança da U3, a tabela `card_share`, os nomes das demais migrações, o teste do script de indicadores, `ops-redelete.ts`, `local-env.mjs`, `eslint.config.mjs`, os nomes de `.env.example` e a linha do `node --test` no `ci.yml`. A prosa da base fora dessas áreas foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não foi reverificada. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os valores dos arquivos `.env*`, o grafo gerado, a pasta `.ux-review/`, a instalação do AI-DLC e os arquivos não versionados `Orçabeto.zip` e `melhorias.txt`.
+Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261214-brand-identity` (identidade de marca própria para o Orçabeto: tokens claro e escuro, tipografia, logo, ilustrações e animações, página de apresentação nova, redesenho de todas as telas e troca rápida de tema com sol e lua, sem mudar regras de negócio), sobre uma base desatualizada (a varredura anterior, de 2026-12-13 no commit `1272e9c`, para a intenção `261213-pre-release-admin`, ficou para trás com a própria entrega do painel administrativo e da proteção de `/cartoes`, `/investimentos` e `/admin`). Foram lidos a fundo a camada visual inteira: `src/ui-kit/` (tokens e o teste deles, todos os componentes, contratos e registros), `src/app/` (layout raiz, `globals.css`, metadados, favicon, imagem de compartilhamento, `robots`, `sitemap`, a página de apresentação e as suas capturas, as cascas e as telas de cada rota, os `loading.tsx` e `error.tsx`) e o protótipo `design-system/`. Foram só percorridos o domínio do tema e do aviso de cookies do Account, os cabeçalhos de segurança e o `next.config.ts`, o `proxy`, o `components.json`, as cores dos emails (convite e modelos do Auth), os specs ponta a ponta de tema, de acessibilidade e da apresentação, a configuração do Playwright e do Lighthouse da apresentação, e linhas do `package.json`. A prosa da base fora da camada visual foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não foi reverificada. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os valores dos arquivos `.env*`, o grafo gerado, a pasta `.ux-review/`, a instalação do AI-DLC e os arquivos não versionados `Orçabeto.zip`, `melhorias.txt` e `scripts/seed-demo.mjs`. A entrada `./` da lista rasa anterior não foi levada adiante, porque um bloco parcial não pode conter `./`.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: partial
-intent: pre-release-admin
-fingerprint: cb4f050ad263fd0e69cfda9cb3798221e2c84fd9
+intent: brand-identity
+fingerprint: 67dccbabeea8b0f862b189d14b338ed1eb07ef3b
 analyzed:
+  paths:
+    - src/ui-kit/
+    - src/app/
+    - design-system/
+  components:
+    - Web App
+    - UiKit
+    - Design System Reference
+shallow:
   paths:
     - src/proxy.ts
     - src/app/(app)/perfil/page.tsx
@@ -34,15 +43,6 @@ analyzed:
     - supabase/migrations/20261129205737_u3_organizers.sql
     - supabase/migrations/20261204011236_u7_account.sql
     - supabase/migrations/20261204011300_u7_account_security.sql
-  components:
-    - Web App
-    - Account
-    - Platform
-    - Database
-    - Operations Scripts
-    - CI/CD Pipelines
-shallow:
-  paths:
     - src/app/(app)/perfil/
     - src/app/(app)/cartoes/
     - src/app/(app)/investimentos/
@@ -146,5 +146,15 @@ shallow:
     - .github/workflows/deliver.yml
     - e2e/u1/privacy.spec.ts
     - vercel.json
-    - ./
+    - src/account/domain/theme.ts
+    - src/account/domain/cookie-consent.ts
+    - src/platform/http/security-headers.ts
+    - components.json
+    - src/organizers/infrastructure/invitation-mailer.ts
+    - e2e/u7/a11y-keyboard.spec.ts
+    - e2e/landing/
+    - e2e/screenshots/
+    - e2e/support/month-income.ts
+    - lighthouserc.landing.json
+    - playwright.config.ts
 ```
