@@ -4,6 +4,9 @@
 // alertdialog. The title is its accessible name and the impact its description; the focus
 // starts on "Cancelar", Esc cancels and the focus goes back to whoever opened it (NFR8.3).
 // While sending, the action shows its loading label; a failure stays inside the dialog.
+// Intent 261214, U3 (FR9.1): the corners of a card, the title in the hand-lettered font, and the
+// motion and the layer of the sheets (`motion-sheet`, `--layer-sheet`): it rises in 240 ms and
+// goes down in 180 ms, and nothing moves with "reduzir movimento".
 import { AlertDialog } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/ui-kit/Button/Button";
@@ -86,7 +89,10 @@ export function ConfirmDialog({
       }}
     >
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
+        <AlertDialog.Overlay
+          data-testid={`${testId}-overlay`}
+          className="motion-overlay fixed inset-0 z-[calc(var(--layer-sheet)_-_10)] bg-overlay"
+        />
         <AlertDialog.Content
           data-testid={testId}
           onOpenAutoFocus={(event) => {
@@ -99,13 +105,11 @@ export function ConfirmDialog({
               returnFocus();
             }
           }}
-          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-48px)] max-w-[432px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-6 shadow-card"
+          className="motion-sheet fixed top-1/2 left-1/2 z-(--layer-sheet) w-[calc(100%-48px)] max-w-[432px] -translate-x-1/2 -translate-y-1/2 rounded-card bg-card p-6 text-card-foreground"
         >
-          <AlertDialog.Title className="text-lg leading-[26px] font-semibold">
-            {title}
-          </AlertDialog.Title>
+          <AlertDialog.Title className="type-section">{title}</AlertDialog.Title>
           <AlertDialog.Description
-            className="mt-2 text-[15px] leading-[22px] text-muted-foreground"
+            className="mt-2 type-body text-muted-foreground"
             data-testid={`${testId}-impact`}
           >
             {impact}

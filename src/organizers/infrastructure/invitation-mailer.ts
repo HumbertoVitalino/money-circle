@@ -73,27 +73,94 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * The font of the emails (FR10.2): the reading font of each system. No font is loaded from
+ * anywhere; the hand-lettered Shantell Sans appears only inside the logo image.
+ */
+const EMAIL_FONT = "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif";
+
+/** The size the logo is shown at; the image itself is twice as large (src/app/email/logo.png). */
+const LOGO_WIDTH = 180;
+const LOGO_HEIGHT = 48;
+
+/**
+ * The address of the email logo, on the same origin as the invitation link (so the security policy
+ * gains no origin, NFR5), or null when the link has no origin to take it from.
+ */
+export function emailLogoAddress(link: string): string | null {
+  try {
+    const { origin } = new URL(link);
+    return origin.startsWith("http") ? `${origin}/email/logo.png` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The signature at the top of the card: the logo image, or the name in text without an origin. */
+function signature(link: string): string {
+  const logo = emailLogoAddress(link);
+  if (!logo) {
+    return `<p style="margin:0 0 20px;font-family:${EMAIL_FONT};font-size:24px;line-height:28px;font-weight:700;color:${BRAND_COLORS["ink-900"]}">orçabeto</p>`;
+  }
+  return `<img src="${escapeHtml(logo)}" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" alt="Orçabeto" style="display:block;width:${LOGO_WIDTH}px;height:${LOGO_HEIGHT}px;border:0;margin:0 0 20px">`;
+}
+
+/**
  * The invitation email (NFR7.7): only the inviter's name, the organizer's name and the link.
- * Nothing about amounts, members or anyone's email. An email reads no CSS variable, so its colours
- * come from brand-colors.ts (intent 261214, FR1.3).
+ * Nothing about amounts, members or anyone's email. Intent 261214, U5 (FR10.1, FR10.2, FR13.1):
+ * built for mail clients, with a simple table and every style inline. The background is sand, the
+ * card paper and the button apricot with dark text, as the Auth templates in supabase/templates/.
+ * An email reads no CSS variable, so its colours come from brand-colors.ts (FR1.3).
  */
 export function buildInvitationMessage(email: InvitationEmail, from: string): MailMessage {
   const inviter = email.inviterName.trim() || "Alguém";
   const subject = `${inviter} convidou você para ${email.organizerName} no Orçabeto`;
+  const title = "Você recebeu um convite";
+  const invitation = (who: string, organizer: string) =>
+    `${who} chamou você para organizar as contas de ${organizer} junto no Orçabeto.`;
+  const notice = "Se você não esperava este email, pode ignorar. O convite vale por 7 dias.";
   const text = [
-    `${inviter} convidou você para organizar o dinheiro de ${email.organizerName} no Orçabeto.`,
+    title,
     "",
-    `Para entrar, abra este link: ${email.link}`,
+    invitation(inviter, email.organizerName),
     "",
-    "O convite vale por 7 dias. Se você não esperava este email, ignore-o.",
+    `Para aceitar, abra este link: ${email.link}`,
+    "",
+    notice,
   ].join("\n");
+  const ink = BRAND_COLORS["ink-900"];
+  const apricot = BRAND_COLORS["apricot-500"];
   const html = `<!doctype html>
 <html lang="pt-BR">
-  <body style="margin:0;padding:24px;background:${BRAND_COLORS["cream-50"]};color:${BRAND_COLORS["ink-900"]};font-family:Segoe UI,Arial,sans-serif">
-    <h1 style="font-family:Georgia,serif;font-size:24px;font-weight:600;margin:0 0 16px">${escapeHtml(inviter)} convidou você para ${escapeHtml(email.organizerName)}</h1>
-    <p style="font-size:15px;line-height:22px;margin:0 0 24px">Organizem o dinheiro juntos no Orçabeto.</p>
-    <p style="margin:0 0 24px"><a href="${escapeHtml(email.link)}" style="display:inline-block;background:${BRAND_COLORS["apricot-500"]};color:${BRAND_COLORS["ink-900"]};text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Aceitar convite</a></p>
-    <p style="font-size:12px;line-height:16px;color:${BRAND_COLORS["ink-600"]};margin:0">O convite vale por 7 dias. Se você não esperava este email, ignore-o.</p>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light only">
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:${BRAND_COLORS["sand-200"]}">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BRAND_COLORS["sand-200"]}">
+      <tr>
+        <td align="center" style="padding:32px 16px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:${BRAND_COLORS["paper-0"]};border-radius:16px">
+            <tr>
+              <td style="padding:28px;font-family:${EMAIL_FONT};font-size:16px;line-height:24px;color:${ink}">
+                ${signature(email.link)}
+                <h1 style="margin:0 0 12px;font-family:${EMAIL_FONT};font-size:22px;line-height:28px;font-weight:700;color:${ink}">${title}</h1>
+                <p style="margin:0 0 24px;color:${ink}">${invitation(escapeHtml(inviter), escapeHtml(email.organizerName))}</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="border-radius:999px;background:${apricot}">
+                      <a href="${escapeHtml(email.link)}" style="display:inline-block;padding:14px 24px;border-radius:999px;background:${apricot};color:${ink};font-family:${EMAIL_FONT};font-size:16px;line-height:20px;font-weight:700;text-decoration:none">Aceitar convite</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:24px 0 0;font-size:13px;line-height:20px;color:${BRAND_COLORS["ink-600"]}">${notice}</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
   </body>
 </html>`;
   return { from: { name: "Orçabeto", address: from }, to: email.to, subject, text, html };

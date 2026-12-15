@@ -108,8 +108,11 @@ export default async function PanelPage({
       </header>
       <PanelMonthNav month={month} currentMonth={current} />
 
-      {/* Another month starts the blocks over, error boundaries included (BR5.6). */}
-      <main key={month}>
+      {/* Another month starts the blocks over, error boundaries included (BR5.6). Intent 261214, U3
+          (FR9.1): the first five cards settle when the panel opens, 40 ms apart (`motion-settle`,
+          src/app/globals.css); the balance card, the first one and the LCP element, only rises,
+          never transparent, so its paint is not delayed. */}
+      <main key={month} className="motion-settle">
         {/* Intent 261214 (FR6.1, NFR1.40): the "Saldo final" of the highlight card is the LCP
             element, so the card goes out in the first part of the response, painted with the header
             and before the page's scripts run; the other blocks still stream. Without a Suspense the

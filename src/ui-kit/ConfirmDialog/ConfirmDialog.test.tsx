@@ -61,6 +61,19 @@ describe("ConfirmDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("rises like the sheets, on their layer, with the card corners and the hand-lettered title (U3, FR9.1)", async () => {
+    setup();
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveClass("motion-sheet", "rounded-card", "z-(--layer-sheet)");
+    expect(dialog).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("confirm-dialog-overlay")).toHaveClass(
+      "motion-overlay",
+      "bg-overlay",
+      "z-[calc(var(--layer-sheet)_-_10)]",
+    );
+    expect(screen.getByRole("heading", { name: "Apagar Casa?" })).toHaveClass("type-section");
+  });
+
   it("shows a network failure as the generic message", async () => {
     setup(
       vi.fn(async () => {

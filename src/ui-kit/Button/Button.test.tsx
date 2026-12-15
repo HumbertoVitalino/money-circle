@@ -11,9 +11,37 @@ describe("Button", () => {
     render(<Button onClick={onClick}>Salvar</Button>);
     const button = screen.getByRole("button", { name: "Salvar" });
     expect(button).toHaveAttribute("type", "button");
-    expect(button).toHaveClass("bg-primary", "text-primary-foreground");
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws `primary` as a 1.5 px outline in the colour of the text, without the apricot (U3)", () => {
+    render(<Button>Salvar</Button>);
+    const button = screen.getByRole("button", { name: "Salvar" });
+    expect(button).toHaveClass(
+      "border-[1.5px]",
+      "border-foreground",
+      "bg-transparent",
+      "text-foreground",
+    );
+    expect(button).not.toHaveClass("bg-primary");
+    expect(buttonVariants({ variant: "primary" })).not.toMatch(/accent/);
+  });
+
+  it("shrinks a little while pressed, in every variant, moving only `transform` (U3, FR9.1)", () => {
+    for (const variant of [
+      "primary",
+      "accent",
+      "secondary",
+      "outline",
+      "ghost",
+      "destructive",
+      "link",
+    ] as const) {
+      expect(buttonVariants({ variant }), variant).toContain("motion-press");
+      // The colours change at once: only transform, opacity and the root's colours are animated.
+      expect(buttonVariants({ variant }), variant).not.toMatch(/\btransition-/);
+    }
   });
 
   it("draws the call to action in apricot with the ink text", () => {

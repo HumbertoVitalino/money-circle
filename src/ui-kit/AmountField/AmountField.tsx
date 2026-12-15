@@ -4,6 +4,9 @@
 // comma for the cents, never more than two decimals. What is shown is what is stored. Intent
 // 261209 (FR4.4): each field can have its own `id` and accessible `label` ("Valor da parcela em
 // reais" when the value typed is the installment's), "amount" and "Valor em reais" by default.
+// Intent 261214, U3 (design-system-mapping.md): a box with 14 px corners and the 1.5 px border of
+// the fields, with a 2 px focus in the colour of the text; the amount stays large, in the reading
+// font with digits of the same width (FR2.2).
 import { forwardRef, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { normalizeAmountInput, parseAmountInput } from "@/shared-kernel/amount-input";
@@ -41,7 +44,14 @@ export const AmountField = forwardRef<HTMLInputElement, AmountFieldProps>(functi
   }
 
   return (
-    <div className={cn("flex items-baseline gap-2 border-b-2 border-primary pb-1", className)}>
+    <div
+      data-testid="amount-field"
+      className={cn(
+        "flex items-baseline gap-2 rounded-field border-[1.5px] border-input bg-card px-4 py-2 focus-within:ring-2 focus-within:ring-foreground",
+        invalid && "border-destructive",
+        className,
+      )}
+    >
       <span aria-hidden="true" className="text-2xl font-semibold text-muted-foreground">
         R$
       </span>
