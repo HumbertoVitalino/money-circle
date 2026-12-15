@@ -33,7 +33,7 @@ export const EMPTY_TEXT = "Adicione cada dinheiro que entra todo mês, como um s
 
 const ROW = "flex min-h-14 items-center gap-3 border-b border-border py-2 last:border-b-0";
 const MENU_ITEM =
-  "cursor-pointer rounded-sm px-3 py-2 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground";
+  "cursor-pointer rounded-sm px-3 py-2 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground";
 
 export function IncomeSourceList(props: IncomeSourceListProps) {
   const { month, open, ended, monthTotalCents, busyId, onAdd, onAction } = props;
@@ -54,7 +54,7 @@ export function IncomeSourceList(props: IncomeSourceListProps) {
           aria-label={`Ações de ${source.name}`}
           aria-disabled={busyId === source.sourceId || undefined}
           data-testid={`income-source-actions-${source.name}`}
-          className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
         >
           <Ellipsis aria-hidden="true" className="size-5" />
         </DropdownMenu.Trigger>
@@ -149,7 +149,7 @@ export function IncomeSourceList(props: IncomeSourceListProps) {
           <Collapsible.Trigger
             data-focus-key="ended"
             data-testid="income-sources-ended"
-            className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-accent"
+            className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
           >
             Encerradas ({ended.length})
             <ChevronDown

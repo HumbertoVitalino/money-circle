@@ -29,7 +29,7 @@ export function InvitationNotice({
       </h1>
       <p
         role="alert"
-        className="rounded-md bg-accent px-4 py-3 text-[15px] text-accent-foreground"
+        className="rounded-md bg-muted px-4 py-3 text-[15px] text-foreground"
         data-testid={`invitation-${kind}`}
       >
         {text}

@@ -10,6 +10,8 @@ Nota de 2026-12-11 (intenção 261211-sales-landing-page, commit `faf3f4f`): nas
 
 Nota de 2026-12-13 (intenção 261213-pre-release-admin, commit `1272e9c`): a intenção 261211-sales-landing-page já está no código (página de apresentação pública em `src/app/_landing/`, commit `4de02c7`, e política de privacidade `2026-12-v3`, em vigor desde 2026-12-11, com a seção de cookies). A produção ainda não foi publicada.
 
+Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): a intenção 261213-pre-release-admin já está no código nas pastas lidas: o painel administrativo `/admin` (`src/app/(app)/admin/`, que responde "página não encontrada" a quem não é administrador), `/cartoes`, `/investimentos` e `/admin` em `PROTECTED_PREFIXES` do `proxy` e o link "Enviar sugestão ou relatar problema" no Perfil (`mailto:contato@orcabeto.com.br`). A produção ainda não foi publicada.
+
 ## Conceitos do domínio
 
 | Conceito | O que é hoje no código |
@@ -31,6 +33,7 @@ Nota de 2026-12-13 (intenção 261213-pre-release-admin, commit `1272e9c`): a in
 | Mês congelado | Divisão guardada (`app.split_snapshot` e `app.split_snapshot_share`) quando um membro sai, é removido, exclui a conta ou retira o consentimento. |
 | Saldo do mês | Entradas menos gastos de um organizador num mês (BalanceCard), a partir dos lançamentos. |
 | Texto legal (versão) | Política de privacidade e termos de uso, cada versão um arquivo Markdown imutável em `src/account/legal/<tipo>/<versão>.md`, com data de vigência no fuso de Brasília (`LEGAL_DOCUMENTS` em `catalog.ts`). A versão atual de cada tipo é a de vigência mais recente já alcançada; quem aceitou outra volta para "Antes de começar". Verificado em 2026-12-11. |
+| Tema | Preferência de aparência deste navegador: "Automático" (padrão, segue o aparelho), "Claro" ou "Escuro", guardada só no cookie `theme` (BR21.15), nunca no servidor nem como dado pessoal; escolhida hoje só no Perfil. Verificado em 2026-12-14. |
 
 ## Funcionalidades existentes (por unidade da entrega anterior)
 
@@ -52,6 +55,7 @@ Nota de 2026-12-13 (intenção 261213-pre-release-admin, commit `1272e9c`): a in
 - Eventos de domínio carregam só identificadores, nunca nome, email ou valor.
 - Uma versão publicada de um texto legal nunca muda; qualquer mudança é uma versão nova, com data de vigência, e pede o aceite de novo de toda conta (BR21.4, BR21.23).
 - Nenhum dado pessoal é vendido nem usado para anúncios (política `2026-12-v2`, "Para que usamos").
+- O nome da gata mascote nunca aparece em textos do produto; ela aparece só como desenho (regra do projeto, aprendida em 2026-12-14). Vale também para texto alternativo, `aria-label` e títulos de ilustração.
 
 ## Evolução da intenção 261206-account-income-evolution (U1 a U5, já no código)
 
@@ -64,6 +68,19 @@ Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.m
 - **U5, cartões compartilhados** (verificado em 2026-12-09, intenção 261209-usability-quick-wins): tela `/cartoes` (seus cartões com "(seu)", os compartilhados com você com "(de [nome])", convites recebidos, arquivados), fatura `/cartoes/[cardId]/fatura?mes=` com total, situação, "Pago", "Falta pagar" e, com compartilhamento, parte do convidado, repasse e "Falta repassar"; bloco "Cartões" no Painel; escolha do cartão em qualquer gasto do registro rápido (começa em "Sem cartão") com a prévia "Entra na fatura de [mês]". `/perfil/cartoes` redireciona para `/cartoes`.
 - **U6, investimentos** (só percorrido em 2026-12-11): caixinhas da pessoa com aplicar e resgatar (`src/savings/`, `SavingsPortV1`, migração `20261210114600_u6_savings.sql`), tela `/investimentos` e bloco "Investimentos" no Painel; o patrimônio total soma saldo e caixinhas.
 - **U7, VR/VA** (só percorrido em 2026-12-11): benefícios VR e VA da pessoa com recargas e a marca "Pago com" nos gastos (`src/benefits/`, `BenefitsPortV1`, migração `20261211023306_u7_benefits.sql`), tela `/vr-va` com "Lançar gasto" em cada benefício ativo (o mesmo `PanelQuickAdd`, com `launch`), bloco "VR/VA" no Painel; gasto pago com VR/VA é só da pessoa e fica fora da Divisão.
+
+## Contexto para a intenção 261214-brand-identity
+
+Pedido da pessoa (2026-12-14), a partir de retornos antes da primeira subida para a produção: dar ao Orçabeto uma identidade de marca própria (tokens claro e escuro, tipografia, logo, ilustrações e animações), uma página de apresentação nova, o redesenho de todas as telas do aplicativo e uma troca rápida de tema com sol e lua, sem mudar nenhuma regra de negócio. Varredura focada na camada visual (`src/ui-kit/`, `src/app/`, `design-system/`) no commit `7a7a559`. Cada achado está registrado uma vez, no artefato indicado:
+
+1. **Uma só fonte de cor**: toda cor da interface sai de `src/ui-kit/tokens.css` (claro, escuro do aparelho e escuro escolhido) e chega aos componentes pelo `@theme inline` de `src/app/globals.css`; trocar os valores muda quase todo o aplicativo de uma vez. As exceções que leem cores fixas ou tokens crus (marca, favicon, imagem de compartilhamento, barra do navegador, celular da apresentação, sobreposições dos diálogos, emails) estão listadas. Ver `technology-stack.md` (Tokens e temas).
+2. **Tipografia sem escala**: Fraunces (títulos) e Inter (interface) vêm de `next/font/google` e são servidas pela aplicação; os tamanhos são escritos em pixels em cada componente, sem uma escala nomeada. Ver `technology-stack.md` (Tipografia).
+3. **Marca em quatro cópias**: o símbolo da moeda com "ç" está desenhado no `BrandLockup`, no favicon, na imagem de compartilhamento e nos SVG do protótipo, estes ainda verdes e dourados. Não há ilustração nem mascote no código; as imagens da apresentação são capturas reais das telas atuais. Ver `technology-stack.md` (Marca e ativos) e `component-inventory.md` (Design System Reference).
+4. **Movimento quase ausente**: só a abertura e alguns detalhes da apresentação, setas que giram e blocos de carregamento se movem; folhas, diálogos, toast e troca de tema aparecem de uma vez; o movimento reduzido é respeitado de forma global. Ver `technology-stack.md` (Movimento e animações).
+5. **Tema com três opções, só no Perfil**: "Automático", "Claro" e "Escuro" num grupo de opções; o cookie é lido pelo servidor antes da primeira pintura. Um atalho sol e lua de dois estados precisa decidir o que fazer com "Automático" e onde fica nas páginas sem sessão. Ver `architecture.md` (Interação 16).
+6. **Três cascas de página e nenhum 404 próprio**: coluna de até 480 px com a barra inferior no grupo `(app)`, a mesma coluna sem barra nas páginas de conta, e uma casca própria de até 1200 px na apresentação; o "não encontrado" usa a página padrão do Next.js. Ver `component-inventory.md` (Web App, Mapa visual das rotas).
+7. **Testes que fixam a identidade atual**: valores de token, contraste, classes conferidas em testes de componente, o tema por teclado num ponta a ponta, o axe nos dois temas e o Lighthouse da apresentação com nota mínima. Ver `code-quality-assessment.md` (Riscos para a intenção 261214-brand-identity).
+8. **O navegador só aceita a própria origem**: fontes, imagens, ilustrações e animações novas precisam ser servidas pela própria aplicação. Ver `technology-stack.md` (Restrições do navegador para a camada visual).
 
 ## Contexto para a intenção 261213-pre-release-admin
 
@@ -86,6 +103,8 @@ Pedido da pessoa: "queria fazer algo para viabilizar a venda, começar com uma l
 5. **Uma só casca de página, pensada para o celular**: `AppShell` é uma coluna de até 480 px. Ver `component-inventory.md` (UiKit).
 6. **Qualquer fornecedor novo muda a política de privacidade**: a política `2026-12-v2` lista quem recebe dados (Supabase, Vercel, Brevo, Google) e diz "Não vendemos dados, não mostramos anúncios e não usamos os seus dados para outros fins". Uma ferramenta de análise de visitas, de captura de contatos ou de pagamento entra como versão nova da política. Ver `code-quality-assessment.md` (Riscos para a intenção 261211-sales-landing-page).
 7. **Nenhuma captura de interesse fora do cadastro**: o único formulário público que guarda algo é "Criar conta"; não há lista de espera, contato comercial nem registro de origem da visita. Ver `api-documentation.md` (seção 1).
+
+Nota de 2026-12-14 (intenção 261214-brand-identity): os itens 1 e 4 estão superados no código; `/` mostra a apresentação ao visitante, e favicon, imagem de compartilhamento, `robots` e `sitemap` existem (ver `technology-stack.md`, Metadados e ativos públicos).
 
 ## Contexto para a intenção 261209-usability-quick-wins
 

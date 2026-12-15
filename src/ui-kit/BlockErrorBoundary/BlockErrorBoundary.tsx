@@ -33,7 +33,7 @@ export function BlockError({
     <div
       role="alert"
       data-testid={testId}
-      className="mt-6 flex flex-col items-start gap-3 rounded-lg bg-card p-4 shadow-card"
+      className="mt-4 flex flex-col items-start gap-3 rounded-card bg-card p-4"
     >
       <p className="text-[15px] leading-[22px] text-foreground">{message}</p>
       {detail ? <p className="text-xs text-muted-foreground">{detail}</p> : null}

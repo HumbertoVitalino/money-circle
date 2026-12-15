@@ -14,6 +14,8 @@ const stages = [
   // `npx vitest run --project unit` and `--project integration` still run one of them alone.
   { name: "unidade e integração, com cobertura", command: "npx vitest run --coverage" },
   { name: "ponta a ponta", command: "npx playwright test" },
+  // Intent 261214 (NFR3): the fonts that every page preloads, over the build of the stage above.
+  { name: "orçamento de fontes", command: "node scripts/check-font-budget.mjs" },
   // Intent 261206, U4 (NFR1.40 (2)): the LCP of the panel with the reference volume, over the
   // build of the end-to-end stage; U5 (NFR1.52 (2)): and of the invoice, for the owner and the
   // guest of the reference card.

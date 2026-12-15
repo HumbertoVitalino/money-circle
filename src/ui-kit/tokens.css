@@ -1,67 +1,98 @@
 /*
- * Orçabeto tokens (design-system/Orçabeto/tokens.css), light and dark themes.
- * By default the theme follows the device (`@media (prefers-color-scheme: dark)`). This resolves
- * the design system's two ways of declaring it (`[data-theme="dark"]` and `.dark`), as
- * design-system-mapping.md asks. `--gold` is defined in both themes (it was missing from
- * tokens.css).
- * U7 (BR21.15): the choice "Claro" or "Escuro" of this device puts `.light` or `.dark` on <html>
- * (server side, before the first paint); "Automático" puts nothing and follows the device. The
- * dark values are therefore declared twice: for the device preference without `.light`, and for
- * `.dark` (src/ui-kit/tokens.test.ts checks that both blocks stay equal).
- * Intent 261209 (FR1.1, FR1.2): the "Grafite e coral" palette replaces the green one. The token
- * names stay the same: `--primary` is the graphite, `--gold` and `--gold-ink` are the coral
- * highlight (the "Registrar" call to action uses `--gold` with `--gold-foreground`), and the raw
- * brand colours keep the names the brand mark and the `gold` button already read.
+ * Orçabeto tokens, light and dark themes: the "Aconchego" identity (intent 261214, FR1). Cream, ink
+ * and apricot in the light theme; near black and grey in the dark one, with the apricot as the
+ * only warmth. Every colour of the app comes from here; code that cannot read CSS (the browser bar,
+ * the share image, the drawings, the emails) reads the same values from
+ * src/ui-kit/brand/brand-colors.ts, and src/ui-kit/brand/brand-rules.test.ts keeps both equal.
+ *
+ * By default the theme follows the device (`@media (prefers-color-scheme: dark)`). The choice
+ * "Claro" or "Escuro" of this device puts `.light` or `.dark` on <html> (server side, before the
+ * first paint); "Automático" puts nothing and follows the device (U7, BR21.15). The dark values are
+ * therefore declared twice: for the device preference without `.light`, and for `.dark`
+ * (src/ui-kit/tokens.test.ts checks that both blocks stay equal).
+ *
+ * Roles that are easy to confuse:
+ * - `--accent` is the apricot fill of the one highlight of a screen, never a quiet background: for
+ *   notices, badges and hovered items use `--muted` or `--secondary`.
+ * - `--accent-ink` is the apricot for text. It only goes over the background or a card: over the
+ *   sand (`--muted`, `--secondary`, `--card-hero`) it stays just under 4.5:1 in the light theme.
+ * - `--border` is a quiet divider; `--input` is the solid border that identifies a field (3:1).
  */
 :root {
-  --graphite-950: #141416;
-  --graphite-900: #1c1c1e;
-  --graphite-800: #26262a;
-  --graphite-700: #2c2c31;
-  --coral-700: #a63e22;
-  --coral-600: #c2492a;
-  --coral-400: #ff8a65;
-  --coral-200: #ffb59d;
-  --coral-100: #fbe7e0;
-  /* Theme-independent brand colours of the mark (AppShell) and of the `gold` button. */
-  --gold-500: var(--coral-400);
-  --gold-300: var(--coral-200);
-  --ivory-100: #f5f4f2;
-  --ink-900: var(--graphite-800);
+  /* Primitives, light. */
+  --cream-50: #fbf5ec;
+  --paper-0: #fffdf8;
+  --sand-200: #efe2cf;
+  --ink-900: #2b2320;
+  --ink-600: #6b5a50;
+  --ink-400: #8c7a6c;
+  --apricot-500: #db6b31;
+  --apricot-700: #a84a17;
+  --sage-700: #3d7050;
+  --brick-700: #b42318;
+  /* Primitives, dark. */
+  --night-950: #141414;
+  --night-900: #1e1e1e;
+  --night-800: #2a2a2a;
+  --warmwhite-50: #f5f2ee;
+  --stone-400: #a9a29c;
+  --stone-600: #7a746e;
+  --apricot-400: #f08a50;
+  --apricot-300: #f5a36f;
+  --sage-300: #8fc79e;
+  --brick-300: #f2867a;
+  /* Only the eyes of the kitten: no semantic token points to it (FR1.3). */
+  --ice-300: #a9d0e8;
 
-  --background: #f5f4f2;
-  --foreground: #1c1c1e;
-  --card: #ffffff;
+  --background: var(--cream-50);
+  --foreground: var(--ink-900);
+  --card: var(--paper-0);
   --card-foreground: var(--foreground);
-  /* The balance cards: the card itself in the light theme, a lighter graphite in the dark one. */
-  --card-hero: var(--card);
-  --popover: #ffffff;
+  /* The highlight card (the balance). */
+  --card-hero: var(--sand-200);
+  --popover: var(--paper-0);
   --popover-foreground: var(--foreground);
-  --primary: #26262a;
-  --primary-foreground: #f5f4f2;
-  --secondary: #ebe9e5;
+  --primary: var(--ink-900);
+  --primary-foreground: var(--cream-50);
+  --secondary: var(--sand-200);
   --secondary-foreground: var(--foreground);
-  --muted: #ebe9e5;
-  --muted-foreground: #5f5e5b;
-  --accent: #fbe7e0;
-  --accent-foreground: #a63e22;
-  --destructive: #b3261e;
-  --border: #e2dfda;
-  --input: #8a8782;
-  --ring: var(--primary);
-  --gold: #c2492a;
-  --gold-foreground: #ffffff;
-  --gold-ink: #a63e22;
-  --income: #2f5d8a;
-  --expense: #1c1c1e;
-  --chart-1: #3a3a40;
-  --chart-2: #c2492a;
-  --chart-3: #3e6f9e;
-  --chart-4: #a8742a;
-  --chart-5: #8a8782;
-  --shadow-card: 0 1px 2px rgba(28, 28, 30, 0.06), 0 8px 24px rgba(28, 28, 30, 0.06);
+  --muted: var(--sand-200);
+  --muted-foreground: var(--ink-600);
+  --accent: var(--apricot-500);
+  --accent-foreground: var(--ink-900);
+  --accent-ink: var(--apricot-700);
+  --destructive: var(--brick-700);
+  --border: rgba(43, 35, 32, 0.12);
+  --input: var(--ink-400);
+  --ring: var(--ink-900);
+  --income: var(--sage-700);
+  --expense: var(--ink-900);
+  --chart-1: #c8602a;
+  --chart-2: #4f8160;
+  --chart-3: #9c7a4e;
+  --chart-4: #6b5a50;
+  --chart-5: #b5645a;
+  --overlay: rgba(43, 35, 32, 0.35);
+  /* No shadows: the tone of the background separates the planes. A transparent shadow instead of
+     `none`, which would void the whole `box-shadow` list of Tailwind, focus ring included. */
+  --shadow-card: 0 0 transparent;
 
-  --radius: 0.625rem;
+  /* Named scale (FR1.5). Text: the utilities `type-*` of src/app/globals.css read these. */
+  --text-display: clamp(2.75rem, 6vw, 4rem);
+  --text-display--line-height: 1.05;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.1;
+  --text-section: 1.1875rem;
+  --text-section--line-height: 1.25;
+  --text-amount-hero: 2.125rem;
+  --text-amount-hero--line-height: 1.05;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.3;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.4;
+  /* Spaces: the same steps as Tailwind's own 1, 2, 3, 4, 6, 8 and 12 (p-4 is --space-4). */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -69,42 +100,47 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
-  --radius-sm-ds: 6px;
-  --radius-md-ds: 10px;
-  --radius-lg-ds: 16px;
-  --radius-full-ds: 999px;
+  /* Corners: `rounded-field`, `rounded-card`, `rounded-sheet` and `rounded-full`. */
+  --radius: 0.625rem;
+  --radius-field: 14px;
+  --radius-card: 20px;
+  --radius-sheet: 28px;
+  --radius-full: 999px;
+  /* Motion (interaction-spec.md): `duration-enter`, `duration-exit` and `duration-quick`. */
+  --motion-enter: 240ms;
+  --motion-exit: 180ms;
+  --motion-quick: 120ms;
 
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --background: #141416;
-    --foreground: #f2f1ee;
-    --card: #1d1d20;
-    --card-hero: #2c2c31;
-    --popover: #1d1d20;
-    --primary: #f2f1ee;
-    --primary-foreground: #141416;
-    --secondary: #2c2c31;
-    --muted: #2c2c31;
-    --muted-foreground: #a5a39f;
-    --accent: #3a221b;
-    --accent-foreground: #ffb59d;
-    --destructive: #f2867d;
-    --border: #2e2e33;
-    --input: #77746f;
-    --gold: #ff8a65;
-    --gold-foreground: #1c1c1e;
-    --gold-ink: #ff9e80;
-    --income: #8db6de;
-    --expense: #f2f1ee;
-    --chart-1: #d9d7d2;
-    --chart-2: #ff8a65;
-    --chart-3: #8db6de;
-    --chart-4: #e0b25c;
-    --chart-5: #8f8c87;
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --background: var(--night-950);
+    --foreground: var(--warmwhite-50);
+    --card: var(--night-900);
+    --card-hero: var(--night-800);
+    --popover: var(--night-900);
+    --primary: var(--warmwhite-50);
+    --primary-foreground: var(--night-950);
+    --secondary: var(--night-800);
+    --muted: var(--night-800);
+    --muted-foreground: var(--stone-400);
+    --accent: var(--apricot-400);
+    --accent-foreground: var(--night-950);
+    --accent-ink: var(--apricot-300);
+    --destructive: var(--brick-300);
+    --border: rgba(255, 255, 255, 0.1);
+    --input: var(--stone-600);
+    --ring: var(--warmwhite-50);
+    --income: var(--sage-300);
+    --expense: var(--warmwhite-50);
+    --chart-1: #f08a50;
+    --chart-2: #7fb58f;
+    --chart-3: #c9a97f;
+    --chart-4: #a9a29c;
+    --chart-5: #e09a8f;
+    --overlay: rgba(0, 0, 0, 0.6);
 
     color-scheme: dark;
   }
@@ -112,32 +148,31 @@
 
 /* U7: "Escuro" chosen on this device, whatever the device preference (same values as above). */
 :root.dark {
-  --background: #141416;
-  --foreground: #f2f1ee;
-  --card: #1d1d20;
-  --card-hero: #2c2c31;
-  --popover: #1d1d20;
-  --primary: #f2f1ee;
-  --primary-foreground: #141416;
-  --secondary: #2c2c31;
-  --muted: #2c2c31;
-  --muted-foreground: #a5a39f;
-  --accent: #3a221b;
-  --accent-foreground: #ffb59d;
-  --destructive: #f2867d;
-  --border: #2e2e33;
-  --input: #77746f;
-  --gold: #ff8a65;
-  --gold-foreground: #1c1c1e;
-  --gold-ink: #ff9e80;
-  --income: #8db6de;
-  --expense: #f2f1ee;
-  --chart-1: #d9d7d2;
-  --chart-2: #ff8a65;
-  --chart-3: #8db6de;
-  --chart-4: #e0b25c;
-  --chart-5: #8f8c87;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --background: var(--night-950);
+  --foreground: var(--warmwhite-50);
+  --card: var(--night-900);
+  --card-hero: var(--night-800);
+  --popover: var(--night-900);
+  --primary: var(--warmwhite-50);
+  --primary-foreground: var(--night-950);
+  --secondary: var(--night-800);
+  --muted: var(--night-800);
+  --muted-foreground: var(--stone-400);
+  --accent: var(--apricot-400);
+  --accent-foreground: var(--night-950);
+  --accent-ink: var(--apricot-300);
+  --destructive: var(--brick-300);
+  --border: rgba(255, 255, 255, 0.1);
+  --input: var(--stone-600);
+  --ring: var(--warmwhite-50);
+  --income: var(--sage-300);
+  --expense: var(--warmwhite-50);
+  --chart-1: #f08a50;
+  --chart-2: #7fb58f;
+  --chart-3: #c9a97f;
+  --chart-4: #a9a29c;
+  --chart-5: #e09a8f;
+  --overlay: rgba(0, 0, 0, 0.6);
 
   color-scheme: dark;
 }

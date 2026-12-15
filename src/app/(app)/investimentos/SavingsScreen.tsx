@@ -26,6 +26,7 @@ import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import { monthWord, signedAmount } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { ErrorState } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { SavingsScreenData } from "@/app/_server/savings-use-cases";
 import type { ActionResult } from "../app-handlers";
@@ -136,9 +137,10 @@ export function SavingsScreen(props: SavingsScreenProps) {
         <Link href="/painel" className="text-sm font-medium text-muted-foreground underline">
           Voltar ao painel
         </Link>
-        <h1 className="font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Investimentos
-        </h1>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="type-title">Investimentos</h1>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="flex flex-col gap-6 pt-6">
@@ -322,7 +324,7 @@ export function SavingsScreen(props: SavingsScreenProps) {
           <Collapsible.Root>
             <Collapsible.Trigger
               data-testid="savings-archived"
-              className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-accent"
+              className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
             >
               Arquivadas ({archived.length})
               <ChevronDown

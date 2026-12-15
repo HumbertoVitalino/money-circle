@@ -27,7 +27,7 @@ export async function InviteBanner() {
     <section
       aria-label="Convite"
       data-testid="invite-banner"
-      className="mb-4 rounded-md bg-accent px-4 py-3 text-[15px] font-medium text-accent-foreground"
+      className="mb-4 rounded-md bg-muted px-4 py-3 text-[15px] font-medium text-foreground"
     >
       {inviteBannerText(outcome.organizerName, outcome.inviterName)}
     </section>

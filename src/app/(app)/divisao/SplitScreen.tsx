@@ -23,6 +23,7 @@ import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
 import { INCOME_PATH, SplitConsent } from "@/ui-kit/SplitPanel/SplitConsent";
 import { SplitPanel } from "@/ui-kit/SplitPanel/SplitPanel";
 import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, SPLIT_TOASTS } from "../messages";
@@ -122,21 +123,21 @@ export function SplitScreen(props: SplitScreenProps) {
     <>
       <header className="flex items-center justify-between gap-4 pt-6">
         {switcher ?? (
-          <h1
-            className="font-display text-[40px] leading-[46px] font-semibold tracking-tight"
-            data-testid="organizer-name"
-          >
+          <h1 className="min-w-0 type-title break-words" data-testid="organizer-name">
             {organizer.name}
           </h1>
         )}
-        <Link
-          href="/perfil"
-          aria-label="Perfil"
-          data-testid="profile-link"
-          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <User aria-hidden="true" className="size-5" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1">
+          <ThemeToggle />
+          <Link
+            href="/perfil"
+            aria-label="Perfil"
+            data-testid="profile-link"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+          >
+            <User aria-hidden="true" className="size-5" />
+          </Link>
+        </div>
       </header>
 
       <OrganizerTabs

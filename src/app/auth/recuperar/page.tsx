@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { continueRecovery } from "./actions";
 import { RecoveryContinue } from "./RecoveryContinue";
 
@@ -15,7 +16,7 @@ export default async function RecoveryLinkPage({
 }) {
   const { token_hash: tokenHash } = await searchParams;
   return (
-    <AppShell>
+    <AppShell corner={<ThemeToggle />}>
       <header className="flex flex-col gap-2 pt-12 pb-8">
         <BrandLockup />
       </header>

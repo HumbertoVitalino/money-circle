@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "../ui-kit/tokens.css";
+@import "../ui-kit/BrandMascot/mascot.css";
 
 /* Dark theme: the device preference, unless this device chose "Claro" (.light) or "Escuro"
    (.dark) on <html> (U7, BR21.15; see src/ui-kit/tokens.css). */
@@ -17,8 +18,10 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  /* Intent 261214 (FR2.1): the reading font (texts, fields and all money) and the hand-lettered
+     one (titles only). */
+  --font-sans: var(--font-atkinson), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-shantell), "Segoe UI", system-ui, sans-serif;
   --font-heading: var(--font-display);
 
   --color-background: var(--background);
@@ -36,6 +39,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-ink: var(--accent-ink);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -47,16 +51,70 @@
   --color-chart-5: var(--chart-5);
   --color-income: var(--income);
   --color-expense: var(--expense);
-  --color-gold: var(--gold);
-  --color-gold-foreground: var(--gold-foreground);
-  --color-gold-ink: var(--gold-ink);
+  --color-overlay: var(--overlay);
 
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
   --radius-xl: calc(var(--radius) * 1.4);
+  /* Intent 261214 (FR1.5): the corners of the named scale; a pill is `rounded-full`. */
+  --radius-field: var(--radius-field);
+  --radius-card: var(--radius-card);
+  --radius-sheet: var(--radius-sheet);
+
+  --transition-duration-enter: var(--motion-enter);
+  --transition-duration-exit: var(--motion-exit);
+  --transition-duration-quick: var(--motion-quick);
 
   --shadow-card: var(--shadow-card);
+}
+
+/* Intent 261214 (FR1.5, FR2.2): the named text scale. One class brings size, line height, weight
+   and family together. They are `type-*` and not `text-*` because the class merger (`cn`) reads an
+   unknown `text-title` as a colour and would drop it next to `text-muted-foreground`. Money always
+   uses the reading font, with digits of the same width (`type-amount-hero`, `tabular-nums`). */
+@utility type-display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  font-weight: 800;
+}
+@utility type-title {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 700;
+}
+@utility type-section {
+  font-family: var(--font-display);
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+  font-weight: 700;
+}
+@utility type-amount-hero {
+  font-family: var(--font-sans);
+  font-size: var(--text-amount-hero);
+  line-height: var(--text-amount-hero--line-height);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 400;
+}
+@utility type-label {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 700;
+}
+@utility type-caption {
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 400;
 }
 
 /* Intent 261209 (FR2.1, FR2.2): a sheet or dialog with fields never grows past the visible area
@@ -97,7 +155,7 @@ body:has([data-testid="bottom-nav"]) {
     @apply bg-background text-foreground;
   }
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
 }

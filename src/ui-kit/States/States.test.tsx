@@ -51,22 +51,23 @@ describe("toast and button", () => {
     vi.useRealTimers();
   });
 
-  it("renders the primary and the gold variants with button type by default", () => {
+  it("renders the primary and the secondary variants with button type by default", () => {
     render(
       <>
         <Button>Registrar</Button>
-        <Button variant="gold">Premium</Button>
+        <Button variant="secondary">Fechar</Button>
       </>,
     );
     expect(screen.getByRole("button", { name: "Registrar" })).toHaveAttribute("type", "button");
     expect(screen.getByRole("button", { name: "Registrar" })).toHaveClass("bg-primary");
-    expect(screen.getByRole("button", { name: "Premium" }).className).toContain("bg-(--ink-900)");
+    expect(screen.getByRole("button", { name: "Fechar" })).toHaveAttribute("type", "button");
+    expect(screen.getByRole("button", { name: "Fechar" })).toHaveClass("bg-secondary");
   });
 
-  it("renders the coral call to action of 'Grafite e coral' (intent 261209, FR1.4)", () => {
-    render(<Button variant="cta">Lançar</Button>);
+  it("renders the apricot call to action (intent 261214, FR1.4)", () => {
+    render(<Button variant="accent">Lançar</Button>);
     const button = screen.getByRole("button", { name: "Lançar" });
-    expect(button).toHaveClass("bg-gold", "text-gold-foreground");
+    expect(button).toHaveClass("bg-accent", "text-accent-foreground");
     expect(button).not.toHaveClass("bg-primary");
   });
 });

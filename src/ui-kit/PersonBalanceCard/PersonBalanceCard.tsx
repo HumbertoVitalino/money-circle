@@ -1,6 +1,8 @@
 // PersonBalanceCard (intent 261206, U4; interaction-spec "PersonBalanceCard", R1, F4.3): the
-// person's balance of the month. States: default (saldo anterior, + entradas, − minha parte nas
-// saídas, − aplicações, = saldo final; the line of resgates only with a resgate, BR4.1), loading
+// person's balance of the month. Intent 261214 (FR6.1, decision 1): the highlight card of the
+// panel, with the "Saldo final" large on top and then what makes it up: saldo anterior, + entradas,
+// − minha parte nas saídas, − aplicações (the line of resgates only with a resgate, BR4.1). States:
+// default, loading
 // (a skeleton with the final height), empty ([Começar], BR2.4), without starting wealth
 // ([Informar], BR2.4, BR4.6), before-start ("Seu saldo começa em …", never R$ 0,00, BR1.3), partial
 // (the title "Saldo do mês (parcial)" and the reason lines, BR4.3), negative (the minus sign, the
@@ -65,31 +67,36 @@ export const WEALTH_TEXT = "Informe seu patrimônio para ver o saldo do mês";
 /** Intent 261206, U6 (BR2.3, F8). */
 export const TOTAL_WEALTH_TEXT = "Patrimônio total (saldo + caixinhas)";
 
-const CARD = "mt-6 rounded-lg bg-card-hero p-4 shadow-card";
+const CARD = "mt-4 rounded-card bg-card-hero p-4";
 
+const ROW = "flex items-baseline justify-between gap-4 py-1 text-sm";
+
+/** A part of the sum: what comes in is sage with "+", what goes out is ink with "−". */
 function Line({
   label,
   sign,
-  spokenSign,
   cents,
   testId,
 }: {
   label: string;
-  sign: "+" | "−" | "=" | "";
-  spokenSign: string;
+  sign: "+" | "−";
   cents: number;
   testId: string;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-1" data-testid={testId}>
-      <dt className="text-sm text-muted-foreground">
-        <span aria-hidden="true">{sign ? `${sign} ` : ""}</span>
-        {label}
-      </dt>
-      <dd className="text-sm font-semibold whitespace-nowrap tabular-nums">
-        <span aria-hidden="true">{formatBRL(cents)}</span>
+    <div className={ROW} data-testid={testId}>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          "font-semibold whitespace-nowrap tabular-nums",
+          sign === "+" ? "text-income" : "text-expense",
+        )}
+      >
+        <span aria-hidden="true">
+          {sign} {formatBRL(cents)}
+        </span>
         <span className="sr-only">
-          {spokenSign}
+          {sign === "+" ? "mais " : "menos "}
           {formatBRL(cents)}
         </span>
       </dd>
@@ -97,46 +104,35 @@ function Line({
   );
 }
 
-function SignedLine({
-  label,
-  cents,
-  testId,
-  strong = false,
-  className,
-}: {
-  label: string;
-  cents: number;
-  testId: string;
-  strong?: boolean;
-  className?: string;
-}) {
-  const negative = cents < 0;
+/** A balance, which may be negative (BR4.4). */
+function SignedLine({ label, cents, testId }: { label: string; cents: number; testId: string }) {
   return (
-    <div
-      className={cn("flex items-baseline justify-between gap-4 py-1", className)}
-      data-testid={testId}
-    >
-      <dt className={cn("text-sm", strong ? "font-semibold" : "text-muted-foreground")}>
-        <span aria-hidden="true">{strong ? "= " : ""}</span>
-        {label}
-      </dt>
+    <div className={ROW} data-testid={testId}>
+      <dt className="text-muted-foreground">{label}</dt>
       <dd
         className={cn(
-          "whitespace-nowrap tabular-nums",
-          strong ? "text-lg font-semibold" : "text-sm font-semibold",
-          negative && "text-gold-ink",
+          "font-semibold whitespace-nowrap tabular-nums",
+          cents < 0 && "text-destructive",
         )}
       >
-        <span aria-hidden="true">{signedAmount(cents)}</span>
-        <span className="sr-only">{spokenSignedAmount(cents)}</span>
+        <SignedAmount cents={cents} />
       </dd>
     </div>
   );
 }
 
+function SignedAmount({ cents }: { cents: number }) {
+  return (
+    <>
+      <span aria-hidden="true">{signedAmount(cents)}</span>
+      <span className="sr-only">{spokenSignedAmount(cents)}</span>
+    </>
+  );
+}
+
 function Title({ partial = false }: { partial?: boolean }) {
   return (
-    <h2 id="person-balance-title" className="text-base font-semibold" data-testid="balance-title">
+    <h2 id="person-balance-title" className="type-section" data-testid="balance-title">
       {partial ? "Saldo do mês (parcial)" : "Saldo do mês"}
     </h2>
   );
@@ -169,7 +165,7 @@ export function PersonBalanceCard({
           {Array.from({ length: 5 }, (_, index) => (
             <span
               key={index}
-              className="block h-4 w-full animate-pulse rounded bg-muted motion-reduce:animate-none"
+              className="block h-4 w-full animate-pulse rounded bg-card motion-reduce:animate-none"
             />
           ))}
         </div>
@@ -239,46 +235,34 @@ function BalanceLines({
           {reasons.more > 0 ? <li>e mais {reasons.more}</li> : null}
         </ul>
       ) : null}
+      {/* Every line is a direct child of the dl (a dt/dd group), so the list stays valid. */}
       <dl className="mt-3">
+        <div
+          className="mb-2 flex flex-col gap-1 border-b border-border pb-3"
+          data-testid="balance-closing"
+        >
+          <dt className="text-sm text-muted-foreground">Saldo final</dt>
+          <dd
+            className={cn(
+              "type-amount-hero break-words",
+              balance.closingCents < 0 && "text-destructive",
+            )}
+          >
+            <SignedAmount cents={balance.closingCents} />
+          </dd>
+        </div>
         <SignedLine label="Saldo anterior" cents={balance.openingCents} testId="balance-opening" />
-        <Line
-          label="Entradas"
-          sign="+"
-          spokenSign="mais "
-          cents={balance.incomeCents}
-          testId="balance-income"
-        />
+        <Line label="Entradas" sign="+" cents={balance.incomeCents} testId="balance-income" />
         <Line
           label="Minha parte nas saídas"
           sign="−"
-          spokenSign="menos "
           cents={balance.myExpensesCents}
           testId="balance-my-expenses"
         />
-        <Line
-          label="Aplicações"
-          sign="−"
-          spokenSign="menos "
-          cents={balance.investedCents}
-          testId="balance-invested"
-        />
+        <Line label="Aplicações" sign="−" cents={balance.investedCents} testId="balance-invested" />
         {balance.redeemedCents > 0 ? (
-          <Line
-            label="Resgates"
-            sign="+"
-            spokenSign="mais "
-            cents={balance.redeemedCents}
-            testId="balance-redeemed"
-          />
+          <Line label="Resgates" sign="+" cents={balance.redeemedCents} testId="balance-redeemed" />
         ) : null}
-        {/* A direct child of the dl (a dt/dd group), so the list stays valid. */}
-        <SignedLine
-          label="Saldo final"
-          cents={balance.closingCents}
-          testId="balance-closing"
-          strong
-          className="mt-1 border-t border-border pt-2"
-        />
         {totalWealthCents !== undefined ? (
           <SignedLine
             label={TOTAL_WEALTH_TEXT}

@@ -104,7 +104,10 @@ describe("PanelQuickAdd", () => {
 
   it("does not load the form before the (+) is tapped (NFR2)", () => {
     const { contextAction } = setup();
-    expect(screen.getByRole("button", { name: "Registrar lançamento" })).toBeInTheDocument();
+    const fab = screen.getByRole("button", { name: "Registrar lançamento" });
+    // Intent 261214 (FR6.3): the one call to action of the panel, in the apricot.
+    expect(fab).toHaveClass("bg-accent", "text-accent-foreground", "size-14");
+    expect(fab.querySelector("svg")).toHaveAttribute("data-icon", "plus");
     expect(screen.queryByTestId("quick-add")).not.toBeInTheDocument();
     expect(contextAction).not.toHaveBeenCalled();
   });

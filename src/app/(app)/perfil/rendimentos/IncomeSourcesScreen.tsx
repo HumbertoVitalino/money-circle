@@ -45,6 +45,7 @@ import {
   type OneOffFormResult,
   OneOffIncomeForm,
 } from "@/ui-kit/OneOffIncomeForm/OneOffIncomeForm";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
 import { APP_MESSAGES, INCOME_SOURCE_TOASTS, MONTH_INCOME_TOASTS } from "../../messages";
@@ -177,9 +178,10 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
           <ChevronLeft aria-hidden="true" className="size-4" />
           Perfil
         </Link>
-        <h1 className="pt-4 font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Rendimentos
-        </h1>
+        <div className="flex items-center justify-between gap-4 pt-2">
+          <h1 className="type-title">Rendimentos</h1>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main ref={mainRef} className="pt-8">

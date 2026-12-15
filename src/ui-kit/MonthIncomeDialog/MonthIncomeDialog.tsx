@@ -142,7 +142,7 @@ export function MonthIncomeDialog(props: MonthIncomeDialogProps) {
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
         <Dialog.Content
           data-testid="month-income-dialog"
           aria-describedby={undefined}
@@ -296,7 +296,7 @@ function MonthIncomeBody({
                       <span className="text-[15px] font-medium">{row.name}</span>
                       {adjusted ? (
                         <span
-                          className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground"
+                          className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground"
                           data-testid={`month-income-adjusted-${row.name}`}
                         >
                           ajustado

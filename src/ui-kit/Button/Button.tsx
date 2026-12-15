@@ -1,32 +1,30 @@
-// Button of the Orçabeto design system: the shadcn variants with the brand colours and one
-// rule, a single `primary` action per screen. `gold` is reserved for premium (one per screen):
-// since intent 261209 (FR1.4) a graphite button with coral border and text. `cta` is the coral
-// call to action of "Grafite e coral" (the floating "+" and "Registrar" of the quick record).
+// Button of the Orçabeto design system: the shadcn variants with the brand colours, always a pill
+// (intent 261214, FR1.4), and one rule, a single `accent` action per screen. `accent` is the
+// apricot call to action (the floating "+" and "Registrar" of the quick record), with ink text in
+// both themes. The neutral hovers use the sand or grey of `muted`, never the apricot.
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         primary: "bg-primary text-primary-foreground hover:bg-primary/90",
-        cta: "bg-gold text-gold-foreground hover:bg-gold/90",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
-        outline: "border border-input bg-transparent text-foreground hover:bg-accent",
-        ghost: "bg-transparent text-foreground hover:bg-accent",
+        accent: "bg-accent text-accent-foreground hover:bg-accent/90",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        outline: "border border-input bg-transparent text-foreground hover:bg-muted",
+        ghost: "bg-transparent text-foreground hover:bg-muted",
         destructive:
           "border border-destructive bg-transparent text-destructive hover:bg-destructive/10",
-        // Tailwind v4 syntax for CSS variables: bg-(--name).
-        gold: "border border-(--gold-500) bg-(--ink-900) text-(--gold-300)",
         link: "h-auto px-0 text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "h-10 px-4",
         sm: "h-9 px-3",
         icon: "size-10",
-        fab: "size-14 rounded-full shadow-card [&_svg]:size-6",
+        fab: "size-14 shadow-card [&_svg]:size-6",
       },
       block: { true: "w-full", false: "" },
     },

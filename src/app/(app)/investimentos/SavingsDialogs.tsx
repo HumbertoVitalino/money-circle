@@ -43,7 +43,7 @@ function Sheet(props: {
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
         <Dialog.Content
           data-testid={props.testId}
           aria-describedby={undefined}
@@ -273,7 +273,7 @@ export function MovementDialog(props: MovementDialogProps) {
         </label>
         <p
           role="status"
-          className="text-sm font-medium text-gold-ink"
+          className="text-sm font-medium text-destructive"
           data-testid="savings-negative-notice"
         >
           {negative !== null ? negativeBalanceNotice(monthWord(month), formatBRL(negative)) : ""}

@@ -1,7 +1,7 @@
 // Intent 261211 (FR1.3, FR2, FR3, NFR6): the public landing page at "/" for visitors without a
 // session, aimed at couples who share the house bills. Server component, outside the AppShell.
 // Step 18 of the plan: an editorial page instead of a SaaS template. A point of view said plainly
-// in large Fraunces type, the math shown by a real simulator in the opening, the product large with
+// in large hand-lettered type, the math shown by a real simulator in the opening, the product large with
 // one idea per section, one full-bleed section in the opposite tone for privacy, and a lot of
 // space. Only the brand tokens: the dark section is the foreground and background swapped, so it
 // is dark in the light theme and light in the dark one. Every text is in landing-content.ts; every
@@ -12,6 +12,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { BrandLockup } from "@/ui-kit/AppShell/AppShell";
 import { buttonVariants } from "@/ui-kit/Button/Button";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import {
   LANDING_CLOSING,
   LANDING_CTA,
@@ -54,14 +55,14 @@ function Phone({ screen, size }: { screen: LandingScreenId; size: "large" | "sma
   return (
     <div
       className={cn(
-        "relative shrink-0 rounded-[2.6rem] bg-(--graphite-950) p-[9px] shadow-[0_40px_80px_-48px_rgba(20,20,22,0.6)] ring-1 ring-black/5 dark:ring-white/15",
+        "relative shrink-0 rounded-[2.6rem] bg-(--night-950) p-[9px] ring-1 ring-border",
         size === "large" ? "w-[min(78vw,300px)] md:w-[320px] lg:w-[340px]" : "w-[min(64vw,230px)]",
       )}
     >
       {/* The front camera, as on the phone the screenshots come from. */}
       <span
         aria-hidden="true"
-        className="absolute top-[17px] left-1/2 z-10 size-[9px] -translate-x-1/2 rounded-full bg-(--graphite-950)"
+        className="absolute top-[17px] left-1/2 z-10 size-[9px] -translate-x-1/2 rounded-full bg-(--night-950)"
       />
       <Image
         src={LANDING_SCREEN_IMAGES[screen]}
@@ -90,25 +91,30 @@ function Header() {
         >
           <BrandLockup />
         </Link>
-        <nav aria-label="Conta" className="flex items-center gap-1 sm:gap-2">
-          <Link
-            href="/entrar"
-            data-testid="landing-header-signin"
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-10 rounded-full")}
-          >
-            {LANDING_CTA.signin}
-          </Link>
-          <Link
-            href="/criar-conta"
-            data-testid="landing-header-signup"
-            className={cn(
-              buttonVariants({ variant: "primary", size: "sm" }),
-              "h-10 gap-1 rounded-full px-4",
-            )}
-          >
-            Criar conta<span className="hidden sm:inline">grátis</span>
-          </Link>
-        </nav>
+        <div className="flex items-center gap-1 sm:gap-2">
+          {/* Intent 261214 (FR4.1): on the phone the header is the signature and the theme button;
+              the same two links are right below, in the opening of the page. */}
+          <nav aria-label="Conta" className="hidden items-center gap-2 sm:flex">
+            <Link
+              href="/entrar"
+              data-testid="landing-header-signin"
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-10 rounded-full")}
+            >
+              {LANDING_CTA.signin}
+            </Link>
+            <Link
+              href="/criar-conta"
+              data-testid="landing-header-signup"
+              className={cn(
+                buttonVariants({ variant: "primary", size: "sm" }),
+                "h-10 gap-1 rounded-full px-4",
+              )}
+            >
+              Criar conta<span className="hidden sm:inline">grátis</span>
+            </Link>
+          </nav>
+          <ThemeToggle />
+        </div>
       </div>
     </LandingHeader>
   );
@@ -129,7 +135,7 @@ function Hero() {
           >
             <span className="whitespace-nowrap">{LANDING_HERO.titleFirstWord}</span>
             {LANDING_HERO.titleBefore}
-            <span className="text-gold">{LANDING_HERO.titleHighlight}</span>
+            <span className="text-accent-ink">{LANDING_HERO.titleHighlight}</span>
             {LANDING_HERO.titleAfter}
           </h1>
           <p className={cn(LEAD, "max-w-[38ch]")} data-testid="landing-hero-support">

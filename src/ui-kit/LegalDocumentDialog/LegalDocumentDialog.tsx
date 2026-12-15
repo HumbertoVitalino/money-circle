@@ -41,7 +41,7 @@ export function LegalDocumentDialog({ title, blocks, href, testId }: LegalDocume
       </a>
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
           <Dialog.Content
             data-testid={`${testId}-dialog`}
             aria-describedby={undefined}

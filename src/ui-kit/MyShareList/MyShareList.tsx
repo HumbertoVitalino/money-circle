@@ -5,10 +5,10 @@
 // name, and the line "Soma", which repeats her part of the month's expenses of the balance. The 5
 // first, then [Ver todos]. Each active organizer opens on the same month (R8); an organizer she
 // left is a line of its own, never named and never opened (BR3.3). "parcial" is written in text.
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { Button } from "@/ui-kit/Button/Button";
+import { Icon } from "@/ui-kit/Icon/Icon";
 
 export interface MyShareRow {
   organizerId: string;
@@ -99,10 +99,10 @@ export function MyShareList({ rows, totalCents, onOpen }: MyShareListProps) {
                   disabled={busy !== null}
                   data-testid={`my-share-open-${row.name}`}
                   onClick={() => void open(row.organizerId)}
-                  className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-3 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                  className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-3 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
                 >
                   {text} <span className="sr-only">Abrir organizador</span>
-                  <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                  <Icon name="forward" className="size-4 text-muted-foreground" />
                 </button>
               )}
             </li>

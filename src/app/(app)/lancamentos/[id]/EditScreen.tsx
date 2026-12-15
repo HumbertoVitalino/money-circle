@@ -45,6 +45,7 @@ import { paidWithMark } from "@/ui-kit/TransactionRow/TransactionRow";
 import { kindLabel } from "@/benefits/domain/benefit";
 import type { AmountMode } from "@/ui-kit/QuickAdd/form-context";
 import { AmountModeChoice, DescriptionField } from "@/ui-kit/QuickAdd/sections";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
 import { LEDGER_TOASTS, REFUSE_CONFIRMATION, SAVE_FAILED, memberGoneMessage } from "../../messages";
@@ -497,7 +498,10 @@ export function EditScreen(props: EditScreenProps) {
           <ChevronLeft aria-hidden="true" className="size-4" />
           Voltar
         </button>
-        <h1 className="text-lg font-semibold">Editar</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="type-section">Editar</h1>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="flex flex-col gap-6 pt-6" data-testid="edit-screen">
@@ -969,7 +973,7 @@ function ScopeDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onCancel())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
         <Dialog.Content
           data-testid="scope-dialog"
           aria-describedby={undefined}

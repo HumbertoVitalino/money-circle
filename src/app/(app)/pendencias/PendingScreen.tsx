@@ -13,6 +13,7 @@ import {
   PendingList,
   type PendingOutcome,
 } from "@/ui-kit/PendingList/PendingList";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, CARD_TOASTS, LEDGER_TOASTS } from "../messages";
 import { PanelLink } from "../PanelLink";
@@ -103,14 +104,11 @@ export function PendingScreen({
   return (
     <>
       <PanelLink />
-      <header className="pt-2">
-        <h1
-          ref={titleRef}
-          tabIndex={-1}
-          className="font-display text-[32px] leading-[40px] font-semibold tracking-tight outline-none"
-        >
+      <header className="flex items-center justify-between gap-4 pt-2">
+        <h1 ref={titleRef} tabIndex={-1} className="type-title outline-none">
           Pendências
         </h1>
+        <ThemeToggle />
       </header>
       <main className="pt-4">
         <PendingList

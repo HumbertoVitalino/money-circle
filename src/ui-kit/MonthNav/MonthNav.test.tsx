@@ -18,6 +18,22 @@ describe("MonthNav", () => {
     expect(onChange).toHaveBeenLastCalledWith("2026-02");
   });
 
+  it("puts the month, hand-lettered, between the arrows (intent 261214, FR6.1)", () => {
+    render(<MonthNav month="2026-10" currentMonth="2026-11" onChange={vi.fn()} />);
+    const nav = screen.getByTestId("month-nav");
+    expect([...nav.children].map((child) => child.getAttribute("data-testid"))).toEqual([
+      "month-previous",
+      "month-title",
+      "month-next",
+    ]);
+    expect(screen.getByTestId("month-title")).toHaveClass("type-section");
+    for (const arrow of screen.getAllByRole("button")) {
+      // NFR7: touch targets of at least 44 × 44 px.
+      expect(arrow).toHaveClass("size-11");
+      expect(arrow.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
   it("keeps '>' focusable but disabled in the current month, saying it is unavailable", async () => {
     const onChange = vi.fn();
     render(<MonthNav month="2026-11" currentMonth="2026-11" onChange={onChange} />);

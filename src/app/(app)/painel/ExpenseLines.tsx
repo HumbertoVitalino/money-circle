@@ -65,11 +65,16 @@ export function ExpenseLines({
   lines,
   today,
   testId = "month-lines",
+  inBlock = false,
 }: {
   lines: readonly ExpenseLineView[];
   today: string;
   testId?: string;
+  /** Intent 261214 (FR6.2): inside a block of the panel, which is already the card of the lines. */
+  inBlock?: boolean;
 }) {
+  const groupCard = inBlock ? "mt-1" : "mt-1 rounded-lg bg-card px-4";
+  const groupClass = inBlock ? "not-first:pt-4" : "pt-4";
   const dated = lines.filter(
     (l): l is ExpenseLineView & { occurredOn: string } => l.occurredOn !== null,
   );
@@ -77,14 +82,18 @@ export function ExpenseLines({
   return (
     <div data-testid={testId}>
       {groupByDay(dated, today).map((group) => (
-        <section key={group.date} aria-labelledby={`${testId}-${group.date}`} className="pt-4">
+        <section
+          key={group.date}
+          aria-labelledby={`${testId}-${group.date}`}
+          className={groupClass}
+        >
           <h3
             id={`${testId}-${group.date}`}
             className="text-[13px] leading-[18px] font-medium text-muted-foreground"
           >
             {group.label}
           </h3>
-          <div className="mt-1 rounded-lg bg-card px-4">
+          <div className={groupCard}>
             {group.items.map((line) => (
               <Row key={line.transactionId} line={line} dateLabel={group.label} />
             ))}
@@ -92,14 +101,14 @@ export function ExpenseLines({
         </section>
       ))}
       {undated.length > 0 ? (
-        <section aria-labelledby={`${testId}-others`} className="pt-4">
+        <section aria-labelledby={`${testId}-others`} className={groupClass}>
           <h3
             id={`${testId}-others`}
             className="text-[13px] leading-[18px] font-medium text-muted-foreground"
           >
             Outros
           </h3>
-          <div className="mt-1 rounded-lg bg-card px-4">
+          <div className={groupCard}>
             {undated.map((line) => (
               <Row
                 key={`${line.organizerId}:${line.mark}`}

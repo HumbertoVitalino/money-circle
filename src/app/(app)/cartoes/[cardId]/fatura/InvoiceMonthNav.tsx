@@ -21,7 +21,7 @@ export function InvoiceMonthNav({ cardId, month, currentMonth, lastMonth }: Invo
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <div data-testid="invoice-month" data-month={month} aria-busy={pending} className="pt-6">
+    <div data-testid="invoice-month" data-month={month} aria-busy={pending} className="pt-2">
       <p className="text-sm font-medium text-muted-foreground">Fatura de</p>
       <MonthNav
         month={month}

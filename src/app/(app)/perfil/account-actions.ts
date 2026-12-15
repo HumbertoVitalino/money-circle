@@ -27,6 +27,17 @@ export async function setThemeAction(input: { theme: string }) {
   return result;
 }
 
+/**
+ * Intent 261214 (FR4.2, NFR9): the theme button as a form, for a page without JavaScript. The same
+ * check of origin and value as `setThemeAction`, and no session, because the choice only lives in
+ * the cookie of this browser. A refused choice changes nothing: the page answers in the same theme.
+ */
+export async function setThemeFormAction(form: FormData): Promise<void> {
+  const [meta, jar] = await Promise.all([requestMeta(), nextCookieJar()]);
+  const result = await handleSetTheme({ theme: form.get("theme") }, { meta, jar });
+  if (result.ok) revalidatePath("/", "layout");
+}
+
 /** F8 "Excluir conta": on success the client goes to "Entrar" with "Sua conta foi excluída.". */
 export async function deleteAccountAction(input: {
   confirmation: string;

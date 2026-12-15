@@ -7,6 +7,7 @@
 // or a timeout is an answer, never an exception: the invitation stays and the screen offers
 // "Reenviar" (BR10.7). Only the kind of SMTP error is reported, never an address (NFR13.10).
 import { createTransport } from "nodemailer";
+import { BRAND_COLORS } from "@/ui-kit/brand/brand-colors";
 
 export const SEND_TIMEOUT_MS = 5_000;
 
@@ -73,7 +74,8 @@ function escapeHtml(value: string): string {
 
 /**
  * The invitation email (NFR7.7): only the inviter's name, the organizer's name and the link.
- * Nothing about amounts, members or anyone's email.
+ * Nothing about amounts, members or anyone's email. An email reads no CSS variable, so its colours
+ * come from brand-colors.ts (intent 261214, FR1.3).
  */
 export function buildInvitationMessage(email: InvitationEmail, from: string): MailMessage {
   const inviter = email.inviterName.trim() || "Alguém";
@@ -87,11 +89,11 @@ export function buildInvitationMessage(email: InvitationEmail, from: string): Ma
   ].join("\n");
   const html = `<!doctype html>
 <html lang="pt-BR">
-  <body style="margin:0;padding:24px;background:#f5f4f2;color:#1c1c1e;font-family:Inter,Segoe UI,Arial,sans-serif">
+  <body style="margin:0;padding:24px;background:${BRAND_COLORS["cream-50"]};color:${BRAND_COLORS["ink-900"]};font-family:Segoe UI,Arial,sans-serif">
     <h1 style="font-family:Georgia,serif;font-size:24px;font-weight:600;margin:0 0 16px">${escapeHtml(inviter)} convidou você para ${escapeHtml(email.organizerName)}</h1>
     <p style="font-size:15px;line-height:22px;margin:0 0 24px">Organizem o dinheiro juntos no Orçabeto.</p>
-    <p style="margin:0 0 24px"><a href="${escapeHtml(email.link)}" style="display:inline-block;background:#c2492a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Aceitar convite</a></p>
-    <p style="font-size:12px;line-height:16px;color:#5f5e5b;margin:0">O convite vale por 7 dias. Se você não esperava este email, ignore-o.</p>
+    <p style="margin:0 0 24px"><a href="${escapeHtml(email.link)}" style="display:inline-block;background:${BRAND_COLORS["apricot-500"]};color:${BRAND_COLORS["ink-900"]};text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Aceitar convite</a></p>
+    <p style="font-size:12px;line-height:16px;color:${BRAND_COLORS["ink-600"]};margin:0">O convite vale por 7 dias. Se você não esperava este email, ignore-o.</p>
   </body>
 </html>`;
   return { from: { name: "Orçabeto", address: from }, to: email.to, subject, text, html };

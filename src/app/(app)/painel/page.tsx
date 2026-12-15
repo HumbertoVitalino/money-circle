@@ -3,15 +3,19 @@
 // blocks (NFR1.40), which all read it through the same request memory (NFR1.36) and stream in
 // one by one, each in its own Suspense and BlockErrorBoundary (F4.2, NFR3.32). The route has no
 // loading.tsx on purpose: a route-level fallback would be the whole first part of the response and
-// the header, the month selector and the titles (the LCP element) would only come after the
-// awaits below; without it they go out in the first part, with the skeleton of each block
-// (performance-design.md, NFR1.40; R1 "Carregando": the month selector already answers).
+// the header, the month selector and the titles would only come after the awaits below; without it
+// they go out in the first part, with the skeleton of each block (performance-design.md, NFR1.40;
+// R1 "Carregando": the month selector already answers). Intent 261214 (FR6.1): the balance card
+// is the exception. Its "Saldo final" in the large reading type is the largest text of the panel,
+// the LCP element; streamed after the header, it was painted only after the page's scripts had run,
+// and Lighthouse's simulated LCP then counted all of them (about 3.4 s against 0.9 s). It goes out
+// in the first part with the header: the first byte waits for the month computation, which the
+// page starts before the blocks anyway.
 // The blocks show with their slices (BR5.8): cartões with U5, investimentos with U6 (F8); VR/VA
 // comes with its slice. Without "?mes=",
 // a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
 // Work 261209-usability-quick-wins (FR3, NFR2): the (+) of the quick record, outside the blocks
 // and their Suspense; the form's code loads only when it is tapped.
-import { User } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,8 +32,9 @@ import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { BrandLockup } from "@/ui-kit/AppShell/AppShell";
 import { BlockErrorBoundary } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
-import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { LoadingRows } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { recordTransactionAction } from "../actions";
 import { createCardAction } from "../cartoes/actions";
 import {
@@ -41,6 +46,7 @@ import {
   BalanceBlock,
   BenefitsBlock,
   BLOCK_MESSAGES,
+  BlockLoading,
   BlockSection,
   CardsBlock,
   CategoriesBlock,
@@ -52,6 +58,7 @@ import {
 import { PanelMonthNav } from "./PanelClient";
 import { panelMonthOf } from "./panel-month";
 import { PanelQuickAdd } from "./PanelQuickAdd";
+import { personInitial } from "./person-initial";
 
 export const metadata: Metadata = { title: "Painel · Orçabeto" };
 export const dynamic = "force-dynamic";
@@ -80,31 +87,35 @@ export default async function PanelPage({
 
   const block = { session: identity, month, currentMonth: current, options: { correlationId } };
   const today = civilDateInSaoPaulo(now);
+  const initial = personInitial(identity);
 
   return (
     <>
       <header className="flex items-center justify-between gap-4 pt-6">
         <h1 className="sr-only">Painel</h1>
-        <BrandLockup />
-        <Link
-          href="/perfil"
-          aria-label="Perfil"
-          data-testid="profile-link"
-          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <User aria-hidden="true" className="size-5" />
-        </Link>
+        <BrandLockup size="small" />
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          <Link
+            href="/perfil"
+            aria-label="Perfil"
+            data-testid="profile-link"
+            className="flex size-11 items-center justify-center rounded-full bg-secondary text-[15px] font-bold text-secondary-foreground hover:bg-secondary/80"
+          >
+            {initial ? <span aria-hidden="true">{initial}</span> : <Icon name="profile" />}
+          </Link>
+        </div>
       </header>
-      <div className="pt-4">
-        <PanelMonthNav month={month} currentMonth={current} />
-      </div>
+      <PanelMonthNav month={month} currentMonth={current} />
 
       {/* Another month starts the blocks over, error boundaries included (BR5.6). */}
       <main key={month}>
+        {/* Intent 261214 (FR6.1, NFR1.40): the "Saldo final" of the highlight card is the LCP
+            element, so the card goes out in the first part of the response, painted with the header
+            and before the page's scripts run; the other blocks still stream. Without a Suspense the
+            card never throws: BalanceBlock shows its own error card. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.balance} block="balance">
-          <Suspense fallback={<PersonBalanceCard data={{ state: "loading" }} />}>
-            <BalanceBlock {...block} />
-          </Suspense>
+          <BalanceBlock {...block} />
         </BlockErrorBoundary>
 
         <BlockErrorBoundary message={BLOCK_MESSAGES.pending} block="pending">
@@ -122,14 +133,14 @@ export default async function PanelPage({
 
         {/* Intent 261206, U6 (F8, NFR1.62): the boxes in their own Suspense and boundary. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.savings} block="savings">
-          <Suspense fallback={<LoadingRows rows={1} />}>
+          <Suspense fallback={<BlockLoading />}>
             <SavingsBlock session={block.session} options={block.options} />
           </Suspense>
         </BlockErrorBoundary>
 
         {/* Intent 261206, U7 (F9, NFR1.70): VR/VA in its own Suspense and boundary. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.benefits} block="benefits">
-          <Suspense fallback={<LoadingRows rows={1} />}>
+          <Suspense fallback={<BlockLoading />}>
             <BenefitsBlock session={block.session} options={block.options} />
           </Suspense>
         </BlockErrorBoundary>

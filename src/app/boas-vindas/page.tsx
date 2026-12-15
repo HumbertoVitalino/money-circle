@@ -4,6 +4,7 @@ import { deferWelcomeAction } from "@/app/(app)/balance-actions";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { WelcomeScreen } from "./WelcomeScreen";
 
 export const metadata: Metadata = { title: "Boas-vindas · Orçabeto" };
@@ -18,7 +19,7 @@ export default async function WelcomePage() {
   const identity = await getIdentity(await nextCookieJar());
   if (!identity) redirect("/entrar");
   return (
-    <AppShell>
+    <AppShell corner={<ThemeToggle />}>
       <header className="flex flex-col gap-2 pt-12 pb-8">
         <BrandLockup />
       </header>

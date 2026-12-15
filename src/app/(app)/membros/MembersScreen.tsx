@@ -13,6 +13,7 @@ import type { MembersView } from "@/organizers/application/members";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { deleteImpactText, invitationDates, membersSentence, ORGANIZER_TEXTS } from "../messages";
@@ -160,19 +161,18 @@ export function MembersScreen(props: MembersScreenProps) {
   return (
     <>
       <header className="flex items-center justify-between gap-4 pt-6">
-        {props.switcher ?? (
-          <h1 className="font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-            {view.organizerName}
-          </h1>
-        )}
-        <Link
-          href="/perfil"
-          aria-label="Perfil"
-          data-testid="profile-link"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <User aria-hidden="true" className="size-5" />
-        </Link>
+        {props.switcher ?? <h1 className="min-w-0 type-title break-words">{view.organizerName}</h1>}
+        <div className="flex shrink-0 items-center gap-1">
+          <ThemeToggle />
+          <Link
+            href="/perfil"
+            aria-label="Perfil"
+            data-testid="profile-link"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+          >
+            <User aria-hidden="true" className="size-5" />
+          </Link>
+        </div>
       </header>
       <OrganizerTabs
         current="members"
@@ -197,10 +197,10 @@ export function MembersScreen(props: MembersScreenProps) {
         {emailFailed ? (
           <div
             role="alert"
-            className="mt-4 flex flex-col gap-2 rounded-md bg-accent px-4 py-3"
+            className="mt-4 flex flex-col gap-2 rounded-md bg-muted px-4 py-3"
             data-testid="invite-email-failed"
           >
-            <p className="text-sm text-accent-foreground">{ORGANIZER_TEXTS.inviteEmailFailed}</p>
+            <p className="text-sm text-foreground">{ORGANIZER_TEXTS.inviteEmailFailed}</p>
             <Button
               variant="outline"
               size="sm"

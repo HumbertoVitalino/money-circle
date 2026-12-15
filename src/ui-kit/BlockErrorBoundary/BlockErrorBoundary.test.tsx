@@ -37,6 +37,8 @@ describe("BlockErrorBoundary", () => {
     );
     const notice = screen.getByTestId("block-error-expenses");
     expect(notice).toHaveAttribute("role", "alert");
+    // Intent 261214 (FR6.2): a card like the block it replaces.
+    expect(notice).toHaveClass("rounded-card", "bg-card");
     expect(notice).toHaveTextContent("Não foi possível carregar os gastos.");
     // Only the opaque code, never the error message (NFR13.2).
     expect(notice).toHaveTextContent("Código: d-42");

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CategoryItem } from "@/categories/application/manage-categories";
 import type { TransactionKind } from "@/categories/contracts/categories-port.v1";
 import { Button } from "@/ui-kit/Button/Button";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
 import type { ActionResult } from "../../app-handlers";
@@ -39,7 +40,7 @@ type Editing = { type: "create" } | { type: "rename"; category: CategoryItem };
 
 const ROW = "flex min-h-12 items-center gap-3 border-b border-border py-1 last:border-b-0";
 const MENU_ITEM =
-  "cursor-pointer rounded-sm px-3 py-2 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground";
+  "cursor-pointer rounded-sm px-3 py-2 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground";
 
 export function CategoriesScreen(props: CategoriesScreenProps) {
   const { organizerId, organizerName } = props;
@@ -117,7 +118,7 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
               aria-label={`Ações de ${category.name}`}
               aria-disabled={busyId === category.categoryId}
               data-testid={`category-actions-${id}`}
-              className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
             >
               <Ellipsis aria-hidden="true" className="size-5" />
             </DropdownMenu.Trigger>
@@ -163,7 +164,7 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
         <Collapsible.Trigger
           data-focus-key={`archived:${kind}`}
           data-testid={`categories-archived-${kind}`}
-          className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-accent"
+          className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
         >
           Arquivadas ({archived.length})
           <ChevronDown
@@ -208,9 +209,10 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
           <ChevronLeft aria-hidden="true" className="size-4" />
           {organizerName}
         </Link>
-        <h1 className="pt-4 font-display text-[40px] leading-[46px] font-semibold tracking-tight">
-          Categorias
-        </h1>
+        <div className="flex items-center justify-between gap-4 pt-2">
+          <h1 className="type-title">Categorias</h1>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main ref={mainRef} className="pt-8">

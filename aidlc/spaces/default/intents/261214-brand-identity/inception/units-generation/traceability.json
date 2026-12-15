@@ -1,0 +1,259 @@
+{
+  "stage": "units-generation",
+  "upstream_ids": [
+    "FR1.1",
+    "FR1.2",
+    "FR1.3",
+    "FR1.4",
+    "FR1.5",
+    "FR2.1",
+    "FR2.2",
+    "FR2.3",
+    "FR3.1",
+    "FR3.2",
+    "FR3.3",
+    "FR3.4",
+    "FR4.1",
+    "FR4.2",
+    "FR4.3",
+    "FR4.4",
+    "FR4.5",
+    "FR4.6",
+    "FR5.1",
+    "FR5.2",
+    "FR5.3",
+    "FR5.4",
+    "FR5.5",
+    "FR5.6",
+    "FR6.1",
+    "FR6.2",
+    "FR6.3",
+    "FR6.4",
+    "FR6.5",
+    "FR7.1",
+    "FR7.2",
+    "FR8.1",
+    "FR8.2",
+    "FR9.1",
+    "FR9.2",
+    "FR10.1",
+    "FR10.2",
+    "FR11.1",
+    "FR12.1",
+    "FR12.2",
+    "FR13.1",
+    "FR13.2"
+  ],
+  "coverage": [
+    {
+      "id": "FR1.1",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR1.2",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR1.3",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR1.4",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR1.5",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR2.1",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR2.2",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR2.3",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR3.1",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR3.2",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR3.3",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR3.4",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR4.1",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR4.2",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR4.3",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR4.4",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR4.5",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR4.6",
+      "status": "OK",
+      "target": "U1"
+    },
+    {
+      "id": "FR5.1",
+      "status": "OK",
+      "target": "U2"
+    },
+    {
+      "id": "FR5.2",
+      "status": "OK",
+      "target": "U2"
+    },
+    {
+      "id": "FR5.3",
+      "status": "OK",
+      "target": "U2"
+    },
+    {
+      "id": "FR5.4",
+      "status": "OK",
+      "target": "U2"
+    },
+    {
+      "id": "FR5.5",
+      "status": "OK",
+      "target": "U2"
+    },
+    {
+      "id": "FR5.6",
+      "status": "OK",
+      "target": "U2"
+    },
+    {
+      "id": "FR6.1",
+      "status": "OK",
+      "target": "U4"
+    },
+    {
+      "id": "FR6.2",
+      "status": "OK",
+      "target": "U4"
+    },
+    {
+      "id": "FR6.3",
+      "status": "OK",
+      "target": "U4"
+    },
+    {
+      "id": "FR6.4",
+      "status": "OK",
+      "target": "U4"
+    },
+    {
+      "id": "FR6.5",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR7.1",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR7.2",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR8.1",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR8.2",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR9.1",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR9.2",
+      "status": "OK",
+      "target": "U3"
+    },
+    {
+      "id": "FR10.1",
+      "status": "OK",
+      "target": "U5"
+    },
+    {
+      "id": "FR10.2",
+      "status": "OK",
+      "target": "U5"
+    },
+    {
+      "id": "FR11.1",
+      "status": "OK",
+      "target": "U5"
+    },
+    {
+      "id": "FR12.1",
+      "status": "OK",
+      "target": "U5"
+    },
+    {
+      "id": "FR12.2",
+      "status": "OK",
+      "target": "U5"
+    },
+    {
+      "id": "FR13.1",
+      "status": "OK",
+      "target": "U5"
+    },
+    {
+      "id": "FR13.2",
+      "status": "OK",
+      "target": "U4"
+    }
+  ]
+}

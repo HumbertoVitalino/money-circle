@@ -50,6 +50,13 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Metadata image routes draw with next/og, which only understands plain <img>. The Next rule
+  // already skips some of these paths on Linux but not on Windows, so a per-line disable is
+  // "unused" in CI and needed locally; turning the rule off here works on both.
+  {
+    files: ["src/app/apple-icon.tsx", "src/app/icon1.tsx", "src/app/opengraph-image.tsx"],
+    rules: { "@next/next/no-img-element": "off" },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

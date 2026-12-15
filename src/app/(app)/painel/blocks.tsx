@@ -4,8 +4,10 @@
 // (F4.2, NFR3.32). They all read the same month computation of the request (NFR1.36), which the
 // page started before them (NFR1.40). A read that answers a failure renders the block's notice; a
 // defect (a sum that does not close or overflows) throws and reaches the boundary, already logged
-// with the request's code (NFR7.19).
+// with the request's code (NFR7.19). Intent 261214: the balance block is the one the page renders
+// outside a Suspense (the LCP element goes out in the first part); it turns a defect into its notice.
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   type BalanceOptions,
@@ -28,7 +30,7 @@ import { CardList } from "@/ui-kit/CardList/CardList";
 import type { CategoryBar } from "@/ui-kit/CategoryBars/CategoryBars";
 import { monthWord, signedAmount } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
-import { EmptyState } from "@/ui-kit/States/States";
+import { EmptyState, LoadingRows } from "@/ui-kit/States/States";
 import {
   addOneOffAction,
   removeOneOffAction,
@@ -66,14 +68,28 @@ function failureDetail(result: { correlationId?: string }): string | undefined {
   return result.correlationId ? `Código: ${result.correlationId}` : undefined;
 }
 
-/** F4.3, BR5.7: the balance, with [Entradas do mês] on the panel's month. */
+/**
+ * A defect of the balance read (already logged with the request's code by the use case, NFR7.19)
+ * as the failure of the block. Next's own signals (a redirect, the end of a prerender) go on.
+ */
+function balanceDefect(error: unknown): null {
+  unstable_rethrow(error);
+  return null;
+}
+
+/**
+ * F4.3, BR5.7: the balance, with [Entradas do mês] on the panel's month. Intent 261214 (FR6.1,
+ * NFR1.40): the page renders it outside a Suspense, in the first part of the response, so a defect
+ * never throws out of it (it would take the whole panel to error.tsx): it shows the block's notice,
+ * as the other blocks do through their boundary (F4.2, NFR3.32).
+ */
 export async function BalanceBlock({ session, month, options }: BlockProps) {
   const [block, entries] = await Promise.all([
-    loadBalanceBlock(session, month, options),
+    loadBalanceBlock(session, month, options).catch(balanceDefect),
     // R4 of the month, for [Entradas do mês]; without it the button goes to Perfil > Rendimentos.
     loadMonthEntries(session, month).catch(() => null),
   ]);
-  if (!block.ok) {
+  if (!block?.ok) {
     return <PersonBalanceCard data={{ state: "error", detail: failureDetail(options) }} />;
   }
   const data = block.value;
@@ -160,7 +176,10 @@ export async function CardsBlock({ session }: Pick<BlockProps, "session">) {
   if (active.length === 0) return null;
   return (
     <BlockSection id="panel-cards" title="Cartões">
-      <CardList cards={active} testId="panel-card-list" />
+      {/* The list brings its own card and side space: out to the edges of the block. */}
+      <div className="-mx-4 -my-2">
+        <CardList cards={active} testId="panel-card-list" />
+      </div>
     </BlockSection>
   );
 }
@@ -177,10 +196,7 @@ export async function SavingsBlock({ session, options }: Pick<BlockProps, "sessi
   const active = list.value.boxes.filter((box) => !box.archived);
   return (
     <BlockSection id="panel-savings" title="Investimentos">
-      <div
-        className="flex flex-col items-start gap-2 rounded-lg bg-card p-4"
-        data-testid="panel-savings"
-      >
+      <div className="flex flex-col items-start gap-3" data-testid="panel-savings">
         {active.length === 0 ? (
           <p className="text-[15px] text-muted-foreground" data-testid="panel-savings-empty">
             {SAVINGS_TEXTS.empty}
@@ -220,10 +236,7 @@ export async function BenefitsBlock({ session, options }: Pick<BlockProps, "sess
   const active = list.value.filter((benefit) => !benefit.archived);
   return (
     <BlockSection id="panel-benefits" title={BENEFITS_TEXTS.title}>
-      <div
-        className="flex flex-col items-start gap-2 rounded-lg bg-card p-4"
-        data-testid="panel-benefits"
-      >
+      <div className="flex flex-col items-start gap-3" data-testid="panel-benefits">
         {active.length === 0 ? (
           <p className="text-[15px] text-muted-foreground" data-testid="panel-benefits-empty">
             {BENEFITS_TEXTS.empty}
@@ -238,7 +251,7 @@ export async function BenefitsBlock({ session, options }: Pick<BlockProps, "sess
               >
                 <span className="min-w-0 break-words">{benefit.name}</span>
                 <span
-                  className={`tabular-nums ${benefit.balanceCents < 0 ? "font-semibold text-gold-ink" : "font-semibold"}`}
+                  className={`tabular-nums ${benefit.balanceCents < 0 ? "font-semibold text-destructive" : "font-semibold"}`}
                   data-testid={`panel-benefit-balance-${benefit.kind}`}
                 >
                   {signedAmount(benefit.balanceCents)}
@@ -277,9 +290,9 @@ export async function PendingBlock({ session, options }: BlockProps) {
     <section
       aria-labelledby="panel-pending"
       data-testid="panel-pending"
-      className="mt-6 rounded-lg bg-accent p-4 text-accent-foreground"
+      className="mt-4 rounded-card bg-secondary p-4 text-secondary-foreground"
     >
-      <h2 id="panel-pending" className="text-base font-semibold">
+      <h2 id="panel-pending" className="type-section">
         Pendências
       </h2>
       <ul className="flex flex-col gap-1 pt-2 text-sm">
@@ -298,6 +311,9 @@ export async function PendingBlock({ session, options }: BlockProps) {
   );
 }
 
+/** Intent 261214 (FR6.2): each block is a card, with its title in the hand-lettered font. */
+const BLOCK_CARD = "mt-4 rounded-card bg-card p-4";
+
 export function BlockSection({
   id,
   title,
@@ -308,12 +324,21 @@ export function BlockSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="pt-8" data-testid={id}>
-      <h2 id={id} className="pb-3 text-base font-semibold">
+    <section aria-labelledby={id} className={BLOCK_CARD} data-testid={id}>
+      <h2 id={id} className="pb-3 type-section">
         {title}
       </h2>
       {children}
     </section>
+  );
+}
+
+/** A block that shows only once it is read, while it loads: the same card, without a title. */
+export function BlockLoading() {
+  return (
+    <div className={BLOCK_CARD}>
+      <LoadingRows rows={1} />
+    </div>
   );
 }
 
@@ -428,7 +453,12 @@ export async function ExpensesBlock({
   }
   return (
     <>
-      <ExpenseLines lines={lines.value.slice(0, PANEL_LINES)} today={today} testId="panel-lines" />
+      <ExpenseLines
+        lines={lines.value.slice(0, PANEL_LINES)}
+        today={today}
+        testId="panel-lines"
+        inBlock
+      />
       <Link
         href={panelHref(month, currentMonth, "/painel/gastos")}
         data-testid="panel-lines-all"

@@ -45,6 +45,13 @@ test("o visitante recebe a página em /, sem redirecionamento, e os botões leva
   await page.getByTestId("landing-signup").click();
   await expect(page).toHaveURL(/\/criar-conta$/);
   await page.goto("/");
+  await page.getByTestId("landing-signin").click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await page.goto("/");
+  // Intent 261214 (FR4.1): the links of the header are for wider screens; on the phone it is the
+  // signature and the theme button.
+  await expect(page.getByTestId("landing-header-signin")).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByTestId("landing-header-signin").click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/");
@@ -181,6 +188,43 @@ test("título, descrição, imagem de compartilhamento e favicon (FR4.1 a FR4.3)
   expect(image.status()).toBe(200);
   expect(image.headers()["content-type"]).toContain("image/png");
   await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
+  // Intent 261214 (FR11.1): 1200 x 630, cream, with something drawn where the kitten lies.
+  const share = await page.evaluate(
+    async (address) => {
+      const picture = new Image();
+      picture.src = address;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = picture.naturalWidth;
+      canvas.height = picture.naturalHeight;
+      const pixels = canvas.getContext("2d")!;
+      pixels.drawImage(picture, 0, 0);
+      const colorsIn = (x: number, y: number, width: number, height: number) => {
+        const { data } = pixels.getImageData(x, y, width, height);
+        const colors = new Set<string>();
+        for (let i = 0; i < data.length; i += 4) colors.add([...data.slice(i, i + 3)].join(","));
+        return colors;
+      };
+      return {
+        size: [picture.naturalWidth, picture.naturalHeight],
+        corner: [...colorsIn(0, 0, 8, 8)],
+        caramel: colorsIn(750, 60, 380, 230).has("231,160,100"),
+      };
+    },
+    new URL(ogImage!).pathname + new URL(ogImage!).search,
+  );
+  expect(share).toEqual({ size: [1200, 630], corner: ["251,245,236"], caramel: true });
+
+  // Intent 261214 (FR3.1): the icon of the home screen and the one for who does not read SVG.
+  for (const [selector, size] of [
+    ['link[rel="apple-touch-icon"]', "180x180"],
+    ['link[rel="icon"][type="image/png"]', "512x512"],
+  ] as const) {
+    const link = page.locator(selector);
+    await expect(link).toHaveAttribute("sizes", size);
+    const png = await request.get((await link.getAttribute("href"))!);
+    expect(png.headers()["content-type"]).toContain("image/png");
+  }
 
   const icon = await page.locator('link[rel="icon"]').first().getAttribute("href");
   expect(icon).toBeTruthy();

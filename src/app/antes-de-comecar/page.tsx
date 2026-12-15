@@ -7,6 +7,7 @@ import { deleteAccountAction, signOutAction } from "@/app/(app)/perfil/account-a
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { acceptPolicyAction, giveUpSignupAction } from "./actions";
 import { BeforeYouStartScreen } from "./BeforeYouStartScreen";
 
@@ -26,7 +27,7 @@ export default async function BeforeYouStartPage() {
     loadLegalDocuments(),
   ]);
   return (
-    <AppShell>
+    <AppShell corner={<ThemeToggle />}>
       <header className="flex flex-col gap-2 pt-12 pb-8">
         <BrandLockup />
       </header>

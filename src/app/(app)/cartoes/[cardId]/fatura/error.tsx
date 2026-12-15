@@ -4,6 +4,7 @@
 // the rest of the app; "Tentar de novo" reads it again. Only the framework's opaque digest is
 // shown, never the error message (NFR13.2).
 import { ErrorState } from "@/ui-kit/States/States";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 
 export default function InvoiceError({ error, retry }: { error: unknown; retry: () => void }) {
   const digest =
@@ -15,6 +16,7 @@ export default function InvoiceError({ error, retry }: { error: unknown; retry: 
       : undefined;
   return (
     <div className="pt-6" data-testid="invoice-error-state">
+      <ThemeToggle className="justify-end" />
       <ErrorState onRetry={retry} detail={digest ? `Código: ${digest}` : undefined} />
     </div>
   );

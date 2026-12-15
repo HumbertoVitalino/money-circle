@@ -4,10 +4,11 @@ import Link from "next/link";
 import type { LegalDocumentScreenView } from "@/app/_server/legal-documents";
 import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
 import { LegalText } from "@/ui-kit/LegalDocumentDialog/LegalText";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 
 export function LegalPage({ document }: { document: LegalDocumentScreenView }) {
   return (
-    <AppShell>
+    <AppShell corner={<ThemeToggle />}>
       <header className="flex flex-col gap-4 pt-12 pb-6">
         <BrandLockup />
         <Link

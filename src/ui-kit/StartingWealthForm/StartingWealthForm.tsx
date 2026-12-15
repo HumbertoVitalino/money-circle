@@ -53,7 +53,7 @@ export function StartingWealthForm(props: StartingWealthFormProps) {
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
         <Dialog.Content
           data-testid="starting-wealth-dialog"
           aria-describedby={undefined}

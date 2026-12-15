@@ -120,7 +120,7 @@ export function IncomeSourceForm(props: IncomeSourceFormProps) {
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
         <Dialog.Content
           data-testid="income-source-dialog"
           aria-describedby={undefined}

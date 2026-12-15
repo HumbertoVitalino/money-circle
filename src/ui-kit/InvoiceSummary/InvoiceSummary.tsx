@@ -39,10 +39,7 @@ export function InvoiceSummary({ invoice }: { invoice: InvoiceV1 }) {
           {invoice.role === "owner" ? "(seu)" : `(de ${invoice.activeShareLabel ?? ""})`}
         </span>
       </h2>
-      <p
-        className="font-display text-[32px] leading-[38px] font-semibold tabular-nums"
-        data-testid="invoice-total"
-      >
+      <p className="type-amount-hero" data-testid="invoice-total">
         {formatBRL(invoice.totalCents)}
       </p>
       <p className="text-[15px]" data-testid="invoice-status">

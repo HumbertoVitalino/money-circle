@@ -3,10 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryCookieJar, SESSION_META_COOKIE } from "@/platform/auth/cookies";
 import { SessionRevokedError } from "@/platform/db/errors";
 import { fail, ok } from "@/shared-kernel/result";
+import { setThemeFormAction } from "./account-actions";
 import { handleDeleteAccount, handleSetTheme, handleSignOut } from "./account-handlers";
 
 vi.mock("@/platform/db/server-call", () => ({ withServerCall: vi.fn(async () => {}) }));
 vi.mock("@/app/_server/account-use-cases", () => ({ deleteAccountFor: vi.fn() }));
+
+/** The request the theme form reads (intent 261214): its facts and its cookies, in memory. */
+const { request, revalidatePath } = vi.hoisted(() => ({
+  request: { meta: {} as unknown, jar: {} as unknown },
+  revalidatePath: vi.fn(),
+}));
+vi.mock("next/cache", () => ({ revalidatePath }));
+vi.mock("@/app/_server/request", () => ({ requestMeta: async () => request.meta }));
+vi.mock("@/platform/auth/next-cookies", () => ({ nextCookieJar: async () => request.jar }));
 
 const ORIGIN = "http://localhost:3000";
 const identity = {
@@ -31,7 +41,10 @@ function client(signOut = vi.fn(async () => ({ error: null }))) {
   return { client: { auth: { signOut } } as unknown as SupabaseClient, signOut };
 }
 
-beforeEach(() => vi.stubEnv("APP_ORIGIN", ORIGIN));
+beforeEach(() => {
+  vi.stubEnv("APP_ORIGIN", ORIGIN);
+  revalidatePath.mockClear();
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("handleSignOut (F6, BR21.13)", () => {
@@ -93,6 +106,42 @@ describe("handleSetTheme (F7.2, BR21.15)", () => {
     const jar = createMemoryCookieJar();
     const result = await handleSetTheme({ theme: "dark" }, { meta: meta(null), jar });
     expect(result).toMatchObject({ ok: false, kind: "forbidden" });
+  });
+});
+
+describe("setThemeFormAction, the button without JavaScript (intent 261214, FR4.2, NFR9)", () => {
+  const send = async (origin: string | null, fields: Record<string, string | Blob>) => {
+    const jar = createMemoryCookieJar();
+    request.meta = meta(origin);
+    request.jar = jar;
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    await setThemeFormAction(form);
+    return jar.written;
+  };
+
+  it("keeps the posted choice in the cookie, without a session, and renders the page again", async () => {
+    const written = await send(ORIGIN, { theme: "dark" });
+    expect(written).toEqual([
+      expect.objectContaining({
+        name: "theme",
+        value: "dark",
+        options: expect.objectContaining({ httpOnly: true, secure: true, sameSite: "lax" }),
+      }),
+    ]);
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it.each([null, "null", "https://evil.example"])("refuses the origin %s", async (origin) => {
+    expect(await send(origin, { theme: "dark" })).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown value, a file and an empty form", async () => {
+    expect(await send(ORIGIN, { theme: "sepia" })).toEqual([]);
+    expect(await send(ORIGIN, { theme: new Blob(["dark"]) })).toEqual([]);
+    expect(await send(ORIGIN, {})).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
 

@@ -62,12 +62,12 @@ describe("LandingPage (intent 261211, Step 18)", () => {
     );
   });
 
-  it("opens with a point of view for couples, one word in terracotta, and the simulator (FR2.1)", () => {
+  it("opens with a point of view for couples, one word in apricot, and the simulator (FR2.1)", () => {
     renderPage();
     const title = screen.getByRole("heading", { level: 1 });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(title).toHaveTextContent("Metade-metade nem sempre é justo.");
-    expect(within(title).getByText("justo")).toHaveClass("text-gold");
+    expect(within(title).getByText("justo")).toHaveClass("text-accent-ink");
     expect(screen.getByTestId("landing-hero-support")).toHaveTextContent(
       "na proporção da renda de cada um",
     );
