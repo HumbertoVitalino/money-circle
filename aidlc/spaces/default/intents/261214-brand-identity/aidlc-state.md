@@ -52,7 +52,7 @@
 
 
 
-- **Construction Verification Command**: npm run verify
+- **Construction Verification Command**: npx tsc --noEmit && npx eslint . --max-warnings=0 && npx prettier --check . && npx vitest run --project unit src/ui-kit/tokens.test.ts src/ui-kit/brand src/ui-kit/BrandMascot src/ui-kit/Icon src/ui-kit/Button src/ui-kit/AppShell src/ui-kit/Theme src/ui-kit/ThemeToggle src/ui-kit/ThemeSelector src/ui-kit/States src/ui-kit/PersonBalanceCard src/ui-kit/CategoryBars src/ui-kit/MyShareList src/ui-kit/MonthNav src/ui-kit/BottomNav src/ui-kit/CardList src/ui-kit/BlockErrorBoundary src/ui-kit/TransactionRow src/app/_landing/LandingPage.test.tsx src/organizers/infrastructure/invitation-mailer.test.ts src/platform/http "src/app/(app)/painel" "src/app/(app)/perfil/AccountItems.test.tsx" "src/app/(app)/perfil/account-handlers.test.ts" && node --test scripts/check-font-budget.test.mjs
 
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
@@ -115,6 +115,8 @@
 - **Next Stage**: build-and-test
 - **Status**: Running
 - **Last Updated**: 2026-12-15T01:33:48Z
+
+- **Construction Autonomy Mode**: autonomous
 
 ## Session Resume Point
 - **Last Completed Stage**: units-generation
