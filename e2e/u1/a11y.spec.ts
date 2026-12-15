@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { waitForAnimations } from "../support/animations";
 import { expect, test, type Page } from "@playwright/test";
 import { signUpAndConfirm } from "../support/account";
 
@@ -6,6 +7,7 @@ import { signUpAndConfirm } from "../support/account";
 async function expectNoViolations(page: Page, name: string) {
   // The page title is rewritten after a server action; wait for it, then axe checks the page.
   await expect(page, name).toHaveTitle(/\S/);
+  await waitForAnimations(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

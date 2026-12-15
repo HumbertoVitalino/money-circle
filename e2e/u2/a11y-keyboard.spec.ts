@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { waitForAnimations } from "../support/animations";
 import { devices, expect, type Page, test } from "@playwright/test";
 import { signUpAndConfirm } from "../support/account";
 
@@ -12,6 +13,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 async function expectNoViolations(page: Page, name: string) {
   // The page title is rewritten after a server action; wait for it, then axe checks the page.
   await expect(page, name).toHaveTitle(/\S/);
+  await waitForAnimations(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

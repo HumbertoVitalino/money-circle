@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { waitForAnimations } from "./animations";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { currentMonth } from "./ledger";
 import { monthName, type SharedOrganizer } from "./income-split";
@@ -59,6 +60,7 @@ export async function freezeMonth(
 
 export async function expectNoViolations(page: Page, name: string) {
   await expect(page, name).toHaveTitle(/\S/);
+  await waitForAnimations(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
