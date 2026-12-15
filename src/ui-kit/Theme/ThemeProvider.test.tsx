@@ -3,6 +3,8 @@
 // undone when the server does not keep it.
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ReactNode, Suspense } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Theme, THEMES } from "@/account/domain/theme";
 import { fakeDeviceTheme } from "@/testing/device-theme";
@@ -191,6 +193,48 @@ describe("ThemeProvider", () => {
     );
     expect(html).toHaveClass("light");
     expect(html).not.toHaveClass("dark");
+  });
+
+  it("reading the device after hydration does not drop a screen that is still streaming", async () => {
+    // The root layout wraps every screen, and a screen behind its loading.tsx arrives later in
+    // the stream. A change of the provider's value at hydration would make React give up the
+    // server HTML of that pending boundary and draw it again on its own, while the hidden copy the
+    // server streamed stays in the page until React's batched reveal removes it: two copies.
+    // "$~" marks a boundary whose content came and waits for that reveal.
+    fakeDeviceTheme(true);
+    const container = document.createElement("div");
+    container.innerHTML =
+      '<section><!--$~--><template id="B:0"></template><p>carregando</p><!--/$--></section><p data-testid="state">automatic/null</p>';
+    document.body.append(container);
+    function State() {
+      const choice = useThemeChoice();
+      return <p data-testid="state">{`${choice?.theme}/${choice?.shown}`}</p>;
+    }
+    // Between the provider and the boundary there are layouts, as the framework's own router.
+    function Layout({ children }: { children: ReactNode }) {
+      return <section>{children}</section>;
+    }
+    const tree = (
+      <ThemeProvider initial="automatic" save={async () => ({ ok: true })} formAction={formAction}>
+        <Layout>
+          <Suspense fallback={<p>carregando</p>}>
+            <p>conteúdo</p>
+          </Suspense>
+        </Layout>
+        <State />
+      </ThemeProvider>
+    );
+    let root: Root | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, tree);
+    });
+    // The device is known: the button outside the pending screen follows it.
+    expect(screen.getByTestId("state")).toHaveTextContent("automatic/dark");
+    // The streamed screen is still the server's to complete.
+    expect(container).toHaveTextContent("carregando");
+    expect(container).not.toHaveTextContent("conteúdo");
+    act(() => root?.unmount());
+    container.remove();
   });
 
   it("out of the provider there is no choice", () => {

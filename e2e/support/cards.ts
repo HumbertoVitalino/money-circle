@@ -10,8 +10,6 @@ import { withAdmin } from "./organizers";
 /** Creates a card on /cartoes and waits for its row. */
 export async function createCard(page: Page, name: string, closingDay: number) {
   await page.goto("/cartoes");
-  // The screen streams in: for an instant its hidden copy is in the page next to the shown one.
-  await expect(page.getByTestId("new-card-button")).toHaveCount(1);
   await page.getByTestId("new-card-button").click();
   await page.getByTestId("card-name-input").fill(name);
   await page.getByTestId("card-closing-day-input").fill(String(closingDay));

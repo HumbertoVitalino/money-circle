@@ -47,11 +47,24 @@ export const THEME_SAVE_FAILED = "Não foi possível guardar o tema. Tente de no
 const NOTICE_MS = 8_000;
 const DARK_DEVICE = "(prefers-color-scheme: dark)";
 
-const ThemeContext = createContext<ThemeChoice | null>(null);
+/**
+ * What the provider shares: never the theme of the device. The server cannot know it, so it is read
+ * only after hydration, and a value that changed then would reach every screen still arriving in
+ * the stream (the loading.tsx boundaries): React would give up the server HTML of those screens
+ * and draw them again, while the copy the server streamed stays hidden in the page until React
+ * reveals it, so for an instant a screen would be there twice. Each reader of the choice reads
+ * the device on its own (useThemeChoice), so only that reader draws again.
+ */
+type ThemeSettings = Omit<ThemeChoice, "shown">;
+
+const ThemeContext = createContext<ThemeSettings | null>(null);
 
 /** The choice of this device, or null out of the provider (a component tested by itself). */
 export function useThemeChoice(): ThemeChoice | null {
-  return useContext(ThemeContext);
+  const settings = useContext(ThemeContext);
+  const device = useDeviceTheme();
+  if (!settings) return null;
+  return { ...settings, shown: settings.theme === "automatic" ? device : settings.theme };
 }
 
 function deviceQuery(): MediaQueryList | null {
@@ -65,6 +78,12 @@ function subscribeToDevice(onChange: () => void) {
 }
 
 const isDeviceDark = () => deviceQuery()?.matches ?? false;
+
+/** The theme of the device, null on the server and while the page hydrates. */
+function useDeviceTheme(): ShownTheme | null {
+  const dark = useSyncExternalStore<boolean | null>(subscribeToDevice, isDeviceDark, () => null);
+  return dark === null ? null : dark ? "dark" : "light";
+}
 
 /** Puts the theme on the page: the class on <html> and the colour of the browser bar. */
 function applyTheme(theme: Theme, shown: ShownTheme) {
@@ -82,15 +101,11 @@ function applyTheme(theme: Theme, shown: ShownTheme) {
 export function ThemeProvider({ initial, save, formAction, children }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(initial);
   const [failed, setFailed] = useState(false);
-  const deviceDark = useSyncExternalStore<boolean | null>(
-    subscribeToDevice,
-    isDeviceDark,
-    () => null,
-  );
+  // Read here only to put the theme on the page; it is not part of the value shared below.
+  const device = useDeviceTheme();
   const kept = useRef({ tap: 0, theme: initial });
   const taps = useRef({ last: 0, waiting: 0, lastFailed: false });
 
-  const device: ShownTheme | null = deviceDark === null ? null : deviceDark ? "dark" : "light";
   const shown = theme === "automatic" ? device : theme;
 
   // After every render, not only when the choice changes: the answer of the server brings <html>
@@ -130,9 +145,9 @@ export function ThemeProvider({ initial, save, formAction, children }: ThemeProv
     [save],
   );
 
-  const value = useMemo(
-    () => ({ theme, shown, choose, formAction }),
-    [theme, shown, choose, formAction],
+  const value = useMemo<ThemeSettings>(
+    () => ({ theme, choose, formAction }),
+    [theme, choose, formAction],
   );
 
   return (
