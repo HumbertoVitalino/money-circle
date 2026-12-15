@@ -1,0 +1,104 @@
+{
+  "stage": "code-generation",
+  "unit": "u3-shared-components",
+  "upstream_ids": [
+    "FR3.3",
+    "FR4.3",
+    "FR6.5",
+    "FR7.1",
+    "FR7.2",
+    "FR8.1",
+    "FR8.2",
+    "FR9.1",
+    "FR9.2",
+    "FR13.1",
+    "NFR1",
+    "NFR2",
+    "NFR4",
+    "NFR5",
+    "NFR6",
+    "NFR7"
+  ],
+  "coverage": [
+    {
+      "id": "FR3.3",
+      "status": "OK",
+      "target": "src/app/(app)/painel/empty-blocks.test.tsx"
+    },
+    {
+      "id": "FR4.3",
+      "status": "OK",
+      "target": "src/app/not-found.tsx"
+    },
+    {
+      "id": "FR6.5",
+      "status": "OK",
+      "target": "src/ui-kit/Sheet/Sheet.tsx"
+    },
+    {
+      "id": "FR7.1",
+      "status": "OK",
+      "target": "src/ui-kit/States/States.tsx"
+    },
+    {
+      "id": "FR7.2",
+      "status": "OK",
+      "target": "src/ui-kit/States/States.test.tsx"
+    },
+    {
+      "id": "FR8.1",
+      "status": "OK",
+      "target": "src/app/not-found.tsx"
+    },
+    {
+      "id": "FR8.2",
+      "status": "OK",
+      "target": "src/app/global-error.tsx"
+    },
+    {
+      "id": "FR9.1",
+      "status": "OK",
+      "target": "src/app/globals.css"
+    },
+    {
+      "id": "FR9.2",
+      "status": "OK",
+      "target": "src/ui-kit/motion/motion.test.ts"
+    },
+    {
+      "id": "FR13.1",
+      "status": "OK",
+      "target": "src/app/not-found.tsx"
+    },
+    {
+      "id": "NFR1",
+      "status": "OK",
+      "target": "src/ui-kit/tokens.css"
+    },
+    {
+      "id": "NFR2",
+      "status": "OK",
+      "target": "e2e/u3-shared/not-found.spec.ts"
+    },
+    {
+      "id": "NFR4",
+      "status": "OK",
+      "target": "e2e/u3-shared/motion.spec.ts"
+    },
+    {
+      "id": "NFR5",
+      "status": "OK",
+      "target": "src/platform/http/security-headers.test.ts"
+    },
+    {
+      "id": "NFR6",
+      "status": "OK",
+      "target": "src/ui-kit/Button/Button.test.tsx"
+    },
+    {
+      "id": "NFR7",
+      "status": "OK",
+      "target": "src/ui-kit/Sheet/Sheet.test.tsx"
+    }
+  ]
+}
