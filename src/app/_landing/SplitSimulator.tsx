@@ -5,6 +5,8 @@
 // income next to the half-and-half part, struck through. The math is the app's own rule
 // (split-simulation.ts → splitProportionally), in integer cents; nothing is stored or sent. Every
 // field has its label, and the result is announced politely as it changes.
+// Intent 261214, U2 (FR5.2): a card on the sand band of the fair split, under the band's title (so
+// its own title is an h3), with the label "Exemplo". Same math, fields, messages and aria-live.
 import { useId, useState } from "react";
 import { formatProportion } from "@/income-split/domain/month-split";
 import {
@@ -13,7 +15,7 @@ import {
   parseAmountInput,
 } from "@/shared-kernel/amount-input";
 import { formatBRL } from "@/shared-kernel/format-brl";
-import { LANDING_SIMULATOR, type SimulatorFieldId } from "./landing-content";
+import { LANDING_SIMULATOR, LANDING_SPLIT_BAND, type SimulatorFieldId } from "./landing-content";
 import { basisPointsWidth, type SimulatedShare, simulateSplit } from "./split-simulation";
 
 type Texts = Record<SimulatorFieldId, string>;
@@ -128,13 +130,21 @@ export function SplitSimulator() {
     <section
       aria-labelledby={titleId}
       data-testid="landing-simulator"
-      className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 text-card-foreground sm:p-8"
+      className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-card p-6 text-card-foreground sm:p-8"
     >
-      <div className="flex flex-col gap-1">
-        <h2 id={titleId} className="font-display text-2xl leading-8 font-medium tracking-tight">
-          {LANDING_SIMULATOR.title}
-        </h2>
-        <p className="text-sm leading-5 text-muted-foreground">{LANDING_SIMULATOR.intro}</p>
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h3 id={titleId} className="type-section md:text-2xl md:leading-8">
+            {LANDING_SIMULATOR.title}
+          </h3>
+          <p className="text-sm leading-5 text-muted-foreground">{LANDING_SIMULATOR.intro}</p>
+        </div>
+        <span
+          data-testid="simulator-example-label"
+          className="shrink-0 rounded-full bg-muted px-3 py-1 type-label text-foreground"
+        >
+          {LANDING_SPLIT_BAND.exampleLabel}
+        </span>
       </div>
 
       <div className="flex flex-col gap-5">

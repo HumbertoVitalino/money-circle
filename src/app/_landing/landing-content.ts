@@ -1,37 +1,55 @@
 // Intent 261211 (FR2, NFR6): every text of the landing page, in pt-BR, in one place for the product
 // owner to review. Only what the product does today and what the legal texts in force say: no
-// prices, testimonials, user counts or future features (FR2.2, Q1 A). Step 18 of the plan: a point
-// of view said plainly, one idea per section and the math shown instead of promised. Only the
-// principles of other companies are used; no text, brand or image of theirs. Every amount below is
-// fictitious, in integer cents.
+// prices, testimonials, user counts or future features (FR2.2, Q1 A). Only the principles of other
+// companies are used; no text, brand or image of theirs. Every amount below is fictitious, in
+// integer cents.
+// Intent 261214 (FR5.2, FR13.1): the Aconchego tone, warm with a smile and no cat puns. The main
+// message is broad (your money in order, alone or together) and the fair split by income comes
+// right below the opening. The questions, the privacy commitments and the legal links keep the
+// texts in force (FR5.5, FR13.2). The kitten of the brand is never named in any text (FR3.2).
+import type { IconName } from "@/ui-kit/Icon/icon-paths";
 
 export const LANDING_META = {
-  title: "Orçabeto · As contas da casa, divididas do jeito justo",
+  title: "Orçabeto · Seu dinheiro em ordem. Sozinho ou junto.",
   // Intent 261213 (FR5.1, FR5.2): free during the launch, financial data kept in Brazil.
   description:
-    "Organizem os gastos da casa a dois e dividam as contas pela renda de cada um. Grátis durante o lançamento, sem anúncios e com os dados financeiros guardados no Brasil.",
-  headline: "As contas da casa, divididas do jeito justo",
+    "Registre os gastos em segundos e veja quanto sobra no mês. Se a casa é a dois, dividam as contas pela renda de cada um. Grátis durante o lançamento, sem anúncios e com os dados financeiros guardados no Brasil.",
+  headline: "Seu dinheiro em ordem. Sozinho ou junto.",
   ogTagline: "Grátis durante o lançamento · Sem anúncios · Dados financeiros guardados no Brasil",
   ogImageAlt:
-    "Orçabeto: as contas da casa, divididas do jeito justo. Grátis durante o lançamento, sem anúncios e com os dados financeiros guardados no Brasil.",
+    "Orçabeto, com a gatinha da marca deitada: seu dinheiro em ordem, sozinho ou junto, e as contas da casa divididas pela renda. Grátis durante o lançamento, sem anúncios e com os dados financeiros guardados no Brasil.",
+} as const;
+
+/** The routes of the buttons and of the legal links: the same as before the redesign (FR5.5). */
+export const LANDING_ROUTES = {
+  home: "/",
+  signup: "/criar-conta",
+  signin: "/entrar",
+  privacy: "/politica-de-privacidade",
+  terms: "/termos-de-uso",
 } as const;
 
 export const LANDING_CTA = {
   signup: "Criar conta grátis",
   signin: "Entrar",
-  signinLead: "Já tem conta?",
   microcopy: "Grátis durante o lançamento. Sem cartão de crédito.",
 } as const;
 
-/** The opening: a point of view, with one word in the brand's terracotta (FR2.1). */
+/** The opening: the broad message in two sentences, in the hand-lettered font (FR5.2). */
 export const LANDING_HERO = {
-  /** Kept on one line, so the hyphen never breaks it. */
-  titleFirstWord: "Metade-metade",
-  titleBefore: " nem sempre é ",
-  titleHighlight: "justo",
-  titleAfter: ".",
+  titleLines: ["Seu dinheiro em ordem.", "Sozinho ou junto."],
   support:
-    "Quando um ganha mais que o outro, dividir tudo ao meio pesa mais para um lado. O Orçabeto divide as contas da casa de vocês dois na proporção da renda de cada um.",
+    "Registre gastos em segundos, veja quanto sobra no mês e, se mora com alguém, divida as contas pela renda de cada um.",
+  /** The two commitments already published (intent 261213), right under the actions (FR5.5). */
+  guarantees: ["Grátis durante o lançamento", "Dados guardados no Brasil"],
+} as const;
+
+/** The band of the fair split, in sand, right below the opening, with the simulator (FR5.2). */
+export const LANDING_SPLIT_BAND = {
+  title: "As contas da casa, divididas do jeito justo.",
+  text: "Quando um ganha mais que o outro, dividir tudo ao meio pesa mais para um lado. O Orçabeto divide as contas da casa na proporção da renda de cada um, mês a mês.",
+  /** On the simulator: the amounts are an example, not data of anyone. */
+  exampleLabel: "Exemplo",
 } as const;
 
 export type SimulatorFieldId = "higher" | "lower" | "bill";
@@ -92,32 +110,37 @@ export const LANDING_SCREEN_ALT: Record<LandingScreenId, string> = {
     "Tela da fatura do cartão da casa no Orçabeto num celular, com o total de R$ 308,90, a parte de Bruno a repassar e compras de exemplo.",
 };
 
-export interface LandingShowcase {
+export interface LandingFeature {
   feature: LandingFeatureId;
+  /** One of the icons drawn for Orçabeto (src/ui-kit/Icon). */
+  icon: IconName;
   screen: LandingScreenId;
   title: string;
   text: string;
 }
 
-/** The product, large, one idea per section (FR2.2, FR2.5). */
-export const LANDING_SHOWCASE: readonly LandingShowcase[] = [
+/** The three features of the product, in three columns, each with its screenshot (FR5.1). */
+export const LANDING_FEATURES: readonly LandingFeature[] = [
   {
     feature: "registro-rapido",
+    icon: "plus",
     screen: "registro-rapido",
-    title: "Um gasto, um toque.",
-    text: "Tocou no (+), digitou o valor, escolheu a categoria. O gasto já entra no mês e na divisão da casa.",
+    title: "Registre em segundos.",
+    text: "Toque no (+), digite o valor e escolha a categoria. Pronto: o gasto já entra no mês e, se for da casa, na divisão.",
   },
   {
     feature: "divisao-pela-renda",
+    icon: "income",
     screen: "divisao",
-    title: "Cada um paga o que cabe no seu bolso.",
+    title: "Cada um paga o que cabe no bolso.",
     text: "Cada pessoa informa a própria renda, e a Divisão do mês mostra em reais a parte de cada um. Se preferir, a outra pessoa vê só a proporção, não o valor da sua renda.",
   },
   {
     feature: "cartoes-compartilhados",
+    icon: "cards",
     screen: "fatura",
-    title: "A fatura do cartão da casa, sem planilha.",
-    text: "As compras no cartão compartilhado entram na fatura, com o pagamento e o quanto cada um tem de repassar ao outro.",
+    title: "A fatura da casa, sem planilha.",
+    text: "As compras no cartão compartilhado entram na fatura, com o pagamento e o quanto cada um repassa ao outro.",
   },
 ];
 
@@ -128,7 +151,7 @@ export const LANDING_MORE = {
     {
       id: "organizador-compartilhado",
       lead: "Um organizador da casa",
-      rest: " para os dois, com convite por email para a outra pessoa.",
+      rest: " para dividir com quem mora com você, com convite por email.",
     },
     {
       id: "investimentos",
@@ -143,7 +166,7 @@ export const LANDING_MORE = {
     {
       id: "painel",
       lead: "E o Painel",
-      rest: ", com o mês inteiro de relance.",
+      rest: ", que mostra o mês inteiro numa olhada.",
     },
   ] as const satisfies readonly {
     id: LandingFeatureId | "painel";
@@ -212,11 +235,11 @@ export const LANDING_HELP = {
 } as const;
 
 export const LANDING_CLOSING = {
-  title: "Comecem pela conta deste mês.",
+  title: "Que tal pôr o mês em ordem hoje?",
 } as const;
 
 export const LANDING_FOOTER = {
-  positioning: "As contas da casa, organizadas a dois.",
+  positioning: "Seu dinheiro em ordem. Sozinho ou junto.",
   legalNav: "Links do Orçabeto",
 } as const;
 
