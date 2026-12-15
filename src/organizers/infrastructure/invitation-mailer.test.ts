@@ -3,6 +3,7 @@ import { BRAND_COLORS } from "@/ui-kit/brand/brand-colors";
 import {
   buildInvitationMessage,
   createInvitationMailer,
+  emailLogoAddress,
   type MailMessage,
   type MailTransport,
   smtpErrorType,
@@ -55,20 +56,88 @@ describe("invitation mailer", () => {
     expect(`${message?.text}${message?.html}`).not.toMatch(/R\$|@/);
   });
 
-  it("paints the email with the colours of the brand (intent 261214, FR1.3)", () => {
+  it("paints the email with the colours of the brand (intent 261214, FR1.3, NFR1)", () => {
     const { html } = buildInvitationMessage(EMAIL, "convites@x.local");
     const button = /<a [^>]*style="([^"]*)"/.exec(html)?.[1] ?? "";
     expect(button).toContain(`background:${BRAND_COLORS["apricot-500"]}`);
     expect(button).toContain(`color:${BRAND_COLORS["ink-900"]}`);
-    expect(html).toContain(`background:${BRAND_COLORS["cream-50"]}`);
+    // U5 (FR10.1): sand around, a paper card.
+    expect(html).toContain(
+      `<body style="margin:0;padding:0;background:${BRAND_COLORS["sand-200"]}"`,
+    );
+    expect(html).toContain(`background:${BRAND_COLORS["paper-0"]};border-radius:16px`);
     const known: string[] = Object.values(BRAND_COLORS);
-    const used = html.match(/#[0-9a-f]{6}\b/gi) ?? [];
+    const used = html.match(/#[0-9a-f]{3,8}\b/gi) ?? [];
     expect(used.length).toBeGreaterThan(3);
     expect(used.filter((color) => !known.includes(color))).toEqual([]);
+    expect(html).not.toMatch(/rgba?\(|hsla?\(/);
     expect(html).not.toContain("undefined");
   });
 
-  it("escapes the names in the HTML body", () => {
+  it("is built for mail clients: inline styles, no style sheet and no font from outside (FR10.2)", () => {
+    const { html } = buildInvitationMessage(EMAIL, "convites@x.local");
+    expect(html).toContain('<html lang="pt-BR">');
+    expect(html).toContain('<table role="presentation"');
+    expect(html).not.toMatch(/<style|<link|@import|@font-face|url\(|<script/i);
+    expect(html).not.toMatch(/Shantell|Atkinson|fonts\.googleapis/i);
+    expect(html).toContain("font-family:-apple-system,");
+    // Every element that shows text or a shape carries its own style.
+    for (const tag of ["h1", "p", "a", "td"]) {
+      const bare = html.match(new RegExp(`<${tag}(?:\\s(?![^>]*style=)[^>]*)?>`, "g")) ?? [];
+      expect(bare, tag).toEqual([]);
+    }
+  });
+
+  it("shows the logo of the site the link points to, with a description (FR10.1, NFR5)", () => {
+    const { html } = buildInvitationMessage(EMAIL, "convites@x.local");
+    const logo = /<img [^>]*>/.exec(html)?.[0] ?? "";
+    expect(logo).toContain('src="https://app.local/email/logo.png"');
+    expect(logo).toContain('alt="Orçabeto"');
+    expect(logo).toContain('width="180"');
+    expect(logo).toContain('height="48"');
+    expect(html.match(/<img /g)).toHaveLength(1);
+    expect(emailLogoAddress("https://orcabeto-homologacao.vercel.app/convite/x")).toBe(
+      "https://orcabeto-homologacao.vercel.app/email/logo.png",
+    );
+  });
+
+  it("writes the name in text when the link has no origin to take the logo from", () => {
+    expect(emailLogoAddress("/convite/abc")).toBeNull();
+    expect(emailLogoAddress("javascript:alert(1)")).toBeNull();
+    const { html } = buildInvitationMessage({ ...EMAIL, link: "/convite/abc" }, "x");
+    expect(html).not.toContain("<img");
+    expect(html).toMatch(/<p [^>]*>orçabeto<\/p>/);
+  });
+
+  it("says the invitation in the new tone, in the HTML and in the plain text (FR13.1)", () => {
+    const { html, text, subject } = buildInvitationMessage(EMAIL, "convites@x.local");
+    // The subject does not change, so filters and earlier checks still hold.
+    expect(subject).toBe("Rafa convidou você para Casa no Orçabeto");
+    for (const body of [html, text]) {
+      expect(body).toContain("Você recebeu um convite");
+      expect(body).toContain(
+        "Rafa chamou você para organizar as contas de Casa junto no Orçabeto.",
+      );
+      expect(body).toContain(
+        "Se você não esperava este email, pode ignorar. O convite vale por 7 dias.",
+      );
+    }
+    expect(html).toContain(">Aceitar convite</a>");
+    expect(text).toContain(`Para aceitar, abra este link: ${EMAIL.link}`);
+    expect(text).not.toMatch(/<[a-z]/i);
+  });
+
+  it("calls an inviter without a name «Alguém»", () => {
+    const { html, text, subject } = buildInvitationMessage(
+      { ...EMAIL, inviterName: "   " },
+      "convites@x.local",
+    );
+    expect(subject).toBe("Alguém convidou você para Casa no Orçabeto");
+    expect(html).toContain("Alguém chamou você");
+    expect(text).toContain("Alguém chamou você");
+  });
+
+  it("escapes the names in the HTML body and in the title", () => {
     const message = buildInvitationMessage(
       { ...EMAIL, inviterName: "<b>Rafa</b>", organizerName: 'Casa "&" praia' },
       "convites@x.local",
@@ -76,6 +145,10 @@ describe("invitation mailer", () => {
     expect(message.html).toContain("&lt;b&gt;Rafa&lt;/b&gt;");
     expect(message.html).toContain("Casa &quot;&amp;&quot; praia");
     expect(message.html).not.toContain("<b>Rafa</b>");
+    const title = /<title>([^<]*)<\/title>/.exec(message.html)?.[1] ?? "";
+    expect(title).toBe(
+      "&lt;b&gt;Rafa&lt;/b&gt; convidou você para Casa &quot;&amp;&quot; praia no Orçabeto",
+    );
   });
 
   it("answers the kind of a provider failure, never an exception (BR10.7)", async () => {
