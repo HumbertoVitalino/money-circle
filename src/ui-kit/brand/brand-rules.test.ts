@@ -2,13 +2,15 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BRAND_COLORS } from "./brand-colors";
+import { FIXED_COLOR, hasCatName, hasOldIdentity, OLD_FONTS } from "./brand-scan";
 import { MASCOT_POSES } from "./mascot-art";
 import { brandIconSvg, mascotSvg } from "./mascot-svg";
 
 // Intent 261214: the rules of the brand that no component test sees. Every colour comes from the
 // tokens (FR1.3), nothing of the previous identities is left in the code (FR1.4), the colours for
 // code that cannot read CSS are the same as the tokens, and the name of the kitten is nowhere in
-// the product (FR3.2). Each scan is also proven with a text that must fail.
+// the product (FR3.2). Each scan is also proven with a text that must fail. The scans themselves
+// are in brand-scan.ts, shared with the test of the landing page's texts (U2).
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
 
@@ -29,40 +31,12 @@ const read = (path: string) => readFileSync(path, "utf8");
 /** The code of the app, without its tests. */
 const APP_FILES = walk(SRC).filter((path) => isText(path) && !isTest(path));
 
-/** FR1.3: a colour written by hand, or Tailwind's black and white with opacity. */
-const FIXED_COLOR =
-  /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|(?<![a-z])rgba?\(|\b(?:bg|ring|text|border)-(?:black|white)(?:\/|\b)/i;
 const COLOR_SOURCES = ["src/ui-kit/tokens.css", "src/ui-kit/brand/brand-colors.ts"];
 /** Generated from brand-colors.ts by scripts/brand-icon.mjs. */
 const GENERATED = ["src/app/icon.svg"];
 
-/** FR1.4: the names and the values of the previous palettes ("Esmeralda", "Grafite e coral"). */
-const OLD_NAMES = /graphite|coral|emerald|esmeralda|grafite|\bgold\b|gold-|\bivory\b/i;
-const OLD_VALUES = [
-  "26262a",
-  "ff8a65",
-  "f5f4f2",
-  "c2492a",
-  "a63e22",
-  "fbe7e0",
-  "1c1c1e",
-  "141416",
-  "1d1d20",
-  "2c2c31",
-  "3a221b",
-  "ffb59d",
-  "0f5a47",
-  "4cc29a",
-  "0b3d31",
-];
-function hasOldIdentity(text: string): boolean {
-  const lower = text.toLowerCase();
-  return OLD_NAMES.test(text) || OLD_VALUES.some((value) => lower.includes(`#${value}`));
-}
-
 /** FR3.2: the name is built from parts, so this test does not hold it either. */
 const CAT_NAME = ["oce", "ana"].join("");
-const hasCatName = (text: string) => text.toLowerCase().includes(CAT_NAME);
 
 describe("colours (FR1.3, FR1.4)", () => {
   it("has no fixed colour in src/ outside the sources of the palette", () => {
@@ -127,8 +101,6 @@ describe("colours (FR1.3, FR1.4)", () => {
 
 describe("fonts (FR2.1 to FR2.3, NFR5, NFR8)", () => {
   // As a word: "Inter" is also a bank in the tests and the start of many other words.
-  const OLD_FONTS = /\bFraunces\b|font-fraunces|\bInter\b|font-inter\b/;
-
   it("uses Shantell Sans and Atkinson Hyperlegible Next, and nothing of the old pair", () => {
     const layout = read(join(SRC, "app", "layout.tsx"));
     expect(layout).toContain("Shantell_Sans(");

@@ -38,9 +38,12 @@ test("o visitante recebe a página em /, sem redirecionamento, e os botões leva
   expect(response?.request().redirectedFrom()).toBeNull();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("landing-page")).toBeVisible();
+  // Intent 261214 (FR5.2): the broad message.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Metade-metade nem sempre é justo.",
+    "Seu dinheiro em ordem. Sozinho ou junto.",
   );
+  // FR5.6: the label with its spaces, on the phone in the opening.
+  await expect(page.getByTestId("landing-signup")).toHaveText("Criar conta grátis");
 
   await page.getByTestId("landing-signup").click();
   await expect(page).toHaveURL(/\/criar-conta$/);
@@ -52,6 +55,8 @@ test("o visitante recebe a página em /, sem redirecionamento, e os botões leva
   // signature and the theme button.
   await expect(page.getByTestId("landing-header-signin")).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId("landing-header-signup")).toHaveText("Criar conta grátis");
+  await expect(page.getByTestId("landing-header-signup")).toHaveAttribute("href", "/criar-conta");
   await page.getByTestId("landing-header-signin").click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/");
@@ -99,11 +104,15 @@ test("nenhum pedido sai da própria origem ao abrir / (NFR1)", async ({ page, ba
   // The simulator computes in the page and sends nothing.
   await page.getByTestId("simulator-input-bill").fill("1500");
   await expect(page.getByTestId("simulator-share-higher")).toHaveText(/^R\$\s886,37$/);
-  // Every lazy screenshot of the page.
+  // Every lazy screenshot of the page loads, with its description (intent 261214, FR5.3).
   for (const screen of ["registro-rapido", "divisao", "fatura", "painel"]) {
     const image = page.getByTestId(`landing-screen-${screen}`);
     await image.scrollIntoViewIfNeeded();
     await expect(image).toHaveJSProperty("complete", true);
+    expect(
+      await image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+    ).toBeGreaterThan(0);
+    await expect(image).toHaveAttribute("alt", /^Tela .{20,}/);
   }
   await page.getByTestId("landing-footer-terms").scrollIntoViewIfNeeded();
   await page.waitForLoadState("networkidle");
@@ -140,7 +149,10 @@ test("o axe não encontra violação em /, nos temas claro e escuro, com a faixa
   }
 });
 
-test("não há rolagem horizontal em 360, 1280 e 1920 px (FR3.1)", async ({ browser, baseURL }) => {
+test("não há rolagem horizontal em 360, 1280 e 1920 px, e as colunas seguem a largura (FR3.1; intent 261214, FR5.4, NFR7)", async ({
+  browser,
+  baseURL,
+}) => {
   for (const [width, options] of [
     [360, devices["Pixel 7"]],
     [1280, DESKTOP],
@@ -157,13 +169,59 @@ test("não há rolagem horizontal em 360, 1280 e 1920 px (FR3.1)", async ({ brow
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
-    // Two columns from 1280 px on: the opening's text and the simulator side by side.
+    const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+    const mascot = (await page.getByTestId("landing-hero-mascot").boundingBox())!;
+    const bandText = (await page.getByTestId("landing-split-text").boundingBox())!;
+    const simulator = (await page.getByTestId("landing-simulator").boundingBox())!;
     if (width >= 1280) {
-      const title = await page.getByRole("heading", { level: 1 }).boundingBox();
-      const simulator = await page.getByTestId("landing-simulator").boundingBox();
-      expect(simulator!.x).toBeGreaterThan(title!.x + title!.width - 1);
-      expect(simulator!.y).toBeLessThan(title!.y + title!.height);
+      // Two columns: the kitten on the right of the title, on about 40% of the width, and the
+      // band's text beside the simulator.
+      expect(mascot.x, `${width} px`).toBeGreaterThan(title.x + title.width - 1);
+      expect(mascot.y).toBeLessThan(title.y + title.height);
+      expect(mascot.width / Math.min(width, 1200)).toBeGreaterThan(0.3);
+      expect(simulator.x).toBeGreaterThan(bandText.x + bandText.width - 1);
+      expect(simulator.y).toBeLessThan(bandText.y + bandText.height);
+      // The three features side by side.
+      const columns = await Promise.all(
+        ["registro-rapido", "divisao-pela-renda", "cartoes-compartilhados"].map(
+          async (id) => (await page.getByTestId(`landing-feature-${id}`).boundingBox())!,
+        ),
+      );
+      expect(columns[1]!.x).toBeGreaterThan(columns[0]!.x + columns[0]!.width - 1);
+      expect(columns[2]!.x).toBeGreaterThan(columns[1]!.x + columns[1]!.width - 1);
+      expect(Math.abs(columns[2]!.y - columns[0]!.y)).toBeLessThan(2);
+    } else {
+      // One column: the kitten below the title, the simulator below the band's text.
+      expect(mascot.y, `${width} px`).toBeGreaterThan(title.y + title.height - 1);
+      expect(simulator.y).toBeGreaterThan(bandText.y + bandText.height - 1);
+      expect(simulator.width).toBeLessThanOrEqual(width);
     }
+    await context.close();
+  }
+});
+
+test("com 'reduzir movimento' a gatinha fica parada, e sem ele o rabo mexe (intent 261214, FR9.1, NFR4)", async ({
+  browser,
+  baseURL,
+}) => {
+  for (const reducedMotion of ["reduce", "no-preference"] as const) {
+    const context = await contextFor(browser, baseURL!, {
+      ...devices["Pixel 7"],
+      reducedMotion,
+      noticeOpen: false,
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    const mascot = page.getByTestId("landing-hero-mascot").getByTestId("brand-mascot");
+    await expect(mascot).toHaveAttribute("data-pose", "lying");
+    const animations = await mascot.evaluate((svg) =>
+      [...svg.querySelectorAll(".mascot-tail, .mascot-blink")].map(
+        (part) => getComputedStyle(part).animationName,
+      ),
+    );
+    expect(animations.length, reducedMotion).toBeGreaterThan(1);
+    if (reducedMotion === "reduce") expect(animations.every((name) => name === "none")).toBe(true);
+    else expect(animations).toContain("mascot-tail");
     await context.close();
   }
 });
@@ -173,14 +231,19 @@ test("título, descrição, imagem de compartilhamento e favicon (FR4.1 a FR4.3)
   request,
 }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Orçabeto · As contas da casa, divididas do jeito justo");
+  // Intent 261214 (FR5.2): the broad message, with the split by income in the description.
+  await expect(page).toHaveTitle("Orçabeto · Seu dinheiro em ordem. Sozinho ou junto.");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
     /dividam as contas pela renda de cada um/,
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Orçabeto · As contas da casa, divididas do jeito justo",
+    "Orçabeto · Seu dinheiro em ordem. Sozinho ou junto.",
+  );
+  await expect(page.locator('meta[property="og:image:alt"]').first()).toHaveAttribute(
+    "content",
+    /^Orçabeto, com a gatinha da marca deitada: seu dinheiro em ordem, sozinho ou junto/,
   );
   const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
   expect(ogImage).toMatch(/^https?:\/\/.+\/opengraph-image/);
@@ -265,6 +328,12 @@ test("a página diz grátis durante o lançamento e os dados financeiros guardad
   page,
 }) => {
   await page.goto("/");
+  // Intent 261214 (FR5.5): the two guarantees under the opening's actions, and the sentence of
+  // intent 261213 next to the last call to action.
+  await expect(page.getByTestId("landing-guarantees").getByRole("listitem")).toHaveText([
+    "Grátis durante o lançamento",
+    "Dados guardados no Brasil",
+  ]);
   await expect(page.getByTestId("landing-microcopy")).toHaveText(
     "Grátis durante o lançamento. Sem cartão de crédito.",
   );

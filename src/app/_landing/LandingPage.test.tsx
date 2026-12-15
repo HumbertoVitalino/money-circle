@@ -2,7 +2,13 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { LANDING_FEATURE_IDS, LANDING_META, LANDING_SCREEN_ALT } from "./landing-content";
+import { hasCatName } from "@/ui-kit/brand/brand-scan";
+import {
+  LANDING_FEATURE_IDS,
+  LANDING_FEATURES,
+  LANDING_META,
+  LANDING_SCREEN_ALT,
+} from "./landing-content";
 import { LandingPage } from "./LandingPage";
 
 // In the unit run a PNG import is a plain URL; next/image needs the size of a static import.
@@ -35,14 +41,14 @@ describe("the short descriptions (intent 261213, FR5.1, FR5.2)", () => {
     }
   });
 
-  it("keep the proposal of the page as it was (FR5.3)", () => {
-    expect(LANDING_META.title).toBe("Orçabeto · As contas da casa, divididas do jeito justo");
+  it("keep the split by income in the description, under the broad title (intent 261214, FR5.2)", () => {
+    expect(LANDING_META.title).toBe("Orçabeto · Seu dinheiro em ordem. Sozinho ou junto.");
     expect(LANDING_META.description).toContain("dividam as contas pela renda de cada um");
   });
 });
 
-describe("LandingPage (intent 261211, Step 18)", () => {
-  it("leads to the sign-up from the header, the opening and the end, and to Entrar (FR1.3)", () => {
+describe("LandingPage (intent 261211, Step 18; intent 261214, U2)", () => {
+  it("leads to the sign-up from the header, the opening and the end, and to Entrar (FR1.3, FR5.5)", () => {
     renderPage();
     for (const testId of [
       "landing-header-signup",
@@ -52,32 +58,104 @@ describe("LandingPage (intent 261211, Step 18)", () => {
     ]) {
       expect(screen.getByTestId(testId)).toHaveAttribute("href", "/criar-conta");
     }
-    expect(screen.getByTestId("landing-signup")).toHaveTextContent("Criar conta grátis");
     expect(screen.getByTestId("landing-signup-bottom")).toHaveTextContent("Criar conta grátis");
     for (const testId of ["landing-header-signin", "landing-signin", "landing-footer-signin"]) {
       expect(screen.getByTestId(testId)).toHaveAttribute("href", "/entrar");
     }
-    expect(screen.getByTestId("landing-signin").parentElement).toHaveTextContent(
-      "Já tem conta? Entrar",
-    );
+    expect(screen.getByTestId("landing-signin")).toHaveTextContent(/^Entrar$/);
   });
 
-  it("opens with a point of view for couples, one word in apricot, and the simulator (FR2.1)", () => {
+  it("writes 'Criar conta grátis' with its spaces in the header and in the opening (FR5.6)", () => {
+    // Regression: the header used to render "Criar conta" and "grátis" with no space between them.
+    renderPage();
+    for (const testId of ["landing-header-signup", "landing-signup"]) {
+      const link = screen.getByTestId(testId);
+      expect(link.textContent).toBe("Criar conta grátis");
+      expect(link.querySelector("span")).toBeNull();
+    }
+  });
+
+  it("puts the apricot only on the actions that create an account (FR5.1, decision 7)", () => {
+    const { container } = renderPage();
+    for (const testId of ["landing-header-signup", "landing-signup", "landing-signup-bottom"]) {
+      expect(screen.getByTestId(testId)).toHaveClass("bg-accent");
+    }
+    expect(screen.getByTestId("landing-signin")).not.toHaveClass("bg-accent");
+    // The title is highlighted by the hand-lettered font, not by a coloured word.
+    expect(container.querySelector(".text-accent-ink")).toBeNull();
+  });
+
+  it("opens with the broad message as the only h1, the guarantees, and no simulator (FR5.2, FR5.5)", () => {
     renderPage();
     const title = screen.getByRole("heading", { level: 1 });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(title).toHaveTextContent("Metade-metade nem sempre é justo.");
-    expect(within(title).getByText("justo")).toHaveClass("text-accent-ink");
+    expect(title).toHaveTextContent("Seu dinheiro em ordem. Sozinho ou junto.");
+    expect(title).toHaveClass("type-display");
     expect(screen.getByTestId("landing-hero-support")).toHaveTextContent(
-      "na proporção da renda de cada um",
+      "divida as contas pela renda de cada um",
     );
-    // Intent 261213 (FR5.1): free during the launch.
+    const guarantees = screen.getByTestId("landing-guarantees");
+    expect(
+      within(guarantees)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Grátis durante o lançamento", "Dados guardados no Brasil"]);
+    // Intent 261213 (FR5.1): free during the launch, kept by the last call to action.
     expect(screen.getByTestId("landing-microcopy")).toHaveTextContent(
       "Grátis durante o lançamento. Sem cartão de crédito.",
     );
     const hero = screen.getByTestId("landing-hero");
-    expect(within(hero).getByTestId("landing-simulator")).toBeInTheDocument();
-    expect(within(hero).getByTestId("simulator-share-higher")).toHaveTextContent("1.181,82");
+    expect(within(hero).queryByTestId("landing-simulator")).not.toBeInTheDocument();
+  });
+
+  it("shows the kitten lying down, decorative, and never names her (FR9.1, FR3.2)", () => {
+    const { container } = renderPage();
+    const patch = screen.getByTestId("landing-hero-mascot");
+    expect(patch).toHaveClass("bg-muted");
+    const mascot = within(patch).getByTestId("brand-mascot");
+    expect(mascot).toHaveAttribute("data-pose", "lying");
+    expect(mascot).toHaveAttribute("data-animated", "true");
+    expect(mascot).toHaveAttribute("aria-hidden", "true");
+    expect(mascot.querySelector(".mascot-tail")).not.toBeNull();
+    expect(hasCatName(container.textContent ?? "")).toBe(false);
+    for (const element of container.querySelectorAll("[alt], [aria-label], [title]")) {
+      for (const attribute of ["alt", "aria-label", "title"]) {
+        expect(hasCatName(element.getAttribute(attribute) ?? "")).toBe(false);
+      }
+    }
+  });
+
+  it("puts the simulator in the sand band of the fair split, with the label 'Exemplo' (FR5.2)", () => {
+    renderPage();
+    const band = screen.getByTestId("landing-split-band");
+    expect(band).toHaveClass("bg-muted");
+    expect(
+      within(band).getByRole("heading", {
+        level: 2,
+        name: "As contas da casa, divididas do jeito justo.",
+      }),
+    ).toBeInTheDocument();
+    const simulator = within(band).getByTestId("landing-simulator");
+    expect(within(simulator).getByTestId("simulator-example-label")).toHaveTextContent("Exemplo");
+    expect(within(simulator).getByTestId("simulator-share-higher")).toHaveTextContent("1.181,82");
+    // The band comes right after the opening.
+    expect(screen.getByTestId("landing-hero").nextElementSibling).toBe(band);
+  });
+
+  it("shows the three features with an icon, a title, a text and a described screenshot (FR5.1)", () => {
+    renderPage();
+    const features = screen.getByTestId("landing-features");
+    for (const item of LANDING_FEATURES) {
+      const column = within(features).getByTestId(`landing-feature-${item.feature}`);
+      const icon = within(column).getByTestId(`landing-feature-${item.feature}-icon`);
+      expect(icon.querySelector("svg")).toHaveAttribute("data-icon", item.icon);
+      expect(within(column).getByRole("heading", { level: 2, name: item.title })).toBeVisible();
+      expect(column).toHaveTextContent(item.text);
+      expect(within(column).getByTestId(`landing-screen-${item.screen}`)).toHaveAttribute(
+        "alt",
+        LANDING_SCREEN_ALT[item.screen],
+      );
+    }
   });
 
   it("drops the template patterns: no uppercase labels, badges, tabs, numbered steps or sticky bar", () => {
@@ -93,13 +171,14 @@ describe("LandingPage (intent 261211, Step 18)", () => {
   it("gives one idea per section, each with a short, concrete title (FR2.2)", () => {
     renderPage();
     for (const title of [
-      "Um gasto, um toque.",
-      "Cada um paga o que cabe no seu bolso.",
-      "A fatura do cartão da casa, sem planilha.",
+      "As contas da casa, divididas do jeito justo.",
+      "Registre em segundos.",
+      "Cada um paga o que cabe no bolso.",
+      "A fatura da casa, sem planilha.",
       "E mais",
       "O que é de vocês fica com vocês.",
       "Perguntas frequentes",
-      "Comecem pela conta deste mês.",
+      "Que tal pôr o mês em ordem hoje?",
     ]) {
       expect(screen.getByRole("heading", { level: 2, name: title })).toBeInTheDocument();
     }
@@ -111,7 +190,7 @@ describe("LandingPage (intent 261211, Step 18)", () => {
       expect(screen.getByTestId(`landing-feature-${id}`)).toBeInTheDocument();
     }
     expect(screen.getByTestId("landing-feature-registro-rapido")).toHaveTextContent(
-      "Um gasto, um toque.",
+      "Registre em segundos.",
     );
     expect(screen.getByTestId("landing-feature-divisao-pela-renda")).toHaveTextContent(
       "a Divisão do mês mostra em reais a parte de cada um",
@@ -126,10 +205,12 @@ describe("LandingPage (intent 261211, Step 18)", () => {
     expect(screen.getByTestId("landing-feature-vr-va")).toHaveTextContent("VR e do VA");
   });
 
-  it("states the privacy commitments in the dark section, with links to the policy and the terms (FR2.3)", () => {
+  it("states the privacy commitments on the card, with links to the policy and the terms (FR2.3, FR5.5)", () => {
     renderPage();
     const section = screen.getByTestId("landing-section-privacidade");
-    expect(section).toHaveClass("bg-foreground", "text-background");
+    // Intent 261214 (FR5.1): on the card, no longer the inverted section.
+    expect(section).toHaveClass("bg-card", "text-card-foreground");
+    expect(section).not.toHaveClass("bg-foreground");
     const privacy = screen.getByTestId("landing-privacy");
     // Intent 261213 (FR5.2).
     expect(privacy).toHaveTextContent(
@@ -227,7 +308,7 @@ describe("LandingPage (intent 261211, Step 18)", () => {
   it("has a footer with the positioning sentence and the year in Brasília", () => {
     renderPage();
     const footer = screen.getByRole("contentinfo");
-    expect(footer).toHaveTextContent("As contas da casa, organizadas a dois.");
+    expect(footer).toHaveTextContent("Seu dinheiro em ordem. Sozinho ou junto.");
     expect(footer).toHaveTextContent(/© \d{4} Orçabeto/);
   });
 });

@@ -121,6 +121,17 @@ describe("SplitSimulator (intent 261211, Step 18)", () => {
     );
   });
 
+  it("says the amounts are an example, on a card under the band's title (intent 261214, FR5.2)", () => {
+    render(<SplitSimulator />);
+    const simulator = screen.getByTestId("landing-simulator");
+    expect(screen.getByTestId("simulator-example-label")).toHaveTextContent(/^Exemplo$/);
+    expect(simulator).toContainElement(screen.getByTestId("simulator-example-label"));
+    // The band of the fair split has the h2; the simulator's title comes under it.
+    expect(screen.getByRole("heading", { level: 3, name: "Façam a conta" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(simulator).toHaveClass("bg-card", "rounded-card");
+  });
+
   it("recalculates as the person types: equal incomes give 50/50", async () => {
     render(<SplitSimulator />);
     await type("simulator-input-lower", "6500");
