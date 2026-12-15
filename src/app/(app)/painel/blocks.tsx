@@ -4,8 +4,10 @@
 // (F4.2, NFR3.32). They all read the same month computation of the request (NFR1.36), which the
 // page started before them (NFR1.40). A read that answers a failure renders the block's notice; a
 // defect (a sum that does not close or overflows) throws and reaches the boundary, already logged
-// with the request's code (NFR7.19).
+// with the request's code (NFR7.19). Intent 261214: the balance block is the one the page renders
+// outside a Suspense (the LCP element goes out in the first part); it turns a defect into its notice.
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   type BalanceOptions,
@@ -66,14 +68,28 @@ function failureDetail(result: { correlationId?: string }): string | undefined {
   return result.correlationId ? `Código: ${result.correlationId}` : undefined;
 }
 
-/** F4.3, BR5.7: the balance, with [Entradas do mês] on the panel's month. */
+/**
+ * A defect of the balance read (already logged with the request's code by the use case, NFR7.19)
+ * as the failure of the block. Next's own signals (a redirect, the end of a prerender) go on.
+ */
+function balanceDefect(error: unknown): null {
+  unstable_rethrow(error);
+  return null;
+}
+
+/**
+ * F4.3, BR5.7: the balance, with [Entradas do mês] on the panel's month. Intent 261214 (FR6.1,
+ * NFR1.40): the page renders it outside a Suspense, in the first part of the response, so a defect
+ * never throws out of it (it would take the whole panel to error.tsx): it shows the block's notice,
+ * as the other blocks do through their boundary (F4.2, NFR3.32).
+ */
 export async function BalanceBlock({ session, month, options }: BlockProps) {
   const [block, entries] = await Promise.all([
-    loadBalanceBlock(session, month, options),
+    loadBalanceBlock(session, month, options).catch(balanceDefect),
     // R4 of the month, for [Entradas do mês]; without it the button goes to Perfil > Rendimentos.
     loadMonthEntries(session, month).catch(() => null),
   ]);
-  if (!block.ok) {
+  if (!block?.ok) {
     return <PersonBalanceCard data={{ state: "error", detail: failureDetail(options) }} />;
   }
   const data = block.value;

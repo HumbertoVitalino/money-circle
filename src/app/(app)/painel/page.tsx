@@ -3,9 +3,14 @@
 // blocks (NFR1.40), which all read it through the same request memory (NFR1.36) and stream in
 // one by one, each in its own Suspense and BlockErrorBoundary (F4.2, NFR3.32). The route has no
 // loading.tsx on purpose: a route-level fallback would be the whole first part of the response and
-// the header, the month selector and the titles (the LCP element) would only come after the
-// awaits below; without it they go out in the first part, with the skeleton of each block
-// (performance-design.md, NFR1.40; R1 "Carregando": the month selector already answers).
+// the header, the month selector and the titles would only come after the awaits below; without it
+// they go out in the first part, with the skeleton of each block (performance-design.md, NFR1.40;
+// R1 "Carregando": the month selector already answers). Intent 261214 (FR6.1): the balance card
+// is the exception. Its "Saldo final" in the large reading type is the largest text of the panel,
+// the LCP element; streamed after the header, it was painted only after the page's scripts had run,
+// and Lighthouse's simulated LCP then counted all of them (about 3.4 s against 0.9 s). It goes out
+// in the first part with the header: the first byte waits for the month computation, which the
+// page starts before the blocks anyway.
 // The blocks show with their slices (BR5.8): cartões with U5, investimentos with U6 (F8); VR/VA
 // comes with its slice. Without "?mes=",
 // a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
@@ -28,7 +33,6 @@ import { civilDateInSaoPaulo } from "@/shared-kernel/month-ref";
 import { BrandLockup } from "@/ui-kit/AppShell/AppShell";
 import { BlockErrorBoundary } from "@/ui-kit/BlockErrorBoundary/BlockErrorBoundary";
 import { Icon } from "@/ui-kit/Icon/Icon";
-import { PersonBalanceCard } from "@/ui-kit/PersonBalanceCard/PersonBalanceCard";
 import { LoadingRows } from "@/ui-kit/States/States";
 import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { recordTransactionAction } from "../actions";
@@ -106,10 +110,12 @@ export default async function PanelPage({
 
       {/* Another month starts the blocks over, error boundaries included (BR5.6). */}
       <main key={month}>
+        {/* Intent 261214 (FR6.1, NFR1.40): the "Saldo final" of the highlight card is the LCP
+            element, so the card goes out in the first part of the response, painted with the header
+            and before the page's scripts run; the other blocks still stream. Without a Suspense the
+            card never throws: BalanceBlock shows its own error card. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.balance} block="balance">
-          <Suspense fallback={<PersonBalanceCard data={{ state: "loading" }} />}>
-            <BalanceBlock {...block} />
-          </Suspense>
+          <BalanceBlock {...block} />
         </BlockErrorBoundary>
 
         <BlockErrorBoundary message={BLOCK_MESSAGES.pending} block="pending">
