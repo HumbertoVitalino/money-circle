@@ -42,7 +42,7 @@ test("Rafa muda um gasto Dividido e Ana vê o saldo novo (NFR9.1)", async ({ pag
   // Rafa changes this month's expense on its edit screen.
   await rafa.page.goto(`/lancamentos/${power}`);
   await expect(rafa.page.getByTestId("edit-screen")).toBeVisible();
-  await rafa.page.getByTestId("amount-input").fill("800");
+  await rafa.page.getByTestId("amount-input").fill("800,00");
   await rafa.page.getByTestId("edit-save").click();
   await expect(rafa.page).toHaveURL(/\/inicio$/);
 
@@ -53,7 +53,7 @@ test("Rafa muda um gasto Dividido e Ana vê o saldo novo (NFR9.1)", async ({ pag
   // And the month before: the change goes on to every month after it (US3.2).
   await rafa.page.goto(`/lancamentos/${rent}`);
   await expect(rafa.page.getByTestId("edit-screen")).toBeVisible();
-  await rafa.page.getByTestId("amount-input").fill("2000");
+  await rafa.page.getByTestId("amount-input").fill("2000,00");
   await rafa.page.getByTestId("edit-save").click();
   await expect(rafa.page).toHaveURL(/\/inicio$/);
 

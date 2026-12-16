@@ -21,7 +21,7 @@ test("cadastra o cartão por cima, parcela com prévia, edita e exclui a compra"
   await signIn(page, account);
 
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("1500");
+  await page.getByTestId("amount-input").fill("1500,00");
   await openMoreOptions(page);
   await page.getByTestId("record-installments").check();
   // No card yet: the card sheet opens on top (BR17.5).
@@ -34,7 +34,7 @@ test("cadastra o cartão por cima, parcela com prévia, edita e exclui a compra"
   // Intent 261206, U5: one card list for every purchase, with the new card chosen; work
   // 261209-usability-quick-wins (FR6.1): it is the chip of the quick record.
   await expect(page.getByTestId("record-card")).toHaveValue(/[0-9a-f-]{36}/);
-  await expect(page.getByTestId("amount-input")).toHaveValue("1.500");
+  await expect(page.getByTestId("amount-input")).toHaveValue("1.500,00");
 
   await page.getByTestId("installment-count").selectOption("10");
   await expect(page.getByTestId("installment-preview")).toContainText("10 parcelas de R$ 150,00");

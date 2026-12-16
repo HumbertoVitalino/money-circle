@@ -18,7 +18,9 @@
 // with a benefit, "De quem é" is locked in Só minha in a shared organizer, and an occurrence
 // saved "Este e os próximos" carries the mark to the series. Intent 261214, U4 (FR6.1, FR6.2): the
 // title under "Voltar" and the theme button, the fields in the box of the design system, and
-// "Salvar" as the only apricot action of the screen.
+// "Salvar" as the only apricot action of the screen. Intent 261215 (FR4.1, FR4.2, FR4.4): the date
+// is the shared DateField ("Hoje", "Ontem", "Outra data"), with the label and the limit of this
+// screen; FR5.5: the amount comes formatted and changes as in banking apps (AmountField).
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { useId, useMemo, useRef, useState } from "react";
@@ -40,6 +42,7 @@ import { addMonths, dateInMonth, dayOfDate, monthOfDate } from "@/shared-kernel/
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { DateField } from "@/ui-kit/DateField/DateField";
 import { Icon } from "@/ui-kit/Icon/Icon";
 import { OwnershipChoice } from "@/ui-kit/OwnershipChoice/OwnershipChoice";
 import { type PaidWithOption, PaidWithField } from "@/ui-kit/PaidWithField/PaidWithField";
@@ -214,7 +217,6 @@ export function EditScreen(props: EditScreenProps) {
   const tx = editable.transaction;
   const purchase = editable.type === "installment" ? editable.purchase : null;
   const router = useRouter();
-  const dateId = useId();
   const categoryId = useId();
   const countId = useId();
   const cardFieldId = useId();
@@ -723,21 +725,15 @@ export function EditScreen(props: EditScreenProps) {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={dateId} className="type-label">
-            {purchase ? "Data da compra" : "Data"}
-          </label>
-          <input
-            id={dateId}
-            type="date"
-            value={date}
-            max={maxDate(today)}
-            required
-            data-testid="edit-date"
-            onChange={(event) => setDate(event.target.value)}
-            className={FIELD_CONTROL}
-          />
-        </div>
+        {/* Intent 261215 (FR4.1, FR4.2): the shared date field, with this screen's label and limit. */}
+        <DateField
+          label={purchase ? "Data da compra" : "Data"}
+          value={date}
+          onChange={setDate}
+          today={today}
+          max={maxDate(today)}
+          testId="edit-date"
+        />
 
         <DescriptionField value={description} onChange={setDescription} testId="edit-description" />
 

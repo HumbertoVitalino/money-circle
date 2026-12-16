@@ -49,7 +49,7 @@ test("registrar no compartilhado pelo caminho mínimo", async ({ page }) => {
   const ana = await confirmedAccount("Ana");
   await signIn(page, ana);
   await createOrganizer(page, "Casa");
-  await recordExpense(page, "25");
+  await recordExpense(page, "25,00");
   await expect(page.getByTestId("organizer-name")).toHaveText("Casa");
   await expect(page.getByTestId("transaction-row")).toHaveCount(1);
   await expect(page.getByTestId("transaction-row").first()).toContainText("Ana");

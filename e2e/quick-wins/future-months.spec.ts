@@ -45,7 +45,7 @@ test("avança até a última parcela, lança uma conta no mês seguinte e confer
 
   // A purchase in 3 installments; closing on the 31st puts the first one in this month (BR17.2).
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("300");
+  await page.getByTestId("amount-input").fill("300,00");
   await openMoreOptions(page);
   await page.getByTestId("record-installments").check();
   await expect(page.getByTestId("card-dialog")).toBeVisible();
@@ -87,8 +87,10 @@ test("avança até a última parcela, lança uma conta no mês seguinte e confer
   await expect(page.getByTestId("month-future")).toHaveText("Futuro");
   const date = defaultDateIn(next);
   await openQuickAdd(page);
-  await expect(page.getByTestId("quick-add-context")).toHaveText(`${dayMonth(date)} · Casa`);
-  await page.getByTestId("amount-input").fill("50");
+  // Intent 261215 (FR3.1, FR3.5): the date on the Quando line, the organizer apart from it.
+  await expect(page.getByTestId("record-date")).toHaveValue(date);
+  await expect(page.getByTestId("quick-add-context")).toHaveText("Casa");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Moradia").click();
   // Work 261209-usability-quick-wins (FR6.2): the chip remembers the Nubank of the purchase above;
   // the bill goes without a card.

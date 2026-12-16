@@ -38,7 +38,7 @@ test("um gasto de 30/11 fica em novembro, na lista e no Resumo (AC3.1.2)", async
   await openQuickAdd(page);
   await page.getByTestId("amount-input").fill("45,90");
   await page.getByTestId("category-chip-Alimentação").click();
-  await page.getByTestId("quick-add-context").click();
+  // Intent 261215 (FR3.1, FR3.3): "Outra data" on the Quando line, on view.
   await page.getByTestId("record-date").fill(`${november}-30`);
   await recordAndWait(page);
 

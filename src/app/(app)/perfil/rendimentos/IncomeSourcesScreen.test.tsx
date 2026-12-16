@@ -171,7 +171,7 @@ describe("Entradas do mês (U2: BR5.1–BR5.3, F1–F5)", () => {
     const date = screen.getByTestId("one-off-date-input");
     expect(date).toHaveValue("2026-12-07");
     fireEvent.change(date, { target: { value: "2026-11-30" } });
-    await userEvent.type(screen.getAllByTestId("amount-input").at(-1)!, "100");
+    await userEvent.type(screen.getAllByTestId("amount-input").at(-1)!, "10000");
     await userEvent.type(screen.getByTestId("one-off-description-input"), "Bico");
     await userEvent.click(screen.getByTestId("one-off-save"));
     await waitFor(() =>
@@ -225,7 +225,7 @@ describe("IncomeSourcesScreen (R3)", () => {
     const props = setup();
     await userEvent.click(screen.getByTestId("add-income-source"));
     await userEvent.type(screen.getByTestId("income-source-name-input"), "Freela");
-    await userEvent.type(screen.getByTestId("amount-input"), "800");
+    await userEvent.type(screen.getByTestId("amount-input"), "80000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     await waitFor(() =>
       expect(props.createAction).toHaveBeenCalledWith({
@@ -249,7 +249,7 @@ describe("IncomeSourcesScreen (R3)", () => {
     setup({ createAction });
     await userEvent.click(screen.getByTestId("add-income-source"));
     await userEvent.type(screen.getByTestId("income-source-name-input"), "Freela");
-    await userEvent.type(screen.getByTestId("amount-input"), "800");
+    await userEvent.type(screen.getByTestId("amount-input"), "80000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     expect(await screen.findByTestId("income-source-error")).toHaveTextContent(
       "Você chegou ao limite de 20 fontes. Encerre ou exclua uma antes.",
@@ -264,7 +264,7 @@ describe("IncomeSourcesScreen (R3)", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Mudar valor a partir deste mês" }));
     const amount = screen.getByTestId("amount-input");
     await userEvent.clear(amount);
-    await userEvent.type(amount, "3500");
+    await userEvent.type(amount, "350000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     await waitFor(() =>
       expect(props.changeAction).toHaveBeenCalledWith({

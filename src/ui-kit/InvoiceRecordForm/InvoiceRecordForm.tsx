@@ -5,12 +5,13 @@
 // key is generated when the form opens, so a second tap or a retry never records twice
 // (NFR3.37); the button is disabled while sending. A payment past the total, or a transfer past
 // what is left, is recorded with its warning (BR5.2, BR6.5). The payment form says that interest
-// is not computed (BR5.4).
+// is not computed (BR5.4). Intent 261215 (FR4.1 to FR4.4, FR5.8): the date is the shared DateField
+// and the amount enters as in banking apps (AmountField); what is sent does not change.
 import { useState } from "react";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
-import { FIELD_CONTROL } from "@/ui-kit/TextField/TextField";
+import { DateField } from "@/ui-kit/DateField/DateField";
 
 export type RecordKind = "payment" | "transfer";
 
@@ -103,18 +104,16 @@ export function InvoiceRecordForm(props: InvoiceRecordFormProps) {
           setCents(value);
         }}
       />
-      <label className="flex flex-col gap-1.5 type-label" htmlFor={`invoice-${kind}-date`}>
-        Data
-        <input
-          id={`invoice-${kind}-date`}
-          type="date"
-          max={today}
-          value={date}
-          data-testid={`invoice-${kind}-date`}
-          onChange={(event) => setDate(event.target.value)}
-          className={FIELD_CONTROL}
-        />
-      </label>
+      {/* Intent 261215 (FR4.1 to FR4.3): the shared date field; never after today, so no Hoje
+          is hidden and Ontem shows. */}
+      <DateField
+        label="Data"
+        value={date}
+        onChange={setDate}
+        today={today}
+        max={today}
+        testId={`invoice-${kind}-date`}
+      />
       {kind === "payment" ? (
         <p className="type-caption text-muted-foreground" data-testid="invoice-no-interest">
           {NO_INTEREST}

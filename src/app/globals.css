@@ -125,10 +125,15 @@
 
 /* Intent 261209 (FR2.1, FR2.2): a sheet or dialog with fields never grows past the visible area
    (`--app-vh`, written by src/ui-kit/ViewportFit from `visualViewport`, which shrinks when the
-   phone's keyboard opens) and scrolls inside, without scrolling the page behind it. */
+   phone's keyboard opens), without scrolling the page behind it.
+   Intent 261215 (FR1.1 to FR1.3): on a phone its foot sits right above the keyboard
+   (`--keyboard-inset`, also written by ViewportFit: the part of the page the iPhone's keyboard
+   covers, 0 when it is closed and on Android, where the page shrinks with it), and only its body
+   scrolls (src/ui-kit/Sheet), so the scroll never escapes to the page. From 768 px the sheet is a
+   dialog in the middle and its `md:` classes set its place and height. */
 @utility sheet-fit {
+  bottom: var(--keyboard-inset, 0px);
   max-height: var(--app-vh, 100dvh);
-  overflow-y: auto;
   overscroll-behavior: contain;
 }
 

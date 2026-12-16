@@ -47,8 +47,10 @@ test("criar conta e registrar um gasto só com o teclado", async ({ page }) => {
   await tabUntil(page, "fab-add");
   await page.keyboard.press("Enter");
 
-  await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("50");
+  // Intent 261215 (FR2.1, FR2.2): the sheet takes the focus; Tab reaches the amount.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await tabUntil(page, "amount-input");
+  await page.keyboard.type("5000");
   await page.keyboard.press("Enter"); // to the categories
   await expect(page.getByTestId("category-chip-Alimentação")).toBeFocused();
   await page.keyboard.press("Space");

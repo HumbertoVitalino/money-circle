@@ -80,8 +80,9 @@ test.describe("só com o teclado", () => {
     await expect(page.getByTestId("income-sources-empty")).toBeVisible();
 
     for (const [name, amount] of [
-      ["Salário", "5000"],
-      ["Freela", "1000"],
+      // Intent 261215 (FR5.2): the digits enter into the cents.
+      ["Salário", "500000"],
+      ["Freela", "100000"],
     ] as const) {
       await tabUntil(page, "add-income-source");
       await page.keyboard.press("Enter");
@@ -108,7 +109,7 @@ test.describe("só com o teclado", () => {
     await expect(page.getByTestId("income-source-current")).toContainText("R$ 5.000,00");
     await tabUntil(page, "amount-input");
     await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.type("5500");
+    await page.keyboard.type("550000");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("toast")).toHaveText("Valor alterado a partir deste mês.");
     await expect(page.getByTestId("income-source-row-Salário")).toContainText("R$ 5.500,00");
@@ -145,15 +146,16 @@ test("recusa o valor fora da faixa, guarda os meses anteriores e exclui a fonte 
   );
   await expectNoViolations(page, "Perfil > Rendimentos (R3)");
 
-  // AC1.1.3: R$ 0,00 and R$ 10.000.000,00 are refused at the field, keeping what was typed.
+  // AC1.1.3: R$ 0,00 is refused at the field, keeping what was typed. Intent 261215 (FR5.3): a
+  // value past R$ 9.999.999,99 can no longer be typed, the digits past the ninth are ignored.
   await page.getByTestId("add-income-source").click();
   await page.getByTestId("income-source-name-input").fill("Aluguel recebido");
-  for (const amount of ["0,00", "10000000"]) {
-    await page.getByTestId("amount-input").fill(amount);
-    await page.getByTestId("income-source-save").click();
-    await expect(page.getByText("Informe um valor entre R$ 0,01 e R$ 9.999.999,99")).toBeVisible();
-    await expect(page.getByTestId("income-source-name-input")).toHaveValue("Aluguel recebido");
-  }
+  await page.getByTestId("amount-input").fill("0,00");
+  await page.getByTestId("income-source-save").click();
+  await expect(page.getByText("Informe um valor entre R$ 0,01 e R$ 9.999.999,99")).toBeVisible();
+  await expect(page.getByTestId("income-source-name-input")).toHaveValue("Aluguel recebido");
+  await page.getByTestId("amount-input").fill("99999999999");
+  await expect(page.getByTestId("amount-input")).toHaveValue("9.999.999,99");
   await expectNoViolations(page, "Nova fonte com o erro do valor (R3)");
   await page.getByTestId("income-source-cancel").click();
   await expect(page.getByTestId("income-source-dialog")).toBeHidden();
@@ -164,7 +166,7 @@ test("recusa o valor fora da faixa, guarda os meses anteriores e exclui a fonte 
   await expect(page.getByTestId("income-source-change-hint")).toContainText(
     "Os meses anteriores continuam com o valor que tinham.",
   );
-  await page.getByTestId("amount-input").fill("5500");
+  await page.getByTestId("amount-input").fill("5500,00");
   await page.getByTestId("income-source-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Valor alterado a partir deste mês.");
 

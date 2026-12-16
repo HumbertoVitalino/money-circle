@@ -109,13 +109,13 @@ describe("SavingsScreen (R13)", () => {
     setup({}, { createAction });
     await userEvent.click(screen.getByTestId("savings-new"));
     await userEvent.type(screen.getByTestId("savings-box-name"), "Carro");
-    await userEvent.type(screen.getByTestId("amount-input"), "3000");
+    await userEvent.type(screen.getByTestId("amount-input"), "300000");
     await userEvent.click(screen.getByTestId("savings-box-save"));
     expect(await screen.findByTestId("savings-box-dialog-error")).toHaveTextContent(
       "Você já tem uma caixinha com esse nome.",
     );
     expect(screen.getByTestId("savings-box-name")).toHaveValue("Carro");
-    expect(createAction).toHaveBeenCalledWith({ name: "Carro", initialValue: "3.000" });
+    expect(createAction).toHaveBeenCalledWith({ name: "Carro", initialValue: "3.000,00" });
     await userEvent.click(screen.getByTestId("savings-box-save"));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(screen.queryByTestId("savings-box-dialog")).not.toBeInTheDocument();
@@ -133,7 +133,7 @@ describe("SavingsScreen (R13)", () => {
     const props = setup();
     await userEvent.click(screen.getByTestId("savings-invest-Reserva"));
     expect(screen.getByRole("dialog", { name: "Aplicar em Reserva" })).toBeInTheDocument();
-    await userEvent.type(screen.getByTestId("amount-input"), "500");
+    await userEvent.type(screen.getByTestId("amount-input"), "50000");
     const notice = screen.getByTestId("savings-negative-notice");
     expect(notice).toHaveAttribute("role", "status");
     expect(notice).toHaveTextContent("Seu saldo de dezembro vai ficar negativo em R$ 200,00.");
@@ -141,7 +141,7 @@ describe("SavingsScreen (R13)", () => {
     await waitFor(() =>
       expect(props.investAction).toHaveBeenCalledWith({
         boxId: "b1",
-        amount: "500",
+        amount: "500,00",
         occurredOn: "2026-12-10",
         idempotencyKey: KEY,
       }),
@@ -161,14 +161,14 @@ describe("SavingsScreen (R13)", () => {
       },
     );
     await userEvent.click(screen.getByTestId("savings-redeem-Reserva"));
-    await userEvent.type(screen.getByTestId("amount-input"), "700");
+    await userEvent.type(screen.getByTestId("amount-input"), "70000");
     // A redemption never warns about a negative month (BR1.5 is for investments).
     expect(screen.getByTestId("savings-negative-notice")).toHaveTextContent("");
     await userEvent.click(screen.getByTestId("savings-movement-save"));
     expect(await screen.findByTestId("savings-movement-error")).toHaveTextContent(
       "A caixinha tem R$ 600,00.",
     );
-    expect(screen.getByTestId("amount-input")).toHaveValue("700");
+    expect(screen.getByTestId("amount-input")).toHaveValue("700,00");
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -177,10 +177,10 @@ describe("SavingsScreen (R13)", () => {
     await userEvent.click(screen.getByTestId("savings-update-Reserva"));
     expect(screen.getByTestId("amount-input")).toHaveValue("600,00");
     await userEvent.clear(screen.getByTestId("amount-input"));
-    await userEvent.type(screen.getByTestId("amount-input"), "650");
+    await userEvent.type(screen.getByTestId("amount-input"), "65000");
     await userEvent.click(screen.getByTestId("savings-value-save"));
     await waitFor(() =>
-      expect(props.updateValueAction).toHaveBeenCalledWith({ boxId: "b1", value: "650" }),
+      expect(props.updateValueAction).toHaveBeenCalledWith({ boxId: "b1", value: "650,00" }),
     );
   });
 

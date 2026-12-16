@@ -55,7 +55,7 @@ test("marca a despesa como só minha, mostra quem falta e depois as cotas (AC5.3
   // AC5.3.1: "Dividida" comes checked in the quick record of Casa; Ana chooses "Só minha" (intent
   // 261206 U3: "De quem é" replaced "Dividida / Individual").
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("500");
+  await page.getByTestId("amount-input").fill("500,00");
   await page.getByTestId("category-chip-Mercado").click();
   await openMoreOptions(page);
   await expect(page.getByTestId("ownership-split")).toBeChecked();
@@ -130,7 +130,7 @@ test("cotas exatas no centavo, e mudar a renda no perfil não mexe no mês anter
   await openIncomeSources(page);
   await page.getByTestId("income-source-actions-Salário").click();
   await page.getByTestId("income-source-menu-change").click();
-  await page.getByTestId("amount-input").fill("9000");
+  await page.getByTestId("amount-input").fill("9000,00");
   await page.getByTestId("income-source-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Valor alterado a partir deste mês.");
 

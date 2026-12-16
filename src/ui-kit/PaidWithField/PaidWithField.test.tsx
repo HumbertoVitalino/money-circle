@@ -103,7 +103,7 @@ describe("Pago com in the quick record (F4)", () => {
 
   it("in Casa, a benefit locks De quem é in Só minha, hides the card and sends both (BR2.1, BR2.2)", async () => {
     const record = quickAdd();
-    await userEvent.type(screen.getByTestId("amount-input"), "90");
+    await userEvent.type(screen.getByTestId("amount-input"), "9000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("more-options"));
     expect(screen.getByTestId("record-card")).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe("Pago com in the quick record (F4)", () => {
 
   it("back to Conta ou cartão unlocks De quem é and sends no benefit (F5.2)", async () => {
     const record = quickAdd();
-    await userEvent.type(screen.getByTestId("amount-input"), "90");
+    await userEvent.type(screen.getByTestId("amount-input"), "9000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("more-options"));
     await userEvent.click(screen.getByTestId("paid-with-vr"));
@@ -138,7 +138,7 @@ describe("Pago com in the quick record (F4)", () => {
 
   it("in Pessoal, sends the benefit without ownership; hidden with installments or no benefit (BR2.4)", async () => {
     const record = quickAdd({ organizerId: "org", organizerName: "Pessoal", people: null });
-    await userEvent.type(screen.getByTestId("amount-input"), "60");
+    await userEvent.type(screen.getByTestId("amount-input"), "6000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("paid-with-vr"));
     expect(screen.getByTestId("paid-with-lock")).toBeEmptyDOMElement();

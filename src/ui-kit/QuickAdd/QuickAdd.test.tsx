@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
@@ -43,11 +43,13 @@ function setup(record: (input: QuickAddInput) => Promise<QuickAddResult<string>>
 }
 
 describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
-  it("opens with the amount in focus, no Saída/Entrada choice, the first 5 categories and Mais", () => {
+  it("opens with no field in focus, no Saída/Entrada choice, the first 5 categories and Mais", () => {
     setup(vi.fn());
     // Intent 261206, U1 (AC1.5.1): the quick record is always a gasto.
     expect(screen.getByRole("dialog", { name: "Novo gasto" })).toBeInTheDocument();
-    expect(screen.getByTestId("amount-input")).toHaveFocus();
+    // Intent 261215 (FR2.1, FR2.2): the sheet itself has the focus, so the keyboard stays closed.
+    expect(screen.getByRole("dialog", { name: "Novo gasto" })).toHaveFocus();
+    expect(screen.getByTestId("amount-input")).not.toHaveFocus();
     expect(screen.queryByTestId("kind-expense")).not.toBeInTheDocument();
     expect(screen.queryByTestId("kind-income")).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Tipo" })).not.toBeInTheDocument();
@@ -60,7 +62,9 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
       "Saúde",
     ]);
     expect(screen.getByTestId("category-more")).toHaveTextContent("Mais");
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
+    // Intent 261215 (FR3.5): without the date of today, only the organizer.
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Pessoal");
+    expect(screen.queryByRole("group", { name: "Quando" })).not.toBeInTheDocument();
   });
 
   it("keeps Registrar disabled with R$ 0,00 and shows Digite um valor (AC2.1.2)", async () => {
@@ -69,21 +73,25 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     expect(screen.getByTestId("amount-hint")).toHaveTextContent("Digite um valor");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     expect(screen.getByTestId("record-button")).toBeDisabled();
-    await userEvent.type(screen.getByTestId("amount-input"), "10");
+    await userEvent.type(screen.getByTestId("amount-input"), "1000");
     expect(screen.getByTestId("record-button")).toBeEnabled();
     expect(screen.getByTestId("amount-hint")).toBeEmptyDOMElement();
   });
 
   it("keeps Registrar disabled without a category", async () => {
     setup(vi.fn());
-    await userEvent.type(screen.getByTestId("amount-input"), "10");
+    await userEvent.type(screen.getByTestId("amount-input"), "1000");
     expect(screen.getByTestId("record-button")).toBeDisabled();
   });
 
-  it("shows the maximum above R$ 9.999.999,99", async () => {
+  it("never goes past R$ 9.999.999,99: further digits are ignored (intent 261215, FR5.3)", async () => {
     setup(vi.fn());
-    await userEvent.type(screen.getByTestId("amount-input"), "10000000");
-    expect(screen.getByTestId("amount-hint")).toHaveTextContent("O valor máximo é R$ 9.999.999,99");
+    await userEvent.type(screen.getByTestId("amount-input"), "10000000000");
+    expect(screen.getByTestId("amount-input")).toHaveValue("1.000.000,00");
+    await userEvent.clear(screen.getByTestId("amount-input"));
+    await userEvent.type(screen.getByTestId("amount-input"), "9999999999");
+    expect(screen.getByTestId("amount-input")).toHaveValue("9.999.999,99");
+    expect(screen.getByTestId("amount-hint")).not.toHaveTextContent("O valor máximo");
   });
 
   it("records in three actions, shows Salvando… and closes on success", async () => {
@@ -91,7 +99,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
     const record = vi.fn(() => new Promise<QuickAddResult<string>>((r) => (resolve = r)));
     const { onRecorded, onOpenChange } = setup(record);
 
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
 
@@ -121,7 +129,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
       });
     setup(record);
 
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     // U4 (BR14.7): the message of a failed send, with "Tentar de novo".
@@ -129,7 +137,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
       "Não foi possível salvar. Seu lançamento continua aqui.",
     );
     expect(screen.getByTestId("quick-add-retry")).toBeInTheDocument();
-    expect(screen.getByTestId("amount-input")).toHaveValue("50");
+    expect(screen.getByTestId("amount-input")).toHaveValue("50,00");
     expect(screen.getByTestId("category-chip-Mercado")).toHaveAttribute("aria-pressed", "true");
 
     await userEvent.click(screen.getByTestId("record-button"));
@@ -151,7 +159,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
 
   it("goes from the amount to the categories with Enter", async () => {
     setup(vi.fn());
-    await userEvent.type(screen.getByTestId("amount-input"), "5{Enter}");
+    await userEvent.type(screen.getByTestId("amount-input"), "500{Enter}");
     expect(screen.getByTestId("category-chip-Alimentação")).toHaveFocus();
   });
 
@@ -201,7 +209,7 @@ describe("QuickAdd minimal path (F4, BR4.3, BR4.7)", () => {
       message: "Algo deu errado. Tente de novo.",
       correlationId: "abc-123",
     }));
-    await userEvent.type(screen.getByTestId("amount-input"), "5");
+    await userEvent.type(screen.getByTestId("amount-input"), "500");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Código: abc-123");
@@ -247,13 +255,76 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     full();
     expect(screen.getByTestId("more-options")).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByTestId("record-description")).not.toBeInTheDocument();
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Pessoal");
     expect(screen.queryByTestId("kind-income")).not.toBeInTheDocument();
+  });
+
+  it("shows the Quando line without a tap, starting today with Hoje marked (intent 261215, FR3.1, FR3.2)", () => {
+    full();
+    const when = screen.getByRole("group", { name: "Quando" });
+    expect(when).toBeVisible();
+    expect(screen.getByTestId("record-date")).toHaveValue("2026-11-20");
+    expect(screen.getByTestId("record-date")).toHaveAttribute("max", "2027-11-20");
+    expect(screen.getByRole("button", { name: "Hoje" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("record-date-label")).toHaveTextContent("sex., 20 de nov.");
+  });
+
+  it("Ontem records the day before (intent 261215, FR3.2)", async () => {
+    const { record } = full();
+    await userEvent.click(screen.getByRole("button", { name: "Ontem" }));
+    expect(screen.getByRole("button", { name: "Ontem" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(screen.getByTestId("amount-input"), "1250");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ amountCents: 1250, occurredOn: "2026-11-19" }),
+      ),
+    );
+  });
+
+  it("opens with the sheet in focus, and a tap on the amount takes the digits (intent 261215, FR2.1, FR2.3)", async () => {
+    full();
+    expect(screen.getByRole("dialog", { name: "Novo gasto" })).toHaveFocus();
+    expect(document.activeElement?.matches("input, select, textarea")).toBe(false);
+    const amount = screen.getByTestId("amount-input");
+    expect(amount).toHaveAttribute("inputmode", "numeric");
+    await userEvent.click(amount);
+    expect(amount).toHaveFocus();
+  });
+
+  it("gives the organizer its own control, apart from the date (intent 261215, FR3.5)", async () => {
+    const loadOptions = vi.fn(async () => ({ expense: CATEGORIES }));
+    const { unmount } = render(
+      <QuickAdd<string>
+        open
+        onOpenChange={vi.fn()}
+        organizerId="org"
+        organizerName="Pessoal"
+        categories={CATEGORIES}
+        today="2026-11-20"
+        record={vi.fn()}
+        onRecorded={vi.fn()}
+      />,
+    );
+    // With one organizer it is plain text, not a button.
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent(/^Pessoal$/);
+    expect(screen.queryByRole("button", { name: /Organizador/ })).not.toBeInTheDocument();
+    unmount();
+    full({ loadOptions });
+    const organizer = screen.getByRole("button", { name: "Organizador: Pessoal" });
+    expect(organizer).toHaveTextContent(/^Pessoal$/);
+    await userEvent.click(organizer);
+    expect(organizer).toHaveAttribute("aria-expanded", "true");
+    // The panel has only the organizer; the date stays on its own line, outside it.
+    const panel = document.getElementById("quick-add-context-panel");
+    expect(panel).toContainElement(screen.getByTestId("record-organizer"));
+    expect(panel).not.toContainElement(screen.getByTestId("record-date"));
   });
 
   it("records only a gasto: the request never carries a kind (intent 261206 U1, AC1.5.1)", async () => {
     const { record, onRecorded } = full();
-    await userEvent.type(screen.getByTestId("amount-input"), "4000");
+    await userEvent.type(screen.getByTestId("amount-input"), "400000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -269,7 +340,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(onRecorded).toHaveBeenCalledWith("ok", { organizerId: "org", card: null });
   });
 
-  it("changes the date and the organizer in Hoje · Casa, loading its categories (BR14.2)", async () => {
+  it("changes the organizer in its control and the date in Quando, loading its categories (BR14.2; intent 261215, FR3.3, FR3.5)", async () => {
     const loadOptions = vi.fn(async () => ({
       expense: [{ categoryId: "00000000-0000-4000-8000-0000000000dd", name: "Moradia" }],
     }));
@@ -281,8 +352,9 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     const date = screen.getByTestId("record-date");
     expect(date).toHaveAttribute("max", "2027-11-20");
     fireEvent.change(date, { target: { value: "2026-11-01" } });
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("01/11 · Casa");
-    await userEvent.type(screen.getByTestId("amount-input"), "10");
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent(/^Casa$/);
+    expect(screen.getByTestId("record-date-label")).toHaveTextContent("dom., 1 de nov.");
+    await userEvent.type(screen.getByTestId("amount-input"), "1000");
     await userEvent.click(screen.getByTestId("category-chip-Moradia"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -307,7 +379,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByLabelText("Valor da parcela"));
     expect(screen.getByTestId("installment-amount-mode-installment")).toBeChecked();
     expect(screen.getByRole("textbox", { name: "Valor da parcela em reais" })).toBeInTheDocument();
-    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.type(screen.getByTestId("amount-input"), "10000");
     expect(screen.getByTestId("installment-total")).toHaveTextContent("Total: R$ 300,00");
     expect(previewOf).toHaveBeenLastCalledWith(
       expect.objectContaining({ totalAmountCents: 30_000, installmentCount: 3 }),
@@ -330,7 +402,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("record-installments"));
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "2");
     await userEvent.click(screen.getByTestId("installment-amount-mode-installment"));
-    await userEvent.type(screen.getByTestId("amount-input"), "5000000");
+    await userEvent.type(screen.getByTestId("amount-input"), "500000000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     expect(screen.getByTestId("amount-hint")).toHaveTextContent(
       "O total das parcelas passa do valor máximo de R$ 9.999.999,99",
@@ -347,7 +419,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("installment-amount-mode-installment"));
     await userEvent.click(screen.getByTestId("record-installments"));
     expect(screen.getByRole("textbox", { name: "Valor em reais" })).toBeInTheDocument();
-    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.type(screen.getByTestId("amount-input"), "10000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -358,14 +430,15 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
 
   it("starts with defaultDate and sends it, while today still sets the latest date (intent 261209, FR3.5)", async () => {
     const { record } = full({ defaultDate: "2026-12-20" });
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("20/12 · Pessoal");
-    await userEvent.click(screen.getByTestId("quick-add-context"));
+    // Intent 261215 (FR3.1): on view without a tap, written out, with no shortcut marked.
+    expect(screen.getByTestId("record-date-label")).toHaveTextContent("dom., 20 de dez.");
+    expect(screen.getByRole("button", { name: "Hoje" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByTestId("record-date")).toHaveValue("2026-12-20");
     expect(screen.getByTestId("record-date")).toHaveAttribute("max", "2027-11-20");
     // A cleared date goes back to the default of the month shown, not to today.
     fireEvent.change(screen.getByTestId("record-date"), { target: { value: "" } });
     expect(screen.getByTestId("record-date")).toHaveValue("2026-12-20");
-    await userEvent.type(screen.getByTestId("amount-input"), "12");
+    await userEvent.type(screen.getByTestId("amount-input"), "1200");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -375,8 +448,9 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
 
   it("ignores defaultDate without today, sending no date (FR3.5)", async () => {
     const { record } = full({ today: undefined, defaultDate: "2026-12-20" });
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
-    await userEvent.type(screen.getByTestId("amount-input"), "12");
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Pessoal");
+    expect(screen.queryByTestId("record-date")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("amount-input"), "1200");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() => expect(record).toHaveBeenCalled());
@@ -400,7 +474,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(screen.getByRole("radiogroup", { name: "De quem é" })).toBeInTheDocument();
     expect(screen.getByTestId("ownership-split")).toBeChecked();
     expect(screen.getByLabelText("Só minha")).toBeInTheDocument();
-    await userEvent.type(screen.getByTestId("amount-input"), "80");
+    await userEvent.type(screen.getByTestId("amount-input"), "8000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId(`ownership-member-${RAFA}`));
     expect(screen.getByTestId("ownership-sentence")).toHaveTextContent("Rafa precisa confirmar");
@@ -417,14 +491,14 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
 
   it("U3: the minimal path in Casa and any record in Pessoal send no ownership (NFR2.5)", async () => {
     const { record } = full({ organizerId: CASA, organizerName: "Casa", people: PEOPLE });
-    await userEvent.type(screen.getByTestId("amount-input"), "80");
+    await userEvent.type(screen.getByTestId("amount-input"), "8000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() => expect(record).toHaveBeenCalled());
     expect(record.mock.calls[0]![0]).not.toHaveProperty("ownership");
   });
 
-  it("U3: the people of the organizer chosen in Hoje · Casa come with its categories (BR1.4)", async () => {
+  it("U3: the people of the organizer chosen in its control come with its categories (BR1.4)", async () => {
     const loadOptions = vi.fn(async () => ({
       expense: [{ categoryId: "00000000-0000-4000-8000-0000000000dd", name: "Moradia" }],
       people: PEOPLE,
@@ -450,7 +524,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(screen.getByTestId("record-description-count")).toHaveTextContent("7 de 140 caracteres");
     expect(screen.getByTestId("record-description")).toHaveAttribute("maxLength", "140");
     await userEvent.click(screen.getByTestId("record-recurring"));
-    await userEvent.type(screen.getByTestId("amount-input"), "2000");
+    await userEvent.type(screen.getByTestId("amount-input"), "200000");
     await userEvent.click(screen.getByTestId("category-chip-Moradia"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -466,7 +540,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("record-recurring"));
     await userEvent.click(screen.getByTestId("record-installments"));
     expect(screen.getByTestId("record-recurring")).not.toBeChecked();
-    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.type(screen.getByTestId("amount-input"), "10000");
     // Intent 261206, U5 (R-03): the chip starts at "Sem cartão", also for installments; work
     // 261209-usability-quick-wins (FR5.2): the category is asked for before the card.
     expect(screen.getByTestId("record-card")).toHaveValue("");
@@ -493,7 +567,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("more-options"));
     expect(screen.getByTestId("record-card")).toHaveValue("");
     expect(screen.getByTestId("record-invoice-preview")).toHaveTextContent("");
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() => expect(record).toHaveBeenCalled());
@@ -510,7 +584,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     expect(screen.getByTestId("record-invoice-preview")).toHaveTextContent(
       "Entra na fatura de dezembro",
     );
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -525,7 +599,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await userEvent.click(screen.getByTestId("record-recurring"));
     expect(screen.getByTestId("record-card")).toHaveValue("");
     expect(screen.getByTestId("record-card")).toBeDisabled();
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() => expect(record).toHaveBeenCalled());
@@ -538,7 +612,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
       value: { cardId: "00000000-0000-4000-8000-0000000000ee", name: "Inter", closingDay: 20 },
     }));
     const { record } = full({ cards: [], createCard });
-    await userEvent.type(screen.getByTestId("amount-input"), "300");
+    await userEvent.type(screen.getByTestId("amount-input"), "30000");
     await userEvent.click(screen.getByTestId("more-options"));
     await userEvent.click(screen.getByTestId("record-installments"));
     expect(await screen.findByTestId("card-dialog")).toBeInTheDocument();
@@ -548,7 +622,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
     await waitFor(() => expect(screen.queryByTestId("card-dialog")).not.toBeInTheDocument());
     expect(createCard).toHaveBeenCalledWith({ name: "Inter", closingDay: 20 });
     expect(screen.getByTestId("record-card")).toHaveValue("00000000-0000-4000-8000-0000000000ee");
-    expect(screen.getByTestId("amount-input")).toHaveValue("300");
+    expect(screen.getByTestId("amount-input")).toHaveValue("300,00");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -566,7 +640,7 @@ describe("QuickAdd full record of U4 (T4, BR14.1–BR14.3, BR15.1, BR17.1–BR17
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce({ ok: true, value: "ok" });
     const { onRecorded } = full({}, record);
-    await userEvent.type(screen.getByTestId("amount-input"), "5");
+    await userEvent.type(screen.getByTestId("amount-input"), "500");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await userEvent.click(await screen.findByTestId("quick-add-retry"));
@@ -615,7 +689,11 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
     expect(button).toHaveAttribute("aria-describedby", "amount-hint");
     expect(hint).toHaveTextContent("Digite um valor");
     // FR5.1: no category comes checked.
-    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    expect(
+      within(screen.getByRole("group", { name: "Categoria" })).queryAllByRole("button", {
+        pressed: true,
+      }),
+    ).toHaveLength(0);
     await userEvent.type(screen.getByTestId("amount-input"), "45,90");
     expect(hint).toHaveTextContent("Escolha uma categoria");
     expect(button).toBeDisabled();
@@ -624,7 +702,7 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
     expect(button).toBeEnabled();
   });
 
-  it("FR6.1: shows the card chip on the line of Hoje · Pessoal, named Cartão, without Mais opções", () => {
+  it("FR6.1: shows the card chip on the line of the organizer, named Cartão, without Mais opções", () => {
     quick();
     const chip = screen.getByRole("combobox", { name: "Cartão" });
     expect(chip).toHaveAttribute("data-testid", "record-card");
@@ -664,7 +742,7 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
     expect(screen.getAllByTestId("record-card")).toHaveLength(1);
     await userEvent.click(screen.getByTestId("record-installments"));
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
-    await userEvent.type(screen.getByTestId("amount-input"), "600");
+    await userEvent.type(screen.getByTestId("amount-input"), "60000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     expect(screen.getByTestId("amount-hint")).toBeEmptyDOMElement();
     await userEvent.click(screen.getByTestId("record-button"));
@@ -688,7 +766,7 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
   it("FR1.1: tells the invoice month of a purchase without installments", async () => {
     const { onRecorded } = quick();
     await userEvent.selectOptions(screen.getByTestId("record-card"), INTER.cardId);
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     // The Inter closes on the 20th: on 09/12/2026 the purchase is in December.
@@ -704,7 +782,7 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
     rememberLastRecord({ organizerId: "org", cardId: NUBANK.cardId });
     const { onRecorded } = quick();
     await userEvent.selectOptions(screen.getByTestId("record-card"), "");
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     await waitFor(() =>
@@ -717,7 +795,7 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
     const record = vi.fn(async () => ({ ok: false as const, message: "Escolha um cartão" }));
     quick({}, record);
     await userEvent.selectOptions(screen.getByTestId("record-card"), NUBANK.cardId);
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Mercado"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Escolha um cartão");
@@ -765,7 +843,11 @@ describe("QuickAdd on the common Sheet (FR6.5)", () => {
 
   it("keeps the date and the organizer on view, and Mais opções as a text link", () => {
     render(<QuickAdd<string> open {...props} record={vi.fn()} newKey={() => KEY} />);
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
+    // Intent 261215 (FR3.1, FR3.5): the date on its own line, the organizer apart from it.
+    expect(screen.getByRole("group", { name: "Quando" })).toBeVisible();
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Pessoal");
+    // The marked date shortcut is never apricot: that is only for Registrar.
+    expect(screen.getByRole("button", { name: "Hoje" })).not.toHaveClass("bg-accent");
     const more = screen.getByTestId("more-options");
     expect(more).toHaveClass("text-accent-ink");
     expect(more).not.toHaveClass("bg-accent");
@@ -811,7 +893,7 @@ describe("QuickAdd on the common Sheet (FR6.5)", () => {
     expect(screen.queryByTestId("quick-add")).not.toBeInTheDocument();
     expect(newKey).not.toHaveBeenCalled();
     rerender(<QuickAdd<string> open {...props} record={record} newKey={newKey} />);
-    await userEvent.type(screen.getByTestId("amount-input"), "10");
+    await userEvent.type(screen.getByTestId("amount-input"), "1000");
     expect(newKey).toHaveBeenCalledTimes(1);
     rerender(<QuickAdd<string> open={false} {...props} record={record} newKey={newKey} />);
     rerender(<QuickAdd<string> open {...props} record={record} newKey={newKey} />);

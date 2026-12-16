@@ -108,8 +108,10 @@ test("aceita o consentimento e marca uma despesa como só minha só com o teclad
   await expect(page.getByTestId("fab-add")).toBeVisible();
   await tabUntil(page, "fab-add");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("80");
+  // Intent 261215 (FR2.1, FR2.2): the sheet takes the focus; Tab reaches the amount.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await tabUntil(page, "amount-input");
+  await page.keyboard.type("8000");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("category-chip-Moradia")).toBeFocused();
   await page.keyboard.press("Space");

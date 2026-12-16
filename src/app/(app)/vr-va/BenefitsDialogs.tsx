@@ -3,13 +3,16 @@
 // The dialogs of R14 (intent 261206, U7: F1, F2 and the rename of F7). Each keeps what was typed
 // until it saves: a refusal shows its text in the dialog, tied to the form, and nothing is lost.
 // The recharge creates its idempotency key when the dialog opens, so a second tap or a retry never
-// records twice (F2.2); its date starts today and never goes to the future (BR1.3).
+// records twice (F2.2); its date starts today and never goes to the future (BR1.3). Intent 261215
+// (FR4.1 to FR4.4, FR5.8): the date is the shared DateField and the amount enters as in banking
+// apps (AmountField); what is saved does not change.
 import { Dialog } from "radix-ui";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { BenefitKindV1 } from "@/benefits/contracts/benefits-port.v1";
 import { kindLabel, MAX_BENEFIT_NAME_LENGTH } from "@/benefits/domain/benefit";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { DateField } from "@/ui-kit/DateField/DateField";
 import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { BENEFITS_MESSAGES } from "../messages";
@@ -281,21 +284,15 @@ export function RechargeDialog(props: RechargeDialogProps) {
           }}
           onEnter={() => formRef.current?.requestSubmit()}
         />
-        <label
-          className="flex flex-col gap-1.5 type-label text-foreground"
-          htmlFor="benefit-recharge-date"
-        >
-          Data
-          <input
-            id="benefit-recharge-date"
-            type="date"
-            max={props.today}
-            value={date}
-            data-testid="benefit-recharge-date"
-            onChange={(event) => setDate(event.target.value)}
-            className="min-h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-          />
-        </label>
+        {/* Intent 261215 (FR4.1 to FR4.3): the shared date field, never after today. */}
+        <DateField
+          label="Data"
+          value={date}
+          onChange={setDate}
+          today={props.today}
+          max={props.today}
+          testId="benefit-recharge-date"
+        />
       </form>
     </DialogSheet>
   );

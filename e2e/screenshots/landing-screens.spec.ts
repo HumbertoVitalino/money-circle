@@ -133,7 +133,8 @@ test("capturas da página de apresentação, com o casal fictício", async ({
 
   // 2. Registro rápido, with an example filled in.
   await ana.page.getByTestId("fab-add").click();
-  await expect(ana.page.getByTestId("amount-input")).toBeFocused();
+  // Intent 261215 (FR2.1): the sheet opens with the keyboard closed; the amount takes a tap.
+  await expect(ana.page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
   await ana.page.getByTestId("amount-input").fill("89,90");
   await ana.page.getByTestId("category-chip-Mercado").click();
   await shoot(ana.page, "registro-rapido");

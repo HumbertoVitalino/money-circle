@@ -82,7 +82,7 @@ test("espera a renda e o consentimento de Ana, e depois divide 60/40 (AC1.2.1–
   // R$ 1.000,00; intent 261206 U3 replaced "Individual").
   await page.goto("/inicio");
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Mercado").click();
   await openMoreOptions(page);
   await page.getByTestId("ownership-author").check();
@@ -92,7 +92,7 @@ test("espera a renda e o consentimento de Ana, e depois divide 60/40 (AC1.2.1–
   await openIncomeSources(page);
   await page.getByTestId("add-income-source").click();
   await page.getByTestId("income-source-name-input").fill("Salário");
-  await page.getByTestId("amount-input").fill("4000");
+  await page.getByTestId("amount-input").fill("4000,00");
   await page.getByTestId("income-source-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Fonte adicionada.");
   await openSplit(page);

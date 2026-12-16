@@ -38,7 +38,7 @@ describe("IncomeSourceForm: Nova fonte (F1)", () => {
     expect(screen.getByTestId("income-source-start-input")).toHaveAttribute("max", "2026-12");
     expect(screen.getByTestId("income-source-start-input")).toHaveAttribute("min", "2000-01");
     await userEvent.type(screen.getByTestId("income-source-name-input"), " Salário ");
-    await userEvent.type(screen.getByTestId("amount-input"), "3000");
+    await userEvent.type(screen.getByTestId("amount-input"), "300000");
     fireEvent.change(screen.getByTestId("income-source-start-input"), {
       target: { value: "2026-10" },
     });
@@ -80,12 +80,12 @@ describe("IncomeSourceForm: Nova fonte (F1)", () => {
     }));
     const props = setup({ save });
     await userEvent.type(screen.getByTestId("income-source-name-input"), "Salário");
-    await userEvent.type(screen.getByTestId("amount-input"), "3000");
+    await userEvent.type(screen.getByTestId("amount-input"), "300000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     expect(
       await screen.findByText("Informe um valor entre R$ 0,01 e R$ 9.999.999,99"),
     ).toBeVisible();
-    expect(screen.getByTestId("amount-input")).toHaveValue("3.000");
+    expect(screen.getByTestId("amount-input")).toHaveValue("3.000,00");
     expect(screen.queryByTestId("income-source-error")).not.toBeInTheDocument();
     expect(props.onClose).not.toHaveBeenCalled();
   });
@@ -98,7 +98,7 @@ describe("IncomeSourceForm: Nova fonte (F1)", () => {
       .mockResolvedValueOnce({ ok: true });
     const props = setup({ save });
     await userEvent.type(screen.getByTestId("income-source-name-input"), "Salário");
-    await userEvent.type(screen.getByTestId("amount-input"), "3000");
+    await userEvent.type(screen.getByTestId("amount-input"), "300000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     expect(await screen.findByTestId("income-source-error")).toHaveTextContent(
       "Não foi possível salvar. O que você digitou continua aqui.",
@@ -129,7 +129,7 @@ describe("IncomeSourceForm: Mudar valor a partir deste mês (F2)", () => {
     const amount = screen.getByTestId("amount-input");
     expect(amount).toHaveValue("3.000,00");
     await userEvent.clear(amount);
-    await userEvent.type(amount, "3500");
+    await userEvent.type(amount, "350000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     await waitFor(() =>
       expect(props.save).toHaveBeenCalledWith(expect.objectContaining({ defaultCents: 350_000 })),
@@ -214,7 +214,7 @@ describe("IncomeSourceForm on the common Sheet (FR6.5)", () => {
   it("puts a failure right above the main action and keeps what was typed", async () => {
     setup({ save: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
     await userEvent.type(screen.getByTestId("income-source-name-input"), "Salário");
-    await userEvent.type(screen.getByRole("textbox", { name: "Valor em reais" }), "100");
+    await userEvent.type(screen.getByRole("textbox", { name: "Valor em reais" }), "10000");
     await userEvent.click(screen.getByTestId("income-source-save"));
     const error = await screen.findByTestId("income-source-error");
     expect(screen.getByTestId("income-source-dialog-footer")).toContainElement(error);

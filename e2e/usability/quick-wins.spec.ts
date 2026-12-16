@@ -60,7 +60,7 @@ test("o + do painel abre no último organizador e o gasto entra no painel sem sa
   await page.getByTestId("quick-add-context").click();
   await page.getByTestId("record-organizer").selectOption(casa);
   await expect(page.getByTestId("category-chip-Moradia")).toBeVisible();
-  await page.getByTestId("amount-input").fill("10");
+  await page.getByTestId("amount-input").fill("10,00");
   await page.getByTestId("category-chip-Moradia").click();
   await recordAndWait(page);
 
@@ -68,7 +68,9 @@ test("o + do painel abre no último organizador e o gasto entra no painel sem sa
   await openPanel(page);
   await expect(page.getByTestId("bottom-nav-painel")).toHaveAttribute("aria-current", "page");
   await page.getByTestId("fab-add").click();
-  await expect(page.getByTestId("quick-add-context")).toHaveText("Hoje · Casa");
+  // Intent 261215 (FR3.1, FR3.5): the organizer apart from the date, which starts today.
+  await expect(page.getByTestId("quick-add-context")).toHaveText("Casa");
+  await expect(page.getByRole("button", { name: "Hoje" })).toHaveAttribute("aria-pressed", "true");
   // FR2.4: the open sheet covers the bar, and "Registrar" stays visible and reachable.
   expect(await barIsCovered(page)).toBe(true);
   await expect(page.getByTestId("record-button")).toBeInViewport();
@@ -78,7 +80,7 @@ test("o + do painel abre no último organizador e o gasto entra no painel sem sa
   await page.getByTestId("quick-add-context").click();
   await page.getByTestId("record-organizer").selectOption({ label: "Pessoal" });
   await expect(page.getByTestId("category-chip-Transporte")).toBeVisible();
-  await page.getByTestId("amount-input").fill("30");
+  await page.getByTestId("amount-input").fill("30,00");
   await page.getByTestId("category-chip-Transporte").click();
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");
@@ -146,7 +148,7 @@ test("compra parcelada no cartão diz a fatura e Ver fatura abre a parcela; o ch
   await openQuickAdd(page);
   await expect(page.getByRole("combobox", { name: "Cartão" })).toHaveValue("");
   await page.getByTestId("record-card").selectOption({ label: "Nubank" });
-  await page.getByTestId("amount-input").fill("600");
+  await page.getByTestId("amount-input").fill("600,00");
   await openMoreOptions(page);
   await page.getByTestId("record-installments").check();
   await page.getByTestId("installment-count").selectOption("3");
@@ -168,7 +170,7 @@ test("compra parcelada no cartão diz a fatura e Ver fatura abre a parcela; o ch
   await openQuickAdd(page);
   await expect(page.getByTestId("record-card")).toHaveValue(cardId);
   await page.getByTestId("record-card").selectOption("");
-  await page.getByTestId("amount-input").fill("10");
+  await page.getByTestId("amount-input").fill("10,00");
   await page.getByTestId("category-chip-Alimentação").click();
   await recordAndWait(page);
   await expect(page.getByTestId("toast-invoice")).toHaveCount(0);

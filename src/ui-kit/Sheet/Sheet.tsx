@@ -10,6 +10,11 @@
 // focus inside. The focus goes to the first field when it opens (to "Fechar" when it has none) and
 // back to whoever opened it when it closes. A sheet opened from inside another one says so with
 // `stackLevel`, and the component computes its layer from `--layer-sheet` (src/ui-kit/tokens.css).
+// Intent 261215 (FR1.1 to FR1.5): on a phone the foot of the sheet sits right above the keyboard
+// (`sheet-fit`, src/app/globals.css, with `--keyboard-inset` from src/ui-kit/ViewportFit), and the
+// body is its only scrolling box, so the scroll never escapes to the page. FR2.1, FR2.2: with
+// `initialFocus="sheet"` the focus goes to the dialog itself (announced by its title) and no field
+// takes it, so the phone's keyboard stays closed; the other sheets keep the first field.
 import { Dialog } from "radix-ui";
 import { type ReactNode, useRef } from "react";
 import { cn } from "@/lib/utils";
@@ -62,6 +67,11 @@ export interface SheetProps {
   stackLevel?: number;
   /** Gives the focus to a given element instead of the one that had it before opening. */
   returnFocus?: () => void;
+  /**
+   * What takes the focus when the sheet opens: its first field (the default), or the sheet itself,
+   * which keeps the phone's keyboard closed (intent 261215, FR2.1).
+   */
+  initialFocus?: "field" | "sheet";
   testId?: string;
 }
 
@@ -73,10 +83,12 @@ export function Sheet({
   footer,
   stackLevel,
   returnFocus,
+  initialFocus = "field",
   testId = "sheet",
 }: SheetProps) {
   const level = sheetStackLevel(stackLevel);
   const layers = SHEET_LAYER_OFFSETS[level];
+  const contentRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -89,14 +101,21 @@ export function Sheet({
           className={cn("motion-overlay fixed inset-0 bg-overlay", LAYER_CLASSES[layers.overlay])}
         />
         <Dialog.Content
+          ref={contentRef}
           data-testid={testId}
           data-stack-level={level}
+          data-initial-focus={initialFocus}
           aria-describedby={undefined}
+          tabIndex={-1}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             // Still the element that opened the sheet: Radix only returns the focus to a Trigger.
             openerRef.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            if (initialFocus === "sheet") {
+              contentRef.current?.focus();
+              return;
+            }
             const field = bodyRef.current?.querySelector<HTMLElement>(FIELD);
             (field ?? closeRef.current)?.focus();
           }}
@@ -106,7 +125,8 @@ export function Sheet({
             else if (openerRef.current?.isConnected) openerRef.current.focus();
           }}
           className={cn(
-            "motion-sheet sheet-fit fixed inset-x-0 bottom-0 mx-auto flex w-full max-w-[480px] flex-col rounded-t-sheet bg-card text-card-foreground",
+            // `sheet-fit` sets the foot (right above the keyboard) and the height on a phone.
+            "motion-sheet sheet-fit fixed inset-x-0 mx-auto flex w-full max-w-[480px] flex-col rounded-t-sheet bg-card text-card-foreground outline-none",
             "md:top-1/2 md:bottom-auto md:max-h-[calc(var(--app-vh,100dvh)_-_48px)] md:w-[calc(100%_-_48px)] md:-translate-y-1/2 md:rounded-sheet",
             LAYER_CLASSES[layers.content],
           )}

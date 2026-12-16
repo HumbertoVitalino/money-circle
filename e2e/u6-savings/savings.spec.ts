@@ -34,7 +34,7 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
   // F2 (BR1.2): created with R$ 1.000,00 it already has; the balance does not change.
   await page.getByTestId("savings-new").click();
   await page.getByTestId("savings-box-name").fill("Reserva");
-  await page.getByTestId("amount-input").fill("1000");
+  await page.getByTestId("amount-input").fill("1000,00");
   await page.getByTestId("savings-box-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Caixinha criada.");
   await expect(page.getByTestId("savings-value-Reserva")).toHaveText("R$ 1.000,00");
@@ -43,7 +43,7 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
 
   // F3 (AC5.1.1, BR1.5): the notice in text, and the investment goes through anyway.
   await page.getByTestId("savings-invest-Reserva").click();
-  await page.getByTestId("amount-input").fill("500");
+  await page.getByTestId("amount-input").fill("500,00");
   await expect(page.getByTestId("savings-negative-notice")).toContainText(
     "vai ficar negativo em R$ 200,00",
   );
@@ -56,7 +56,7 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
 
   // F4 (AC5.1.3): above the value, refused with the value; nothing changes.
   await page.getByTestId("savings-redeem-Reserva").click();
-  await page.getByTestId("amount-input").fill("2000");
+  await page.getByTestId("amount-input").fill("2000,00");
   await page.getByTestId("savings-movement-save").click();
   await expect(page.getByTestId("savings-movement-error")).toHaveText(
     "A caixinha tem R$ 1.500,00.",
@@ -66,7 +66,7 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
 
   // F5 (AC5.1.4): the value of now; only the box and the total wealth change.
   await page.getByTestId("savings-update-Reserva").click();
-  await page.getByTestId("amount-input").fill("1600");
+  await page.getByTestId("amount-input").fill("1600,00");
   await page.getByTestId("savings-value-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Valor atualizado.");
   await expect(page.getByTestId("savings-value-Reserva")).toHaveText("R$ 1.600,00");
@@ -90,7 +90,8 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
     "true",
   );
   await page.getByTestId("savings-update-Reserva").click();
-  await page.getByTestId("amount-input").fill("0");
+  // Intent 261215 (FR5.2): without a digit the field is empty, which is R$ 0,00.
+  await page.getByTestId("amount-input").fill("0,00");
   await page.getByTestId("savings-value-save").click();
   await expect(page.getByTestId("savings-value-Reserva")).toHaveText("R$ 0,00");
   await page.getByTestId("savings-archive-Reserva").click();
@@ -102,7 +103,7 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
 
   // F8 (AC5.1.6, BR2.3): the block and the total wealth of the current month on the panel.
   await page.getByTestId("savings-update-Reserva").click();
-  await page.getByTestId("amount-input").fill("800");
+  await page.getByTestId("amount-input").fill("800,00");
   await page.getByTestId("savings-value-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Valor atualizado.");
   await openPanel(page);

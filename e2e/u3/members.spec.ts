@@ -29,7 +29,7 @@ test("autor nos lançamentos, sair, remover e apagar o organizador", async ({ pa
 
   // Beto joins and records an expense: Ana sees him as the author (BR11.6).
   const asBeto = await acceptInNewContext(browser, beto, "Casa");
-  await recordExpense(asBeto.page, "42");
+  await recordExpense(asBeto.page, "42,00");
   await page.getByTestId("tab-transactions").click();
   await expect(page.getByTestId("transaction-row").first()).toContainText("Beto");
 

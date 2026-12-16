@@ -178,7 +178,7 @@ describe("EditScreen of an occurrence (BR15.3, BR15.4, BR15.7)", () => {
   it("asks Só este mês or Este e os próximos before saving", async () => {
     const props = setup("occurrence");
     await userEvent.clear(screen.getByTestId("amount-input"));
-    await userEvent.type(screen.getByTestId("amount-input"), "2100");
+    await userEvent.type(screen.getByTestId("amount-input"), "210000");
     expect(screen.getByTestId("edit-save")).toBeDisabled();
     await userEvent.type(screen.getByTestId("amount-input"), "0");
     await userEvent.click(screen.getByTestId("edit-save"));
@@ -196,7 +196,7 @@ describe("EditScreen of an occurrence (BR15.3, BR15.4, BR15.7)", () => {
   it("asks the scope on the common Sheet, level 0, with Continuar in apricot at its foot", async () => {
     const props = setup("occurrence");
     await userEvent.clear(screen.getByTestId("amount-input"));
-    await userEvent.type(screen.getByTestId("amount-input"), "21000");
+    await userEvent.type(screen.getByTestId("amount-input"), "2100000");
     await userEvent.click(screen.getByTestId("edit-save"));
     await screen.findByTestId("scope-dialog");
     expectOnSheet({
@@ -267,7 +267,7 @@ describe("EditScreen of an installment (BR17.6, BR17.7)", () => {
     expect(screen.getByTestId("edit-installment-total")).toHaveTextContent("Total: R$ 1.500,00");
     expect(screen.queryByTestId("edit-installment-rest")).not.toBeInTheDocument();
     await userEvent.clear(field);
-    await userEvent.type(field, "200");
+    await userEvent.type(field, "20000");
     expect(screen.getByTestId("edit-installment-total")).toHaveTextContent("Total: R$ 2.000,00");
     await userEvent.click(screen.getByTestId("edit-save"));
     await waitFor(() =>
@@ -295,7 +295,7 @@ describe("EditScreen of an installment (BR17.6, BR17.7)", () => {
     const props = setup("installment");
     await userEvent.click(screen.getByTestId("edit-amount-mode-installment"));
     await userEvent.clear(screen.getByTestId("amount-input"));
-    await userEvent.type(screen.getByTestId("amount-input"), "1000000");
+    await userEvent.type(screen.getByTestId("amount-input"), "100000000");
     expect(screen.getByTestId("edit-amount-hint")).toHaveTextContent(
       "O total das parcelas passa do valor máximo de R$ 9.999.999,99",
     );
@@ -414,7 +414,7 @@ describe("EditScreen: De quem é (intent 261206 U3, T6)", () => {
     expect(screen.queryByTestId("edit-ownership-reconfirm")).not.toBeInTheDocument();
     const amount = screen.getByTestId("amount-input");
     await userEvent.clear(amount);
-    await userEvent.type(amount, "50000");
+    await userEvent.type(amount, "5000000");
     expect(screen.getByTestId("edit-ownership-reconfirm")).toHaveTextContent(
       "Rafa vai precisar confirmar este gasto de novo.",
     );

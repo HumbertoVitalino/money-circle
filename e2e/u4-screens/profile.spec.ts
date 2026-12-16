@@ -116,7 +116,7 @@ for (const scheme of ["light", "dark"] as const) {
     await openQuickAdd(page);
     await page.getByTestId("amount-input").fill("123456,78");
     await page.getByTestId("category-chip-Moradia").click();
-    await page.getByTestId("quick-add-context").click();
+    // Intent 261215 (FR3.1, FR3.3): "Outra data" on the Quando line, on view.
     await page.getByTestId("record-date").fill(`${previousMonth()}-01`);
     await openMoreOptions(page);
     await page.getByTestId("record-description").fill("Aluguel do apartamento e garagem");
@@ -201,7 +201,7 @@ test("a primeira fonte tira a gatinha e o foco fica em Adicionar fonte (FR7.1, N
   await page.goto("/perfil/rendimentos");
   await page.getByTestId("add-income-source").click();
   await page.getByTestId("income-source-name-input").fill("Salário");
-  await page.getByTestId("amount-input").fill("5000");
+  await page.getByTestId("amount-input").fill("5000,00");
   await page.getByTestId("income-source-save").click();
   await expect(page.getByTestId("income-source-row-Salário")).toContainText("R$ 5.000,00");
   await expect(page.getByTestId("empty-state")).toHaveCount(0);

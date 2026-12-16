@@ -143,7 +143,7 @@ describe("HomeScreen (T3/T5, F5)", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("empty-record"));
-    await userEvent.type(await screen.findByTestId("amount-input"), "50");
+    await userEvent.type(await screen.findByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("transaction-row")).toBeInTheDocument();
@@ -206,9 +206,11 @@ describe("HomeScreen (T3/T5, F5)", () => {
 
     // The 30th does not exist in February: the last day of the month.
     await userEvent.click(screen.getByTestId("fab-add"));
-    await userEvent.type(await screen.findByTestId("amount-input"), "80");
+    await userEvent.type(await screen.findByTestId("amount-input"), "8000");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
-    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("28/02 · Pessoal");
+    // Intent 261215 (FR3.1): the date shows on the Quando line, apart from the organizer.
+    expect(screen.getByTestId("record-date-label")).toHaveTextContent("dom., 28 de fev. de 2027");
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Pessoal");
     await userEvent.click(screen.getByTestId("record-button"));
     expect(recordAction).toHaveBeenCalledWith(
       expect.objectContaining({ occurredOn: "2027-02-28", amountCents: 8_000 }),
@@ -310,7 +312,7 @@ describe("HomeScreen (T3/T5, F5)", () => {
     );
     await userEvent.click(screen.getByTestId("fab-add"));
     const amount = await screen.findByTestId("amount-input");
-    await userEvent.type(amount, "50");
+    await userEvent.type(amount, "5000");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
 
@@ -335,7 +337,9 @@ describe("HomeScreen (T3/T5, F5)", () => {
     await userEvent.click(screen.getByTestId("fab-add"));
     await screen.findByTestId("amount-input");
     expect(
-      screen.getAllByRole("button", { pressed: false }).map((chip) => chip.textContent),
+      within(screen.getByRole("group", { name: "Categoria" }))
+        .getAllByRole("button", { pressed: false })
+        .map((chip) => chip.textContent),
     ).toEqual(["Pet", "Alimentação"]);
     expect(screen.getAllByTestId("transaction-row", {})).toHaveLength(1);
   });
@@ -356,7 +360,7 @@ describe("HomeScreen (T3/T5, F5)", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("fab-add"));
-    await userEvent.type(await screen.findByTestId("amount-input"), "5");
+    await userEvent.type(await screen.findByTestId("amount-input"), "500");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("toast")).toHaveTextContent("Gasto registrado.");
@@ -441,7 +445,7 @@ describe("HomeScreen (T3/T5, F5)", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("fab-add"));
-    await userEvent.type(await screen.findByTestId("amount-input"), "5");
+    await userEvent.type(await screen.findByTestId("amount-input"), "500");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Não encontrado.");
@@ -489,7 +493,7 @@ describe("HomeScreen toast of a purchase on a card (FR1)", () => {
     await userEvent.click(screen.getByTestId("more-options"));
     await userEvent.click(screen.getByTestId("record-installments"));
     await userEvent.selectOptions(screen.getByTestId("installment-count"), "3");
-    await userEvent.type(screen.getByTestId("amount-input"), "600");
+    await userEvent.type(screen.getByTestId("amount-input"), "60000");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
 
@@ -516,7 +520,7 @@ describe("HomeScreen toast of a purchase on a card (FR1)", () => {
     );
     await userEvent.click(screen.getByTestId("fab-add"));
     expect(await screen.findByTestId("record-card")).toHaveValue("");
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("toast")).toHaveTextContent("Gasto registrado.");

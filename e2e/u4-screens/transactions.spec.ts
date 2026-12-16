@@ -129,7 +129,7 @@ test("Registrar gasto da lista vazia abre o registro rápido do (+) e devolve o 
   await expect(action).toBeFocused();
 
   await action.click();
-  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.locator('[data-testid^="category-chip-"]').first().click();
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toContainText("Gasto registrado.");

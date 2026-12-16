@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InvoiceItemV1, InvoiceV1 } from "@/cards/contracts/cards-port.v1";
@@ -222,12 +222,12 @@ describe("InvoiceScreen (R12; intent 261206, U5: F10 to F12)", () => {
       message: "A data não pode ser depois de hoje",
     } as never);
     await userEvent.click(screen.getByTestId("invoice-transfer-open"));
-    await userEvent.type(screen.getByLabelText("Valor do repasse em reais"), "50");
+    await userEvent.type(screen.getByLabelText("Valor do repasse em reais"), "5000");
     await userEvent.click(screen.getByTestId("invoice-transfer-submit"));
     expect(await screen.findByTestId("invoice-transfer-error")).toHaveTextContent(
       "A data não pode ser depois de hoje",
     );
-    expect(screen.getByLabelText("Valor do repasse em reais")).toHaveValue("50");
+    expect(screen.getByLabelText("Valor do repasse em reais")).toHaveValue("50,00");
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -275,16 +275,15 @@ describe("InvoiceRecordForm (NFR3.37; BR5.2, BR6.5)", () => {
     expect(date).toHaveValue(TODAY);
     await userEvent.click(screen.getByTestId("invoice-transfer-submit"));
     expect(screen.getByTestId("invoice-transfer-error")).toHaveTextContent("Digite um valor");
-    await userEvent.type(screen.getByLabelText("Valor do repasse em reais"), "20");
-    await userEvent.clear(date);
-    await userEvent.type(date, "2026-12-10");
+    await userEvent.type(screen.getByLabelText("Valor do repasse em reais"), "2000");
+    // Intent 261215 (FR3.3): the date comes from the calendar ("Outra data"), whole.
+    fireEvent.change(date, { target: { value: "2026-12-10" } });
     await userEvent.click(screen.getByTestId("invoice-transfer-submit"));
     expect(screen.getByTestId("invoice-transfer-error")).toHaveTextContent(
       "A data não pode ser depois de hoje",
     );
     expect(submit).not.toHaveBeenCalled();
-    await userEvent.clear(date);
-    await userEvent.type(date, "2026-12-08");
+    fireEvent.change(date, { target: { value: "2026-12-08" } });
     await userEvent.click(screen.getByTestId("invoice-transfer-submit"));
     expect(await screen.findByTestId("invoice-transfer-error")).toHaveTextContent(
       "O que você digitou continua aqui.",
@@ -310,7 +309,7 @@ describe("InvoiceRecordForm (NFR3.37; BR5.2, BR6.5)", () => {
         onCancel={vi.fn()}
       />,
     );
-    await userEvent.type(screen.getByLabelText("Valor do repasse em reais"), "20");
+    await userEvent.type(screen.getByLabelText("Valor do repasse em reais"), "2000");
     const button = screen.getByTestId("invoice-transfer-submit");
     await userEvent.click(button);
     expect(button).toBeDisabled();

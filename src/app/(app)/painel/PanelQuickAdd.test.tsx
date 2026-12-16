@@ -116,9 +116,11 @@ describe("PanelQuickAdd", () => {
     rememberLastRecord({ organizerId: CASA, cardId: null });
     const { recordOptionsAction } = setup();
     await userEvent.click(screen.getByTestId("fab-add"));
+    // Intent 261215 (FR3.5): the organizer has its own control; the date is the Quando line.
     expect(await screen.findByTestId("quick-add-context", {}, FIRST_OPEN)).toHaveTextContent(
-      "Hoje · Casa",
+      /^Casa$/,
     );
+    expect(screen.getByRole("button", { name: "Hoje" })).toHaveAttribute("aria-pressed", "true");
     expect(recordOptionsAction).toHaveBeenCalledWith({ organizerId: CASA });
     expect(screen.getByTestId("category-chip-Moradia")).toBeInTheDocument();
     expect(screen.getByTestId("record-card")).toHaveValue("");
@@ -129,14 +131,14 @@ describe("PanelQuickAdd", () => {
     setup();
     await userEvent.click(screen.getByTestId("fab-add"));
     expect(await screen.findByTestId("quick-add-context", {}, FIRST_OPEN)).toHaveTextContent(
-      "Hoje · Pessoal",
+      /^Pessoal$/,
     );
   });
 
   it("stays on the panel after a record, shows the toast and reads the panel again (FR3.3)", async () => {
     const { recordAction, undoAction } = setup();
     await userEvent.click(screen.getByTestId("fab-add"));
-    await userEvent.type(await screen.findByTestId("amount-input", {}, FIRST_OPEN), "30");
+    await userEvent.type(await screen.findByTestId("amount-input", {}, FIRST_OPEN), "3000");
     await userEvent.click(screen.getByTestId("category-chip-Transporte"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(recordAction).toHaveBeenCalledWith(
@@ -157,7 +159,7 @@ describe("PanelQuickAdd", () => {
     setup();
     await userEvent.click(screen.getByTestId("fab-add"));
     await userEvent.selectOptions(await screen.findByTestId("record-card", {}, FIRST_OPEN), NUBANK);
-    await userEvent.type(screen.getByTestId("amount-input"), "30");
+    await userEvent.type(screen.getByTestId("amount-input"), "3000");
     await userEvent.click(screen.getByTestId("category-chip-Transporte"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("toast")).toHaveTextContent(
@@ -246,7 +248,7 @@ describe("PanelQuickAdd from [Lançar gasto] of R14 (intent 261206, U7: F4.1)", 
     const { recordAction } = setup({ launch, contextAction: vi.fn(async () => withBenefit()) });
     await userEvent.click(screen.getByTestId("benefit-launch-vr"));
     expect(await screen.findByTestId("paid-with-vr", {}, FIRST_OPEN)).toBeChecked();
-    await userEvent.type(screen.getByTestId("amount-input"), "25");
+    await userEvent.type(screen.getByTestId("amount-input"), "2500");
     await userEvent.click(screen.getByTestId("category-chip-Transporte"));
     await userEvent.click(screen.getByTestId("record-button"));
     expect(recordAction).toHaveBeenCalledWith(

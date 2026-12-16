@@ -54,7 +54,7 @@ test("pagamento e repasse mudam a fatura e não mudam o saldo", async ({ page, b
   await page.getByTestId("invoice-pay-open").click();
   await expect(page.getByTestId("invoice-no-interest")).toBeVisible();
   await expectNoViolations(page, "Registrar pagamento (F11)");
-  await page.getByLabel("Valor do pagamento em reais").fill("100");
+  await page.getByLabel("Valor do pagamento em reais").fill("100,00");
   await page.getByTestId("invoice-payment-submit").click();
   await expect(page.getByTestId("toast")).toHaveText("Pagamento registrado.");
   await expect(page.getByTestId("invoice-status")).toContainText("Situação: paga em parte");
@@ -63,7 +63,7 @@ test("pagamento e repasse mudam a fatura e não mudam o saldo", async ({ page, b
 
   // Past the total: recorded, with the warning (BR5.2).
   await page.getByTestId("invoice-pay-open").click();
-  await page.getByLabel("Valor do pagamento em reais").fill("400");
+  await page.getByLabel("Valor do pagamento em reais").fill("400,00");
   await page.getByTestId("invoice-payment-submit").click();
   await expect(page.getByTestId("toast")).toHaveText("O pagamento passa do total em R$ 50,00");
   await expect(page.getByTestId("invoice-status")).toContainText("Situação: paga");
@@ -73,7 +73,7 @@ test("pagamento e repasse mudam a fatura e não mudam o saldo", async ({ page, b
   await openInvoice(ana!.page, cardId, month);
   await expect(ana!.page.getByTestId("invoice-payment-delete")).toHaveCount(0);
   await ana!.page.getByTestId("invoice-transfer-open").click();
-  await ana!.page.getByLabel("Valor do repasse em reais").fill("50");
+  await ana!.page.getByLabel("Valor do repasse em reais").fill("50,00");
   await ana!.page.getByTestId("invoice-transfer-submit").click();
   await expect(ana!.page.getByTestId("toast")).toHaveText("Repasse registrado.");
   await expect(ana!.page.getByTestId("invoice-transferred")).toHaveText("R$ 50,00");

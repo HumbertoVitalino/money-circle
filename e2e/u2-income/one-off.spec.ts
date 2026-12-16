@@ -33,7 +33,7 @@ test("lança e exclui uma entrada avulsa e vê o total do mês (AC1.3.5)", async
   await expect(form).toBeVisible();
   await expect(form.getByTestId("one-off-date-input")).toHaveValue(todayInSaoPaulo());
   await expectNoViolations(page, "R5");
-  await form.getByTestId("amount-input").fill("150");
+  await form.getByTestId("amount-input").fill("150,00");
   await form.getByTestId("one-off-description-input").fill("Venda da bicicleta");
   await form.getByTestId("one-off-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Entrada lançada.");
@@ -69,7 +69,7 @@ test("uma entrada com data de outro mês avisa o mês (F4)", async ({ page }) =>
   await dialog.getByTestId("month-income-add-one-off").click();
   const form = page.getByRole("dialog", { name: "Entrada avulsa" });
   await form.getByTestId("one-off-date-input").fill(`${earlier}-10`);
-  await form.getByTestId("amount-input").fill("80");
+  await form.getByTestId("amount-input").fill("80,00");
   await form.getByTestId("one-off-description-input").fill("Bico");
   await form.getByTestId("one-off-save").click();
   await expect(page.getByTestId("toast")).toHaveText(/^Entrada lançada em /);
