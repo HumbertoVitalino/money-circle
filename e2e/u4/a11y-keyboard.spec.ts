@@ -51,10 +51,10 @@ test("T4, T6, T9 e T11 sem violação AA", async ({ page }) => {
   await signIn(page, account);
 
   await openQuickAdd(page);
-  await page.getByTestId("quick-add-context").click();
+  // Intent 261215 (FR3.1): the Quando line is on view without opening anything.
   await openMoreOptions(page);
   await expectNoViolations(page, "registro completo (T4)");
-  await page.getByTestId("amount-input").fill("2000");
+  await page.getByTestId("amount-input").fill("2000,00");
   await page.getByTestId("category-chip-Moradia").click();
   await page.getByTestId("record-date").fill(`${previousMonth()}-01`);
   await page.getByTestId("record-description").fill("Aluguel");
@@ -97,8 +97,10 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
   await expect(page.getByTestId("fab-add")).toBeVisible();
   await tabUntil(page, "fab-add");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("300");
+  // Intent 261215 (FR2.1, FR2.2): the sheet takes the focus; Tab reaches the amount.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await tabUntil(page, "amount-input");
+  await page.keyboard.type("30000");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("category-chip-Alimentação")).toBeFocused();
   await page.keyboard.press("Space");
@@ -123,7 +125,7 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
 
   // A recurring transaction, then edited "este e os próximos" with the keyboard (T6).
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Saúde").click();
   await openMoreOptions(page);
   await page.getByTestId("record-recurring").check();
@@ -139,7 +141,9 @@ test("registra um parcelado e edita um recorrente só com o teclado", async ({ p
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
-  await page.keyboard.type("60");
+  // Intent 261215 (FR5.2): each Backspace took a digit away; the digits enter into the cents.
+  await expect(page.getByTestId("amount-input")).toHaveValue("");
+  await page.keyboard.type("6000");
   await tabUntil(page, "edit-save");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("scope-dialog")).toBeVisible();

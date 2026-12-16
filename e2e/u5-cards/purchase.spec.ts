@@ -38,14 +38,14 @@ test("compra à vista depois do fechamento entra na fatura do mês seguinte", as
 
   await openLancamentos(page);
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("80");
+  await page.getByTestId("amount-input").fill("80,00");
   // R-03: "Sem cartão" first, nothing remembered yet; FR6.1: the chip shows without Mais opções.
   await expect(page.getByTestId("record-card")).toHaveValue("");
   await expect(page.getByRole("combobox", { name: "Cartão" })).toBeVisible();
   await page.getByTestId("record-card").selectOption({ label: "Nubank" });
   await openMoreOptions(page);
   // The 20th of last month is after the closing on the 10th: this month's invoice (BR3.3).
-  await page.getByTestId("quick-add-context").click();
+  // Intent 261215 (FR3.1, FR3.3): "Outra data" on the Quando line, on view.
   await page.getByTestId("record-date").fill(`${before}-20`);
   await expect(page.getByTestId("record-invoice-preview")).toHaveText(
     new RegExp(`Entra na fatura de ${monthName(month)}`),
@@ -90,7 +90,7 @@ test("o registro rápido abre sem cartão, parcela no cartão escolhido e lembra
 
   await openLancamentos(page);
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("300");
+  await page.getByTestId("amount-input").fill("300,00");
   await openMoreOptions(page);
   await page.getByTestId("record-installments").check();
   await expect(page.getByTestId("record-card")).toHaveValue("");

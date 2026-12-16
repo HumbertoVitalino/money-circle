@@ -8,11 +8,13 @@ import { AmountField } from "./AmountField";
 function Harness({
   onCents,
   onEnter,
+  initial = "",
 }: {
   onCents?: (cents: number) => void;
   onEnter?: () => void;
+  initial?: string;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   return (
     <AmountField
       value={text}
@@ -26,39 +28,89 @@ function Harness({
 }
 
 describe("AmountField (BR4.2, AC2.1.3)", () => {
-  it("is labelled for screen readers and opens the numeric keyboard", () => {
+  it("is labelled for screen readers and opens the keyboard of digits only (intent 261215, FR5.1)", () => {
     render(<Harness />);
     const input = screen.getByLabelText("Valor em reais");
-    expect(input).toHaveAttribute("inputmode", "decimal");
+    expect(input).toHaveAttribute("inputmode", "numeric");
     expect(input).toHaveAttribute("placeholder", "0,00");
   });
 
-  it("never shows a third decimal: 12,345 becomes 12,34", async () => {
+  it("typing 1, 2, 5 and 0 shows 12,50 and gives 1250 cents (intent 261215, FR5.2)", async () => {
     const onCents = vi.fn();
     render(<Harness onCents={onCents} />);
     const input = screen.getByTestId("amount-input");
-    await userEvent.type(input, "12,345");
-    expect(input).toHaveValue("12,34");
-    expect(onCents).toHaveBeenLastCalledWith(1234);
+    await userEvent.type(input, "1");
+    expect(input).toHaveValue("0,01");
+    await userEvent.type(input, "2");
+    expect(input).toHaveValue("0,12");
+    await userEvent.type(input, "5");
+    expect(input).toHaveValue("1,25");
+    await userEvent.type(input, "0");
+    expect(input).toHaveValue("12,50");
+    expect(onCents).toHaveBeenLastCalledWith(1250);
   });
 
-  it("reads 50 as R$ 50,00 and groups thousands", async () => {
+  it("removing takes the last digit away: 12,50 becomes 1,25, then empty (FR5.2, FR5.4)", async () => {
     const onCents = vi.fn();
     render(<Harness onCents={onCents} />);
     const input = screen.getByTestId("amount-input");
-    await userEvent.type(input, "50");
-    expect(onCents).toHaveBeenLastCalledWith(5000);
+    await userEvent.type(input, "1250{Backspace}");
+    expect(input).toHaveValue("1,25");
+    expect(onCents).toHaveBeenLastCalledWith(125);
+    await userEvent.type(input, "{Backspace}{Backspace}{Backspace}");
+    expect(input).toHaveValue("");
+    expect(onCents).toHaveBeenLastCalledWith(0);
+  });
+
+  it("a pasted 12,50 is 12,50, and thousands are grouped (FR5.3, FR5.6)", async () => {
+    const onCents = vi.fn();
+    render(<Harness onCents={onCents} />);
+    const input = screen.getByTestId("amount-input");
+    await userEvent.click(input);
+    await userEvent.paste("12,50");
+    expect(input).toHaveValue("12,50");
+    expect(onCents).toHaveBeenLastCalledWith(1250);
     await userEvent.clear(input);
-    await userEvent.type(input, "1234,5");
-    expect(input).toHaveValue("1.234,5");
+    await userEvent.type(input, "123450");
+    expect(input).toHaveValue("1.234,50");
     expect(onCents).toHaveBeenLastCalledWith(123450);
   });
 
-  it("ignores letters", async () => {
+  it("ignores letters and digits past R$ 9.999.999,99 (FR5.3)", async () => {
     render(<Harness />);
     const input = screen.getByTestId("amount-input");
     await userEvent.type(input, "a1b2");
-    expect(input).toHaveValue("12");
+    expect(input).toHaveValue("0,12");
+    await userEvent.clear(input);
+    await userEvent.type(input, "9999999999");
+    expect(input).toHaveValue("9.999.999,99");
+  });
+
+  it("a value filled in takes a digit on its right, with the caret at the end (FR5.5, FR5.7)", async () => {
+    const onCents = vi.fn();
+    render(<Harness initial="12,50" onCents={onCents} />);
+    const input = screen.getByTestId<HTMLInputElement>("amount-input");
+    // A tap in the middle of the number still leaves the caret at its end.
+    await userEvent.pointer({ target: input, offset: 1, keys: "[MouseLeft]" });
+    expect(input.selectionStart).toBe(input.value.length);
+    await userEvent.keyboard("3");
+    expect(input).toHaveValue("125,03");
+    expect(onCents).toHaveBeenLastCalledWith(12503);
+    expect(input.selectionStart).toBe(input.value.length);
+  });
+
+  it("a value selected whole when the field takes the focus is replaced by what is typed (FR5.5)", async () => {
+    const onCents = vi.fn();
+    render(<Harness initial="2.000,00" onCents={onCents} />);
+    const input = screen.getByTestId<HTMLInputElement>("amount-input");
+    // As Tab, or a script that selects the text and then focuses the field.
+    input.setSelectionRange(0, input.value.length);
+    input.focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+    await userEvent.keyboard("210000");
+    expect(input).toHaveValue("2.100,00");
+    expect(onCents).toHaveBeenLastCalledWith(210000);
   });
 
   it("keeps 'amount' and 'Valor em reais' by default (intent 261209, FR4.4)", () => {

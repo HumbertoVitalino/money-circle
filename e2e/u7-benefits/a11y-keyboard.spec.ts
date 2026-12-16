@@ -51,7 +51,7 @@ test("cadastra, recarrega e escolhe o Pago com só com o teclado", async ({ page
   await page.getByTestId("benefit-recharge-vr").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("100");
+  await page.keyboard.type("10000");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("benefit-balance-vr")).toHaveText("R$ 100,00");
   // The focus goes back to whoever opened the dialog (NFR8.4).
@@ -62,8 +62,12 @@ test("cadastra, recarrega e escolhe o Pago com só com o teclado", async ({ page
   await page.waitForLoadState("networkidle");
   await page.getByTestId("fab-add").focus();
   await page.keyboard.press("Enter");
+  // Intent 261215 (FR2.1, FR2.2): "Novo gasto" takes the focus itself; Tab reaches the amount.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("25");
+  await page.keyboard.type("2500");
   await page.getByTestId("paid-with-account").focus();
   await expect(page.getByTestId("paid-with-account")).toBeChecked();
   await page.keyboard.press("ArrowRight");

@@ -38,7 +38,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByTestId("fab-add").click();
     await expect(page.getByTestId("quick-add")).toBeVisible();
     await expectNoViolations(page, "registro rápido");
-    await page.getByTestId("amount-input").fill("50");
+    await page.getByTestId("amount-input").fill("50,00");
     await page.getByTestId("category-chip-Alimentação").click();
     await page.getByTestId("record-button").click();
     await expect(page.getByTestId("transaction-row").first()).toBeVisible();

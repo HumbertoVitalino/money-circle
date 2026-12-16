@@ -6,7 +6,7 @@ import { signUpAndConfirm } from "../support/account";
 test("rede cortada no registro mantém os campos e a mesma chave", async ({ page }) => {
   await signUpAndConfirm(page);
   await page.getByTestId("fab-add").click();
-  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Mercado").click();
 
   const keys: string[] = [];
@@ -24,7 +24,7 @@ test("rede cortada no registro mantém os campos e a mesma chave", async ({ page
 
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("quick-add-error")).toBeVisible();
-  await expect(page.getByTestId("amount-input")).toHaveValue("50");
+  await expect(page.getByTestId("amount-input")).toHaveValue("50,00");
   await expect(page.getByTestId("category-chip-Mercado")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("record-button")).toHaveText("Registrar");
 

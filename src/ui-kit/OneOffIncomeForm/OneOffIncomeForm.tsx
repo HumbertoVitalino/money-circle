@@ -7,12 +7,15 @@
 // Validation shows when leaving a field, tied to it; a field the server refuses shows its message
 // there; a failure to save keeps what was typed and offers "Tentar de novo". Intent 261214, U4
 // (FR6.5): it is the common Sheet, opened on top of the entries of the month (`stackLevel` 2, the
-// layer it had before), with "Salvar" at its foot and a failure right above it.
+// layer it had before), with "Salvar" at its foot and a failure right above it. Intent 261215
+// (FR4.1 to FR4.4, FR5.8): the date is the shared DateField, from 01/01/2000 to today, and the
+// amount enters as in banking apps (AmountField); what is saved does not change.
 import { Dialog } from "radix-ui";
 import { useId, useState } from "react";
 import type { MonthRef } from "@/shared-kernel/month-ref";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { DateField } from "@/ui-kit/DateField/DateField";
 import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 
@@ -188,15 +191,16 @@ export function OneOffIncomeForm({
         }}
         className="flex flex-col gap-6"
       >
-        <TextField
+        {/* Intent 261215 (FR4.1 to FR4.3): the shared date field, with this form's limits. */}
+        <DateField
           label="Data"
-          type="date"
           value={date}
+          onChange={setDate}
+          today={today}
           min={FIRST_ONE_OFF_DATE}
           max={today}
-          data-testid="one-off-date-input"
+          testId="one-off-date-input"
           error={errors.date}
-          onChange={(event) => setDate(event.target.value)}
           onBlur={() => setErrors((e) => ({ ...e, date: dateProblem(date, today) }))}
         />
 

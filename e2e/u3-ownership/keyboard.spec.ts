@@ -33,8 +33,10 @@ test("registra Só de Beto e Beto confirma, só com o teclado (NFR6.3)", async (
   // Ana: the quick record, "Mais opções", then the arrows to "Só de Beto".
   await tabTo(page, page.getByTestId("fab-add"));
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("75");
+  // Intent 261215 (FR2.1, FR2.2): the sheet takes the focus; Tab reaches the amount.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await tabTo(page, page.getByTestId("amount-input"));
+  await page.keyboard.type("7500");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("category-chip-Moradia")).toBeFocused();
   await page.keyboard.press("Space");

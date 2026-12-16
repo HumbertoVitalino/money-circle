@@ -70,7 +70,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expectNoViolations(page, "registro rápido");
 
     // Filled in: the chosen category in apricot, "Mais opções" open and the main action enabled.
-    await page.getByTestId("amount-input").fill("50");
+    await page.getByTestId("amount-input").fill("50,00");
     await page.getByTestId("category-chip-Alimentação").click();
     await page.getByTestId("more-options").click();
     await expect(page.getByTestId("record-description")).toBeVisible();

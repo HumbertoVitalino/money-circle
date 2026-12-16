@@ -27,7 +27,7 @@ test("mudar o valor de um confirmado avisa e o gasto volta a esperar Beto (AC2.3
   // Confirmed and unchanged: no sentence, no warning.
   await expect(page.getByTestId("edit-ownership-sentence")).toHaveCount(0);
   await expect(page.getByTestId("edit-ownership-reconfirm")).toHaveCount(0);
-  await page.getByTestId("amount-input").fill("600");
+  await page.getByTestId("amount-input").fill("600,00");
   await expect(page.getByTestId("edit-ownership-reconfirm")).toHaveText(
     "Beto vai precisar confirmar este gasto de novo.",
   );

@@ -37,7 +37,7 @@ test("o registro rápido só lança gasto, com categorias de gasto (AC1.5.1, AC1
   await expect(page.getByTestId("category-chip-Salário")).toHaveCount(0);
   await expectNoViolations(page, "registro rápido só de gasto (T4)");
 
-  await page.getByTestId("amount-input").fill("42");
+  await page.getByTestId("amount-input").fill("42,00");
   await page.getByTestId("category-chip-Mercado").click();
   await recordAndWait(page);
   const row = page.getByTestId("transaction-row").first();
@@ -65,13 +65,13 @@ test("o servidor recusa uma entrada enviada mesmo assim (AC1.5.2, BR4.1)", async
   });
 
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("4000");
+  await page.getByTestId("amount-input").fill("4000,00");
   await page.getByTestId("category-chip-Mercado").click();
   await page.getByTestId("record-button").click();
   await expect(
     page.getByText("Aqui você registra só gastos. Sua renda fica em Perfil > Rendimentos."),
   ).toBeVisible();
-  await expect(page.getByTestId("amount-input")).toHaveValue("4.000");
+  await expect(page.getByTestId("amount-input")).toHaveValue("4.000,00");
   await page.unroute("**/inicio");
   await page.reload();
   await expect(page.getByTestId("empty-state")).toBeVisible();

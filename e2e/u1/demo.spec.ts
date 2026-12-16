@@ -12,8 +12,9 @@ test("criar conta, confirmar e registrar o primeiro gasto", async ({ page }) => 
   );
 
   await page.getByTestId("fab-add").click();
-  await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.getByTestId("amount-input").fill("50");
+  // Intent 261215 (FR2.1): the sheet opens with the keyboard closed.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Alimentação").click();
   await page.getByTestId("record-button").click();
 

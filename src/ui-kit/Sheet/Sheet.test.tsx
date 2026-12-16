@@ -14,10 +14,12 @@ function Harness({
   withField = true,
   footer = true,
   onOpenChange,
+  initialFocus,
 }: {
   withField?: boolean;
   footer?: boolean;
   onOpenChange?: (open: boolean) => void;
+  initialFocus?: "field" | "sheet";
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -33,6 +35,7 @@ function Harness({
           setOpen(next);
         }}
         footer={footer ? <Button block>Registrar</Button> : undefined}
+        initialFocus={initialFocus}
       >
         {withField ? <TextField label="Descrição" name="description" /> : <p>Nada a preencher.</p>}
       </Sheet>
@@ -84,6 +87,29 @@ describe("Sheet (FR6.5)", () => {
   it("puts the focus on Fechar when it has no field", async () => {
     await openSheet({ withField: false });
     await waitFor(() => expect(screen.getByRole("button", { name: "Fechar" })).toHaveFocus());
+  });
+
+  it("with initialFocus='sheet' focuses the sheet itself and no field (intent 261215, FR2.1, FR2.2)", async () => {
+    const dialog = await openSheet({ initialFocus: "sheet" });
+    await waitFor(() => expect(dialog).toHaveFocus());
+    expect(screen.getByLabelText("Descrição")).not.toHaveFocus();
+    // Announced by its title.
+    expect(dialog).toHaveAccessibleName("Novo gasto");
+    expect(dialog).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("still focuses the first field by default (intent 261215, FR2: only Novo gasto changes)", async () => {
+    const dialog = await openSheet();
+    expect(dialog).toHaveAttribute("data-initial-focus", "field");
+    await waitFor(() => expect(screen.getByLabelText("Descrição")).toHaveFocus());
+  });
+
+  it("lets only its body scroll: the sheet itself is not a scrolling box (intent 261215, FR1.2)", async () => {
+    const dialog = await openSheet();
+    expect(dialog).not.toHaveClass("overflow-y-auto");
+    // Its foot is set by sheet-fit, right above the keyboard (FR1.1).
+    expect(dialog).not.toHaveClass("bottom-0");
+    expect(screen.getByTestId("sheet-body")).toHaveClass("overflow-y-auto", "overscroll-contain");
   });
 
   it("keeps the main action at the foot, and has no foot without one", async () => {

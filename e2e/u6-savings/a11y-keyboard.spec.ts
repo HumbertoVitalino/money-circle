@@ -45,7 +45,7 @@ test("cria, aplica e resgata só com o teclado", async ({ page }) => {
   await page.keyboard.type("Reserva");
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("100");
+  await page.keyboard.type("10000");
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("savings-box-save")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -56,14 +56,14 @@ test("cria, aplica e resgata só com o teclado", async ({ page }) => {
   await page.getByTestId("savings-invest-Reserva").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("50");
+  await page.keyboard.type("5000");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("savings-value-Reserva")).toHaveText("R$ 150,00");
 
   await page.getByTestId("savings-redeem-Reserva").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("amount-input")).toBeFocused();
-  await page.keyboard.type("30");
+  await page.keyboard.type("3000");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("savings-value-Reserva")).toHaveText("R$ 120,00");
 });

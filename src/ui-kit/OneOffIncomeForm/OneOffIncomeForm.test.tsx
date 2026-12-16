@@ -62,7 +62,7 @@ describe("OneOffIncomeForm (R5)", () => {
     expect(screen.getByRole("dialog", { name: "Entrada avulsa" })).toBeInTheDocument();
     expect(screen.getByTestId("one-off-date-input")).toHaveValue("2026-12-07");
     expect(screen.getByTestId("one-off-date-input")).toHaveAttribute("max", "2026-12-07");
-    await userEvent.type(screen.getByTestId("amount-input"), "300,5");
+    await userEvent.type(screen.getByTestId("amount-input"), "300,50");
     await userEvent.type(screen.getByTestId("one-off-description-input"), " Venda ");
     await userEvent.click(screen.getByTestId("one-off-save"));
     await waitFor(() =>
@@ -98,7 +98,7 @@ describe("OneOffIncomeForm (R5)", () => {
       })
       .mockResolvedValueOnce({ ok: true, receivedOn: "2026-12-07" });
     const props = setup({ save });
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.type(screen.getByTestId("one-off-description-input"), "Venda");
     await userEvent.click(screen.getByTestId("one-off-save"));
     expect(await screen.findByTestId("one-off-error")).toHaveTextContent("continua aqui");
@@ -109,7 +109,7 @@ describe("OneOffIncomeForm (R5)", () => {
     expect(save).toHaveBeenCalledTimes(3);
     expect(new Set(save.mock.calls.map(([draft]) => draft.idempotencyKey))).toEqual(new Set([KEY]));
     expect(props.newKey).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("amount-input")).toHaveValue("50");
+    expect(screen.getByTestId("amount-input")).toHaveValue("50,00");
   });
 
   it("shows a field the server refuses next to it", async () => {
@@ -120,7 +120,7 @@ describe("OneOffIncomeForm (R5)", () => {
     }));
     setup({ save, month: "2026-10" });
     expect(screen.getByTestId("one-off-date-input")).toHaveValue("2026-10-01");
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.type(screen.getByTestId("one-off-description-input"), "Venda");
     await userEvent.click(screen.getByTestId("one-off-save"));
     await waitFor(() =>
@@ -145,7 +145,7 @@ describe("OneOffIncomeForm on the common Sheet (FR6.5)", () => {
 
   it("puts a failure right above Salvar and keeps what was typed", async () => {
     setup({ save: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
-    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("amount-input"), "5000");
     await userEvent.type(screen.getByTestId("one-off-description-input"), "Venda");
     await userEvent.click(screen.getByTestId("one-off-save"));
     const error = await screen.findByTestId("one-off-error");

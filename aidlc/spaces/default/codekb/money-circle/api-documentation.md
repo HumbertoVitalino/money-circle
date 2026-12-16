@@ -66,6 +66,8 @@ Exemplos de contrato (entrada):
 
 Na compra parcelada, o contrato só conhece o total: `amountCents` vira `installment_purchase.total_amount_cents`, e o banco escreve as parcelas (`app.write_installments`). Recusas próprias: `installments.count` (fora de 2 a 24), `installments.tooSmall` (total menor que o número de parcelas), `amount.max` (total acima de R$ 9.999.999,99), `installments.card`, `installments.notRecurring`. `editPurchaseAction` também recebe `totalAmountCents` e `installmentCount`. Aceitar o valor da parcela (pedido 4 da intenção 261209-homologation-quick-wins) pode ficar só na tela, convertendo `parcela × N` para o total, ou mudar este contrato; ver `code-quality-assessment.md`. Nota de 2026-12-09 (intenção 261209-usability-quick-wins): a conversão ficou na tela (`totalFromInstallment`), e o contrato continua recebendo o total.
 
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): o tipo do lado da tela é `QuickAddInput` (`src/ui-kit/QuickAdd/QuickAdd.tsx` L83 a L99). O `QuickAdd` só manda `occurredOn` quando recebe `today` (L464); a data vem do `<input type="date">` como `YYYY-MM-DD`, já no formato do contrato, sem conversão de fuso. Uma correção da data na tela não precisa mudar este contrato enquanto continuar mandando `YYYY-MM-DD` dentro da janela de `validateOccurredOn`.
+
 Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem` (`src/app/_server/use-cases.ts`) com `transactionId`, `amountCents`, `occurredOn`, `categoryName`, `author`, `description`, `recurring`, `installment` e `ownership`. Na compra parcelada é a **primeira parcela**. O `ExpenseViewV2` que o Ledger devolve traz `card: { cardId, invoiceMonth }`, mas `toItems` não o copia: quem registra não recebe o mês da fatura nem o mês em que o gasto conta (ver `architecture.md`, Interação 9).
 
 Contrato do tema (lido em 2026-12-14, intenção 261214-brand-identity):
@@ -118,6 +120,8 @@ Em toda página o `proxy` gera o id de correlação (`x-correlation-id` na respo
 Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): `PROTECTED_PREFIXES` traz agora também `/cartoes` (com a fatura), `/investimentos` e `/admin` (intenção 261213); a página `/admin` responde "página não encontrada" (`notFound()`, página padrão do Next.js) a quem não é administrador e pede `robots: noindex, nofollow`. `/` foi relida: o visitante vê a apresentação (`LandingPage`), quem tem sessão é redirecionado para `/painel` (`rootDestination`), e uma falha ao ler a identidade conta como visitante. A lista de páginas acima ganha `/admin`.
 
 Metadados das páginas públicas (2026-12-11): `/entrar` "Entrar · Orçabeto", `/criar-conta` "Criar conta · Orçabeto", `/recuperar-senha` "Recuperar senha · Orçabeto", `/termos-de-uso` "Termos de uso · Orçabeto", `/politica-de-privacidade` "Política de privacidade · Orçabeto"; o padrão do layout raiz é "Orçabeto" com a descrição "Seu dinheiro, em ordem. Sozinho ou junto.". Nenhuma página declara Open Graph, `canonical` ou `robots`. Nota de 2026-12-14: `/` declara `title` absoluto e `description` de `LANDING_META`, `canonical` `/`, Open Graph e Twitter; o layout raiz define `metadataBase` a partir de `APP_ORIGIN`; `/admin` declara `robots` sem indexação (detalhe em `technology-stack.md`, Metadados e ativos públicos).
+
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): o layout raiz também exporta `generateViewport()` (`src/app/layout.tsx` L46 a L60) com `width: "device-width"`, `initialScale: 1`, `interactiveWidget: "resizes-content"` e `themeColor` pelo cookie de tema; é a única configuração de viewport do produto, válida para todas as páginas.
 
 Regra do mês do endereço, por tela (verificada em 2026-12-09 na intenção 261209-homologation-quick-wins; o fluxo está em `architecture.md`, Interação 8):
 
@@ -243,6 +247,8 @@ Não existe ponto de extensão de navegação global: nenhuma unidade registra i
 
 Nota de 2026-12-14 (intenção 261214-brand-identity): nenhum ponto de extensão cobre cabeçalho, atalho de tema, marca ou casca de página; o item `theme` (`THEME_PROFILE_ITEM_ID` em `registrations/u7.ts`) é desenhado pelo Perfil como `ThemeItem`, e o link de retorno ("Enviar sugestão ou relatar problema") como `FeedbackItem`, fora do registro.
 
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): a data e o organizador do registro rápido não são uma seção do contrato 8; ficam no próprio `QuickAdd`, na linha "Hoje · [organizador]" (ver `component-inventory.md`, UiKit, "Folha comum, teclado e data"). Mover a data para fora dessa linha não toca o registro das seções.
+
 ## 8. Integrações externas
 
 - **Supabase Auth** (`@supabase/ssr`): validação do token por chave pública (ou `getClaims`), cookies HTTP-only, confirmação por email, Google OAuth, recuperação de senha.
@@ -252,3 +258,4 @@ Nota de 2026-12-14 (intenção 261214-brand-identity): nenhum ponto de extensão
 - **Postgres de produção como dono do banco** (só `indicators.yml`, 2026-12-13): uma consulta diária a `private.request_metric` pelo pooler em modo sessão (ver `architecture.md`, Interação 15).
 - Nenhuma integração de análise de visitas, pagamento, captação de contatos ou chat existe (2026-12-11); a CSP bloquearia qualquer uma delas no navegador sem uma exceção explícita (ver `architecture.md`, "Superfície pública e CSP").
 - **Google Fonts** (2026-12-14): só no build, por `next/font/google`; o navegador nunca fala com o Google para fontes. Nenhuma biblioteca de ilustração, animação ou ícone é buscada de fora em tempo de execução.
+- Nenhuma biblioteca de seletor de data, de folha inferior ou de teclado (2026-12-16): a data usa o seletor nativo do navegador, e a folha usa só o `Dialog` do `radix-ui`.

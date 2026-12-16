@@ -62,7 +62,7 @@ test("VR: cadastrar, recarregar, gastar na Casa fora da Divisão, Onde gastei, a
 
   // F2 (BR1.3, AC6.1.1): a recharge of R$ 800,00 today.
   await page.getByTestId("benefit-recharge-vr").click();
-  await page.getByTestId("amount-input").fill("800");
+  await page.getByTestId("amount-input").fill("800,00");
   await page.getByTestId("benefit-recharge-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Recarga registrada.");
   await expect(page.getByTestId("benefit-balance-vr")).toHaveText("R$ 800,00");
@@ -71,7 +71,7 @@ test("VR: cadastrar, recarregar, gastar na Casa fora da Divisão, Onde gastei, a
   await page.goto("/inicio");
   await expect(page.getByTestId("organizer-name")).toHaveText("Casa");
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("90");
+  await page.getByTestId("amount-input").fill("90,00");
   await page.locator("[data-testid^='category-chip-']").first().click();
   await openMoreOptions(page);
   await expect(page.getByTestId("ownership-split")).toBeChecked();
@@ -141,7 +141,7 @@ test("o almoço de R$ 60,00 no Pessoal pago com o VR, e o saldo negativo em dest
   await page.getByTestId("quick-add-context").click();
   await page.getByTestId("record-organizer").selectOption({ label: "Pessoal" });
   await expect(page.getByTestId("category-chip-Transporte")).toBeVisible();
-  await page.getByTestId("amount-input").fill("60");
+  await page.getByTestId("amount-input").fill("60,00");
   await page.getByTestId("category-chip-Alimentação").click();
   await page.getByTestId("paid-with-vr").check();
   await expect(page.getByTestId("paid-with-lock")).toBeEmpty();

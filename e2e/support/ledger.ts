@@ -36,6 +36,10 @@ export async function secondOrganizer(email: string, name = "Casa"): Promise<str
 
 export async function openQuickAdd(page: Page) {
   await page.getByTestId("fab-add").click();
+  // Intent 261215 (FR2.1, FR2.3): the sheet opens with the keyboard closed, the focus on itself;
+  // a tap on the amount opens the keyboard of digits.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
+  await page.getByTestId("amount-input").click();
   await expect(page.getByTestId("amount-input")).toBeFocused();
 }
 

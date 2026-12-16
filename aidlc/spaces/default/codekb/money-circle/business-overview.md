@@ -12,6 +12,8 @@ Nota de 2026-12-13 (intenção 261213-pre-release-admin, commit `1272e9c`): a in
 
 Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): a intenção 261213-pre-release-admin já está no código nas pastas lidas: o painel administrativo `/admin` (`src/app/(app)/admin/`, que responde "página não encontrada" a quem não é administrador), `/cartoes`, `/investimentos` e `/admin` em `PROTECTED_PREFIXES` do `proxy` e o link "Enviar sugestão ou relatar problema" no Perfil (`mailto:contato@orcabeto.com.br`). A produção ainda não foi publicada.
 
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date, commit `db1bd1d` com a árvore de trabalho): a intenção 261214-brand-identity está no meio do caminho na branch `feature/brand-identity-rest`. Já têm commit a folha comum `Sheet` e os componentes na identidade "Aconchego" (U3, commit `e7896e1`) e os emails e o kit da marca (U5); a passagem das telas e do registro rápido para a identidade nova (U4) está na árvore de trabalho, sem commit. As fontes agora são Shantell Sans (títulos) e Atkinson Hyperlegible Next (leitura), e `design-system/` ficou só com um `README.md` que a declara obsoleta e aponta para `docs/marca/`. As regras de negócio não mudaram.
+
 ## Conceitos do domínio
 
 | Conceito | O que é hoje no código |
@@ -34,6 +36,7 @@ Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): a inten
 | Saldo do mês | Entradas menos gastos de um organizador num mês (BalanceCard), a partir dos lançamentos. |
 | Texto legal (versão) | Política de privacidade e termos de uso, cada versão um arquivo Markdown imutável em `src/account/legal/<tipo>/<versão>.md`, com data de vigência no fuso de Brasília (`LEGAL_DOCUMENTS` em `catalog.ts`). A versão atual de cada tipo é a de vigência mais recente já alcançada; quem aceitou outra volta para "Antes de começar". Verificado em 2026-12-11. |
 | Tema | Preferência de aparência deste navegador: "Automático" (padrão, segue o aparelho), "Claro" ou "Escuro", guardada só no cookie `theme` (BR21.15), nunca no servidor nem como dado pessoal; escolhida hoje só no Perfil. Verificado em 2026-12-14. |
+| Data do gasto | Data civil (`YYYY-MM-DD`, fuso de São Paulo) do lançamento. No registro rápido começa em hoje (ou num dia do mês futuro mostrado na Início) e vai até o mesmo dia 12 meses à frente; só é escolhida abrindo a linha "Hoje · [organizador]". Verificado em 2026-12-16; ver `component-inventory.md` (UiKit, "Folha comum, teclado e data"). |
 
 ## Funcionalidades existentes (por unidade da entrega anterior)
 
@@ -56,6 +59,7 @@ Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): a inten
 - Uma versão publicada de um texto legal nunca muda; qualquer mudança é uma versão nova, com data de vigência, e pede o aceite de novo de toda conta (BR21.4, BR21.23).
 - Nenhum dado pessoal é vendido nem usado para anúncios (política `2026-12-v2`, "Para que usamos").
 - O nome da gata mascote nunca aparece em textos do produto; ela aparece só como desenho (regra do projeto, aprendida em 2026-12-14). Vale também para texto alternativo, `aria-label` e títulos de ilustração.
+- A data de um gasto vai até o mesmo dia 12 meses à frente (BR14.2, `validateOccurredOn` no domínio e `maxDate` na tela); não há limite para trás no registro rápido.
 
 ## Evolução da intenção 261206-account-income-evolution (U1 a U5, já no código)
 
@@ -69,6 +73,15 @@ Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.m
 - **U6, investimentos** (só percorrido em 2026-12-11): caixinhas da pessoa com aplicar e resgatar (`src/savings/`, `SavingsPortV1`, migração `20261210114600_u6_savings.sql`), tela `/investimentos` e bloco "Investimentos" no Painel; o patrimônio total soma saldo e caixinhas.
 - **U7, VR/VA** (só percorrido em 2026-12-11): benefícios VR e VA da pessoa com recargas e a marca "Pago com" nos gastos (`src/benefits/`, `BenefitsPortV1`, migração `20261211023306_u7_benefits.sql`), tela `/vr-va` com "Lançar gasto" em cada benefício ativo (o mesmo `PanelQuickAdd`, com `launch`), bloco "VR/VA" no Painel; gasto pago com VR/VA é só da pessoa e fica fora da Divisão.
 
+## Contexto para a intenção 261215-keyboard-and-date
+
+Pedido da pessoa (2026-12-15), duas correções rápidas no celular: (1) ao abrir a folha de preencher um gasto, a folha sobe e o teclado cobre os campos, e não dá para ver o que se digita; (2) preencher a data do gasto não é intuitivo, talvez junto da identidade visual em andamento (intenção 261214-brand-identity). Varredura focada na folha comum, no teclado e nos campos de data, dentro de `src/ui-kit/`, `src/app/` e `design-system/`, no commit `db1bd1d` com a árvore de trabalho. Cada achado está registrado uma vez, no artefato indicado:
+
+1. **A folha de "Novo gasto" é o `QuickAdd` dentro do `Sheet` comum**, aberto pelo (+) da Início e do Painel (e por "Lançar gasto" do VR/VA); o mesmo `Sheet` serve às 13 folhas com campos. Ver `component-inventory.md` (UiKit, "Folha comum, teclado e data").
+2. **O teclado abre sozinho enquanto a folha sobe**: o `Sheet` põe o foco no primeiro campo ao abrir, que no `QuickAdd` é o valor com teclado numérico, e a folha está presa à base da viewport de layout. O tratamento de teclado da intenção 261209 (`interactiveWidget: "resizes-content"` e o `ViewportFit`) cobre o Android e deixa o iOS de fora; a causa provável é hipótese até ser vista num aparelho. Ver `architecture.md` (Interação 18).
+3. **A data fica escondida**: só aparece depois de tocar em "Hoje · [organizador]", que junta data e organizador num botão com cara de texto, e é um `<input type="date">` nativo, diferente em cada sistema. Há seis campos de data no produto, cada um com os seus limites e sem componente comum; só dois usam o estilo de campo comum. Ver `architecture.md` (Interação 19) e `component-inventory.md` (UiKit, "Campos de data").
+4. **Testes e trabalho em andamento**: o foco no primeiro campo, a data atrás de "Hoje · Casa" e o teclado emulado estão fixados em testes, e a U4 da intenção 261214 mexe nos mesmos arquivos sem commit. Ver `code-quality-assessment.md` (Riscos para a intenção 261215-keyboard-and-date).
+
 ## Contexto para a intenção 261214-brand-identity
 
 Pedido da pessoa (2026-12-14), a partir de retornos antes da primeira subida para a produção: dar ao Orçabeto uma identidade de marca própria (tokens claro e escuro, tipografia, logo, ilustrações e animações), uma página de apresentação nova, o redesenho de todas as telas do aplicativo e uma troca rápida de tema com sol e lua, sem mudar nenhuma regra de negócio. Varredura focada na camada visual (`src/ui-kit/`, `src/app/`, `design-system/`) no commit `7a7a559`. Cada achado está registrado uma vez, no artefato indicado:
@@ -81,6 +94,8 @@ Pedido da pessoa (2026-12-14), a partir de retornos antes da primeira subida par
 6. **Três cascas de página e nenhum 404 próprio**: coluna de até 480 px com a barra inferior no grupo `(app)`, a mesma coluna sem barra nas páginas de conta, e uma casca própria de até 1200 px na apresentação; o "não encontrado" usa a página padrão do Next.js. Ver `component-inventory.md` (Web App, Mapa visual das rotas).
 7. **Testes que fixam a identidade atual**: valores de token, contraste, classes conferidas em testes de componente, o tema por teclado num ponta a ponta, o axe nos dois temas e o Lighthouse da apresentação com nota mínima. Ver `code-quality-assessment.md` (Riscos para a intenção 261214-brand-identity).
 8. **O navegador só aceita a própria origem**: fontes, imagens, ilustrações e animações novas precisam ser servidas pela própria aplicação. Ver `technology-stack.md` (Restrições do navegador para a camada visual).
+
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): os itens 2 e 4 estão superados no código lido. Há uma escala de texto nomeada (`type-display`, `type-title`, `type-section`, `type-sheet`, `type-body`, `type-label`, `type-caption` em `globals.css`), as fontes são Shantell Sans e Atkinson Hyperlegible Next, e folhas, sobreposições, toast e cartões têm movimento só em CSS (`motion-sheet`, `motion-overlay`, `motion-notice`, `motion-settle`, `motion-press`), desligado por inteiro com "reduzir movimento". Ver `technology-stack.md` (nota de 2026-12-16).
 
 ## Contexto para a intenção 261213-pre-release-admin
 
@@ -120,6 +135,8 @@ Pedido da pessoa: um pacote rápido de usabilidade nas telas existentes, achado 
 
 Nota de 2026-12-11 (intenção 261211-sales-landing-page): os pedidos 3, 4 e 5 e a confirmação do pedido 1 estão no código lido (`PanelQuickAdd` com o (+) no Painel; `BottomNav` com Painel, Lançamentos, Cartões e Perfil; boas-vindas "Bem-vindo ao Orçabeto" para quem acabou de chegar; toast "Compra lançada na fatura de [mês]." ou "N parcelas a partir da fatura de [mês]." com "Ver fatura" por 8 s, `recorded-toast.ts`). O Painel continua sem meses futuros (`panelMonthOf`); os pedidos 6, 7 e 9 não foram revarridos.
 
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): os pedidos 6 e 7 estão no código lido. O `QuickAdd` mostra o primeiro motivo que falta acima de "Registrar", inclusive "Escolha uma categoria" (`amount-hint`), e o cartão é um seletor visível na linha de "Hoje · [organizador]" (`record-card`), começando no cartão lembrado neste aparelho.
+
 ## Contexto para a intenção 261209-homologation-quick-wins (histórico)
 
 Pedido da pessoa: ajustes rápidos de homologação numa entrega curta. Nota de 2026-12-09 (intenção 261209-usability-quick-wins, só percorrido): os quatro pedidos estão no código do commit `5a798c4` (paleta "Grafite e coral" em `tokens.css`, `interactiveWidget: "resizes-content"` e a utilidade `sheet-fit`, `lastMonth` no `MonthNav` da Início e do Resumo, "Valor total | Valor da parcela"). Cada achado está registrado uma vez, no artefato indicado:
@@ -128,6 +145,8 @@ Pedido da pessoa: ajustes rápidos de homologação numa entrega curta. Nota de 
 2. **Campos de modais escondidos pelo teclado do celular**: todas as folhas inferiores com campos usam o mesmo posicionamento fixo, sem tratamento de teclado virtual. Ver `architecture.md` (Interação 7) e `component-inventory.md` (UiKit).
 3. **Navegar para meses futuros até o mês da última parcela ou lançamento**: hoje toda tela para no mês atual (`resolveMonth`, `MonthNav` e mais cinco regras próprias). Ver `architecture.md` (Interação 8) e `api-documentation.md` (seção 3).
 4. **Compra parcelada informando o valor da parcela ou o total**: hoje só o total é digitado e guardado. Ver `architecture.md` (Interação 1) e `api-documentation.md` (seção 1).
+
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): o pedido 2 voltou como pedido da intenção 261215; o tratamento que existe hoje e o que ele não cobre estão em `architecture.md`, Interação 18.
 
 ## Lacunas registradas antes da intenção 261206-account-income-evolution (histórico)
 

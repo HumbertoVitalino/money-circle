@@ -36,7 +36,7 @@ test("lança R$ 100,00 por parcela em 3x e grava o total de R$ 300,00 (FR4)", as
   await expect(page.getByTestId("installment-amount-mode-total")).toBeChecked();
   await page.getByTestId("installment-amount-mode-installment").check();
   await expect(page.getByRole("textbox", { name: "Valor da parcela em reais" })).toBeVisible();
-  await page.getByTestId("amount-input").fill("100");
+  await page.getByTestId("amount-input").fill("100,00");
   await expect(page.getByTestId("installment-total")).toHaveText("Total: R$ 300,00");
   await expect(page.getByTestId("installment-preview")).toContainText("3 parcelas de R$ 100,00");
   await page.getByTestId("category-chip-Mercado").click();

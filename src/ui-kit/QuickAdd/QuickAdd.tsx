@@ -26,6 +26,12 @@
 // with their icon (the chosen one in apricot), "Mais opções" as a text link and "Registrar" the
 // full width at its foot. The date and the organizer stay on view, as before, so the flow and the
 // phone keyboard behave the same.
+// Intent 261215 (FR2.1 to FR2.3): the sheet opens with the focus on itself (announced by its title)
+// and no field focused, so the phone's keyboard stays closed until the amount is tapped. FR3.1 to
+// FR3.5: the date is the "Quando" line, always on view and starting today (or at `defaultDate`),
+// with "Hoje", "Ontem" and "Outra data" (the shared DateField), up to 12 months ahead; the old
+// "Hoje · Casa" (`quick-add-context`) now shows only the organizer, a button that opens the choice
+// of organizer when there is more than one, plain text otherwise.
 import {
   useCallback,
   useId,
@@ -55,11 +61,12 @@ import {
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { CardDialog, type CardDialogResult, type CardDraft } from "@/ui-kit/CardDialog/CardDialog";
+import { DateField } from "@/ui-kit/DateField/DateField";
 import { formSections } from "@/ui-kit/extension-registry";
 import { Icon } from "@/ui-kit/Icon/Icon";
 import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
-import { dayLabel, monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
+import { monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
 import { invoiceMonth as invoiceMonthOf } from "@/cards/domain/invoice-month";
 import { readLastRecord, rememberLastRecord } from "./device-memory";
 import type { AmountMode, QuickAddCard, RecordedCard, RecordFormContext } from "./form-context";
@@ -512,7 +519,9 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
     }
   }
 
-  const contextLabel = `${today && date ? dayLabel(date, today) : "Hoje"} · ${organizer?.name ?? organizerName}`;
+  const organizerLabel = organizer?.name ?? organizerName;
+  // FR3.5: the organizer can be changed only with more than one and a way to load its options.
+  const canChooseOrganizer = Boolean(today) && organizers.length > 1 && loadOptions !== undefined;
 
   return (
     <Sheet
@@ -520,6 +529,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       open={open}
       onOpenChange={onOpenChange}
       stackLevel={0}
+      initialFocus="sheet"
       testId="quick-add"
       returnFocus={returnFocusTo ? () => returnFocusTo.current?.focus() : undefined}
       footer={
@@ -637,23 +647,38 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
           ) : null}
         </div>
 
+        {/* FR3.1 to FR3.4: the date on its own line, on view without a tap, up to 12 months
+            ahead and with no limit before. */}
+        {today ? (
+          <DateField
+            value={date}
+            onChange={setDate}
+            today={today}
+            max={maxDate(today)}
+            testId="record-date"
+          />
+        ) : null}
+
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {today ? (
+            {/* FR3.5: the organizer has its own control, never mixed with the date. */}
+            {canChooseOrganizer ? (
               <button
                 type="button"
                 data-testid="quick-add-context"
+                aria-label={`Organizador: ${organizerLabel}`}
                 aria-expanded={contextOpen}
                 aria-controls="quick-add-context-panel"
                 onClick={() => setContextOpen((value) => !value)}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full type-label text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                {contextLabel}
+                {organizerLabel}
                 <Icon name="expand" className="size-4 text-muted-foreground" />
               </button>
             ) : (
-              <p className="type-caption text-muted-foreground" data-testid="quick-add-context">
-                Hoje · {organizerName}
+              <p className="type-caption text-muted-foreground">
+                <span className="sr-only">Organizador: </span>
+                <span data-testid="quick-add-context">{organizerLabel}</span>
               </p>
             )}
             {/* FR6.1, FR6.3: the card chip, only with an active card; never on a recurring
@@ -699,37 +724,23 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
               disabled={saving}
             />
           ) : null}
-          {today && contextOpen ? (
+          {canChooseOrganizer && contextOpen ? (
             <div id="quick-add-context-panel" className="flex flex-col gap-3">
               <label className="flex flex-col gap-1.5 type-label text-foreground">
-                Data
-                <input
-                  type="date"
-                  value={date}
-                  max={maxDate(today)}
-                  required
-                  data-testid="record-date"
-                  onChange={(event) => setDate(event.target.value || startDate)}
+                Organizador
+                <select
+                  value={organizerId}
+                  data-testid="record-organizer"
+                  onChange={(event) => void chooseOrganizer(event.target.value)}
                   className="h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-                />
+                >
+                  {organizers.map((o) => (
+                    <option key={o.organizerId} value={o.organizerId}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
               </label>
-              {organizers.length > 1 && loadOptions ? (
-                <label className="flex flex-col gap-1.5 type-label text-foreground">
-                  Organizador
-                  <select
-                    value={organizerId}
-                    data-testid="record-organizer"
-                    onChange={(event) => void chooseOrganizer(event.target.value)}
-                    className="h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-                  >
-                    {organizers.map((o) => (
-                      <option key={o.organizerId} value={o.organizerId}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
             </div>
           ) : null}
 

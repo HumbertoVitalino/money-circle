@@ -35,7 +35,7 @@ test("sessão, terceiros, URLs e pacote do navegador", async ({ page, context, b
 
   const account = await signUpAndConfirm(page);
   await page.getByTestId("fab-add").click();
-  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Alimentação").click();
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");

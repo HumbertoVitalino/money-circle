@@ -6,10 +6,12 @@ import { signUpAndConfirm } from "../support/account";
 test("registrar em exatamente três ações", async ({ page }) => {
   await signUpAndConfirm(page);
   await page.getByTestId("fab-add").click();
-  await expect(page.getByTestId("amount-input")).toBeFocused();
+  // Intent 261215 (FR2.1): the sheet opens with the keyboard closed, the focus on itself.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
 
   const actions = [
-    () => page.keyboard.type("50"), // 1. the amount, already in focus
+    // 1. the amount: a tap opens the keyboard and the digits enter into the cents (FR2.3, FR5.2)
+    () => page.getByTestId("amount-input").fill("50,00"),
     () => page.getByTestId("category-chip-Alimentação").click(), // 2. the category
     () => page.getByTestId("record-button").click(), // 3. Registrar
   ];

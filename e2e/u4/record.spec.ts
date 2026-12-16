@@ -22,13 +22,15 @@ test("registra um gasto com data, organizador e descrição", async ({ page }) =
   await page.reload();
 
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("4000");
+  await page.getByTestId("amount-input").fill("4000,00");
+  // Intent 261215 (FR3.5): the organizer has its own control; the date is the Quando line.
   await page.getByTestId("quick-add-context").click();
   await page.getByTestId("record-organizer").selectOption({ label: "Casa" });
   await expect(page.getByTestId("category-chip-Moradia")).toBeVisible();
   const today = todayInSaoPaulo();
   const day = today.endsWith("-01") ? today : `${currentMonth()}-01`;
   await page.getByTestId("record-date").fill(day);
+  await expect(page.getByRole("group", { name: "Quando" })).toBeVisible();
   await page.getByTestId("category-chip-Moradia").click();
   await openMoreOptions(page);
   await page.getByTestId("record-description").fill("Aluguel de novembro");
@@ -47,7 +49,7 @@ test("desfaz o que acabou de registrar", async ({ page }) => {
   const account = await confirmedAccount("Beto");
   await signIn(page, account);
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("42");
+  await page.getByTestId("amount-input").fill("42,00");
   await page.getByTestId("category-chip-Mercado").click();
   await recordAndWait(page);
   await expect(page.getByTestId("transaction-row")).toHaveCount(1);

@@ -14,7 +14,7 @@ test("Sair e voltar sem ver dados; o outro aparelho continua conectado", async (
 }) => {
   const account = await confirmedAccount("Lia");
   await signIn(page, account);
-  await recordExpense(page, "42");
+  await recordExpense(page, "42,00");
   await expect(page.getByTestId("transaction-row")).toHaveCount(1);
 
   const otherContext = await browser.newContext();
@@ -42,7 +42,7 @@ test("Sair e voltar sem ver dados; o outro aparelho continua conectado", async (
   await other.reload();
   await expect(other).toHaveURL(/\/inicio$/);
   await expect(other.getByTestId("transaction-row")).toHaveCount(1);
-  await recordExpense(other, "15");
+  await recordExpense(other, "15,00");
   await expect(other.getByTestId("transaction-row")).toHaveCount(2);
 
   // Signing in again on the first device shows the data of both.

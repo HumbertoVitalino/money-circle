@@ -2,22 +2,29 @@
 
 ## Run Record
 
-- Date: 2026-12-14
-- Commit: 7a7a5599cc4a740f6bf1beb18f6110371859ea7a
+- Date: 2026-12-16T03:03:34Z
+- Commit: db1bd1d93fe99fd438f6dd2fa08bede8c88c6992
 
-Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261214-brand-identity` (identidade de marca própria para o Orçabeto: tokens claro e escuro, tipografia, logo, ilustrações e animações, página de apresentação nova, redesenho de todas as telas e troca rápida de tema com sol e lua, sem mudar regras de negócio), sobre uma base desatualizada (a varredura anterior, de 2026-12-13 no commit `1272e9c`, para a intenção `261213-pre-release-admin`, ficou para trás com a própria entrega do painel administrativo e da proteção de `/cartoes`, `/investimentos` e `/admin`). Foram lidos a fundo a camada visual inteira: `src/ui-kit/` (tokens e o teste deles, todos os componentes, contratos e registros), `src/app/` (layout raiz, `globals.css`, metadados, favicon, imagem de compartilhamento, `robots`, `sitemap`, a página de apresentação e as suas capturas, as cascas e as telas de cada rota, os `loading.tsx` e `error.tsx`) e o protótipo `design-system/`. Foram só percorridos o domínio do tema e do aviso de cookies do Account, os cabeçalhos de segurança e o `next.config.ts`, o `proxy`, o `components.json`, as cores dos emails (convite e modelos do Auth), os specs ponta a ponta de tema, de acessibilidade e da apresentação, a configuração do Playwright e do Lighthouse da apresentação, e linhas do `package.json`. A prosa da base fora da camada visual foi preservada; a cobertura profunda anterior foi rebaixada para `shallow.paths` porque não foi reverificada. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, o estado local da Vercel, os valores dos arquivos `.env*`, o grafo gerado, a pasta `.ux-review/`, a instalação do AI-DLC e os arquivos não versionados `Orçabeto.zip`, `melhorias.txt` e `scripts/seed-demo.mjs`. A entrada `./` da lista rasa anterior não foi levada adiante, porque um bloco parcial não pode conter `./`.
+Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261215-keyboard-and-date` (duas correções no celular: ao abrir a folha de um gasto, ela sobe e o teclado cobre os campos; e preencher a data do gasto não é intuitivo), sobre uma base desatualizada (a varredura anterior, de 2026-12-14 no commit `7a7a559`, para a intenção `261214-brand-identity`, ficou para trás com a própria entrega das U1 a U5 dessa intenção). Foram lidos a fundo a folha comum (`Sheet`), o `ViewportFit`, o registro rápido (`QuickAdd.tsx` e `sections.tsx`), o `AmountField`, o `InvoiceRecordForm`, o agrupamento por dia (`group-by-day.ts`), o layout raiz, `globals.css` e o `design-system/` (agora só um README que o declara obsoleto). Foram só percorridos os outros campos de data (edição, entrada avulsa, caixinhas, recargas de VR/VA), quem abre o registro rápido (Início e Painel), `TextField`, `tokens.css`, os testes do `Sheet`, do `ViewportFit` e do `QuickAdd`, e o spec ponta a ponta do teclado. A árvore de trabalho tinha mudanças da U4 da intenção 261214 sem commit (`QuickAdd.tsx`, `TextField.tsx`, `layout.tsx` e outras telas); a varredura leu esse estado, e a impressão digital cobre esses bytes. A prosa da base fora desses arquivos foi preservada; a cobertura profunda anterior de `src/ui-kit/` e `src/app/` foi rebaixada para `shallow.paths` porque não foi reverificada inteira. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, os valores dos arquivos `.env*`, o grafo gerado, a instalação do AI-DLC e os arquivos não versionados. Nenhum teste, build ou programa do projeto foi rodado.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: partial
-intent: brand-identity
-fingerprint: 67dccbabeea8b0f862b189d14b338ed1eb07ef3b
+intent: keyboard-and-date
+fingerprint: 856ec943af30a3bdf789c51a705796c6544ed832
 analyzed:
   paths:
-    - src/ui-kit/
-    - src/app/
+    - src/ui-kit/Sheet/Sheet.tsx
+    - src/ui-kit/ViewportFit/ViewportFit.tsx
+    - src/ui-kit/QuickAdd/QuickAdd.tsx
+    - src/ui-kit/QuickAdd/sections.tsx
+    - src/ui-kit/AmountField/AmountField.tsx
+    - src/ui-kit/InvoiceRecordForm/InvoiceRecordForm.tsx
+    - src/ui-kit/TransactionRow/group-by-day.ts
+    - src/app/layout.tsx
+    - src/app/globals.css
     - design-system/
   components:
     - Web App
@@ -25,6 +32,17 @@ analyzed:
     - Design System Reference
 shallow:
   paths:
+    - src/ui-kit/
+    - src/app/
+    - src/app/(app)/lancamentos/[id]/EditScreen.tsx
+    - src/app/(app)/investimentos/SavingsDialogs.tsx
+    - src/app/(app)/vr-va/BenefitsDialogs.tsx
+    - src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.tsx
+    - src/ui-kit/TextField/TextField.tsx
+    - src/ui-kit/Sheet/Sheet.test.tsx
+    - src/ui-kit/ViewportFit/ViewportFit.test.tsx
+    - src/ui-kit/QuickAdd/QuickAdd.test.tsx
+    - e2e/quick-wins/keyboard.spec.ts
     - src/proxy.ts
     - src/app/(app)/perfil/page.tsx
     - src/app/(app)/perfil/AccountItems.tsx
@@ -64,8 +82,6 @@ shallow:
     - .env.example
     - .github/workflows/ci.yml
     - src/app/page.tsx
-    - src/app/layout.tsx
-    - src/app/globals.css
     - src/app/(auth)/
     - src/app/antes-de-comecar/
     - src/app/boas-vindas/
@@ -84,7 +100,6 @@ shallow:
     - src/ui-kit/ViewportFit/
     - src/ui-kit/PolicyAcceptance/
     - src/ui-kit/tokens.css
-    - design-system/
     - src/app/(app)/painel/
     - src/app/(app)/inicio/
     - src/app/(app)/messages.ts
@@ -94,9 +109,7 @@ shallow:
     - src/ui-kit/MyShareList/
     - src/ui-kit/Toast/
     - src/ui-kit/TransactionRow/
-    - src/ui-kit/
     - src/components/ui/
-    - src/app/
     - src/ledger/application/
     - src/ledger/infrastructure/
     - src/monthly-overview/
@@ -112,10 +125,7 @@ shallow:
     - tests/
     - e2e/
     - docs/operacao/
-    - src/ui-kit/QuickAdd/QuickAdd.tsx
-    - src/ui-kit/QuickAdd/sections.tsx
     - src/ui-kit/QuickAdd/form-context.ts
-    - src/ui-kit/AmountField/AmountField.tsx
     - src/ui-kit/MonthNav/MonthNav.tsx
     - src/monthly-overview/domain/month-window.ts
     - src/shared-kernel/month-ref.ts

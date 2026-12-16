@@ -21,9 +21,9 @@ test("repete todo mês, aparece no mês seguinte, muda este e os próximos e enc
   await signIn(page, account);
 
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("2000");
+  await page.getByTestId("amount-input").fill("2000,00");
   await page.getByTestId("category-chip-Moradia").click();
-  await page.getByTestId("quick-add-context").click();
+  // Intent 261215 (FR3.1, FR3.3): the date is on view, in "Outra data" of the Quando line.
   await page.getByTestId("record-date").fill(`${previousMonth()}-01`);
   await openMoreOptions(page);
   await page.getByTestId("record-description").fill("Aluguel");
@@ -40,7 +40,7 @@ test("repete todo mês, aparece no mês seguinte, muda este e os próximos e enc
   // "Este e os próximos" from this month (AC2.10.1).
   await row.click();
   await expect(page).toHaveURL(/\/lancamentos\/[0-9a-f-]{36}$/);
-  await page.getByTestId("amount-input").fill("2100");
+  await page.getByTestId("amount-input").fill("2100,00");
   await page.getByTestId("edit-save").click();
   await page.getByTestId("save-scope-forward").check();
   await page.getByTestId("scope-continue").click();

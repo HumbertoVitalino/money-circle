@@ -27,7 +27,8 @@ const chips = (page: Page) => page.locator('[data-testid^="category-chip-"]');
 
 async function openQuickRecord(page: Page) {
   await page.getByTestId("fab-add").click();
-  await expect(page.getByTestId("amount-input")).toBeFocused();
+  // Intent 261215 (FR2.1): the sheet opens with the keyboard closed, the focus on itself.
+  await expect(page.getByRole("dialog", { name: "Novo gasto" })).toBeFocused();
 }
 
 test("criar, repetir, arquivar, restaurar e renomear, com o efeito no registro", async ({
@@ -79,7 +80,7 @@ test("criar, repetir, arquivar, restaurar e renomear, com o efeito no registro",
   await openQuickRecord(page);
   await page.getByTestId("category-more").click();
   await expect(page.getByTestId("category-chip-Passeios")).toBeVisible();
-  await page.getByTestId("amount-input").fill("50");
+  await page.getByTestId("amount-input").fill("50,00");
   await page.getByTestId("category-chip-Pet").click();
   await page.getByTestId("record-button").click();
   await expect(page.getByTestId("toast")).toHaveText("Gasto registrado.");

@@ -23,7 +23,7 @@ test("rede cortada ao salvar a edição mantém o que foi digitado", async ({ pa
   const account = await confirmedAccount("Duda");
   await signIn(page, account);
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("80");
+  await page.getByTestId("amount-input").fill("80,00");
   await page.getByTestId("category-chip-Mercado").click();
   await recordAndWait(page);
   await page.getByTestId("transaction-row").first().click();

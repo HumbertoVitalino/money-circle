@@ -18,7 +18,7 @@ test("registra um gasto Só de Beto e cada um vê a marca do seu lado (AC2.1.1, 
   const { beto, betoMembershipId } = await ownershipCasa(page, browser);
 
   await openQuickAdd(page);
-  await page.getByTestId("amount-input").fill("120");
+  await page.getByTestId("amount-input").fill("120,00");
   await page.getByTestId("category-chip-Mercado").click();
   await openMoreOptions(page);
   // "Dividida" comes checked; the options are said from Ana's point of view.

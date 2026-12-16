@@ -5,7 +5,9 @@
 // The investment and the redemption create their idempotency key when the dialog opens, so a
 // second tap or a retry never records twice (BR1.11). While the amount and the date of an
 // investment are typed, the dialog tells, as text and never as a block, when the balance of the
-// date's month would go negative (BR1.5, role="status").
+// date's month would go negative (BR1.5, role="status"). Intent 261215 (FR4.1 to FR4.4, FR5.5,
+// FR5.8): the date is the shared DateField and the amounts enter as in banking apps (AmountField);
+// what is saved does not change.
 import { Dialog } from "radix-ui";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { formatAmountInput } from "@/shared-kernel/amount-input";
@@ -13,6 +15,7 @@ import { formatBRL } from "@/shared-kernel/format-brl";
 import { negativeAfterInvest } from "@/savings/domain/movement";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { DateField } from "@/ui-kit/DateField/DateField";
 import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
 import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
@@ -279,22 +282,17 @@ export function MovementDialog(props: MovementDialogProps) {
           }}
           onEnter={() => formRef.current?.requestSubmit()}
         />
-        <label
-          className="flex flex-col gap-1.5 type-label text-foreground"
-          htmlFor="savings-movement-date"
-        >
-          Data
-          <input
-            id="savings-movement-date"
-            type="date"
-            min={`${props.startMonth}-01`}
-            max={props.today}
-            value={date}
-            data-testid="savings-movement-date"
-            onChange={(event) => setDate(event.target.value)}
-            className="min-h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-          />
-        </label>
+        {/* Intent 261215 (FR4.1 to FR4.3): the shared date field, from the box's first month to
+            today. */}
+        <DateField
+          label="Data"
+          value={date}
+          onChange={setDate}
+          today={props.today}
+          min={`${props.startMonth}-01`}
+          max={props.today}
+          testId="savings-movement-date"
+        />
         <p
           role="status"
           className="type-label text-destructive"

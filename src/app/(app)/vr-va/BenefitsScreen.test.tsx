@@ -175,7 +175,7 @@ describe("BenefitsScreen (intent 261206, U7: R14)", () => {
       },
     );
     await userEvent.click(screen.getByTestId("benefit-recharge-vr"));
-    await userEvent.type(screen.getByTestId("amount-input"), "1000");
+    await userEvent.type(screen.getByTestId("amount-input"), "100000");
     await userEvent.click(screen.getByTestId("benefit-recharge-save"));
     expect(await screen.findByTestId("benefit-recharge-error")).toHaveTextContent(
       "Este benefício está arquivado.",

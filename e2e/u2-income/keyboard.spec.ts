@@ -85,7 +85,7 @@ test.describe("só com o teclado", () => {
     await expect(page.getByRole("dialog", { name: "Entrada avulsa" })).toBeVisible();
     await expectNoViolations(page, "R5");
     await tabUntil(page, "amount-input");
-    await page.keyboard.type("90");
+    await page.keyboard.type("9000");
     await tabUntil(page, "one-off-description-input");
     await page.keyboard.type("Venda");
     await tabUntil(page, "one-off-save");

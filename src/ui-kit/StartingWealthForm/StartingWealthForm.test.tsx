@@ -36,7 +36,7 @@ describe("StartingWealthForm", () => {
     expect(screen.getByTestId("starting-wealth-hint")).toHaveTextContent(
       "Seu saldo começa neste mês, com este valor. Dívidas entram como gastos.",
     );
-    await userEvent.type(screen.getByTestId("amount-input"), "10000");
+    await userEvent.type(screen.getByTestId("amount-input"), "1000000");
     await userEvent.click(screen.getByTestId("starting-wealth-save"));
     await waitFor(() => expect(props.save).toHaveBeenCalledWith(1_000_000));
     expect(props.onSaved).toHaveBeenCalled();
@@ -76,7 +76,7 @@ describe("StartingWealthForm", () => {
       .mockResolvedValueOnce({ ok: false, message: "Não deu certo.", correlationId: "c-9" })
       .mockResolvedValueOnce({ ok: true });
     const props = setup({ save });
-    await userEvent.type(screen.getByTestId("amount-input"), "5");
+    await userEvent.type(screen.getByTestId("amount-input"), "500");
     await userEvent.click(screen.getByTestId("starting-wealth-save"));
     expect(await screen.findByTestId("starting-wealth-field-error")).toHaveTextContent(
       WEALTH_NEGATIVE,
@@ -86,7 +86,7 @@ describe("StartingWealthForm", () => {
       "Não deu certo. Código: c-9",
     );
     // The typed value stays.
-    expect(screen.getByTestId("amount-input")).toHaveValue("5");
+    expect(screen.getByTestId("amount-input")).toHaveValue("5,00");
     await userEvent.click(screen.getByTestId("starting-wealth-retry"));
     await waitFor(() => expect(props.onSaved).toHaveBeenCalled());
   });
@@ -128,11 +128,11 @@ describe("StartingWealthForm on the common Sheet (FR6.5)", () => {
 
   it("puts a failure right above Salvar and keeps the value", async () => {
     setup({ save: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
-    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.type(screen.getByTestId("amount-input"), "10000");
     await userEvent.click(screen.getByTestId("starting-wealth-save"));
     const error = await screen.findByTestId("starting-wealth-error");
     expect(screen.getByTestId("starting-wealth-dialog-footer")).toContainElement(error);
     expect(comesBefore(error, screen.getByTestId("starting-wealth-save"))).toBe(true);
-    expect(screen.getByTestId("amount-input")).toHaveValue("100");
+    expect(screen.getByTestId("amount-input")).toHaveValue("100,00");
   });
 });

@@ -45,7 +45,7 @@ test("informar e mudar o patrimônio, e o saldo do mês acompanha (BR1.1 a BR1.4
   await expect(page.getByTestId("starting-wealth-field-error")).toHaveText(
     "Digite um valor em reais",
   );
-  await page.getByTestId("amount-input").fill("10000");
+  await page.getByTestId("amount-input").fill("10000,00");
   await page.getByTestId("starting-wealth-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Patrimônio salvo.");
   await expect(dialog).toBeHidden();
@@ -72,7 +72,7 @@ test("informar e mudar o patrimônio, e o saldo do mês acompanha (BR1.1 a BR1.4
       "Não conte o que está nas caixinhas: elas entram no patrimônio total.",
   );
   await expectNoViolations(page, "Patrimônio, mudança (R3)");
-  await page.getByTestId("amount-input").fill("12000");
+  await page.getByTestId("amount-input").fill("12000,00");
   await page.getByTestId("starting-wealth-save").click();
   await expect(page.getByTestId("toast")).toHaveText("Patrimônio salvo.");
   await expect(page.getByTestId("wealth-amount")).toHaveText("R$ 12.000,00");
@@ -91,7 +91,7 @@ test("Cancelar fecha sem salvar e devolve o foco a Informar", async ({ page }) =
   await addSource(account.email, { startMonth: currentMonth(), amountCents: 300_000 });
   await page.goto("/perfil/rendimentos");
   await page.getByTestId("wealth-inform").click();
-  await page.getByTestId("amount-input").fill("500");
+  await page.getByTestId("amount-input").fill("500,00");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Patrimônio" })).toBeHidden();
   await expect(page.getByTestId("wealth-inform")).toBeFocused();
