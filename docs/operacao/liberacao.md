@@ -38,6 +38,17 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 - [ ] No Perfil, "Enviar sugestão ou relatar problema" abre o aplicativo de email para `contato@orcabeto.com.br` com o assunto "Sugestão ou problema no Orçabeto", e a caixa `contato@orcabeto.com.br` recebe emails.
 - [ ] A tarefa `record_daily_metrics` aparece em `private.job_run_log` de homologação com `ok = true` depois das 03:00 de Brasília (`observabilidade.md`).
 
+### Intenção 261214: identidade visual Aconchego
+
+- [ ] `develop` tem as cinco unidades da intenção publicadas em homologação (U1 a U3 e U5 nos PRs #19, #20 e #21; U4 no PR #22), e a `entrega-homologacao` do último commit está verde, com o Lighthouse de `/` em 90 ou mais de desempenho (NFR3).
+- [ ] Em homologação, em claro e em escuro: a apresentação, "Entrar", "Criar conta", o Painel, Lançamentos, Cartões e Perfil mostram a identidade nova (creme, tinta e damasco; títulos na Shantell Sans; valores na Atkinson Hyperlegible), sem nenhuma cor antiga (grafite, coral, esmeralda ou dourado).
+- [ ] O botão de tema troca na hora, sem recarregar, e a página seguinte já abre no tema escolhido, sem piscar o outro. No Perfil, o seletor (Claro, Escuro, Automático) mostra a mesma escolha.
+- [ ] Um endereço que não existe mostra a página de "não encontrado" com a gatinha e o caminho de volta. Nenhum texto, `alt` ou título escreve o nome da gatinha.
+- [ ] O registro rápido e as outras folhas abrem e fecham com a animação nova; com "reduzir movimento" ligado no celular, nada anima.
+- [ ] Os modelos de email do Auth foram aplicados em homologação com `scripts/apply-auth-config.mjs`, e os emails de confirmação, de troca de senha e de convite chegaram no Gmail com o logotipo e as cores novas.
+- [ ] A rodada com quem testou foi feita em homologação: pelo menos 5 pessoas viram a versão nova, e a maioria não citou aparência genérica ou "de IA" (medida de sucesso da intenção).
+- [ ] Logo depois do merge: aplicar os modelos do Auth em produção com `scripts/apply-auth-config.mjs` (`APP_ORIGIN='https://orcabeto.vercel.app'`), depois que a publicação de produção estiver no ar.
+
 ### Login real pelo Google em homologação
 
 - [ ] Uma conta Google nova entra, passa por "Antes de começar", aceita e chega ao Início com o espaço Pessoal.
