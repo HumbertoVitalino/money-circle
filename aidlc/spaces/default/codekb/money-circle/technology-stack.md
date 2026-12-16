@@ -1,6 +1,6 @@
 # Pilha de tecnologia
 
-Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` fixa as resolvidas). Conferidas de novo em 2026-12-09 no commit `5a798c4` (intenção 261209-usability-quick-wins) e em 2026-12-11 no commit `faf3f4f` (intenção 261211-sales-landing-page): nenhuma dependência mudou desde a base anterior. Em 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`) o `package.json` não foi reaberto por inteiro; a varredura leu a fundo só a camada visual (`src/ui-kit/`, `src/app/`, `design-system/`), descrita nas seções "Tokens e temas", "Tipografia", "Marca e ativos", "Movimento e animações" e "Metadados e ativos públicos" abaixo.
+Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` fixa as resolvidas). Conferidas de novo em 2026-12-09 no commit `5a798c4` (intenção 261209-usability-quick-wins) e em 2026-12-11 no commit `faf3f4f` (intenção 261211-sales-landing-page): nenhuma dependência mudou desde a base anterior. Em 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`) o `package.json` não foi reaberto por inteiro; a varredura leu a fundo só a camada visual (`src/ui-kit/`, `src/app/`, `design-system/`), descrita nas seções "Tokens e temas", "Tipografia", "Marca e ativos", "Movimento e animações" e "Metadados e ativos públicos" abaixo. Em 2026-12-16 (intenção 261215-keyboard-and-date, commit `db1bd1d` com a árvore de trabalho) foram relidas só as linhas de versão de `next`, `react`, `radix-ui`, `tailwindcss`, `@playwright/test` e `vitest`, iguais às da tabela; o que mudou na camada visual está na nota de 2026-12-16 e em "Teclado virtual e viewport" abaixo.
 
 ## Linguagens e runtime
 
@@ -47,6 +47,34 @@ Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` 
 | shadcn | ^4.23.1 | CLI de componentes (estilo `radix-nova`, base `neutral`, ícones lucide, `components.json`) e o CSS `shadcn/tailwind.css` importado por `globals.css` |
 | @types/node, @types/react, @types/react-dom, @types/nodemailer | ^26.6.11, ^19.3.3, ^19.3.0, ^8.0.2 | tipos |
 | Lighthouse CI (`npx` no `deliver.yml`) | — | `/painel` e a fatura só em desempenho (LCP até 3 s); `/` como visitante com desempenho, acessibilidade, boas práticas e SEO, nota mínima 0,9 cada (`lighthouserc.landing.json`) |
+
+## Nota de 2026-12-16: a camada visual depois da U3 da intenção 261214
+
+Lido em `src/app/layout.tsx`, `src/app/globals.css` e nas linhas de `src/ui-kit/tokens.css` que as folhas usam. As seções "Tokens e temas", "Tipografia" e "Movimento e animações" abaixo descrevem 2026-12-14 e valem, onde esta nota não diz outra coisa:
+
+| Item | Estado em 2026-12-16 |
+| --- | --- |
+| Fontes | `next/font/google` com Shantell Sans (`--font-shantell`, títulos, "à mão") e Atkinson Hyperlegible Next (`--font-atkinson`, leitura, campos e todo valor em dinheiro), `latin`, `display: swap`; `scripts/check-font-budget.mjs` limita a soma dos arquivos pré-carregados a 120 KB (comentário de `layout.tsx` L15 a L18). `--font-sans` é a Atkinson e `--font-display` a Shantell (`globals.css` L23 a L25). Fraunces e Inter saíram |
+| Escala de texto | nomeada, por utilidades `type-display`, `type-title`, `type-section`, `type-sheet`, `type-amount-hero`, `type-body`, `type-label` e `type-caption` (`globals.css` L76 a L124), que juntam família, tamanho, entrelinha e peso; chamam-se `type-*` porque o `cn` leria um `text-title` como cor |
+| Raios | `--radius-field` 14 px (campos), `--radius-card` 20 px, `--radius-sheet` 28 px (`tokens.css` L108 a L110, `globals.css` L60 a L63) |
+| Movimento | `--motion-enter` 240 ms, `--motion-exit` 180 ms (`tokens.css` L115 e L116), `--motion-quick`, `--motion-notice`, `--motion-settle`; classes `motion-sheet` (a folha sobe de `translateY(100%)` e desce), `motion-overlay`, `motion-notice`, `motion-settle`, `motion-press` (`globals.css` L176 a L273); com `prefers-reduced-motion: reduce`, nenhuma animação nem transição (`globals.css` L275 a L283) |
+| Camadas | `--layer-bar` 30, `--layer-cookie-notice` 31, `--layer-fab` 32, `--layer-toast` 45, `--layer-sheet` 50 (`tokens.css` L129 a L133); o `Sheet` soma deslocamentos a `--layer-sheet` por nível de empilhamento |
+| Novos tokens de cor usados pelas folhas | `--overlay` (`bg-overlay`, a sobreposição do `Sheet`, que as 13 folhas com campos usam; os outros diálogos não foram conferidos) e `--accent-ink` (`text-accent-ink`, "Mais opções" do registro rápido); valores não relidos |
+| Mascote | `globals.css` importa `../ui-kit/BrandMascot/mascot.css` (não aberto) |
+| Barra do navegador | `generateViewport()` (`layout.tsx` L46 a L60) lê o cookie de tema: em "Automático", `themeColor` por `prefers-color-scheme` com `THEME_BAR_COLORS`; em "Claro" ou "Escuro", uma cor só. A linha "Tema do aparelho" da tabela de tokens abaixo descreve 2026-12-14 |
+
+## Teclado virtual e viewport (verificado em 2026-12-16, intenção 261215-keyboard-and-date)
+
+| Peça | Onde | O que faz |
+| --- | --- | --- |
+| `interactiveWidget: "resizes-content"` | `src/app/layout.tsx` L46 a L60 (`generateViewport`) | pede ao navegador que o teclado encolha a viewport de layout; o Chrome do Android respeita, o Safari do iOS ignora e deixa o teclado cobrir a página (comportamento dos navegadores, a confirmar no aparelho) |
+| `--app-vh` | escrito por `src/ui-kit/ViewportFit/ViewportFit.tsx` L42 a L45 a partir de `window.visualViewport.height` | altura da área visível; não há variável para o deslocamento da área visível (`visualViewport.offsetTop`) nem para a altura do teclado |
+| `sheet-fit` | `src/app/globals.css` L129 a L133 | `max-height: var(--app-vh, 100dvh)`, `overflow-y: auto`, `overscroll-behavior: contain` |
+| `dvh` | `sheet-fit` (reserva), `AppShell` (`min-h-dvh`), `LegalDocumentDialog`, `OrganizerSwitcher` | `100dvh` não desconta o teclado em nenhum navegador |
+| `env(safe-area-inset-bottom)` | rodapé do `Sheet` (`pb-[calc(1.5rem+env(safe-area-inset-bottom))]`), `BottomNav` | espaço da barra do sistema; não é o teclado |
+| Não usado | — | `env(keyboard-inset-*)`, a API `VirtualKeyboard` (`navigator.virtualKeyboard.overlaysContent`) e o evento `scroll` da `visualViewport`; nenhum `position: sticky` dentro das folhas |
+
+O fluxo e a hipótese estão em `architecture.md`, Interação 18; as decisões a pesar, em `code-quality-assessment.md` (Riscos para a intenção 261215-keyboard-and-date).
 
 ## Tokens e temas (verificado em 2026-12-14)
 
@@ -99,6 +127,8 @@ Nas telas lidas a fundo em 2026-12-09, os valores usam `formatBRL` e `formatSign
 | Ícones | só lucide-react (traço), por exemplo `LayoutDashboard`, `ReceiptText`, `CreditCard` e `User` no `BottomNav`, e os ícones de categoria de `TransactionRow/category-icon.tsx` (traço 1,75, `aria-hidden`, nunca emoji) |
 | Mascote | não há mascote no código; a regra do projeto (aprendida em 2026-12-14) proíbe escrever o nome da gata mascote em textos do produto, que aparece só como desenho |
 
+Nota de 2026-12-16: `design-system/` agora só tem o `README.md` ("design-system (obsoleto)"), que manda ler `docs/marca/` e lembra que o conteúdo antigo está no histórico do Git; as linhas desta seção que citam `design-system/Orçabeto/` descrevem 2026-12-14. A frase da marca no `generateMetadata` do layout raiz é agora "Seu dinheiro em ordem. Sozinho ou junto." (sem a vírgula). Há uma pasta `src/ui-kit/BrandMascot/` (não aberta).
+
 ## Movimento e animações (verificado em 2026-12-14)
 
 | Onde | O que se move |
@@ -112,6 +142,8 @@ Nas telas lidas a fundo em 2026-12-09, os valores usam `formatBRL` e `formatSign
 | Botões | `transition-colors` em todas as variantes do `Button`; `BlockErrorBoundary` também |
 | Folhas, diálogos, toast, aviso de cookies, troca de tema, troca de tela | nenhuma animação: aparecem e somem de uma vez (nenhum `data-[state=open]:animate-*` nas folhas do Radix) |
 | Movimento reduzido | `globals.css` L105 a L113 reduz toda animação e transição a 0,01 ms com `prefers-reduced-motion: reduce`; os ponta a ponta de acessibilidade emulam `reducedMotion: "reduce"` |
+
+Nota de 2026-12-16: a linha "Folhas, diálogos, toast…" está superada; ver a nota de 2026-12-16 acima (`motion-sheet` e as outras classes de movimento).
 
 ## Metadados e ativos públicos (verificado em 2026-12-14)
 
@@ -128,6 +160,8 @@ A versão de 2026-12-11 desta tabela dizia que não havia favicon, Open Graph, `
 | Imagens | as quatro capturas da apresentação, servidas pela aplicação por `next/image`; não existe pasta `public/`; a CSP aceita só `img-src 'self' data:` |
 | Renderização | toda página é dinâmica (o layout raiz lê `cookies()` para o tema e para o aviso de cookies; `/`, `robots` e `sitemap` também são `force-dynamic`), servida pelas funções da Vercel em `gru1` |
 | Cabeçalhos | `next.config.ts`: `poweredByHeader: false`, `reactStrictMode: true`, os cabeçalhos de segurança em todo caminho (`/:path*`) e `outputFileTracingIncludes` dos textos legais; `vercel.json`: `framework: nextjs`, `regions: ["gru1"]`, `git.deploymentEnabled: false` |
+
+Nota de 2026-12-16: a lista de pastas de `src/app/` mostra também `apple-icon.tsx`, `icon1.tsx`, `not-found.tsx` e `global-error.tsx` (não abertos); a linha "Favicon" acima descreve 2026-12-14.
 
 ## Restrições do navegador para a camada visual (verificado em 2026-12-14)
 
@@ -146,7 +180,7 @@ A CSP de `src/platform/http/security-headers.ts` (lida por cima) limita o que um
 
 ## Variáveis de ambiente (nomes, sem valores)
 
-Lidas só no servidor (nenhuma com `NEXT_PUBLIC_`): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_ATTEMPT_HMAC_SECRET`, `APP_ORIGIN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `INVITE_FROM`, `HEALTH_CHECK_TOKEN`, `SESSION_META_SECRET`, `PRIVACY_CONTACT_EMAIL`. Segredos dos ambientes do GitHub: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, `E2E_TEST_PASSWORD`, `HEALTH_CHECK_TOKEN`. Toda variável nova entra em `.env.example`, `scripts/local-env.mjs` (se o local precisar), na seção 3 de `docs/operacao/ambientes.md` e nos passos manuais da Vercel. Nas pastas lidas em 2026-12-11: `APP_ORIGIN` é lida por `src/platform/http/origin.ts` (falta dela lança `ServerConfigurationError`), `SUPABASE_URL` por `next.config.ts` no build (CSP) e `SESSION_META_SECRET` pelo `proxy`. Verificado em 2026-12-13: `.env.example` não tem nenhuma variável de administrador ou operador; `DATABASE_URL` é lida só por `src/platform/db/client.ts`; `PRIVACY_CONTACT_EMAIL` é o email de contato mostrado na apresentação e em "Privacidade e dados"; o fluxo `indicators.yml` usa ainda as variáveis `SUPABASE_PROJECT_REF` e `SUPABASE_POOLER_HOST` do ambiente `producao` do GitHub e monta `INDICATORS_DB_URL` (dono do banco) só durante a execução. Verificado em 2026-12-14: `APP_ORIGIN` também dá o `metadataBase` do layout raiz e as URLs de `robots.txt` e `sitemap.xml`, e `VERCEL_ENV` (posta pela própria Vercel) decide se o `robots` deixa indexar; a camada visual não lê nenhuma outra variável.
+Lidas só no servidor (nenhuma com `NEXT_PUBLIC_`): `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_ATTEMPT_HMAC_SECRET`, `APP_ORIGIN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `INVITE_FROM`, `HEALTH_CHECK_TOKEN`, `SESSION_META_SECRET`, `PRIVACY_CONTACT_EMAIL`. Segredos dos ambientes do GitHub: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, `E2E_TEST_PASSWORD`, `HEALTH_CHECK_TOKEN`. Toda variável nova entra em `.env.example`, `scripts/local-env.mjs` (se o local precisar), na seção 3 de `docs/operacao/ambientes.md` e nos passos manuais da Vercel. Nas pastas lidas em 2026-12-11: `APP_ORIGIN` é lida por `src/platform/http/origin.ts` (falta dela lança `ServerConfigurationError`), `SUPABASE_URL` por `next.config.ts` no build (CSP) e `SESSION_META_SECRET` pelo `proxy`. Verificado em 2026-12-13: `.env.example` não tem nenhuma variável de administrador ou operador; `DATABASE_URL` é lida só por `src/platform/db/client.ts`; `PRIVACY_CONTACT_EMAIL` é o email de contato mostrado na apresentação e em "Privacidade e dados"; o fluxo `indicators.yml` usa ainda as variáveis `SUPABASE_PROJECT_REF` e `SUPABASE_POOLER_HOST` do ambiente `producao` do GitHub e monta `INDICATORS_DB_URL` (dono do banco) só durante a execução. Verificado em 2026-12-14: `APP_ORIGIN` também dá o `metadataBase` do layout raiz e as URLs de `robots.txt` e `sitemap.xml`, e `VERCEL_ENV` (posta pela própria Vercel) decide se o `robots` deixa indexar; a camada visual não lê nenhuma outra variável. Verificado em 2026-12-16: a folha, o `ViewportFit` e os campos de data não leem nenhuma variável de ambiente.
 
 ## Servidores MCP do projeto
 

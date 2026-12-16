@@ -23,8 +23,9 @@ A CI roda `npm audit --omit=dev --audit-level=high`: vulnerabilidade alta ou cr�
 - **Funções do Postgres do Supabase**: `auth.uid()` lê os claims locais da transação; `pg_cron` no schema `extensions`.
 - **Vercel**: região `gru1`; variáveis de ambiente por ambiente (Preview e Production).
 - **Brevo**: SMTP com cota diária; convites limitados a 100 por dia na aplicação inteira (`private.take_invite_quota`).
-- **Google Fonts, só no build** (verificado em 2026-12-11): `next/font/google` baixa Fraunces e Inter durante `next build`; em execução, o navegador só pede as fontes à própria aplicação.
+- **Google Fonts, só no build** (verificado em 2026-12-11): `next/font/google` baixa Fraunces e Inter durante `next build`; em execução, o navegador só pede as fontes à própria aplicação. Nota de 2026-12-16: as famílias baixadas agora são Shantell Sans e Atkinson Hyperlegible Next.
 - **Serviços de navegador de terceiros** (2026-12-11): nenhum. A CSP de `src/platform/http/security-headers.ts` só aceita a própria origem (com a exceção do `form-action` do Google e do Supabase do ambiente); qualquer serviço externo novo numa página (análise de visitas, pagamento, captação, vídeo, chat) passa a depender de uma mudança nessa política, só na diretiva necessária e com teste (ver `architecture.md`, "Superfície pública e CSP").
+- **Navegador do celular** (2026-12-16): o comportamento do teclado virtual depende do navegador (`interactive-widget`, `visualViewport`, o seletor nativo de `<input type="date">`); a aplicação não usa biblioteca de terceiros para folha, teclado ou data. Ver `technology-stack.md`, "Teclado virtual e viewport".
 
 ## Dependências internas entre módulos
 
@@ -82,6 +83,37 @@ Regras de dependência observadas:
 - A única leitura cruzada de tabelas é feita pelas políticas RLS e pelas funções restritas no banco (por exemplo, `app.is_active_member` lê `membership`; `app.month_split` lê `membership`, `monthly_income`, `income_sharing_settings` e, por `private.split_expense_total`, `transaction`). Nota de 2026-12-09: `monthly_income` não existe mais no schema Drizzle (`src/platform/db/schema.ts`); a renda veio para `income_source`, `income_source_amount`, `income_source_adjustment` e `income_one_off` (PersonalIncome), e o saldo da pessoa usa `starting_wealth` e `balance_month_*`. As funções SQL e as chaves estrangeiras abaixo não foram revarridas.
 - Não há dependência circular entre módulos de domínio em tempo de execução: Organizers ↔ Ledger se resolve porque Organizers recebe só `countOrganizerTransactions` por injeção e Ledger recebe `OrganizersPortV1` por injeção. Cards ↔ Ledger: o Cards importa só uma função pura do domínio do Ledger, e o Ledger recebe o dia de fechamento por injeção.
 - **Quem lê o catálogo legal** (verificado em 2026-12-11): `src/proxy.ts` (`currentVersions`, a cada sessão sem cookie `session_meta` válido), `src/app/(auth)/auth-handlers.ts` (aceite do cadastro e destino depois de entrar), as páginas públicas pelos carregadores de `src/app/_server/legal-documents.ts`, o `PolicyAcceptance` do UiKit (só o tipo `LegalBlock`) e a semente de homologação (`scripts/seed-reference-versions.mjs`, conferida por `seed-versions.test.ts`). Uma versão nova de um texto alcança todos esses pontos pelo catálogo; o `next.config.ts` leva os `.md` ao pacote do servidor (`outputFileTracingIncludes`).
+- **A data máxima de um gasto tem três donos** (2026-12-16): o domínio do Ledger (`validateOccurredOn`, `DATE_WINDOW_MONTHS`), `maxDate` no `QuickAdd` (L198 a L200) e `maxDate` no `EditScreen` (L191 a L193). Os outros campos de data têm limites próprios (lista em `component-inventory.md`, UiKit, "Campos de data").
+
+## Dependências da folha comum e do teclado (verificado em 2026-12-16, intenção 261215-keyboard-and-date)
+
+```mermaid
+flowchart TD
+  Layout["src/app/layout.tsx"] --> VF["ui-kit ViewportFit"]
+  Layout --> VP["generateViewport interactiveWidget resizes-content"]
+  VF -->|escreve --app-vh e chama scrollIntoView| Html["html e campos focados em role=dialog"]
+  Globals["src/app/globals.css"] -->|sheet-fit le --app-vh| Sheet["ui-kit Sheet"]
+  Globals -->|motion-sheet e motion-overlay| Sheet
+  Tokens["src/ui-kit/tokens.css"] -->|--layer-sheet e --motion-*| Sheet
+  Sheet --> Radix["radix-ui Dialog"]
+  Sheet --> Btn["ui-kit Button e Icon"]
+  QA["ui-kit QuickAdd"] --> Sheet
+  QA --> AF["ui-kit AmountField"]
+  QA --> GBD["TransactionRow group-by-day dayLabel"]
+  QA --> MR["shared-kernel month-ref"]
+  Others["mais 12 folhas: CardDialog, CardShareDialog, IncomeSourceForm, MonthIncomeDialog, OneOffIncomeForm, OrganizerSwitcher, StartingWealthForm, SavingsDialogs, BenefitsDialogs, InviteDialog, CategoryDialog, EditScreen"] --> Sheet
+  Home["inicio HomeScreen"] -->|next/dynamic| QA
+  Panel["painel PanelQuickAdd"] -->|next/dynamic| QA
+```
+
+<!-- Text fallback: o layout raiz monta o ViewportFit e define o viewport com interactiveWidget resizes-content; o ViewportFit escreve --app-vh em html e rola o campo focado dentro de um diálogo; globals.css dá ao Sheet a utilidade sheet-fit (que lê --app-vh) e o movimento; tokens.css dá a camada e as durações; o Sheet usa o Dialog do Radix, o Button e o Icon; o QuickAdd usa o Sheet, o AmountField, o dayLabel de group-by-day e o month-ref do SharedKernel; outras 12 folhas usam o mesmo Sheet; a Início e o Painel carregam o QuickAdd por next/dynamic. -->
+
+Texto alternativo e detalhes:
+
+- **Quem usa o `Sheet`**: 13 arquivos importam `@/ui-kit/Sheet/Sheet` (busca de 2026-12-16): `QuickAdd`, `CardDialog`, `CardShareDialog`, `IncomeSourceForm`, `MonthIncomeDialog`, `OneOffIncomeForm`, `OrganizerSwitcher`, `StartingWealthForm` (em `src/ui-kit/`), e `SavingsDialogs`, `BenefitsDialogs`, `InviteDialog`, `CategoryDialog` e `EditScreen` (em `src/app/(app)/`). Mudar a posição, o foco inicial ou a rolagem do `Sheet` muda todas elas de uma vez.
+- **Quem usa o `ViewportFit`**: só o layout raiz, uma vez, para toda página; ele age em qualquer `role="dialog"` ou `role="alertdialog"`, inclusive o `ConfirmDialog` e o `LegalDocumentDialog`, que não usam o `Sheet`.
+- **Quem lê `--app-vh`**: só a utilidade `sheet-fit` e a altura máxima do `Sheet` a partir de 768 px (`md:max-h-[calc(var(--app-vh,100dvh)_-_48px)]`).
+- **Data do registro rápido**: o rótulo "Hoje", "Ontem" ou "dd/mm" vem de `dayLabel` (`src/ui-kit/TransactionRow/group-by-day.ts` L10 a L14); a data inicial e o limite vêm de `month-ref` do SharedKernel (`addMonths`, `monthOfDate`, `dayOfDate`, `dateInMonth`) e das props `today` e `defaultDate` que a Início e o Painel passam.
 
 ## Dependências da camada visual (verificado em 2026-12-14, intenção 261214-brand-identity)
 
@@ -122,6 +154,8 @@ Texto alternativo e detalhes:
 - **Ícones**: `lucide-react` em 23 arquivos de `src/ui-kit/` e `src/app/`, sem contar testes (contagem de 2026-12-14); `TransactionRow/category-icon.tsx` liga o nome de cada categoria padrão a um ícone.
 - **Capturas da apresentação**: `src/app/_landing/screens.ts` importa os quatro PNG de `screens/`, que dependem da aparência atual do produto e de `e2e/screenshots/landing-screens.spec.ts` para serem refeitos.
 - **Protótipo**: nenhum arquivo de `src/` importa nada de `design-system/`; o cabeçalho de `tokens.css` e o comentário do `BrandLockup` só citam o protótipo como origem.
+
+Nota de 2026-12-16: `globals.css` importa também `../ui-kit/BrandMascot/mascot.css`; as fontes são `--font-shantell` e `--font-atkinson` (ver `technology-stack.md`, nota de 2026-12-16); `design-system/` só tem o `README.md` que a declara obsoleta, sem nenhum arquivo que o código pudesse importar.
 
 ## Dependências de dados (chaves estrangeiras relevantes)
 

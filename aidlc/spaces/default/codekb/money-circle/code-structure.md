@@ -56,7 +56,9 @@
 └── .github/                     # ci.yml, deliver.yml, auth-config.yml, modelo de PR
 ```
 
-Não existe pasta `public/` (verificado em 2026-12-11): a aplicação não serve nenhum arquivo estático próprio além do que o Next.js gera (`/_next/static`, fontes do `next/font`). Também não há, em `src/app/`, `favicon.ico`, `icon.*`, `apple-icon.*`, `opengraph-image.*`, `robots.ts`, `sitemap.ts` nem `manifest.ts`. Nota de 2026-12-14: `public/` continua não existindo, mas a intenção 261211 acrescentou em `src/app/` o `icon.svg`, o `opengraph-image.tsx`, o `robots.ts` e o `sitemap.ts`; continuam faltando `favicon.ico`, `apple-icon.*` e `manifest.ts`. As capturas da apresentação são importadas pelo código (`src/app/_landing/screens.ts`) e servidas por `next/image`.
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): `design-system/` agora só tem o `README.md` que a declara obsoleta e aponta para `docs/marca/` (fora do conjunto varrido); a linha `design-system/Orçabeto/` da árvore descreve 2026-12-14. Em `src/ui-kit/` há pastas novas da intenção 261214, entre elas `Sheet/` (a folha comum), `Icon/` e `BrandMascot/`; em `src/app/`, `apple-icon.tsx`, `icon1.tsx`, `not-found.tsx` e `global-error.tsx`.
+
+Não existe pasta `public/` (verificado em 2026-12-11): a aplicação não serve nenhum arquivo estático próprio além do que o Next.js gera (`/_next/static`, fontes do `next/font`). Também não há, em `src/app/`, `favicon.ico`, `icon.*`, `apple-icon.*`, `opengraph-image.*`, `robots.ts`, `sitemap.ts` nem `manifest.ts`. Nota de 2026-12-14: `public/` continua não existindo, mas a intenção 261211 acrescentou em `src/app/` o `icon.svg`, o `opengraph-image.tsx`, o `robots.ts` e o `sitemap.ts`; continuam faltando `favicon.ico`, `apple-icon.*` e `manifest.ts`. As capturas da apresentação são importadas pelo código (`src/app/_landing/screens.ts`) e servidas por `next/image`. Nota de 2026-12-16: `apple-icon.tsx` existe; `manifest.ts` continua faltando (o produto não é instalável como aplicativo, o que importa para o teclado: ver `architecture.md`, Interação 18).
 
 ## Organização por módulo de domínio
 
@@ -87,7 +89,7 @@ Tamanho aproximado (linhas sem testes) e arquivos de teste por módulo, recontad
 | `src/categories` | 637 | 5 |
 | `src/shared-kernel` | 487 | 7 |
 
-Nota de 2026-12-14: `src/ui-kit/` tem agora 34 arquivos de teste (40 pastas de componente); as linhas não foram recontadas.
+Nota de 2026-12-14: `src/ui-kit/` tem agora 34 arquivos de teste (40 pastas de componente); as linhas não foram recontadas. Nota de 2026-12-16: `src/ui-kit/QuickAdd/QuickAdd.tsx` tem 785 linhas na árvore de trabalho (U4 de 261214, sem commit), `Sheet.tsx` 152 e `ViewportFit.tsx` 66.
 
 ## Classificação dos arquivos
 
@@ -116,7 +118,19 @@ Nota de 2026-12-14: `src/ui-kit/` tem agora 34 arquivos de teste (40 pastas de c
 - **Nomes**: código e comentários em inglês; textos de interface em pt-BR; pastas de componentes em PascalCase; tokens e assets em kebab-case.
 - **Telas do App Router** (verificado em 2026-12-09 nas pastas da intenção 261209-usability-quick-wins): `page.tsx` assíncrono no servidor (`getIdentity`, `redirect("/entrar")`, `force-dynamic`, `orSessionEnded`), um `*Screen.tsx` cliente que recebe as Server Actions por props (o que deixa o componente testável com dublês) e `error.tsx` com "Tentar de novo" e só o `digest`. O Painel divide a página em blocos assíncronos, cada um no seu `Suspense` e `BlockErrorBoundary`; a fatura e o Painel não têm `loading.tsx` de propósito (primeira parte da resposta, NFR1.40 e NFR1.52).
 - **Páginas públicas** (verificado em 2026-12-11): cada `page.tsx` exporta `metadata` só com `title` no formato "Tela · Orçabeto"; o formulário é um componente cliente que recebe as Server Actions por props (`SignInForm`, `SignUpForm`, `RecoveryForm`), guarda o que foi digitado depois de qualquer falha, valida ao sair do campo e leva `data-testid` em todo elemento interativo. Os textos ficam em `messages.ts` do grupo, e o domínio devolve só chaves (`email.invalid`, `password.weak`).
-- **Estilo dos componentes** (verificado em 2026-12-14): classes do Tailwind escritas direto no JSX, juntadas por `cn`; variantes só no `Button` (`cva`); cores sempre por classes semânticas (`bg-card`, `text-muted-foreground`, `bg-gold`) ou, nas exceções, por `bg-(--token)`; tamanhos de texto em pixels arbitrários (`text-[15px] leading-[22px]`); nenhum arquivo CSS por componente, nenhum CSS-in-JS. Componentes de cliente marcados com `"use client"`; ícones do lucide com `aria-hidden`; alvos de toque com `min-h-11 min-w-11`; `data-testid` em todo elemento que os testes tocam.
+- **Estilo dos componentes** (verificado em 2026-12-14): classes do Tailwind escritas direto no JSX, juntadas por `cn`; variantes só no `Button` (`cva`); cores sempre por classes semânticas (`bg-card`, `text-muted-foreground`, `bg-gold`) ou, nas exceções, por `bg-(--token)`; tamanhos de texto em pixels arbitrários (`text-[15px] leading-[22px]`); nenhum arquivo CSS por componente, nenhum CSS-in-JS. Componentes de cliente marcados com `"use client"`; ícones do lucide com `aria-hidden`; alvos de toque com `min-h-11 min-w-11`; `data-testid` em todo elemento que os testes tocam. Nota de 2026-12-16: nos arquivos relidos, o texto usa a escala `type-*` (por exemplo `type-body`, `type-label`, `type-sheet`) em vez de pixels; o estilo de campo foi juntado em `FIELD_CONTROL` (`src/ui-kit/TextField/TextField.tsx` L9 e L10, na árvore de trabalho), que o campo de data do `QuickAdd` ainda não usa (ver `component-inventory.md`, UiKit, "Campos de data").
+- **Folhas** (verificado em 2026-12-16): toda folha com campos passa pelo `Sheet` comum (`src/ui-kit/Sheet/Sheet.tsx`) com `title`, `testId`, `footer` opcional, `stackLevel` (0 a 2) e `returnFocus`; o corpo é rolável e o rodapé fica fora dele. Ver `component-inventory.md` (UiKit, "Folha comum, teclado e data").
+
+## Arquivos centrais para a intenção 261215-keyboard-and-date
+
+| Assunto | Arquivos |
+| --- | --- |
+| Folha comum | `src/ui-kit/Sheet/Sheet.tsx` (`FIELD` L50 e L51, `onOpenAutoFocus` L95 a L102, classes de posição L108 a L113, corpo rolável L133 a L139, rodapé L140 a L146), `src/ui-kit/Sheet/Sheet.test.tsx` (L79, foco no primeiro campo) |
+| Teclado e viewport | `src/ui-kit/ViewportFit/ViewportFit.tsx` (`reveal` L22 a L25, `resize` L42 a L45, `focusIn` L47 a L52, `SCROLL_FALLBACK_MS` L16), `src/ui-kit/ViewportFit/ViewportFit.test.tsx`, `src/app/layout.tsx` (`generateViewport` L46 a L60, `<ViewportFit />` L75), `src/app/globals.css` (`sheet-fit` L129 a L133, `motion-sheet` L186 a L189 e L231 a L236, movimento reduzido L275 a L283), `src/ui-kit/tokens.css` (`--motion-*` L115 e L116, `--layer-*` L129 a L133) |
+| Registro rápido | `src/ui-kit/QuickAdd/QuickAdd.tsx` (`maxDate` L198 a L200, `startDate` L260, `date` e `contextOpen` L277 e L278, `contextLabel` L515, `Sheet` L518 a L525, `AmountField` L582 a L592, botão "Hoje · [organizador]" L642 a L653, data L702 a L715, organizador L716 a L731, "Mais opções" L736 a L756), `src/ui-kit/QuickAdd/sections.tsx` (`DescriptionField` L60 a L96), `src/ui-kit/AmountField/AmountField.tsx` (L58 a L64, `inputMode="decimal"`), `src/ui-kit/TransactionRow/group-by-day.ts` (`dayLabel` L10 a L14), `src/ui-kit/QuickAdd/QuickAdd.test.tsx` (L277 a L284, L361 a L366) |
+| Quem abre o registro rápido | `src/app/(app)/inicio/HomeScreen.tsx` (`openQuickAdd` L196 a L199, (+) L278 a L288), `src/app/(app)/painel/PanelQuickAdd.tsx` (`openForm` L128 a L166, botão L229 a L259); "Lançar gasto" do VR/VA pelo mesmo `PanelQuickAdd` |
+| Outros campos de data | `src/app/(app)/lancamentos/[id]/EditScreen.tsx` (`maxDate` L191 a L193, `edit-date` L726 a L740), `src/ui-kit/InvoiceRecordForm/InvoiceRecordForm.tsx` (L106 a L117), `src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.tsx` (≈L192 a L197), `src/app/(app)/investimentos/SavingsDialogs.tsx` (L289 a L295), `src/app/(app)/vr-va/BenefitsDialogs.tsx` (L291 a L297) |
+| Testes ponta a ponta tocados (fora do conjunto varrido, só nomes) | `e2e/quick-wins/keyboard.spec.ts` (teclado emulado por 412 x 400), `e2e/quick-wins/future-months.spec.ts`, `e2e/u4/a11y-keyboard.spec.ts`, `e2e/u4/record.spec.ts`, `e2e/u4/recurring.spec.ts`, `e2e/u4-screens/profile.spec.ts`, `e2e/u5/summary.spec.ts`, `e2e/u5-cards/purchase.spec.ts`, `e2e/u7-benefits/benefits.spec.ts`, `e2e/usability/quick-wins.spec.ts` |
 
 ## Arquivos centrais para a intenção 261214-brand-identity
 
@@ -133,6 +147,8 @@ Nota de 2026-12-14: `src/ui-kit/` tem agora 34 arquivos de teste (40 pastas de c
 | Telas do grupo `(app)` | cada `*Screen.tsx` e `page.tsx` listado em `component-inventory.md` (Web App, "Mapa visual das rotas"); `src/app/(app)/painel/blocks.tsx`, `PanelQuickAdd.tsx`, `src/app/(app)/admin/AdminPanel.tsx`; os `loading.tsx` e `error.tsx` de cada rota |
 | Restrições do navegador | `src/platform/http/security-headers.ts` e teste, `next.config.ts`, `src/proxy.ts` (`config.matcher`), `e2e/u1/privacy.spec.ts` |
 | Emails com a marca | `src/organizers/infrastructure/invitation-mailer.ts`, `supabase/templates/confirmation.html`, `supabase/templates/recovery.html`, `scripts/apply-auth-config.mjs` (aplica os modelos por ambiente) |
+
+Nota de 2026-12-16: os números de linha desta tabela são de 2026-12-14; em `globals.css` e `layout.tsx` eles mudaram com a U3 e a U4 de 261214 (os atuais da folha e do viewport estão na tabela de 261215 acima), e a pasta `design-system/Orçabeto/` não existe mais.
 
 ## Arquivos centrais para a intenção 261213-pre-release-admin
 
@@ -190,6 +206,6 @@ Nota de 2026-12-11: a navegação inferior do pedido 4 ficou em `src/ui-kit/Bott
 | Cartões e parcelas | `src/account/domain/card.ts`, `src/account/application/manage-cards.ts`, `src/account/infrastructure/card-repository.ts`, `src/ledger/domain/installment-rules.ts`, `src/ledger/infrastructure/installment-purchase-repository.ts`, `src/app/(app)/perfil/cartoes/**`, `src/ui-kit/CardDialog/`, `supabase/migrations/20261203025700_u4_ledger_security.sql` (nota de 2026-12-09: desde a U5 de 261206 os cartões estão em `src/cards/` e a tela em `src/app/(app)/cartoes/`) |
 | Recorrentes | `src/ledger/domain/recurring-rules.ts`, `src/ledger/application/manage-recurring.ts`, `src/ledger/infrastructure/recurring-series-repository.ts`, `src/app/(app)/perfil/recorrentes/**` |
 | Organizadores e vínculos | `src/organizers/**`, `supabase/migrations/20261129205800_u3_organizers_security.sql` |
-| Início, abas e seletor | `src/app/(app)/inicio/**`, `src/app/_server/overview-use-cases.ts`, `src/app/_server/use-cases.ts`, `src/ui-kit/OrganizerTabs/`, `src/ui-kit/OrganizerSwitcher/`, `src/app/(app)/SwitchArea.tsx`, `src/ui-kit/BalanceCard/` |
+| Início, abas e seletor | `src/app/(app)/inicio/**`, `src/app/_server/overview-use-cases.ts`, `src/app/_server/use-cases.ts`, `src/ui-kit/OrganizerTabs/`, `src/ui-kit/OrganizerSwitcher/`, `src/ui-kit/BalanceCard/` |
 | Perfil | `src/app/(app)/perfil/page.tsx`, `src/ui-kit/registrations/*.ts` (`ProfileItemV1`) |
 | RLS e funções | `supabase/migrations/*_security.sql` |
