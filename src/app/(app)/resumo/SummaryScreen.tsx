@@ -8,9 +8,8 @@
 // (R8, BR7.1 to BR7.4): the top shows only "Saídas do mês", "Minha parte" in a shared organizer
 // and what stayed out of the total; "< Painel" goes back to the panel. Intent 261209 (FR3.1,
 // FR3.7): ">" goes on to future months up to the last one the server read (`lastMonth`), with the
-// mark "Futuro".
-import { User } from "lucide-react";
-import Link from "next/link";
+// mark "Futuro". Intent 261214, U4 (FR6.1, FR7.1): the title of the screen with the switcher under
+// it (OrganizerHeader), and each chart in its own card, so the bars are the only colour of it.
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { SummaryData } from "@/app/_server/overview-use-cases";
 import { BalanceCard } from "@/ui-kit/BalanceCard/BalanceCard";
@@ -19,9 +18,9 @@ import { MonthlyBars } from "@/ui-kit/MonthlyBars/MonthlyBars";
 import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
 import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import type { ActionResult } from "../app-handlers";
 import { PanelLink } from "../PanelLink";
+import { OrganizerHeader } from "../ScreenHeader";
 import { APP_MESSAGES } from "../messages";
 
 export type MonthOverviewAction = (input: { month: string }) => Promise<ActionResult<SummaryData>>;
@@ -33,6 +32,8 @@ export interface SummaryScreenProps {
 }
 
 type Status = "ready" | "loading" | "error" | "not_found";
+
+const CARD = "mt-4 rounded-card bg-card p-4";
 
 /** The address of a month: the current month has no "?mes" (BR19.6). */
 export function summaryHref(month: string, currentMonth: string): string {
@@ -75,24 +76,12 @@ export function SummaryScreen({ initial, switcher, loadMonth }: SummaryScreenPro
   return (
     <>
       <PanelLink />
-      <header className="flex items-center justify-between gap-4 pt-2">
-        {switcher ?? (
-          <h1 className="min-w-0 type-title break-words" data-testid="organizer-name">
-            {organizer.name}
-          </h1>
-        )}
-        <div className="flex shrink-0 items-center gap-1">
-          <ThemeToggle />
-          <Link
-            href="/perfil"
-            aria-label="Perfil"
-            data-testid="profile-link"
-            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
-          >
-            <User aria-hidden="true" className="size-5" />
-          </Link>
-        </div>
-      </header>
+      <OrganizerHeader
+        title="Resumo"
+        organizerName={organizer.name}
+        switcher={switcher}
+        underBackLink
+      />
 
       <OrganizerTabs
         current="summary"
@@ -125,7 +114,7 @@ function SummaryBody({
 }) {
   if (status === "loading") {
     return (
-      <div className="pt-6">
+      <div className="mt-4 rounded-card bg-card px-4 py-1">
         <LoadingRows rows={3} />
       </div>
     );
@@ -141,17 +130,17 @@ function SummaryBody({
         outsideTotalCents={data.top?.outsideTotalCents ?? 0}
         myShare={data.top?.myShare ?? null}
       />
-      <section aria-labelledby="summary-categories" className="pt-8">
-        <h3 id="summary-categories" className="pb-3 text-base font-semibold">
+      <section aria-labelledby="summary-categories" className={CARD}>
+        <h2 id="summary-categories" className="pb-3 type-section">
           Por categoria
-        </h3>
+        </h2>
         <CategoryBars bars={categories} />
       </section>
       {months.length > 0 ? (
-        <section aria-labelledby="summary-months" className="pt-8">
-          <h3 id="summary-months" className="pb-3 text-base font-semibold">
+        <section aria-labelledby="summary-months" className={CARD}>
+          <h2 id="summary-months" className="pb-3 type-section">
             Por mês, últimos 6
-          </h3>
+          </h2>
           <MonthlyBars points={months} />
         </section>
       ) : null}

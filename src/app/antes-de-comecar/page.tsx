@@ -6,8 +6,7 @@ import { orSessionEnded } from "@/app/_server/session-ended";
 import { deleteAccountAction, signOutAction } from "@/app/(app)/perfil/account-actions";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
-import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { EntryShell } from "@/ui-kit/AppShell/EntryShell";
 import { acceptPolicyAction, giveUpSignupAction } from "./actions";
 import { BeforeYouStartScreen } from "./BeforeYouStartScreen";
 
@@ -27,21 +26,16 @@ export default async function BeforeYouStartPage() {
     loadLegalDocuments(),
   ]);
   return (
-    <AppShell corner={<ThemeToggle />}>
-      <header className="flex flex-col gap-2 pt-12 pb-8">
-        <BrandLockup />
-      </header>
-      <main>
-        <BeforeYouStartScreen
-          hasProfile={hasProfile}
-          policy={policy}
-          terms={terms}
-          acceptAction={acceptPolicyAction}
-          giveUpAction={giveUpSignupAction}
-          signOutAction={signOutAction}
-          deleteAccountAction={deleteAccountAction}
-        />
-      </main>
-    </AppShell>
+    <EntryShell>
+      <BeforeYouStartScreen
+        hasProfile={hasProfile}
+        policy={policy}
+        terms={terms}
+        acceptAction={acceptPolicyAction}
+        giveUpAction={giveUpSignupAction}
+        signOutAction={signOutAction}
+        deleteAccountAction={deleteAccountAction}
+      />
+    </EntryShell>
   );
 }

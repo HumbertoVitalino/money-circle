@@ -3,6 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { IncomeSourceV1 } from "@/personal-income/contracts/personal-income-port.v1";
+import { expectEmptyList } from "@/testing/screen-expectations";
+import { comesBefore, expectOnlyAccent } from "@/testing/sheet-expectations";
 import { EMPTY_TEXT, IncomeSourceList, type IncomeSourceListProps } from "./IncomeSourceList";
 
 // Intent 261206, U1 (R3: "Como você recebe"; F1–F5, AC1.1.1, AC1.1.2, AC1.1.5).
@@ -52,8 +54,39 @@ describe("IncomeSourceList", () => {
   it("shows the empty state with the way to add the first source", async () => {
     const props = setup({ open: [], monthTotalCents: 0 });
     expect(screen.getByTestId("income-sources-empty")).toHaveTextContent(EMPTY_TEXT);
-    await userEvent.click(screen.getByTestId("add-income-source"));
+    const empty = expectEmptyList(EMPTY_TEXT);
+    const add = within(empty).getByTestId("add-income-source");
+    expect(add).toHaveAccessibleName("Adicionar fonte");
+    await userEvent.click(add);
     expect(props.onAdd).toHaveBeenCalled();
+  });
+
+  // Intent 261214, U4 (FR6.2, FR3.3): one apricot action, and no kitten next to the amounts.
+  it("keeps Adicionar fonte under the list as the only apricot action, without the kitten", () => {
+    setup();
+    expectOnlyAccent("add-income-source");
+    expect(
+      comesBefore(
+        screen.getByTestId("income-sources-open"),
+        screen.getByTestId("add-income-source"),
+      ),
+    ).toBe(true);
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+  });
+
+  it("gives the focus to Adicionar fonte when it moves to under the first source", () => {
+    const props: IncomeSourceListProps = {
+      month: "2026-12",
+      open: [],
+      ended: [],
+      monthTotalCents: 0,
+      onAdd: vi.fn(),
+      onAction: vi.fn(),
+    };
+    const { rerender } = render(<IncomeSourceList {...props} />);
+    screen.getByTestId("add-income-source").focus();
+    rerender(<IncomeSourceList {...props} open={[source("Salário")]} />);
+    expect(screen.getByTestId("add-income-source")).toHaveFocus();
   });
 
   it("offers change, end and delete in the menu of an open source, by keyboard", async () => {

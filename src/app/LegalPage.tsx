@@ -13,7 +13,7 @@ export function LegalPage({ document }: { document: LegalDocumentScreenView }) {
         <BrandLockup />
         <Link
           href="/entrar"
-          className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center self-start type-label text-accent-ink underline-offset-4 hover:underline"
         >
           Voltar para Entrar
         </Link>

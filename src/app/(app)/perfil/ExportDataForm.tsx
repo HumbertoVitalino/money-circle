@@ -7,6 +7,7 @@
 // "Tentar de novo" and no file (NFR9.24).
 import { type FormEvent, useState } from "react";
 import { Button } from "@/ui-kit/Button/Button";
+import { PROFILE_ROW } from "./profile-row";
 
 export const EXPORT_FAILED_MESSAGE = "Não foi possível exportar.";
 const FALLBACK_NAME = "orcabeto-lancamentos.csv";
@@ -87,15 +88,20 @@ export function ExportDataForm({
           type="submit"
           aria-busy={busy || undefined}
           data-testid="profile-item-export"
-          className="block w-full text-left text-foreground"
+          className={PROFILE_ROW}
         >
           {busy ? "Exportando…" : label}
         </button>
       </form>
       {failed ? (
-        <div role="alert" data-testid="export-error" className="flex items-center gap-2 pt-2">
-          <p className="text-sm text-destructive">{EXPORT_FAILED_MESSAGE}</p>
-          <Button variant="link" data-testid="export-retry" onClick={() => void exportNow()}>
+        <div role="alert" data-testid="export-error" className="flex items-center gap-3 pb-2">
+          <p className="type-label text-destructive">{EXPORT_FAILED_MESSAGE}</p>
+          <Button
+            variant="link"
+            className="min-h-11"
+            data-testid="export-retry"
+            onClick={() => void exportNow()}
+          >
             Tentar de novo
           </Button>
         </div>

@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { CardV1 } from "@/cards/contracts/cards-port.v1";
+import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
 import { CardShareDialog, type CardShareDialogProps, SHARE_TEXTS } from "./CardShareDialog";
 
 // Intent 261206, U5 (R11; F4, F6; BR2.1 to BR2.5; NFR2.36).
@@ -91,5 +92,36 @@ describe("CardShareDialog", () => {
     await userEvent.click(screen.getByTestId("share-end-confirm-confirm"));
     await waitFor(() => expect(props.end).toHaveBeenCalledWith("c1"));
     expect(props.onChanged).toHaveBeenCalledWith(SHARE_TEXTS.ended);
+  });
+});
+
+// Intent 261214, U4 (FR6.5): the common Sheet, one level up, with "Fechar" at its foot.
+describe("CardShareDialog on the common Sheet (FR6.5)", () => {
+  it("is the sheet named Compartilhar Nubank, on level 1, with Fechar at its foot", async () => {
+    setup();
+    await screen.findByTestId("share-guests");
+    expectOnSheet({
+      name: "Compartilhar Nubank",
+      testId: "card-share-dialog",
+      level: 1,
+      action: "share-close",
+      accent: false,
+    });
+  });
+
+  it("puts a failure right above Fechar, at the foot", async () => {
+    setup({ loadGuests: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
+    const error = await screen.findByTestId("share-error");
+    expect(error).toHaveTextContent("Falhou.");
+    expect(screen.getByTestId("card-share-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("share-close"))).toBe(true);
+  });
+
+  it("steps aside while the confirmation asks and comes back when it is cancelled", async () => {
+    setup({ card: { ...CARD, share: { status: "active", otherPersonLabel: "Bia" } } });
+    await userEvent.click(screen.getByTestId("share-end"));
+    await waitFor(() => expect(screen.queryByTestId("card-share-dialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByTestId("share-end-confirm-cancel"));
+    expect(await screen.findByTestId("card-share-dialog")).toBeInTheDocument();
   });
 });

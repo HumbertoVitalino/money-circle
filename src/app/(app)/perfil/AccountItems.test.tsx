@@ -22,7 +22,11 @@ describe("U7 Perfil items (F6–F8)", () => {
   it("Sair is a button that signs out and goes to Entrar", async () => {
     const signOutAction = vi.fn(async () => ({ ok: true as const, value: null }));
     render(<SignOutItem signOutAction={signOutAction} />);
-    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    const button = screen.getByRole("button", { name: "Sair" });
+    // Intent 261214, U4 (FR6.2): outlined, never the apricot action of the screen.
+    expect(button).toHaveClass("border-foreground");
+    expect(button).not.toHaveClass("bg-accent");
+    await userEvent.click(button);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/entrar"));
   });
 

@@ -2,7 +2,8 @@
 
 // PolicyAcceptance (F1, F3; BR21.1, BR21.2; NFR8.7): the box "Li e aceito a política de
 // privacidade e os termos de uso", with the two names as links that open the texts over the
-// screen. The error is tied to the box by aria-describedby.
+// screen. The error is tied to the box by aria-describedby. Intent 261214, U4 (FR6.1): the sentence
+// in `type-body` and the two links in the dark apricot, like every link inside a sentence.
 import { useId } from "react";
 import type { LegalBlock } from "@/account/legal/markdown";
 import { LegalDocumentDialog } from "@/ui-kit/LegalDocumentDialog/LegalDocumentDialog";
@@ -50,7 +51,7 @@ export function PolicyAcceptance({
           className="mt-0.5 size-5 shrink-0 accent-(--primary)"
           data-testid={`${testId}-box`}
         />
-        <p className="text-[15px] leading-[22px]">
+        <p className="type-body">
           <label htmlFor={id}>Li e aceito a </label>
           <LegalDocumentDialog
             title={policy.title.toLowerCase()}
@@ -68,11 +69,7 @@ export function PolicyAcceptance({
         </p>
       </div>
       {error ? (
-        <p
-          id={errorId}
-          className="text-xs font-medium text-destructive"
-          data-testid={`${testId}-error`}
-        >
+        <p id={errorId} className="type-label text-destructive" data-testid={`${testId}-error`}>
           {error}
         </p>
       ) : null}

@@ -34,6 +34,7 @@ export function DeleteAccountDialog({
       <Button
         ref={triggerRef}
         variant="destructive"
+        size="lg"
         block
         onClick={() => setOpen(true)}
         data-testid={`${testId}-open`}

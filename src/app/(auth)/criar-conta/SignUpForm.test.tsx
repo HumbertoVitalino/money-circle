@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { AuthAction, AuthFormState } from "../auth-state";
 import { SignUpForm } from "./SignUpForm";
 
@@ -23,6 +24,19 @@ const LEGAL = {
     blocks: [{ type: "p" as const, content: [{ text: "Texto dos termos.", strong: false }] }],
   },
 };
+
+describe("SignUpForm, intent 261214 (FR6.1, FR6.2)", () => {
+  it("has Criar conta as the one apricot action and the way to Entrar as text", () => {
+    render(<SignUpForm signUpAction={vi.fn()} resendAction={vi.fn()} {...LEGAL} />);
+    expectOnlyAccent("signup-submit");
+    const link = screen.getByRole("link", { name: "Entrar" });
+    expect(link).toHaveAttribute("href", "/entrar");
+    expect(link).toHaveClass("text-accent-ink", "underline");
+    expect(screen.getByRole("heading", { level: 1, name: "Criar conta" })).toHaveClass(
+      "type-section",
+    );
+  });
+});
 
 describe("SignUpForm acceptance (U7, BR21.1, BR21.2)", () => {
   it("sends accepted only when the box is ticked", async () => {

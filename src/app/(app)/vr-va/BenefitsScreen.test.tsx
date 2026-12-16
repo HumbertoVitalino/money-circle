@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BenefitUsageData, BenefitsScreenData } from "@/app/_server/benefits-use-cases";
 import type { BenefitRechargeV1, BenefitV1 } from "@/benefits/contracts/benefits-port.v1";
-import { BenefitsScreen, type BenefitsScreenProps } from "./BenefitsScreen";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
+import { comesBefore, expectOnlyAccent, expectOnSheet } from "@/testing/sheet-expectations";
+import { BENEFITS_EMPTY, BenefitsScreen, type BenefitsScreenProps } from "./BenefitsScreen";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -105,8 +107,11 @@ describe("BenefitsScreen (intent 261206, U7: R14)", () => {
   it("shows the invitation without a benefit and creates the free kind with its name (F1, BR1.8)", async () => {
     const props = setup({ benefits: ok([]), usage: ok({ ...USAGE, benefitId: null }) });
     expect(screen.getByTestId("benefits-empty")).toHaveTextContent(
-      "Cadastre seu VR ou VA para acompanhar o saldo.",
+      "Que tal cadastrar seu VR ou VA para acompanhar o saldo?",
     );
+    // Intent 261214, U4 (FR7.1, FR7.2): the kitten asleep and the same action, inside the list.
+    const empty = expectEmptyList(BENEFITS_EMPTY);
+    expect(within(empty).getByTestId("benefits-new")).toHaveTextContent("Cadastrar benefício");
     expect(screen.queryByTestId("benefits-usage")).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId("benefits-new"));
     await userEvent.click(screen.getByTestId("benefit-kind-va"));
@@ -120,6 +125,27 @@ describe("BenefitsScreen (intent 261206, U7: R14)", () => {
   it("hides Cadastrar benefício when both kinds are active (BR1.1)", () => {
     setup({ benefits: ok([VR, { ...VA, archived: false }]) });
     expect(screen.queryByTestId("benefits-new")).not.toBeInTheDocument();
+  });
+
+  // Intent 261214, U4 (FR6.1, FR6.2, FR3.3).
+  it("has its title, the way back to the panel, one apricot action and no kitten beside the amounts", () => {
+    setup();
+    expectScreenTitle("VR/VA");
+    const back = screen.getByTestId("back-link");
+    expect(back).toHaveTextContent("Voltar ao painel");
+    expect(back).toHaveAttribute("href", "/painel");
+    expectOnlyAccent("benefits-new");
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+  });
+
+  it("marks the benefit of the month's use with aria-pressed and the sand, with two benefits (FR6.2)", () => {
+    setup({ benefits: ok([VR, { ...VA, archived: false }]) });
+    const vr = screen.getByTestId("benefits-usage-vr");
+    const va = screen.getByTestId("benefits-usage-va");
+    expect(vr).toHaveAttribute("aria-pressed", "true");
+    expect(vr).toHaveClass("bg-muted");
+    expect(va).toHaveAttribute("aria-pressed", "false");
+    expect(va).not.toHaveClass("bg-muted");
   });
 
   it("records a recharge with the typed amount, today and the key of the opening (F2)", async () => {
@@ -156,6 +182,43 @@ describe("BenefitsScreen (intent 261206, U7: R14)", () => {
     );
     expect(screen.getByTestId("amount-input")).not.toHaveValue("");
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  // Intent 261214, U4 (FR6.5): the dialogs of R14 are the common Sheet, one level up, with Salvar in
+  // apricot at the foot and the refusal above it.
+  it.each([
+    ["benefits-new", "Cadastrar benefício", "benefit-dialog", "benefit-save"],
+    ["benefit-rename-vr", "Renomear benefício", "benefit-dialog", "benefit-save"],
+    [
+      "benefit-recharge-vr",
+      "Registrar recarga no VR",
+      "benefit-recharge-dialog",
+      "benefit-recharge-save",
+    ],
+  ])("%s opens the common Sheet and gives the focus back", async (opener, name, testId, action) => {
+    setup();
+    await userEvent.click(screen.getByTestId(opener));
+    const dialog = expectOnSheet({ name, testId, level: 1, action });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement?.tagName).toBe("INPUT");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByTestId(testId)).not.toBeInTheDocument());
+    expect(screen.getByTestId(opener)).toHaveFocus();
+  });
+
+  it("shows a refusal at the foot of the sheet, above Salvar (FR6.5)", async () => {
+    const refused = {
+      ok: false as const,
+      kind: "conflict" as const,
+      message: "Este benefício está arquivado.",
+    };
+    setup({}, { renameAction: vi.fn(async () => refused) });
+    await userEvent.click(screen.getByTestId("benefit-rename-vr"));
+    await userEvent.click(screen.getByTestId("benefit-save"));
+    const error = await screen.findByTestId("benefit-dialog-error");
+    expect(error).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("benefit-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("benefit-save"))).toBe(true);
   });
 
   it("lists the recharges and deletes one after the confirmation (F3)", async () => {
@@ -217,7 +280,7 @@ describe("BenefitsScreen (intent 261206, U7: R14)", () => {
     await userEvent.click(screen.getByTestId("month-previous"));
     expect(props.loadUsageAction).toHaveBeenCalledWith({ benefitId: "b-vr", month: "2026-11" });
     expect(await screen.findByTestId("benefits-usage-empty")).toHaveTextContent(
-      "Nenhum uso do VR em novembro.",
+      "Os gastos pagos com VR em novembro aparecem aqui.",
     );
   });
 

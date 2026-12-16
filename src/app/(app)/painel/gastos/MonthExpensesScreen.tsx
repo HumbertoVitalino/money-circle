@@ -4,24 +4,27 @@
 // what counts for the person, filtered by organizer and by category (joined by name, BR5.3). The
 // filters change the list and the footer, which says the filter applied ("Minha parte em Casa:
 // R$ 1.720,00"). The lines come 50 at a time, most recent first. Work 261209-usability-quick-wins
-// (FR2.4): the sticky footer stays above the bottom navigation bar (`--bottom-nav-offset`).
+// (FR2.4): the sticky footer stays above the bottom navigation bar (`--bottom-nav-offset`). Intent
+// 261214, U4 (FR6.1, FR7.1): the footer is the highlight card, in sand, over the cards of each day;
+// without lines, the kitten asleep and, with a filter, [Limpar filtros].
 import { useMemo, useState } from "react";
 import type { ExpenseLineView } from "@/app/_server/personal-balance-use-cases";
+import { cn } from "@/lib/utils";
 import { categoryKey } from "@/personal-balance/domain/category-key";
 import { filterLines } from "@/personal-balance/domain/expense-lines";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { Button } from "@/ui-kit/Button/Button";
 import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
-import { EmptyState } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { EMPTY_TITLE, EmptyState } from "@/ui-kit/States/States";
+import { FIELD_CONTROL } from "@/ui-kit/TextField/TextField";
 import { monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
 import { PanelLink } from "../../PanelLink";
+import { ScreenHeader } from "../../ScreenHeader";
 import { ExpenseLines } from "../ExpenseLines";
 import { panelHref } from "../panel-month";
 
 const PAGE = 50;
-const SELECT =
-  "h-11 w-full rounded-md border border-input bg-card px-3 text-[15px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const SELECT = cn(FIELD_CONTROL, "w-full px-3");
 
 /** The organizers of the filter: the active ones with a line in the month, by name. */
 export function organizerOptions(lines: readonly ExpenseLineView[]) {
@@ -47,6 +50,13 @@ export function categoryOptions(lines: readonly ExpenseLineView[]) {
 export function footerLabel(organizer: string | null, category: string | null): string {
   const parts = [organizer, category].filter((p): p is string => p !== null);
   return parts.length === 0 ? "Minha parte nas saídas" : `Minha parte em ${parts.join(" · ")}`;
+}
+
+/** Under "Nada por aqui ainda." (intent 261214, U4, FR7.2); `filter` is "Pessoal · Moradia" or "". */
+export function emptyText(filter: string, word: string): string {
+  return filter
+    ? `Não achamos gastos de ${filter} em ${word}. Que tal ver todos?`
+    : `Os gastos de ${word} aparecem aqui assim que forem registrados.`;
 }
 
 export function MonthExpensesScreen({
@@ -95,15 +105,11 @@ export function MonthExpensesScreen({
   return (
     <>
       <PanelLink href={panelHref(month, currentMonth)} />
-      <header className="pt-2">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="type-title">Gastos de {word}</h1>
-          <ThemeToggle />
-        </div>
+      <ScreenHeader title={`Gastos de ${word}`} underBackLink>
         <p className="sr-only">{monthTitle(month)}</p>
         <div className="flex gap-3 pt-4">
-          <div className="flex flex-1 flex-col gap-1.5">
-            <label htmlFor="filter-organizer" className="text-[13px] font-medium">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <label htmlFor="filter-organizer" className="type-label">
               Organizador
             </label>
             <select
@@ -124,8 +130,8 @@ export function MonthExpensesScreen({
               ))}
             </select>
           </div>
-          <div className="flex flex-1 flex-col gap-1.5">
-            <label htmlFor="filter-category" className="text-[13px] font-medium">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <label htmlFor="filter-category" className="type-label">
               Categoria
             </label>
             <select
@@ -147,21 +153,23 @@ export function MonthExpensesScreen({
             </select>
           </div>
         </div>
-      </header>
+      </ScreenHeader>
 
-      <main className="pt-4" aria-live="polite">
+      <main aria-live="polite">
         {kept.length === 0 ? (
           <div data-testid="month-lines-empty">
-            <EmptyState>
-              {filtering ? `Nenhum gasto de ${filterName} em ${word}` : `Nenhum gasto em ${word}`}
+            <EmptyState
+              title={EMPTY_TITLE}
+              action={
+                filtering ? (
+                  <Button variant="accent" size="lg" data-testid="filter-clear" onClick={clear}>
+                    Limpar filtros
+                  </Button>
+                ) : null
+              }
+            >
+              {emptyText(filterName, word)}
             </EmptyState>
-            {filtering ? (
-              <div className="flex justify-center">
-                <Button variant="outline" size="sm" data-testid="filter-clear" onClick={clear}>
-                  Limpar filtros
-                </Button>
-              </div>
-            ) : null}
           </div>
         ) : (
           <>
@@ -183,12 +191,12 @@ export function MonthExpensesScreen({
 
       <footer
         data-testid="month-lines-footer"
-        className="sticky bottom-[var(--bottom-nav-offset,0px)] mt-6 flex items-baseline justify-between gap-4 rounded-lg bg-card p-4 shadow-card"
+        className="sticky bottom-[var(--bottom-nav-offset,0px)] mt-6 flex items-baseline justify-between gap-4 rounded-card bg-card-hero p-4"
       >
         <span className="text-sm text-muted-foreground">
           {footerLabel(organizerName, category || null)}
         </span>
-        <span className="text-base font-semibold whitespace-nowrap tabular-nums">
+        <span className="text-lg font-bold whitespace-nowrap tabular-nums">
           {formatBRL(footerCents)}
         </span>
       </footer>

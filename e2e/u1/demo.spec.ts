@@ -8,7 +8,7 @@ test("criar conta, confirmar e registrar o primeiro gasto", async ({ page }) => 
   await signUpAndConfirm(page);
 
   await expect(page.getByTestId("empty-state")).toHaveText(
-    "Nenhum lançamento ainda. Toque em + para registrar o primeiro.",
+    "Nada por aqui ainda.Que tal registrar o primeiro gasto?Registrar gasto",
   );
 
   await page.getByTestId("fab-add").click();

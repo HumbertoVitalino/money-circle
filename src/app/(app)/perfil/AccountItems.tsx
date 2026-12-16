@@ -10,6 +10,7 @@ import { Button } from "@/ui-kit/Button/Button";
 import { DeleteAccountDialog } from "@/ui-kit/DeleteAccountDialog/DeleteAccountDialog";
 import { ThemeSelector } from "@/ui-kit/ThemeSelector/ThemeSelector";
 import type { ActionResult } from "../app-handlers";
+import { PROFILE_ROW } from "./profile-row";
 
 /**
  * Intent 261213 (FR6): the mail app opens with the recipient and the subject already filled in.
@@ -21,7 +22,7 @@ export const FEEDBACK_HREF = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURICompon
 
 export function FeedbackItem() {
   return (
-    <a href={FEEDBACK_HREF} data-testid="profile-feedback" className="block text-foreground">
+    <a href={FEEDBACK_HREF} data-testid="profile-feedback" className={PROFILE_ROW}>
       Enviar sugestão ou relatar problema
     </a>
   );
@@ -30,26 +31,26 @@ export function FeedbackItem() {
 /** Intent 261214 (FR4.4): the same choice as the theme button at the top of the screens. */
 export function ThemeItem() {
   return (
-    <div id="tema">
+    <div id="tema" className="py-3">
       <ThemeSelector />
     </div>
   );
 }
 
-export function SignOutItem({
-  signOutAction,
-  label = "Sair",
-}: {
+export interface SignOutItemProps {
   signOutAction: () => Promise<ActionResult<null>>;
   label?: string;
-}) {
+}
+
+/** Also under "Antes de começar" (U7): the outlined action, never the main one (FR6.2). */
+export function SignOutItem({ signOutAction, label = "Sair" }: SignOutItemProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   return (
     <div id="sair" className="flex flex-col gap-2">
       <Button
-        variant="ghost"
+        size="lg"
         block
         disabled={pending}
         onClick={() =>
@@ -72,13 +73,13 @@ export function SignOutItem({
   );
 }
 
-export function DeleteAccountItem({
-  deleteAccountAction,
-}: {
+export interface DeleteAccountItemProps {
   deleteAccountAction: (input: {
     confirmation: string;
   }) => Promise<ActionResult<{ deleted: boolean }>>;
-}) {
+}
+
+export function DeleteAccountItem({ deleteAccountAction }: DeleteAccountItemProps) {
   const router = useRouter();
   return (
     <div id="excluir">

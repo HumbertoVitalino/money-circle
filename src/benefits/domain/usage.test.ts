@@ -57,8 +57,10 @@ describe("usageView", () => {
   });
 
   it("the empty text names the kind and the month in Portuguese", () => {
-    expect(emptyUsageText("VR", "2026-12")).toBe("Nenhum uso do VR em dezembro.");
-    expect(emptyUsageText("VA", "2026-03")).toBe("Nenhum uso do VA em março.");
+    expect(emptyUsageText("VR", "2026-12")).toBe(
+      "Os gastos pagos com VR em dezembro aparecem aqui.",
+    );
+    expect(emptyUsageText("VA", "2026-03")).toBe("Os gastos pagos com VA em março aparecem aqui.");
   });
 
   it("a sum outside the safe integer range is a defect", () => {

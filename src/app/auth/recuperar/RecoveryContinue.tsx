@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { ACCOUNT_MESSAGES } from "@/app/account-messages";
-import { Button } from "@/ui-kit/Button/Button";
+import { Button, TEXT_ACTION } from "@/ui-kit/Button/Button";
 import type { ContinueState } from "./actions";
 
 export type ContinueAction = (previous: ContinueState, form: FormData) => Promise<ContinueState>;
@@ -31,34 +31,33 @@ export function RecoveryContinue({
 
   return (
     <section aria-labelledby="recovery-continue-title" className="flex flex-col gap-4">
-      <h1 id="recovery-continue-title" className="text-lg leading-[26px] font-semibold">
+      <h1 id="recovery-continue-title" className="type-section">
         Criar nova senha
       </h1>
       {failure ? (
-        <p
-          role="alert"
-          className="text-[15px] leading-[22px] font-medium"
-          data-testid="recovery-link-message"
-        >
+        <p role="alert" className="type-body" data-testid="recovery-link-message">
           {MESSAGES[failure]}
         </p>
       ) : (
-        <p className="text-[15px] leading-[22px] text-muted-foreground">
+        <p className="type-body text-muted-foreground">
           Toque em Continuar para criar uma nova senha.
         </p>
       )}
       {ended ? (
-        <Link
-          href="/recuperar-senha"
-          className="self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
-          data-testid="recovery-ask-again"
-        >
+        <Link href="/recuperar-senha" className={TEXT_ACTION} data-testid="recovery-ask-again">
           Pedir outro link
         </Link>
       ) : (
         <form action={dispatch}>
           <input type="hidden" name="token_hash" value={tokenHash} />
-          <Button type="submit" block disabled={pending} data-testid="recovery-continue">
+          <Button
+            type="submit"
+            variant="accent"
+            size="lg"
+            block
+            disabled={pending}
+            data-testid="recovery-continue"
+          >
             {pending ? "Abrindo…" : "Continuar"}
           </Button>
         </form>

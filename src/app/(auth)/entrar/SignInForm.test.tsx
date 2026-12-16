@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { comesBefore, expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { AuthAction } from "../auth-state";
 import { GoogleSignIn, SignInForm } from "./SignInForm";
 
@@ -91,5 +92,36 @@ describe("SignInForm, U7 (F2, F4.1; BR21.20)", () => {
     expect(form).toHaveAttribute("method", "post");
     expect(form).toHaveAttribute("action", "/auth/google");
     expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeInTheDocument();
+  });
+});
+
+describe("SignInForm, intent 261214 (FR6.1, FR6.2; mockups.md 'Entrar e criar conta')", () => {
+  it("has Entrar in apricot, Google as an outline and the two links as text", () => {
+    render(<SignInForm signInAction={vi.fn()} resendAction={vi.fn()} />);
+    expectOnlyAccent("signin-submit");
+    expect(screen.getByTestId("google-sign-in")).toHaveClass("border-foreground", "bg-transparent");
+    expect(screen.getByTestId("forgot-password")).toHaveClass("text-accent-ink");
+    expect(screen.getByTestId("go-sign-up")).toHaveClass("text-accent-ink", "underline");
+    expect(screen.getByTestId("go-sign-up")).toHaveAttribute("href", "/criar-conta");
+  });
+
+  it("goes from Entrar to Google, then to Esqueci minha senha and Criar conta, never a form in a form", () => {
+    render(<SignInForm signInAction={vi.fn()} resendAction={vi.fn()} />);
+    const order = ["signin-submit", "google-sign-in", "forgot-password", "go-sign-up"].map((id) =>
+      screen.getByTestId(id),
+    );
+    for (let i = 1; i < order.length; i += 1) {
+      expect(comesBefore(order[i - 1]!, order[i]!)).toBe(true);
+    }
+    expect(document.querySelector("form form")).toBeNull();
+    expect(screen.getByTestId("signin-form")).not.toContainElement(
+      screen.getByTestId("google-sign-in"),
+    );
+  });
+
+  it("keeps Entrar as the only apricot when it offers Reenviar link", () => {
+    render(<SignInForm signInAction={vi.fn()} resendAction={vi.fn()} linkNotice="invalido" />);
+    expectOnlyAccent("signin-submit");
+    expect(screen.getByTestId("resend-link")).toHaveClass("border-foreground");
   });
 });

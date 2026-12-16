@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Theme } from "@/account/domain/theme";
 import { fakeDeviceTheme } from "@/testing/device-theme";
 import { ThemeProvider } from "@/ui-kit/Theme/ThemeProvider";
+import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { ThemeSelector } from "./ThemeSelector";
 
 // F7.2; BR21.15; NFR8.7: a labelled radio group, applied at once on <html>. Intent 261214 (FR4.4):
@@ -75,5 +76,43 @@ describe("ThemeSelector", () => {
   it("starts on the choice kept in the cookie", () => {
     open("dark");
     expect(screen.getByRole("radio", { name: "Escuro" })).toBeChecked();
+  });
+
+  // Intent 261214, U4 (decision 7): one pill in three parts.
+  it("draws three parts of 44 px in one pill, the chosen one with an outline and never in apricot", () => {
+    open("light");
+    expect(screen.getByRole("radiogroup", { name: "Tema" })).toHaveClass("grid-cols-3", "bg-muted");
+    const parts = screen.getAllByRole("radio");
+    expect(parts).toHaveLength(3);
+    for (const part of parts) {
+      expect(part).toHaveClass(
+        "min-h-11",
+        "data-[state=checked]:border-foreground",
+        "data-[state=checked]:bg-card",
+      );
+    }
+    expect(parts.map((part) => part.getAttribute("data-state"))).toEqual([
+      "unchecked",
+      "checked",
+      "unchecked",
+    ]);
+    expect(document.querySelector(".bg-accent")).toBeNull();
+  });
+
+  it("follows the theme button of the top of the screen at once, and the button follows it (FR4.4)", async () => {
+    render(
+      <ThemeProvider
+        initial="light"
+        save={vi.fn(async () => ({ ok: true }))}
+        formAction={async () => undefined}
+      >
+        <ThemeToggle />
+        <ThemeSelector />
+      </ThemeProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Usar tema escuro" }));
+    expect(screen.getByRole("radio", { name: "Escuro" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Claro" }));
+    expect(screen.getByRole("button", { name: "Usar tema escuro" })).toBeInTheDocument();
   });
 });

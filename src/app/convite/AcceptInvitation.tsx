@@ -28,7 +28,7 @@ export function AcceptInvitation({ acceptAction }: { acceptAction: () => Promise
 
   if (!answer || answer.outcome === "accepted" || answer.outcome === "unauthenticated") {
     return (
-      <p role="status" className="text-[15px]" data-testid="invitation-accepting">
+      <p role="status" className="text-center type-body" data-testid="invitation-accepting">
         Abrindo o convite…
       </p>
     );

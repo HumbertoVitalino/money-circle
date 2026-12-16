@@ -10,6 +10,7 @@ import { useState } from "react";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { FIELD_CONTROL } from "@/ui-kit/TextField/TextField";
 
 export type RecordKind = "payment" | "transfer";
 
@@ -85,14 +86,14 @@ export function InvoiceRecordForm(props: InvoiceRecordFormProps) {
   return (
     <form
       noValidate
-      className="flex flex-col gap-4 rounded-lg bg-card p-4"
+      className="flex flex-col gap-4 rounded-card bg-card p-4"
       data-testid={`invoice-${kind}-form`}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
       }}
     >
-      <h3 className="text-[15px] font-semibold">{label}</h3>
+      <h2 className="type-section">{label}</h2>
       <AmountField
         id={`invoice-${kind}-amount`}
         label={kind === "payment" ? "Valor do pagamento em reais" : "Valor do repasse em reais"}
@@ -102,7 +103,7 @@ export function InvoiceRecordForm(props: InvoiceRecordFormProps) {
           setCents(value);
         }}
       />
-      <label className="flex flex-col gap-1 text-sm font-medium" htmlFor={`invoice-${kind}-date`}>
+      <label className="flex flex-col gap-1.5 type-label" htmlFor={`invoice-${kind}-date`}>
         Data
         <input
           id={`invoice-${kind}-date`}
@@ -111,11 +112,11 @@ export function InvoiceRecordForm(props: InvoiceRecordFormProps) {
           value={date}
           data-testid={`invoice-${kind}-date`}
           onChange={(event) => setDate(event.target.value)}
-          className="min-h-11 rounded-md border border-input bg-background px-3 text-[15px]"
+          className={FIELD_CONTROL}
         />
       </label>
       {kind === "payment" ? (
-        <p className="text-[13px] text-muted-foreground" data-testid="invoice-no-interest">
+        <p className="type-caption text-muted-foreground" data-testid="invoice-no-interest">
           {NO_INTEREST}
         </p>
       ) : null}
@@ -131,6 +132,7 @@ export function InvoiceRecordForm(props: InvoiceRecordFormProps) {
       <div className="flex gap-2">
         <Button
           type="submit"
+          variant="accent"
           disabled={sending}
           aria-disabled={sending}
           data-testid={`invoice-${kind}-submit`}

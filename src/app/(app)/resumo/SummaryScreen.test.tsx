@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SummaryData } from "@/app/_server/overview-use-cases";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
 import type { ActionResult } from "../app-handlers";
 import { type MonthOverviewAction, SummaryScreen, summaryHref } from "./SummaryScreen";
 
@@ -62,6 +63,20 @@ afterEach(() => {
 });
 
 describe("SummaryScreen (T7)", () => {
+  it("intent 261214: has one h1, Resumo, with and without the switcher, and no apricot action (FR6.1, FR6.2)", () => {
+    const initial = summary("2026-11");
+    const { unmount } = render(<SummaryScreen initial={initial} loadMonth={vi.fn()} />);
+    expectScreenTitle("Resumo");
+    expect(screen.getByTestId("organizer-name")).toHaveTextContent("Casa");
+    expect(document.querySelectorAll(".bg-accent")).toHaveLength(0);
+    unmount();
+    render(
+      <SummaryScreen initial={initial} loadMonth={vi.fn()} switcher={<button>Casa</button>} />,
+    );
+    expectScreenTitle("Resumo");
+    expect(screen.queryByTestId("organizer-name")).not.toBeInTheDocument();
+  });
+
   it("shows the BalanceCard, the bars and the 6 months, with the Resumo tab current (AC3.1.1, AC3.2.1)", () => {
     setup(vi.fn());
     expect(screen.getByTestId("tab-summary")).toHaveAttribute("aria-current", "page");
@@ -122,7 +137,8 @@ describe("SummaryScreen (T7)", () => {
     expect(window.location.search).toBe("?mes=2026-10");
     expect(loadMonth).toHaveBeenCalledWith({ month: "2026-10" });
     answer({ ok: true, value: summary("2026-10", { categories: [] }) });
-    expect(await screen.findByTestId("empty-state")).toHaveTextContent("Sem gastos neste mês.");
+    await screen.findByTestId("empty-state");
+    expectEmptyList("Os gastos do mês aparecem aqui, separados por categoria.");
     expect(screen.getByTestId("month-title")).toHaveTextContent("Outubro 2026");
     expect(screen.getByTestId("tab-transactions")).toHaveAttribute("href", "/inicio?mes=2026-10");
   });

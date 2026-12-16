@@ -77,6 +77,18 @@ describe("PrivacyScreen (F7.3, BR21.14)", () => {
     );
   });
 
+  // Intent 261214, U4 (FR6.1, FR6.2).
+  it("writes the links underlined in the dark apricot, one heading per subject and no main action", () => {
+    render(<PrivacyScreen view={view()} />);
+    for (const link of screen.getAllByRole("link")) {
+      expect(link).toHaveClass("text-accent-ink", "underline");
+    }
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(["Textos em vigor", "Os seus direitos", "Pedidos"]);
+    expect(document.querySelector(".bg-accent")).toBeNull();
+  });
+
   it("hides the email line when none is configured", () => {
     render(<PrivacyScreen view={view({ contactEmail: null })} />);
     expect(screen.queryByTestId("privacy-contact")).not.toBeInTheDocument();

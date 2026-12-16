@@ -1,20 +1,6 @@
-import { LoadingRows } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { ScreenLoading } from "../ScreenLoading";
 
-/** While the home loads: 3 rows shaped like the list (F5.2). */
+/** While the home loads: the title, the card of the month and 3 rows shaped like the list (F5.2). */
 export default function HomeLoading() {
-  return (
-    <div className="pt-6">
-      <div className="flex items-center justify-between gap-4">
-        <div
-          aria-hidden="true"
-          className="h-11 w-40 animate-pulse rounded bg-muted motion-reduce:animate-none"
-        />
-        <ThemeToggle />
-      </div>
-      <div className="pt-10">
-        <LoadingRows rows={3} />
-      </div>
-    </div>
-  );
+  return <ScreenLoading title="Lançamentos" organizer card rows={3} />;
 }

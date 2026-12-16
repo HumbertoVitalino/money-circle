@@ -36,7 +36,7 @@ export function generateMetadata(): Metadata {
   return {
     ...(origin ? { metadataBase: origin } : {}),
     title: "Orçabeto",
-    description: "Seu dinheiro, em ordem. Sozinho ou junto.",
+    description: "Seu dinheiro em ordem. Sozinho ou junto.",
   };
 }
 

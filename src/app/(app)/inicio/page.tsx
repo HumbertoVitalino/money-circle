@@ -53,7 +53,7 @@ export default async function HomePage({
       {aviso === "senha-alterada" ? (
         <p
           role="status"
-          className="mt-4 rounded-md bg-muted px-4 py-3 text-sm text-foreground"
+          className="mt-4 rounded-card bg-muted px-4 py-3 type-body text-foreground"
           data-testid="password-changed"
         >
           {ACCOUNT_MESSAGES.passwordChanged}

@@ -10,8 +10,10 @@
 // every typed value; a failure of a line shows next to it. Amounts are integer cents from the
 // first key to the request, never a float. Same Dialog as IncomeSourceForm: a bottom sheet on the
 // phone, centred from 768 px; the focus opens on the first field and goes back to [Abrir].
+// Intent 261214, U4 (FR6.5): it is the common Sheet, one level up (`stackLevel` 1), with [Salvar]
+// at its foot and a failure right above it; "Entrada avulsa" opens on top of it (level 2).
 import { Dialog } from "radix-ui";
-import { type RefObject, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import {
   formatAmountInput,
   normalizeAmountInput,
@@ -21,6 +23,7 @@ import { formatBRL } from "@/shared-kernel/format-brl";
 import type { MonthRef } from "@/shared-kernel/month-ref";
 import { Button } from "@/ui-kit/Button/Button";
 import { longMonth } from "@/ui-kit/IncomeSourceForm/IncomeSourceForm";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { LoadingRows } from "@/ui-kit/States/States";
 
 export interface MonthIncomeSourceRow {
@@ -137,37 +140,7 @@ function dayMonth(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 }
 
-export function MonthIncomeDialog(props: MonthIncomeDialogProps) {
-  const firstField = useRef<HTMLInputElement | null>(null);
-  return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-        <Dialog.Content
-          data-testid="month-income-dialog"
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            if (firstField.current) {
-              event.preventDefault();
-              firstField.current.focus();
-            }
-          }}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto flex w-full max-w-[480px] flex-col rounded-t-lg bg-card shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <MonthIncomeBody {...props} firstField={firstField} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function MonthIncomeBody({
+export function MonthIncomeDialog({
   month,
   currentMonth,
   sources,
@@ -180,8 +153,9 @@ function MonthIncomeBody({
   onAddOneOff,
   onRemoveOneOff,
   onClose,
-  firstField,
-}: MonthIncomeDialogProps & { firstField: RefObject<HTMLInputElement | null> }) {
+  returnFocus,
+}: MonthIncomeDialogProps) {
+  const formId = useId();
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(sources.map((row) => [row.sourceId, formatAmountInput(savedCents(row))])),
   );
@@ -251,21 +225,60 @@ function MonthIncomeBody({
   }
 
   return (
-    <>
+    <Sheet
+      title={`Entradas de ${word}`}
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      stackLevel={1}
+      returnFocus={returnFocus}
+      testId="month-income-dialog"
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <div role="alert" className="flex flex-col gap-2" data-testid="month-income-error">
+              <p className="type-label text-destructive">{error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="month-income-retry"
+                onClick={() => void submit()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
+          ) : null}
+          {sources.length > 0 && !loading ? (
+            <Button
+              type="submit"
+              form={formId}
+              variant="accent"
+              block
+              disabled={saving}
+              aria-describedby={notices.length > 0 ? noticesId : undefined}
+              data-testid="month-income-save"
+            >
+              {saving ? "Salvando…" : "Salvar"}
+            </Button>
+          ) : null}
+          <Dialog.Close asChild>
+            <Button type="button" variant="ghost" block data-testid="month-income-cancel">
+              {sources.length > 0 ? "Cancelar" : "Fechar"}
+            </Button>
+          </Dialog.Close>
+        </div>
+      }
+    >
       <form
+        id={formId}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           event.stopPropagation();
           void submit();
         }}
-        className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="flex flex-col gap-6 overflow-y-auto p-6">
-          <Dialog.Title className="text-lg leading-[26px] font-semibold">
-            Entradas de {word}
-          </Dialog.Title>
-
+        <div className="flex flex-col gap-6">
           {loading ? (
             <LoadingRows rows={3} />
           ) : sources.length === 0 ? (
@@ -311,7 +324,6 @@ function MonthIncomeBody({
                         R$
                       </span>
                       <input
-                        ref={index === 0 ? firstField : undefined}
                         type="text"
                         inputMode="decimal"
                         autoComplete="off"
@@ -446,43 +458,9 @@ function MonthIncomeBody({
               ))}
             </ul>
           ) : null}
-
-          {error ? (
-            <div role="alert" className="flex flex-col gap-2" data-testid="month-income-error">
-              <p className="text-sm font-medium text-destructive">{error}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="month-income-retry"
-                onClick={() => void submit()}
-              >
-                Tentar de novo
-              </Button>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="sticky bottom-0 flex flex-col gap-2 border-t border-border bg-card p-4">
-          {sources.length > 0 && !loading ? (
-            <Button
-              type="submit"
-              block
-              disabled={saving}
-              aria-describedby={notices.length > 0 ? noticesId : undefined}
-              data-testid="month-income-save"
-            >
-              {saving ? "Salvando…" : "Salvar"}
-            </Button>
-          ) : null}
-          <Dialog.Close asChild>
-            <Button type="button" variant="ghost" block data-testid="month-income-cancel">
-              {sources.length > 0 ? "Cancelar" : "Fechar"}
-            </Button>
-          </Dialog.Close>
         </div>
       </form>
-    </>
+    </Sheet>
   );
 }
 

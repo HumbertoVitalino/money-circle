@@ -59,6 +59,17 @@ describe("BalanceCard", () => {
     render(<BalanceCard month="2026-01" expenseCents={0} />);
     expect(screen.getByTestId("balance-expense")).toHaveTextContent("R$ 0,00");
     expect(screen.getByTestId("balance-empty")).toHaveTextContent("Nenhum gasto neste mês");
+    // Intent 261214 (FR3.3): a card with amounts never brings the kitten.
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+  });
+
+  it("is the highlight card, the amount large and in the colour of the text (intent 261214, FR6.1, FR6.2)", () => {
+    render(<BalanceCard month="2026-12" expenseCents={344_000} />);
+    expect(screen.getByRole("region")).toHaveClass("bg-card-hero", "rounded-card");
+    const amount = screen.getByTestId("balance-expense");
+    expect(amount).toHaveClass("type-amount-hero");
+    expect(amount.className).not.toMatch(/text-(accent|income|expense|destructive)/);
+    expect(document.querySelectorAll(".bg-accent")).toHaveLength(0);
   });
 });
 

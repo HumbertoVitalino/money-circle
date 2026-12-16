@@ -40,7 +40,7 @@ export interface CardListProps {
 
 export function CardList({ cards, actionsOf, testId = "card-list" }: CardListProps) {
   return (
-    <ul className="rounded-lg bg-card px-4" data-testid={testId}>
+    <ul className="rounded-card bg-card px-4" data-testid={testId}>
       {cards.map((card) => {
         const share = cardShareText(card);
         return (
@@ -53,24 +53,24 @@ export function CardList({ cards, actionsOf, testId = "card-list" }: CardListPro
               <Link
                 href={invoiceHref(card, card.currentInvoice.invoiceMonth)}
                 data-testid={`card-invoice-link-${card.name}`}
-                className="min-w-0 flex-1 text-[15px] font-medium break-words text-foreground hover:underline"
+                className="min-w-0 flex-1 text-base font-bold break-words text-foreground hover:underline"
               >
                 {card.name}{" "}
                 <span className="font-normal text-muted-foreground">{cardOwnerText(card)}</span>
               </Link>
               <span
-                className="text-[15px] font-semibold tabular-nums"
+                className="text-base font-bold whitespace-nowrap tabular-nums"
                 data-testid={`card-total-${card.name}`}
               >
                 {formatBRL(card.currentInvoice.totalCents)}
               </span>
             </div>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="type-caption text-muted-foreground">
               fecha dia {card.closingDay} · {INVOICE_STATUS_TEXT[card.currentInvoice.status]}
             </p>
             {share ? (
               <p
-                className="text-[13px] text-muted-foreground"
+                className="type-caption text-muted-foreground"
                 data-testid={`card-share-${card.name}`}
               >
                 {share}

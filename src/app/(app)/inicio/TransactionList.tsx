@@ -2,14 +2,17 @@
 
 // The month list (T3/T5, F5, BR4.8–BR4.11): grouped by day, most recent first, 50 at a time,
 // loading more when the end is reached. A failure shows the error in place of the list, never
-// an empty list (BR4.9).
+// an empty list (BR4.9). Intent 261214, U4 (FR7.1, FR7.2; mockups.md "Estado vazio"): an empty
+// month brings the kitten asleep and "Registrar gasto", which opens the same quick record of the
+// (+); each day is a card of rows under its label.
 import { useEffect, useRef } from "react";
 import type { TransactionItem } from "@/app/_server/use-cases";
 import { Button } from "@/ui-kit/Button/Button";
 import { transactionMarks } from "@/ui-kit/extension-registry";
-import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
+import { EMPTY_TITLE, EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
 import { groupByDay } from "@/ui-kit/TransactionRow/group-by-day";
 import { paidWithMark, TransactionRow } from "@/ui-kit/TransactionRow/TransactionRow";
+import { APP_MESSAGES } from "../messages";
 
 export interface TransactionListProps {
   items: TransactionItem[];
@@ -18,6 +21,8 @@ export interface TransactionListProps {
   loadingMore: boolean;
   loadError: boolean;
   onLoadMore: () => void;
+  /** "Registrar gasto" of the empty month; the button that was tapped, for the focus later. */
+  onRecord: (opener: HTMLButtonElement) => void;
 }
 
 export function TransactionList({
@@ -27,6 +32,7 @@ export function TransactionList({
   loadingMore,
   loadError,
   onLoadMore,
+  onRecord,
 }: TransactionListProps) {
   const sentinel = useRef<HTMLDivElement>(null);
 
@@ -41,21 +47,37 @@ export function TransactionList({
   }, [hasMore, loadError, onLoadMore]);
 
   if (items.length === 0 && !loadError) {
-    return <EmptyState>Nenhum lançamento ainda. Toque em + para registrar o primeiro.</EmptyState>;
+    return (
+      <EmptyState
+        title={EMPTY_TITLE}
+        action={
+          <Button
+            variant="accent"
+            size="lg"
+            data-testid="empty-record"
+            onClick={(event) => onRecord(event.currentTarget)}
+          >
+            Registrar gasto
+          </Button>
+        }
+      >
+        {APP_MESSAGES.empty}
+      </EmptyState>
+    );
   }
 
   return (
     <div data-testid="transaction-list">
       {groupByDay(items, today).map((group) => (
-        <section key={group.date} aria-labelledby={`day-${group.date}`} className="pt-4">
+        <section key={group.date} aria-labelledby={`day-${group.date}`} className="pt-5">
           <h3
             id={`day-${group.date}`}
-            className="text-[13px] leading-[18px] font-medium text-muted-foreground"
+            className="type-label text-muted-foreground"
             data-testid="day-label"
           >
             {group.label}
           </h3>
-          <div className="mt-1 rounded-lg bg-card px-4">
+          <div className="mt-2 rounded-card bg-card px-4 [&>a:first-child]:rounded-t-card [&>a:last-child]:rounded-b-card">
             {group.items.map((item) => (
               <TransactionRow
                 key={item.transactionId}

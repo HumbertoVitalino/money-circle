@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
 import {
   amountProblem,
   endMonthProblem,
@@ -180,5 +181,44 @@ describe("IncomeSourceForm rules", () => {
     expect(shortMonth("2026-03")).toBe("mar/2026");
     expect(nextMonth("2026-12")).toBe("2027-01");
     expect(nextMonth("2026-09")).toBe("2026-10");
+  });
+});
+
+// Intent 261214, U4 (FR6.5): the common Sheet, one level up, with the same title and fields.
+describe("IncomeSourceForm on the common Sheet (FR6.5)", () => {
+  it("is the sheet named by the mode, on level 1, with Salvar in apricot at its foot", () => {
+    setup();
+    expectOnSheet({
+      name: "Nova fonte",
+      testId: "income-source-dialog",
+      level: 1,
+      action: "income-source-save",
+    });
+    expect(screen.getByTestId("income-source-dialog-body")).toContainElement(
+      screen.getByTestId("income-source-name-input"),
+    );
+    expect(screen.getByTestId("income-source-name-input")).toHaveFocus();
+  });
+
+  it("keeps Encerrar as the action of the end mode, at the foot", () => {
+    setup({ mode: { type: "end", name: "Salário", startMonth: "2026-01", endMonth: null } });
+    expectOnSheet({
+      name: "Encerrar a partir de um mês",
+      testId: "income-source-dialog",
+      level: 1,
+      action: "income-source-save",
+    });
+    expect(screen.getByTestId("income-source-save")).toHaveTextContent("Encerrar");
+  });
+
+  it("puts a failure right above the main action and keeps what was typed", async () => {
+    setup({ save: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
+    await userEvent.type(screen.getByTestId("income-source-name-input"), "Salário");
+    await userEvent.type(screen.getByRole("textbox", { name: "Valor em reais" }), "100");
+    await userEvent.click(screen.getByTestId("income-source-save"));
+    const error = await screen.findByTestId("income-source-error");
+    expect(screen.getByTestId("income-source-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("income-source-save"))).toBe(true);
+    expect(screen.getByTestId("income-source-name-input")).toHaveValue("Salário");
   });
 });

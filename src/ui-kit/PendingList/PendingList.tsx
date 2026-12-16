@@ -8,13 +8,16 @@
 // runs the item's buttons are disabled and say "Salvando…"; when it is done the item leaves and
 // the result is announced in an aria-live region ("Gasto confirmado."), and the focus goes to the
 // next item or, with none left, to the page's h1; a failure keeps the item with "Não deu certo."
-// and [Tentar de novo]. Without items: "Nada esperando por você." with [Voltar ao painel].
+// and [Tentar de novo]. Without items: "Nada esperando por você." with [Voltar ao painel]. Intent
+// 261214, U4 (FR6.1, FR6.2, FR7.1): the empty list brings the kitten asleep; each item is a card,
+// and, as every item has its own actions, none of them is apricot.
 import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { Button, buttonVariants } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
+import { EMPTY_TITLE, EmptyState } from "@/ui-kit/States/States";
 
 export interface PendingExpenseItem {
   transactionId: string;
@@ -80,7 +83,9 @@ export interface CardInviteItem {
   ownerLabel: string;
 }
 
-export const PENDING_EMPTY = "Nada esperando por você.";
+/** Under "Nada por aqui ainda." (intent 261214, U4, FR7.2). */
+export const PENDING_EMPTY =
+  "Nada esperando por você. O que precisar da sua resposta aparece aqui.";
 export const PENDING_FAILED = "Não deu certo.";
 export const SHOWING_LATEST = "Mostrando os 100 mais recentes";
 
@@ -215,18 +220,21 @@ export function PendingList(props: PendingListProps) {
 
   if (empty) {
     return (
-      <div
-        className="flex flex-col items-center gap-4 py-12 text-center"
-        data-testid="pending-empty"
-      >
-        <p className="text-[15px] leading-[22px] text-muted-foreground">{PENDING_EMPTY}</p>
-        <Link
-          href={props.panelHref ?? "/painel"}
-          data-testid="pending-back-to-panel"
-          className={buttonVariants({ variant: "outline" })}
+      <div className="pt-4" data-testid="pending-empty">
+        <EmptyState
+          title={EMPTY_TITLE}
+          action={
+            <Link
+              href={props.panelHref ?? "/painel"}
+              data-testid="pending-back-to-panel"
+              className={buttonVariants({ variant: "accent", size: "lg" })}
+            >
+              Voltar ao painel
+            </Link>
+          }
         >
-          Voltar ao painel
-        </Link>
+          {PENDING_EMPTY}
+        </EmptyState>
         <p role="status" aria-live="polite" className="sr-only" data-testid="pending-announce">
           {announce}
         </p>
@@ -278,7 +286,7 @@ export function PendingList(props: PendingListProps) {
 
       {visibleInvites.length > 0 ? (
         <section aria-labelledby="pending-card-invites" data-testid="pending-section-card-invites">
-          <h2 id="pending-card-invites" className="pb-2 text-lg font-semibold">
+          <h2 id="pending-card-invites" className="pb-2 type-section">
             Convites para cartões
           </h2>
           <div className="flex flex-col gap-3">
@@ -287,9 +295,9 @@ export function PendingList(props: PendingListProps) {
                 key={invite.cardId}
                 data-item-id={invite.cardId}
                 data-testid="pending-card-invite"
-                className="rounded-lg bg-card p-4 shadow-card"
+                className="rounded-card bg-card p-4"
               >
-                <h3 className="text-[15px] font-medium">
+                <h3 className="text-base font-bold">
                   {invite.ownerLabel} convidou você para o cartão {invite.cardName}
                 </h3>
                 <div className="flex flex-wrap gap-2 pt-3">
@@ -330,11 +338,11 @@ export function PendingList(props: PendingListProps) {
 
       {visibleConfirm.length > 0 ? (
         <section aria-labelledby="pending-confirm" data-testid="pending-section-confirm">
-          <h2 id="pending-confirm" className="pb-2 text-lg font-semibold">
+          <h2 id="pending-confirm" className="pb-2 type-section">
             Para confirmar
           </h2>
           {props.truncated?.toConfirm ? (
-            <p className="pb-2 text-xs text-muted-foreground">{SHOWING_LATEST}</p>
+            <p className="pb-2 type-caption text-muted-foreground">{SHOWING_LATEST}</p>
           ) : null}
           <div className="flex flex-col gap-3">
             {visibleConfirm.map((item) => (
@@ -342,7 +350,7 @@ export function PendingList(props: PendingListProps) {
                 key={item.transactionId}
                 data-item-id={item.transactionId}
                 data-testid="pending-confirm-item"
-                className="rounded-lg bg-card p-4 shadow-card"
+                className="rounded-card bg-card p-4"
               >
                 <ItemHeader item={item} />
                 <p className="pt-1 text-sm text-muted-foreground">
@@ -384,11 +392,11 @@ export function PendingList(props: PendingListProps) {
 
       {visibleRefused.length > 0 ? (
         <section aria-labelledby="pending-refused" data-testid="pending-section-refused">
-          <h2 id="pending-refused" className="pb-2 text-lg font-semibold">
+          <h2 id="pending-refused" className="pb-2 type-section">
             Recusados
           </h2>
           {props.truncated?.refused ? (
-            <p className="pb-2 text-xs text-muted-foreground">{SHOWING_LATEST}</p>
+            <p className="pb-2 type-caption text-muted-foreground">{SHOWING_LATEST}</p>
           ) : null}
           <div className="flex flex-col gap-3">
             {visibleRefused.map((item) => (
@@ -396,7 +404,7 @@ export function PendingList(props: PendingListProps) {
                 key={item.transactionId}
                 data-item-id={item.transactionId}
                 data-testid="pending-refused-item"
-                className="rounded-lg bg-card p-4 shadow-card"
+                className="rounded-card bg-card p-4"
               >
                 <ItemHeader item={item} />
                 <p className="pt-1 text-sm text-muted-foreground">
@@ -496,15 +504,15 @@ function ItemHeader({ item }: { item: PendingExpenseItem }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
       <div className="min-w-0">
-        <h3 tabIndex={-1} className="truncate text-[15px] font-semibold outline-none">
+        <h3 tabIndex={-1} className="truncate text-base font-bold outline-none">
           {titleOf(item)}
         </h3>
-        <p className="text-xs text-muted-foreground" data-testid="pending-organizer">
+        <p className="type-caption text-muted-foreground" data-testid="pending-organizer">
           {item.organizerName ?? "Organizador"}
         </p>
       </div>
       <span
-        className="shrink-0 text-[15px] font-semibold whitespace-nowrap tabular-nums"
+        className="shrink-0 text-base font-bold whitespace-nowrap tabular-nums"
         data-testid="pending-amount"
       >
         {pendingAmount(item)}
@@ -540,7 +548,7 @@ function WaitingSection({
 
   return (
     <section aria-labelledby="pending-waiting" data-testid="pending-section-waiting">
-      <h2 id="pending-waiting" className="pb-2 text-lg font-semibold">
+      <h2 id="pending-waiting" className="pb-2 type-section">
         Divisão esperando
       </h2>
       <div className="flex flex-col gap-3">
@@ -548,9 +556,9 @@ function WaitingSection({
           <article
             key={item.organizerId}
             data-testid="pending-waiting-item"
-            className="rounded-lg bg-card p-4 shadow-card"
+            className="rounded-card bg-card p-4"
           >
-            <h3 className="text-[15px] font-semibold">{waitingText(item)}</h3>
+            <h3 className="text-base font-bold">{waitingText(item)}</h3>
             <div className="flex flex-wrap gap-2 pt-3">
               {item.missing.includes("income") ? (
                 <Link

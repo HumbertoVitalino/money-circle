@@ -2,6 +2,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { expectOnSheet } from "@/testing/sheet-expectations";
 import { OrganizerSwitcher, type OrganizerSwitcherProps } from "./OrganizerSwitcher";
 
 // BR9.2, BR9.3, F1, NFR8.3, NFR10.8: the switcher with its list, keyboard and creation.
@@ -29,6 +30,21 @@ function setup(overrides: Partial<OrganizerSwitcherProps> = {}) {
 }
 
 describe("OrganizerSwitcher", () => {
+  it("is a 44 px pill, not a title: the screen has its own h1 (intent 261214, FR6.1)", () => {
+    setup();
+    expect(screen.getByTestId("organizer-switcher")).toHaveClass("rounded-full", "h-11");
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("opens its list above the (+), so Criar organizador stays within reach on a short screen (intent 261214)", async () => {
+    setup();
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    const list = await screen.findByRole("listbox", { name: "Organizadores" });
+    expect(list.closest('[class*="--layer-fab)+1"]')).toContainElement(
+      screen.getByTestId("create-organizer"),
+    );
+  });
+
   it("shows the current organizer and lists all 20, the current one selected (NFR10.8)", async () => {
     setup();
     expect(screen.getByTestId("organizer-name")).toHaveTextContent("Pessoal");
@@ -165,5 +181,56 @@ describe("OrganizerSwitcher", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
     expect(screen.getByTestId("organizer-switcher")).toHaveFocus();
+  });
+});
+
+// Intent 261214, U4 (FR6.1, FR6.5, FR3.3; mockups.md "Lançamentos"): the pill under the title,
+// the brand's own icons, "Criar organizador" on the common Sheet and no kitten in the list.
+describe("OrganizerSwitcher in the new design (U4)", () => {
+  it("is a pill with the organizer's name and the brand's arrow, outside any heading", () => {
+    setup();
+    const trigger = screen.getByTestId("organizer-switcher");
+    expect(trigger).toHaveClass("rounded-full", "bg-muted");
+    expect(trigger).toHaveAccessibleName("Organizador atual: Pessoal");
+    expect(trigger.querySelector('[data-icon="expand"]')).not.toBeNull();
+    expect(trigger.closest("h1")).toBeNull();
+  });
+
+  it("marks the current organizer with the brand's check, never a lucide icon", async () => {
+    setup();
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    const current = await screen.findByTestId("organizer-option-Pessoal");
+    expect(current.querySelector('[data-icon="done"]')).not.toBeNull();
+    expect(document.querySelector(".lucide")).toBeNull();
+  });
+
+  it("says there is no shared organizer without the kitten (FR3.3)", async () => {
+    setup({ organizers: [PESSOAL] });
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    expect(await screen.findByTestId("organizer-switcher-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+  });
+
+  it("opens Criar organizador as the sheet on level 0, with Criar in apricot at its foot", async () => {
+    setup();
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    await userEvent.click(await screen.findByTestId("create-organizer"));
+    await screen.findByTestId("create-organizer-dialog");
+    expectOnSheet({
+      name: "Criar organizador",
+      testId: "create-organizer-dialog",
+      level: 0,
+      action: "organizer-create-save",
+    });
+    expect(screen.getByTestId("organizer-name-input")).toHaveFocus();
+  });
+
+  it("keeps the validation message of the name in the sheet", async () => {
+    const props = setup();
+    await userEvent.click(screen.getByTestId("organizer-switcher"));
+    await userEvent.click(await screen.findByTestId("create-organizer"));
+    await userEvent.click(await screen.findByTestId("organizer-create-save"));
+    expect(await screen.findByText("Dê um nome ao organizador")).toBeInTheDocument();
+    expect(props.onCreate).not.toHaveBeenCalled();
   });
 });

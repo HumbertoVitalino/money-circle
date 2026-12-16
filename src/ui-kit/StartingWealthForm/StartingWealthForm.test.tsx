@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
 import {
   changeWarning,
   MAX_WEALTH_CENTS,
@@ -106,5 +107,32 @@ describe("wealthProblem (BR1.1)", () => {
     expect(wealthProblem("0,00", 0)).toBeUndefined();
     expect(wealthProblem("99.999.999,99", MAX_WEALTH_CENTS)).toBeUndefined();
     expect(changeWarning("2026-01")).toContain("janeiro de 2026");
+  });
+});
+
+// Intent 261214, U4 (FR6.5): the common Sheet, one level up, with Salvar at its foot.
+describe("StartingWealthForm on the common Sheet (FR6.5)", () => {
+  it("is the sheet named Patrimônio, on level 1, with Salvar in apricot at its foot", () => {
+    setup();
+    expectOnSheet({
+      name: "Patrimônio",
+      testId: "starting-wealth-dialog",
+      level: 1,
+      action: "starting-wealth-save",
+    });
+    expect(screen.getByTestId("amount-input")).toHaveFocus();
+    expect(screen.getByTestId("starting-wealth-dialog-body")).toContainElement(
+      screen.getByTestId("starting-wealth-hint"),
+    );
+  });
+
+  it("puts a failure right above Salvar and keeps the value", async () => {
+    setup({ save: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
+    await userEvent.type(screen.getByTestId("amount-input"), "100");
+    await userEvent.click(screen.getByTestId("starting-wealth-save"));
+    const error = await screen.findByTestId("starting-wealth-error");
+    expect(screen.getByTestId("starting-wealth-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("starting-wealth-save"))).toBe(true);
+    expect(screen.getByTestId("amount-input")).toHaveValue("100");
   });
 });

@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
 import { readLastRecord, rememberLastRecord } from "./device-memory";
 import { QuickAdd, type QuickAddInput, type QuickAddResult } from "./QuickAdd";
 
@@ -721,5 +722,100 @@ describe("QuickAdd quick wins (FR1, FR5, FR6)", () => {
     await userEvent.click(screen.getByTestId("record-button"));
     expect(await screen.findByTestId("quick-add-error")).toHaveTextContent("Escolha um cartão");
     expect(readLastRecord()).toEqual({ organizerId: null, cardId: null });
+  });
+});
+
+// Intent 261214, U4 (FR6.5, FR9.1; mockups.md "Registro rápido"): the common Sheet, with the
+// same fields on view, the pills of the categories and "Registrar" at its foot.
+describe("QuickAdd on the common Sheet (FR6.5)", () => {
+  const props = {
+    onOpenChange: vi.fn(),
+    organizerId: "org",
+    organizerName: "Pessoal",
+    categories: CATEGORIES,
+    onRecorded: vi.fn(),
+    today: "2026-11-20",
+  };
+
+  it("is the sheet named Novo gasto, on level 0, with Registrar in apricot at its foot", () => {
+    setup(vi.fn());
+    const dialog = expectOnSheet({
+      name: "Novo gasto",
+      testId: "quick-add",
+      level: 0,
+      action: "record-button",
+    });
+    expect(screen.getByTestId("quick-add-body")).toContainElement(
+      screen.getByTestId("amount-input"),
+    );
+    expect(dialog).toContainElement(screen.getByTestId("amount-hint"));
+    expect(screen.getByTestId("record-button")).toHaveClass("w-full");
+  });
+
+  it("shows the categories as pills with their icon, the chosen one in apricot", async () => {
+    setup(vi.fn());
+    const chip = screen.getByTestId("category-chip-Mercado");
+    expect(chip).toHaveClass("rounded-full", "bg-muted");
+    expect(chip.querySelector("svg")).not.toBeNull();
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(chip).toHaveClass("bg-accent", "text-accent-foreground");
+    expect(screen.getByTestId("category-chip-Saúde")).not.toHaveClass("bg-accent");
+  });
+
+  it("keeps the date and the organizer on view, and Mais opções as a text link", () => {
+    render(<QuickAdd<string> open {...props} record={vi.fn()} newKey={() => KEY} />);
+    expect(screen.getByTestId("quick-add-context")).toHaveTextContent("Hoje · Pessoal");
+    const more = screen.getByTestId("more-options");
+    expect(more).toHaveClass("text-accent-ink");
+    expect(more).not.toHaveClass("bg-accent");
+  });
+
+  it("puts a failure right above Registrar, at the foot, and keeps what was typed", async () => {
+    setup(vi.fn(async () => ({ ok: false as const, message: "Falhou.", correlationId: "c1" })));
+    await userEvent.type(screen.getByTestId("amount-input"), "12,50");
+    await userEvent.click(screen.getByTestId("category-chip-Mercado"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    const error = await screen.findByTestId("quick-add-error");
+    expect(error).toHaveTextContent("Falhou. Código: c1");
+    expect(screen.getByTestId("quick-add-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("record-button"))).toBe(true);
+    expect(screen.getByTestId("amount-input")).toHaveValue("12,50");
+  });
+
+  it("opens the card sheet one level above it", async () => {
+    render(
+      <QuickAdd<string>
+        open
+        {...props}
+        record={vi.fn()}
+        newKey={() => KEY}
+        cards={[]}
+        createCard={vi.fn(async () => ({ ok: false as const, message: "x" }))}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("more-options"));
+    await userEvent.click(screen.getByTestId("record-installments"));
+    const card = await screen.findByTestId("card-dialog");
+    expect(card).toHaveAttribute("data-stack-level", "1");
+    expect(screen.getByTestId("quick-add")).toHaveAttribute("data-stack-level", "0");
+    expect(screen.getByTestId("card-name-input")).toHaveFocus();
+  });
+
+  it("starts afresh at each opening, with a new idempotency key", async () => {
+    const newKey = vi.fn(() => KEY);
+    const record = vi.fn(async () => ({ ok: false as const, message: "Falhou." }));
+    const { rerender } = render(
+      <QuickAdd<string> open={false} {...props} record={record} newKey={newKey} />,
+    );
+    expect(screen.queryByTestId("quick-add")).not.toBeInTheDocument();
+    expect(newKey).not.toHaveBeenCalled();
+    rerender(<QuickAdd<string> open {...props} record={record} newKey={newKey} />);
+    await userEvent.type(screen.getByTestId("amount-input"), "10");
+    expect(newKey).toHaveBeenCalledTimes(1);
+    rerender(<QuickAdd<string> open={false} {...props} record={record} newKey={newKey} />);
+    rerender(<QuickAdd<string> open {...props} record={record} newKey={newKey} />);
+    expect(await screen.findByTestId("amount-input")).toHaveValue("");
+    expect(newKey).toHaveBeenCalledTimes(2);
   });
 });

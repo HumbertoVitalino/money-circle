@@ -3,7 +3,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardInviteV1, CardV1 } from "@/cards/contracts/cards-port.v1";
-import { CardsScreen } from "./CardsScreen";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
+import { CARDS_EMPTY, CardsScreen } from "./CardsScreen";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -58,12 +60,54 @@ function setup(cards: CardV1[] = [NUBANK, INTER, DO_RAFA], invites: CardInviteV1
     cancelAction: vi.fn(async () => ok(undefined)),
     endAction: vi.fn(async () => ok({ endReason: "guest-left" })),
   };
-  render(<CardsScreen cards={cards} invites={invites} {...actions} />);
-  return actions;
+  const view = render(<CardsScreen cards={cards} invites={invites} {...actions} />);
+  return {
+    ...actions,
+    /** The page read again, with these cards. */
+    readAgain: (next: CardV1[]) =>
+      view.rerender(<CardsScreen cards={next} invites={invites} {...actions} />),
+  };
 }
 
 beforeEach(() => {
   refresh.mockClear();
+});
+
+describe("CardsScreen in the design of intent 261214 (U4: FR6.1, FR6.2, FR7.1)", () => {
+  it("has one h1, the list in a card and Cadastrar cartão as the only apricot action", () => {
+    setup([NUBANK, DO_RAFA], [INVITE]);
+    expectScreenTitle("Cartões");
+    expect(screen.getByTestId("cards-list")).toHaveClass("rounded-card", "bg-card");
+    expectOnlyAccent("new-card-button");
+    // The total keeps the colour of the text.
+    expect(screen.getByTestId("card-total-Nubank").className).not.toMatch(
+      /text-(accent|income|expense|destructive)/,
+    );
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+  });
+
+  it("without cards, shows the kitten asleep with the same action, once", () => {
+    setup([INTER]);
+    const empty = expectEmptyList(CARDS_EMPTY);
+    expect(screen.getByTestId("cards-empty")).toContainElement(empty);
+    // A second button would fail here: getByTestId takes exactly one.
+    expect(empty).toContainElement(screen.getByTestId("new-card-button"));
+    expectOnlyAccent("new-card-button");
+    expect(screen.getByTestId("cards-archived")).toBeInTheDocument();
+  });
+
+  it("keeps the focus on Cadastrar cartão when the first card moves it under the list", async () => {
+    const { readAgain } = setup([]);
+    await userEvent.click(screen.getByTestId("new-card-button"));
+    await userEvent.type(screen.getByTestId("card-name-input"), "Nubank");
+    await userEvent.type(screen.getByTestId("card-closing-day-input"), "5");
+    await userEvent.click(screen.getByTestId("card-save"));
+    await waitFor(() => expect(screen.queryByTestId("card-dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("new-card-button")).toHaveFocus());
+    readAgain([NUBANK]);
+    expect(screen.queryByTestId("cards-empty")).not.toBeInTheDocument();
+    expect(screen.getByTestId("new-card-button")).toHaveFocus();
+  });
 });
 
 describe("CardsScreen (R10; intent 261206, U5: F1 to F6)", () => {

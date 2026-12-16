@@ -1,7 +1,10 @@
 // The screens of an invitation link that cannot be accepted (F5, BR10.4, BR10.5): expired, no
 // longer valid, sent to another email, or too many attempts. Announced as an alert.
+// The way on is the one action of the screen, so it is the apricot one (intent 261214, U4).
 import Link from "next/link";
 import { INVITATION_NOTICES } from "@/app/(app)/messages";
+import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/ui-kit/Button/Button";
 
 export type NoticeKind = "expired" | "not_found" | "rate_limited" | "other_email";
 
@@ -24,19 +27,19 @@ export function InvitationNotice({
       className="flex flex-col gap-4"
       data-testid="invitation-notice"
     >
-      <h1 id="invitation-title" className="text-lg leading-[26px] font-semibold">
+      <h1 id="invitation-title" className="type-section">
         Convite
       </h1>
       <p
         role="alert"
-        className="rounded-md bg-muted px-4 py-3 text-[15px] text-foreground"
+        className="rounded-field bg-muted px-4 py-3 type-body text-foreground"
         data-testid={`invitation-${kind}`}
       >
         {text}
       </p>
       <Link
         href={signedIn ? "/painel" : "/entrar"}
-        className="font-semibold text-primary underline-offset-4 hover:underline"
+        className={cn(buttonVariants({ variant: "accent", size: "lg", block: true }))}
         data-testid="invitation-continue"
       >
         {signedIn ? "Ir para o início" : "Entrar"}

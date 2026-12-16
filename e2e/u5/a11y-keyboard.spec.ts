@@ -64,7 +64,9 @@ test("Resumo e início sem violação AA (NFR8.5)", async ({ page }) => {
 
   await page.getByTestId("month-previous").click();
   await page.getByTestId("month-previous").click();
-  await expect(page.getByTestId("empty-state")).toHaveText("Sem gastos neste mês.");
+  await expect(page.getByTestId("empty-state")).toHaveText(
+    "Nada por aqui ainda.Os gastos do mês aparecem aqui, separados por categoria.",
+  );
   await expectNoViolations(page, "Resumo sem gastos (T7)");
 });
 

@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
 import {
   dateProblem,
   descriptionProblem,
@@ -125,5 +126,40 @@ describe("OneOffIncomeForm (R5)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("one-off-date-input")).toHaveAttribute("aria-invalid", "true"),
     );
+  });
+});
+
+// Intent 261214, U4 (FR6.5): the common Sheet, two levels up, over the entries of the month.
+describe("OneOffIncomeForm on the common Sheet (FR6.5)", () => {
+  it("is the sheet named Entrada avulsa, on level 2, with Salvar in apricot at its foot", () => {
+    setup();
+    const dialog = expectOnSheet({
+      name: "Entrada avulsa",
+      testId: "one-off-dialog",
+      level: 2,
+      action: "one-off-save",
+    });
+    expect(dialog.className).toContain("var(--layer-sheet)_+_40");
+    expect(screen.getByTestId("one-off-date-input")).toHaveFocus();
+  });
+
+  it("puts a failure right above Salvar and keeps what was typed", async () => {
+    setup({ save: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
+    await userEvent.type(screen.getByTestId("amount-input"), "50");
+    await userEvent.type(screen.getByTestId("one-off-description-input"), "Venda");
+    await userEvent.click(screen.getByTestId("one-off-save"));
+    const error = await screen.findByTestId("one-off-error");
+    expect(screen.getByTestId("one-off-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("one-off-save"))).toBe(true);
+    expect(screen.getByTestId("one-off-description-input")).toHaveValue("Venda");
+  });
+
+  it("closes with Cancelar, at the foot", async () => {
+    const props = setup();
+    expect(screen.getByTestId("one-off-dialog-footer")).toContainElement(
+      screen.getByTestId("one-off-cancel"),
+    );
+    await userEvent.click(screen.getByTestId("one-off-cancel"));
+    expect(props.onClose).toHaveBeenCalled();
   });
 });

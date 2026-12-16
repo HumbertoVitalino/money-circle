@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 import { BrandMascot } from "@/ui-kit/BrandMascot/BrandMascot";
 import { Button } from "@/ui-kit/Button/Button";
 
+/** The title of every empty list (U4, FR7.2); each list changes only the sentence and the action. */
+export const EMPTY_TITLE = "Nada por aqui ainda.";
+
 export interface EmptyStateProps {
   /** The sentence, as in "Que tal registrar o primeiro gasto?". */
   children?: ReactNode;

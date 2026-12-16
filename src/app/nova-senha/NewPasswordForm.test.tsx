@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { NewPasswordState } from "./new-password";
 import { NewPasswordForm, type SavePasswordAction } from "./NewPasswordForm";
 
@@ -56,5 +57,8 @@ describe("NewPasswordForm", () => {
     await userEvent.click(screen.getByTestId("new-password-submit"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sua sessão terminou.");
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
+    // Intent 261214 (FR6.2): the way out is text, and Salvar is still the only apricot.
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveClass("text-accent-ink");
+    expectOnlyAccent("new-password-submit");
   });
 });

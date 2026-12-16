@@ -13,7 +13,8 @@ export function ResendLink({ email, resendAction }: { email: string; resendActio
   return (
     <div className="flex flex-col gap-2">
       <Button
-        variant="outline"
+        size="lg"
+        block
         disabled={pending}
         data-testid="resend-link"
         onClick={() => {

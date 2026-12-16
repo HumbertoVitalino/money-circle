@@ -73,6 +73,19 @@ describe("PolicyAcceptance", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Texto da política.");
   });
 
+  // Intent 261214, U4 (FR6.1): the two links like every link inside a sentence of the app.
+  it("writes the two texts as underlined links in the dark apricot, with their public address", () => {
+    render(<Harness />);
+    for (const [kind, href] of [
+      ["policy", DOCS.policy.href],
+      ["terms", DOCS.terms.href],
+    ]) {
+      const link = screen.getByTestId(`policy-acceptance-${kind}-link`);
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveClass("text-accent-ink", "underline");
+    }
+  });
+
   it("ties the error to the box with aria-describedby", () => {
     render(
       <Harness error="Para continuar, aceite a política de privacidade e os termos de uso." />,

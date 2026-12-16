@@ -45,8 +45,16 @@ describe("MonthlyBars", () => {
     expect(
       screen.getByTestId("monthly-bar-expense").closest("[aria-hidden='true']"),
     ).not.toBeNull();
-    // The legend names the pattern in text.
+    // The legend names the bars in text.
     expect(screen.getByText("Saídas", { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("draws full bars in the chart colour, without the old stripes (intent 261214, FR6.1)", () => {
+    render(<MonthlyBars points={POINTS} />);
+    for (const bar of screen.getAllByTestId("monthly-bar-expense")) {
+      expect(bar).toHaveClass("bg-chart-5");
+      expect(bar.style.backgroundImage).toBe("");
+    }
   });
 
   it("sizes the bars in whole percents of the tallest", () => {

@@ -5,21 +5,28 @@
 // her with "(de [nome])", each with the invoice of the current month and its situation; the
 // archived ones collapsed with [Restaurar]; and "Cadastrar cartão". The card dialog keeps what was
 // typed until it saves (NFR9.20); the share dialog is R11. After a change the screen reads its
-// cards again (router.refresh), so the totals and the shares are always the database's.
-import { ChevronDown, Plus } from "lucide-react";
+// cards again (router.refresh), so the totals and the shares are always the database's. Intent
+// 261214, U4 (FR6.1, FR6.2, FR7.1): "Cadastrar cartão" is the one apricot action, and the action of
+// the empty list, with the kitten asleep, while there is no card.
 import { useRouter } from "next/navigation";
 import { Collapsible } from "radix-ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CardInviteV1, CardV1, EligibleGuestV1 } from "@/cards/contracts/cards-port.v1";
 import { Button } from "@/ui-kit/Button/Button";
 import { CardDialog, type CardDraft } from "@/ui-kit/CardDialog/CardDialog";
 import { CardList } from "@/ui-kit/CardList/CardList";
 import { CardShareDialog } from "@/ui-kit/CardShareDialog/CardShareDialog";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { Icon } from "@/ui-kit/Icon/Icon";
+import { EMPTY_TITLE, EmptyState } from "@/ui-kit/States/States";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, CARD_TOASTS } from "../messages";
+import { ScreenHeader } from "../ScreenHeader";
+
+/** Under "Nada por aqui ainda." (intent 261214, U4, FR7.2). */
+export const CARDS_EMPTY =
+  "Que tal cadastrar um cartão? As compras vão para o mês certo da fatura.";
 
 type Answer<T> = Promise<ActionResult<T>>;
 
@@ -58,6 +65,8 @@ export function CardsScreen(props: CardsScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const newCardRef = useRef<HTMLButtonElement>(null);
+  const firstCardRef = useRef(false);
   const dismissToast = useCallback(() => setToast(null), []);
 
   const done = useCallback(
@@ -88,15 +97,38 @@ export function CardsScreen(props: CardsScreenProps) {
 
   const active = props.cards.filter((c) => !c.archived);
   const archived = props.cards.filter((c) => c.archived && c.role === "owner");
+  const empty = active.length === 0;
+
+  // The first card moves "Cadastrar cartão" from the empty list to under the cards: the focus
+  // that was on it follows.
+  useEffect(() => {
+    if (empty || !firstCardRef.current) return;
+    firstCardRef.current = false;
+    if (document.activeElement === document.body) newCardRef.current?.focus();
+  }, [empty]);
+
+  const newCard = (
+    <Button
+      ref={newCardRef}
+      variant="accent"
+      size="lg"
+      block={!empty}
+      data-testid="new-card-button"
+      onClick={(event) => {
+        openerRef.current = event.currentTarget;
+        setEditing({ type: "create" });
+      }}
+    >
+      <Icon name="plus" />
+      Cadastrar cartão
+    </Button>
+  );
 
   return (
     <>
-      <header className="flex items-center justify-between gap-4 pt-6">
-        <h1 className="type-title">Cartões</h1>
-        <ThemeToggle />
-      </header>
+      <ScreenHeader title="Cartões" />
 
-      <main className="flex flex-col gap-6 pt-8">
+      <main className="flex flex-col gap-6 pt-6">
         {error ? (
           <p
             role="alert"
@@ -109,17 +141,17 @@ export function CardsScreen(props: CardsScreenProps) {
 
         {props.invites.length > 0 ? (
           <section aria-labelledby="card-invites-title" className="flex flex-col gap-2">
-            <h2 id="card-invites-title" className="text-sm font-semibold text-muted-foreground">
+            <h2 id="card-invites-title" className="type-section">
               Convites
             </h2>
-            <ul className="rounded-lg bg-card px-4" data-testid="card-invites">
+            <ul className="rounded-card bg-card px-4" data-testid="card-invites">
               {props.invites.map((invite) => (
                 <li
                   key={invite.cardId}
                   className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0"
                   data-testid={`card-invite-${invite.cardName}`}
                 >
-                  <p className="text-[15px]">
+                  <p className="type-body">
                     {invite.ownerLabel} convidou você para o cartão {invite.cardName}
                   </p>
                   <div className="flex gap-2">
@@ -159,10 +191,12 @@ export function CardsScreen(props: CardsScreenProps) {
           </section>
         ) : null}
 
-        {active.length === 0 ? (
-          <p className="text-[15px] text-muted-foreground" data-testid="cards-empty">
-            Cadastre seus cartões para lançar compras no mês certo da fatura.
-          </p>
+        {empty ? (
+          <div data-testid="cards-empty">
+            <EmptyState title={EMPTY_TITLE} action={newCard}>
+              {CARDS_EMPTY}
+            </EmptyState>
+          </div>
         ) : (
           <CardList
             cards={active}
@@ -230,22 +264,22 @@ export function CardsScreen(props: CardsScreenProps) {
           <Collapsible.Root>
             <Collapsible.Trigger
               data-testid="cards-archived"
-              className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
+              className="group flex min-h-11 w-full items-center justify-between rounded-full px-4 type-label text-muted-foreground hover:bg-muted"
             >
               Arquivados ({archived.length})
-              <ChevronDown
-                aria-hidden="true"
+              <Icon
+                name="expand"
                 className="size-4 group-data-[state=open]:rotate-180 motion-safe:transition-transform"
               />
             </Collapsible.Trigger>
             <Collapsible.Content>
-              <ul className="rounded-lg bg-card px-4">
+              <ul className="mt-2 rounded-card bg-card px-4">
                 {archived.map((card) => (
                   <li
                     key={card.cardId}
                     className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
                   >
-                    <span className="min-w-0 flex-1 text-[15px] break-words text-muted-foreground">
+                    <span className="min-w-0 flex-1 type-body break-words text-muted-foreground">
                       {card.name}
                     </span>
                     <Button
@@ -271,17 +305,7 @@ export function CardsScreen(props: CardsScreenProps) {
           </Collapsible.Root>
         ) : null}
 
-        <Button
-          block
-          data-testid="new-card-button"
-          onClick={(event) => {
-            openerRef.current = event.currentTarget;
-            setEditing({ type: "create" });
-          }}
-        >
-          <Plus aria-hidden="true" />
-          Cadastrar cartão
-        </Button>
+        {empty ? null : newCard}
       </main>
 
       {editing ? (
@@ -299,9 +323,10 @@ export function CardsScreen(props: CardsScreenProps) {
                 : await props.updateAction({ ...draft, cardId: editing.card.cardId });
             return result.ok ? result : failure(result);
           }}
-          onSaved={() =>
-            done(editing.type === "create" ? CARD_TOASTS.created : CARD_TOASTS.updated)
-          }
+          onSaved={() => {
+            firstCardRef.current = editing.type === "create" && empty;
+            done(editing.type === "create" ? CARD_TOASTS.created : CARD_TOASTS.updated);
+          }}
           onClose={() => setEditing(null)}
           returnFocus={() => openerRef.current?.focus()}
         />

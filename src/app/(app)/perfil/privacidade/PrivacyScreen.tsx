@@ -1,8 +1,10 @@
 // "Privacidade e dados" (F7.3, BR21.14): the links of the current texts, "Você aceitou em
 // DD/MM/AAAA" with the versions, the data subject's rights, the request email from the
-// environment and "Respondemos em até 15 dias".
+// environment and "Respondemos em até 15 dias". Intent 261214, U4 (FR6.1): one card per subject,
+// the reading font in the texts and the links in the dark apricot.
 import Link from "next/link";
 import type { PrivacyView } from "@/account/application/read-privacy";
+import { INLINE_LINK } from "@/ui-kit/Button/Button";
 
 const DATE = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -18,62 +20,63 @@ export const DATA_SUBJECT_RIGHTS = [
   "Revogar o aceite: como o Orçabeto não funciona sem ele, isso é feito excluindo a conta.",
 ] as const;
 
+const CARD = "flex flex-col gap-3 rounded-card bg-card p-4";
+
 export function PrivacyScreen({ view }: { view: PrivacyView }) {
   return (
-    <div className="flex flex-col gap-6" data-testid="privacy-screen">
-      <section aria-labelledby="privacy-texts" className="rounded-lg bg-card px-4 py-3">
-        <h2 id="privacy-texts" className="text-base font-semibold">
+    <div className="flex flex-col gap-4" data-testid="privacy-screen">
+      <section aria-labelledby="privacy-texts" className={CARD}>
+        <h2 id="privacy-texts" className="type-section">
           Textos em vigor
         </h2>
-        <ul className="mt-2 flex flex-col gap-2">
+        <ul className="flex flex-col gap-2">
           {view.documents.map((document) => (
             <li key={document.kind}>
               <Link
                 href={document.href}
-                className="font-semibold text-primary underline underline-offset-4"
+                className={INLINE_LINK}
                 data-testid={`privacy-link-${document.kind}`}
               >
                 {document.title}
               </Link>{" "}
-              <span className="text-sm text-muted-foreground">(versão {document.version})</span>
+              <span className="type-caption text-muted-foreground">
+                (versão {document.version})
+              </span>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-[15px]" data-testid="privacy-accepted">
+        <p className="type-body" data-testid="privacy-accepted">
           {view.latest
             ? `Você aceitou em ${DATE.format(view.latest.acceptedAt)} a política na versão ${view.latest.policyVersion} e os termos na versão ${view.latest.termsVersion}.`
             : "Ainda não há aceite registrado."}
         </p>
       </section>
 
-      <section aria-labelledby="privacy-rights" className="rounded-lg bg-card px-4 py-3">
-        <h2 id="privacy-rights" className="text-base font-semibold">
+      <section aria-labelledby="privacy-rights" className={CARD}>
+        <h2 id="privacy-rights" className="type-section">
           Os seus direitos
         </h2>
-        <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-[15px]">
+        <ul className="flex list-disc flex-col gap-2 pl-5 type-body">
           {DATA_SUBJECT_RIGHTS.map((right) => (
             <li key={right}>{right}</li>
           ))}
         </ul>
       </section>
 
-      <section aria-labelledby="privacy-requests" className="rounded-lg bg-card px-4 py-3">
-        <h2 id="privacy-requests" className="text-base font-semibold">
+      <section aria-labelledby="privacy-requests" className={CARD}>
+        <h2 id="privacy-requests" className="type-section">
           Pedidos
         </h2>
         {view.contactEmail ? (
-          <p className="mt-2 text-[15px]" data-testid="privacy-contact">
+          <p className="type-body" data-testid="privacy-contact">
             Escreva para{" "}
-            <a
-              href={`mailto:${view.contactEmail}`}
-              className="font-semibold text-primary underline underline-offset-4"
-            >
+            <a href={`mailto:${view.contactEmail}`} className={`${INLINE_LINK} break-words`}>
               {view.contactEmail}
             </a>
             .
           </p>
         ) : null}
-        <p className="mt-2 text-[15px]" data-testid="privacy-answer-days">
+        <p className="type-body" data-testid="privacy-answer-days">
           Respondemos em até {view.answerDays} dias.
         </p>
       </section>

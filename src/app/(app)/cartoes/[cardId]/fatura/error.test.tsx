@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { expectScreenTitle } from "@/testing/screen-expectations";
 import InvoiceError from "./error";
 
 // Intent 261206, U5 (NFR3.42, NFR9.22, NFR13.2): the invoice fails alone, with [Tentar de novo]
@@ -15,6 +16,7 @@ describe("the error boundary of R12", () => {
         retry={retry}
       />,
     );
+    expectScreenTitle("Fatura");
     const state = screen.getByTestId("invoice-error-state");
     expect(state).toHaveTextContent("Código: d-7");
     expect(state).not.toHaveTextContent("1.234,56");

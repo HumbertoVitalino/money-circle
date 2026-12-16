@@ -4,8 +4,7 @@ import { openInvitationFor } from "@/app/_server/organizer-use-cases";
 import { requestMeta } from "@/app/_server/request";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
-import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { EntryShell } from "@/ui-kit/AppShell/EntryShell";
 import { AcceptInvitation } from "./AcceptInvitation";
 import { acceptInvitationAction } from "./actions";
 import { inviteCodeFrom } from "./invite-cookie";
@@ -37,12 +36,5 @@ export default async function InvitationPage() {
     content = <AcceptInvitation acceptAction={acceptInvitationAction} />;
   }
 
-  return (
-    <AppShell corner={<ThemeToggle />}>
-      <header className="flex flex-col gap-2 pt-12 pb-8">
-        <BrandLockup />
-      </header>
-      <main>{content}</main>
-    </AppShell>
-  );
+  return <EntryShell>{content}</EntryShell>;
 }

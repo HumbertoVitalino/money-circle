@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SplitPageData } from "@/app/_server/income-split-use-cases";
 import type { SplitView } from "@/income-split/application/read-split";
+import { expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { ActionResult } from "../app-handlers";
 import { SplitScreen, type SplitScreenProps, splitHref } from "./SplitScreen";
 
@@ -117,6 +119,23 @@ afterEach(() => {
 });
 
 describe("SplitScreen (R8)", () => {
+  it("intent 261214: has one h1, Divisão, with and without the switcher (FR6.1)", () => {
+    setup();
+    expectScreenTitle("Divisão");
+    cleanup();
+    setup({ switcher: <button>Casa</button> });
+    expectScreenTitle("Divisão");
+    expect(screen.queryByTestId("organizer-name")).not.toBeInTheDocument();
+  });
+
+  it("intent 261214: Aceitar is the only apricot action, and none is left with the consent (FR6.2)", () => {
+    setup({}, page(waiting()));
+    expectOnlyAccent("split-consent-accept");
+    cleanup();
+    setup();
+    expect(document.querySelectorAll(".bg-accent")).toHaveLength(0);
+  });
+
   it("shows the tab, the profile income of the month and the computed split (AC1.2.1)", () => {
     setup();
     expect(screen.getByTestId("tab-split")).toHaveAttribute("aria-current", "page");

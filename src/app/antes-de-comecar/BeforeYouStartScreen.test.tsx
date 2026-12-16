@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import { BeforeYouStartScreen, type BeforeYouStartScreenProps } from "./BeforeYouStartScreen";
 
 const replace = vi.fn();
@@ -44,6 +45,17 @@ describe("BeforeYouStartScreen (F3; BR21.4, BR21.5, BR21.24)", () => {
     await userEvent.click(screen.getByTestId("before-acceptance-box"));
     expect(screen.getByTestId("before-continue")).toBeEnabled();
   });
+
+  it.each([true, false])(
+    "has Continuar as the one apricot action, with a profile or not: %s (intent 261214, FR6.2)",
+    (hasProfile) => {
+      setup({ hasProfile });
+      expectOnlyAccent("before-continue");
+      if (!hasProfile) {
+        expect(screen.getByTestId("before-give-up")).toHaveClass("text-accent-ink");
+      }
+    },
+  );
 
   it("accepts exactly the versions shown and goes to Início", async () => {
     const props = setup();

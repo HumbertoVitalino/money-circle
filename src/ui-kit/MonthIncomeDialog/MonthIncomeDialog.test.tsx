@@ -2,6 +2,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { comesBefore, expectOnSheet } from "@/testing/sheet-expectations";
 import {
   ADJUSTMENT_PROBLEM,
   adjustmentProblem,
@@ -286,5 +287,41 @@ describe("MonthIncomeDialog (R4)", () => {
   it("names the month with its year outside the current year", () => {
     setup({ month: "2025-03" });
     expect(screen.getByRole("dialog", { name: "Entradas de março de 2025" })).toBeInTheDocument();
+  });
+});
+
+// Intent 261214, U4 (FR6.5): the common Sheet, one level up, with Salvar at its foot.
+describe("MonthIncomeDialog on the common Sheet (FR6.5)", () => {
+  it("is the sheet named Entradas de dezembro, on level 1, with Salvar in apricot at its foot", () => {
+    setup();
+    expectOnSheet({
+      name: "Entradas de dezembro",
+      testId: "month-income-dialog",
+      level: 1,
+      action: "month-income-save",
+    });
+    expect(field("Salário")).toHaveFocus();
+    expect(screen.getByTestId("month-income-dialog-footer")).toContainElement(
+      screen.getByTestId("month-income-cancel"),
+    );
+  });
+
+  it("keeps the empty sources without the kitten, inside the sheet (FR3.3)", () => {
+    setup({ sources: [] });
+    const empty = screen.getByTestId("month-income-empty");
+    expect(empty).toHaveTextContent(EMPTY_SOURCES);
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("month-income-save")).not.toBeInTheDocument();
+    expect(screen.getByTestId("month-income-cancel")).toHaveTextContent("Fechar");
+  });
+
+  it("puts a failure right above Salvar, at the foot", async () => {
+    setup({ onSave: vi.fn(async () => ({ ok: false as const, message: "Falhou." })) });
+    await userEvent.clear(field("Salário"));
+    await userEvent.type(field("Salário"), "6000");
+    await userEvent.click(screen.getByTestId("month-income-save"));
+    const error = await screen.findByTestId("month-income-error");
+    expect(screen.getByTestId("month-income-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("month-income-save"))).toBe(true);
   });
 });

@@ -326,7 +326,8 @@ export const APP_MESSAGES = {
   forbidden: "Não foi possível concluir o pedido. Recarregue a página e tente de novo.",
   notFound: "Não encontrado.",
   loadFailed: "Não foi possível carregar.",
-  empty: "Nenhum lançamento ainda. Toque em + para registrar o primeiro.",
+  // Intent 261214, U4 (FR7.2, mockups.md "Estado vazio"): under "Nada por aqui ainda.".
+  empty: "Que tal registrar o primeiro gasto?",
   spaceNotReady: "Não foi possível preparar seu espaço.",
 } as const;
 

@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavingsScreenData } from "@/app/_server/savings-use-cases";
 import type { SavingsBoxV1, SavingsMovementV1 } from "@/savings/contracts/savings-port.v1";
-import { SavingsScreen, type SavingsScreenProps } from "./SavingsScreen";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
+import { comesBefore, expectOnlyAccent, expectOnSheet } from "@/testing/sheet-expectations";
+import { SAVINGS_EMPTY, SavingsScreen, type SavingsScreenProps } from "./SavingsScreen";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -182,6 +184,55 @@ describe("SavingsScreen (R13)", () => {
     );
   });
 
+  // Intent 261214, U4 (FR6.5): the dialogs of R13 are the common Sheet, one level up, with Salvar in
+  // apricot at the foot and the refusal above it.
+  it.each([
+    ["savings-new", "Nova caixinha", "savings-box-dialog", "savings-box-save"],
+    ["savings-rename-Reserva", "Renomear caixinha", "savings-box-dialog", "savings-box-save"],
+    [
+      "savings-invest-Reserva",
+      "Aplicar em Reserva",
+      "savings-movement-dialog",
+      "savings-movement-save",
+    ],
+    [
+      "savings-redeem-Reserva",
+      "Resgatar de Reserva",
+      "savings-movement-dialog",
+      "savings-movement-save",
+    ],
+    [
+      "savings-update-Reserva",
+      "Atualizar valor de Reserva",
+      "savings-value-dialog",
+      "savings-value-save",
+    ],
+  ])("%s opens the common Sheet and gives the focus back", async (opener, name, testId, action) => {
+    setup();
+    await userEvent.click(screen.getByTestId(opener));
+    const dialog = expectOnSheet({ name, testId, level: 1, action });
+    expect(within(dialog).getAllByRole("textbox")[0]).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByTestId(testId)).not.toBeInTheDocument());
+    expect(screen.getByTestId(opener)).toHaveFocus();
+  });
+
+  it("shows a refusal at the foot of the sheet, above Salvar (FR6.5)", async () => {
+    const refused = {
+      ok: false as const,
+      kind: "validation" as const,
+      reason: "value.invalid",
+      message: "Informe um valor válido.",
+    };
+    setup({}, { updateValueAction: vi.fn(async () => refused) });
+    await userEvent.click(screen.getByTestId("savings-update-Reserva"));
+    await userEvent.click(screen.getByTestId("savings-value-save"));
+    const error = await screen.findByTestId("savings-value-error");
+    expect(error).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("savings-value-dialog-footer")).toContainElement(error);
+    expect(comesBefore(error, screen.getByTestId("savings-value-save"))).toBe(true);
+  });
+
   it("shows the history and deletes a movement after a confirmation that tells its effect (F6, BR1.10)", async () => {
     const props = setup();
     await userEvent.click(screen.getByTestId("savings-history-Reserva"));
@@ -232,16 +283,42 @@ describe("SavingsScreen (R13)", () => {
       />,
     );
     expect(screen.getByTestId("savings-empty")).toHaveTextContent(
-      "Crie uma caixinha para separar o que você guarda.",
+      "Que tal criar uma caixinha para separar o que você guarda?",
     );
+    // Intent 261214, U4 (FR7.1, FR7.2): the kitten asleep and the same action, inside the list.
+    const empty = expectEmptyList(SAVINGS_EMPTY);
+    expect(within(empty).getByTestId("savings-new")).toHaveTextContent("Nova caixinha");
+    expectOnlyAccent("savings-new");
     unmount();
     render(
       <SavingsScreen {...setupProps()} data={data({ list: { ok: false }, top: { ok: false } })} />,
     );
     expect(screen.getByText("Não foi possível carregar as caixinhas.")).toBeInTheDocument();
     expect(screen.getByTestId("savings-top-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("savings-new")).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId("retry-button"));
     expect(refresh).toHaveBeenCalled();
+  });
+
+  // Intent 261214, U4 (FR6.1, FR6.2, FR3.3).
+  it("has its title, the way back to the panel, one apricot action and no kitten beside the amounts", () => {
+    setup();
+    expectScreenTitle("Investimentos");
+    const back = screen.getByTestId("back-link");
+    expect(back).toHaveTextContent("Voltar ao painel");
+    expect(back).toHaveAttribute("href", "/painel");
+    expectOnlyAccent("savings-new");
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
+  });
+
+  it("gives the focus to Nova caixinha under the first box, even when the list arrives first", async () => {
+    const props = setupProps();
+    const none = data({ list: ok({ boxes: [], totalCents: 0 }) });
+    const { rerender } = render(<SavingsScreen {...props} data={none} />);
+    await userEvent.click(screen.getByTestId("savings-new"));
+    rerender(<SavingsScreen {...props} data={data()} />);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByTestId("savings-new")).toHaveFocus());
   });
 });
 

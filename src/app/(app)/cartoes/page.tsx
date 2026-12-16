@@ -5,8 +5,7 @@ import { loadCardsFor } from "@/app/_server/card-use-cases";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity, type Identity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
-import { LoadingRows } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { ScreenLoading } from "../ScreenLoading";
 import {
   answerCardInviteAction,
   archiveCardAction,
@@ -44,20 +43,7 @@ export default async function CardsPage() {
 }
 
 function CardsLoading() {
-  return (
-    <div className="pt-6" data-testid="cards-loading">
-      <div className="flex items-center justify-between gap-4">
-        <div
-          aria-hidden="true"
-          className="h-11 w-40 animate-pulse rounded bg-muted motion-reduce:animate-none"
-        />
-        <ThemeToggle />
-      </div>
-      <div className="pt-8">
-        <LoadingRows rows={3} />
-      </div>
-    </div>
-  );
+  return <ScreenLoading title="Cartões" testId="cards-loading" />;
 }
 
 async function CardsBody({ identity }: { identity: Identity }) {
