@@ -81,7 +81,7 @@ export function DescriptionField({
         aria-describedby={`${id}-count`}
         data-testid={testId}
         onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, " "))}
-        className="h-11 rounded-md border border-input bg-card px-3 text-[15px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
       />
       <p
         id={`${id}-count`}
@@ -120,7 +120,7 @@ export function RecurringSection({ ctx }: { ctx: unknown }) {
 
 const COUNTS = Array.from({ length: 23 }, (_, i) => i + 2);
 const SELECT =
-  "h-11 rounded-md border border-input bg-card px-3 text-[15px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground";
 
 export function InstallmentsSection({ ctx }: { ctx: unknown }) {
   const countId = useId();
@@ -174,7 +174,7 @@ export function InstallmentsSection({ ctx }: { ctx: unknown }) {
             type="button"
             data-testid="installment-add-card"
             onClick={ctx.addCard}
-            className="self-start text-sm font-medium text-primary underline-offset-2 hover:underline"
+            className="self-start type-label text-accent-ink underline-offset-2 hover:underline"
           >
             Cadastrar outro cartão
           </button>

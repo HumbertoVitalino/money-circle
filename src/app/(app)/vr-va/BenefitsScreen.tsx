@@ -8,9 +8,9 @@
 // uses (BR1.7); the archived benefits collapsed, with [Restaurar] (BR1.6). The recharges come 50 at
 // a time with "Ver mais" (NFR1.72), and one is deleted after a confirmation (F3.2). After a change
 // the screen reads its data again (router.refresh). Each part has its own warning (BlockErrorBoundary
-// and [Tentar de novo]), so one failure never takes the rest.
-import { ChevronDown, Plus } from "lucide-react";
-import Link from "next/link";
+// and [Tentar de novo]), so one failure never takes the rest. Intent 261214, U4 (FR6.1, FR6.2,
+// FR7.1): "Cadastrar benefício" is the one apricot action, and the action of the empty list, with
+// the kitten asleep, while there is no benefit.
 import { useRouter } from "next/navigation";
 import { Collapsible } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,10 +29,11 @@ import { BlockErrorBoundary } from "@/ui-kit/BlockErrorBoundary/BlockErrorBounda
 import { Button } from "@/ui-kit/Button/Button";
 import { CategoryBars } from "@/ui-kit/CategoryBars/CategoryBars";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { monthWord, signedAmount } from "@/ui-kit/PersonBalanceCard/balance-lines";
-import { ErrorState, LoadingRows } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { EMPTY_TITLE, EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
+import { useMovedActionFocus } from "@/ui-kit/States/use-moved-action-focus";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import {
@@ -45,7 +46,12 @@ import {
   usageTitle,
 } from "../messages";
 import { PanelQuickAdd, type PanelQuickAddProps } from "../painel/PanelQuickAdd";
+import { BackLink } from "../PanelLink";
+import { ScreenHeader } from "../ScreenHeader";
 import { BenefitDialog, type DialogAnswer, RechargeDialog } from "./BenefitsDialogs";
+
+/** Under "Nada por aqui ainda." (intent 261214, U4, FR7.2). */
+export const BENEFITS_EMPTY = "Que tal cadastrar seu VR ou VA para acompanhar o saldo?";
 
 type Answer<T> = Promise<ActionResult<T>>;
 type Recharge = { benefitId: string; amount: string; rechargedOn: string; idempotencyKey: string };
@@ -144,18 +150,34 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
   const active = all.filter((b) => !b.archived);
   const archived = all.filter((b) => b.archived);
   const missingKinds = BENEFIT_KINDS.filter((kind) => !active.some((b) => b.kind === kind));
+  const empty = active.length === 0;
+  const newBenefitRef = useMovedActionFocus(empty);
+
+  /** The button that opened the dialog, or "Cadastrar benefício" when that one left meanwhile. */
+  function returnFocus() {
+    const opener = openerRef.current?.isConnected ? openerRef.current : newBenefitRef.current;
+    opener?.focus();
+  }
+
+  const newBenefit = (
+    <Button
+      ref={newBenefitRef}
+      variant="accent"
+      size="lg"
+      block={!empty}
+      className={empty ? undefined : "mt-4"}
+      data-testid="benefits-new"
+      onClick={(event) => openFrom(event, { type: "create" })}
+    >
+      <Icon name="plus" />
+      {BENEFITS_TEXTS.create}
+    </Button>
+  );
 
   return (
     <>
-      <header className="flex flex-col gap-2 pt-6">
-        <Link href="/painel" className="text-sm font-medium text-muted-foreground underline">
-          Voltar ao painel
-        </Link>
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="type-title">{BENEFITS_TEXTS.title}</h1>
-          <ThemeToggle />
-        </div>
-      </header>
+      <BackLink href="/painel" label="Voltar ao painel" testId="back-link" />
+      <ScreenHeader title={BENEFITS_TEXTS.title} underBackLink />
 
       <main className="flex flex-col gap-6 pt-6">
         {error ? (
@@ -171,29 +193,31 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
         <BlockErrorBoundary message={BENEFITS_TEXTS.blockError} block="benefits">
           {!benefits.ok ? (
             <ErrorState message={BENEFITS_TEXTS.blockError} onRetry={() => router.refresh()} />
-          ) : active.length === 0 ? (
-            <p className="text-[15px] text-muted-foreground" data-testid="benefits-empty">
-              {BENEFITS_TEXTS.empty}
-            </p>
+          ) : empty ? (
+            <div data-testid="benefits-empty">
+              <EmptyState title={EMPTY_TITLE} action={newBenefit}>
+                {BENEFITS_EMPTY}
+              </EmptyState>
+            </div>
           ) : (
             <ul className="flex flex-col gap-3" data-testid="benefits-list">
               {active.map((benefit) => (
                 <li
                   key={benefit.benefitId}
-                  className="flex flex-col gap-3 rounded-lg bg-card p-4"
+                  className="flex flex-col gap-3 rounded-card bg-card p-4"
                   data-testid={`benefit-${benefit.kind}`}
                 >
-                  <p className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 text-[15px] font-semibold break-words">
+                  <p className="flex items-baseline justify-between gap-3 text-base font-bold">
+                    <span className="min-w-0 break-words">
                       {benefit.name}
                       {benefit.name !== kindLabel(benefit.kind) ? (
-                        <span className="ps-2 text-xs font-medium text-muted-foreground">
+                        <span className="ps-2 type-caption text-muted-foreground">
                           {kindLabel(benefit.kind)}
                         </span>
                       ) : null}
                     </span>
                     <span
-                      className={`tabular-nums ${benefit.balanceCents < 0 ? "font-semibold text-destructive" : ""}`}
+                      className={`text-right tabular-nums ${benefit.balanceCents < 0 ? "text-destructive" : ""}`}
                       data-testid={`benefit-balance-${benefit.kind}`}
                     >
                       {signedAmount(benefit.balanceCents)}
@@ -267,17 +291,7 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
               ))}
             </ul>
           )}
-          {benefits.ok && missingKinds.length > 0 ? (
-            <Button
-              block
-              className="mt-3"
-              data-testid="benefits-new"
-              onClick={(event) => openFrom(event, { type: "create" })}
-            >
-              <Plus aria-hidden="true" />
-              {BENEFITS_TEXTS.create}
-            </Button>
-          ) : null}
+          {benefits.ok && !empty && missingKinds.length > 0 ? newBenefit : null}
         </BlockErrorBoundary>
 
         {benefits.ok && active.length > 0 ? (
@@ -296,22 +310,22 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
           <Collapsible.Root>
             <Collapsible.Trigger
               data-testid="benefits-archived"
-              className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
+              className="group flex min-h-11 w-full items-center justify-between rounded-full px-4 type-label text-muted-foreground hover:bg-muted"
             >
               {BENEFITS_TEXTS.archivedTitle} ({archived.length})
-              <ChevronDown
-                aria-hidden="true"
+              <Icon
+                name="expand"
                 className="size-4 group-data-[state=open]:rotate-180 motion-safe:transition-transform"
               />
             </Collapsible.Trigger>
             <Collapsible.Content>
-              <ul className="flex flex-col gap-2 rounded-lg bg-card px-4">
+              <ul className="mt-2 flex flex-col rounded-card bg-card px-4">
                 {archived.map((benefit) => (
                   <li
                     key={benefit.benefitId}
                     className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
                   >
-                    <span className="min-w-0 flex-1 text-[15px] break-words text-muted-foreground">
+                    <span className="min-w-0 flex-1 type-body break-words text-muted-foreground">
                       {benefit.name}{" "}
                       <span className="tabular-nums">{signedAmount(benefit.balanceCents)}</span>
                     </span>
@@ -354,7 +368,7 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
             done(open.type === "create" ? BENEFITS_TOASTS.created : BENEFITS_TOASTS.renamed)
           }
           onClose={() => setOpen(null)}
-          returnFocus={() => openerRef.current?.focus()}
+          returnFocus={returnFocus}
         />
       ) : null}
 
@@ -370,7 +384,7 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
           }
           onSaved={() => done(BENEFITS_TOASTS.recharged)}
           onClose={() => setOpen(null)}
-          returnFocus={() => openerRef.current?.focus()}
+          returnFocus={returnFocus}
         />
       ) : null}
 
@@ -380,7 +394,7 @@ export function BenefitsScreen(props: BenefitsScreenProps) {
         impact={archiving ? archiveBenefitText(archiving.name) : ""}
         confirmLabel="Arquivar"
         testId="benefit-archive-confirm"
-        returnFocus={() => openerRef.current?.focus()}
+        returnFocus={returnFocus}
         onConfirm={async () => {
           if (!archiving) return null;
           try {
@@ -464,6 +478,7 @@ function Usage({ active, initial, currentMonth, load }: UsageProps) {
               key={option.benefitId}
               size="sm"
               variant={option.benefitId === benefitId ? "primary" : "outline"}
+              className={option.benefitId === benefitId ? "bg-muted" : undefined}
               aria-pressed={option.benefitId === benefitId}
               data-testid={`benefits-usage-${option.kind}`}
               onClick={() => void show(option.benefitId, month)}
@@ -478,7 +493,7 @@ function Usage({ active, initial, currentMonth, load }: UsageProps) {
         currentMonth={currentMonth}
         onChange={(next) => void show(benefitId, next)}
       />
-      <h2 id="benefits-usage-title" className="pt-4 text-lg font-semibold">
+      <h2 id="benefits-usage-title" className="pt-4 type-section">
         {usageTitle(name, monthName)}
       </h2>
       {failed ? (
@@ -489,12 +504,12 @@ function Usage({ active, initial, currentMonth, load }: UsageProps) {
       ) : loading || usage === null ? (
         <LoadingRows rows={3} />
       ) : usage.lines.length === 0 ? (
-        <p className="pt-2 text-[15px] text-muted-foreground" data-testid="benefits-usage-empty">
-          {emptyUsageText(name, month)}
-        </p>
+        <div data-testid="benefits-usage-empty">
+          <EmptyState title={EMPTY_TITLE}>{emptyUsageText(name, month)}</EmptyState>
+        </div>
       ) : (
-        <div className="flex flex-col gap-3 pt-2">
-          <p className="text-sm text-muted-foreground" data-testid="benefits-usage-count">
+        <div className="mt-3 flex flex-col gap-3 rounded-card bg-card p-4">
+          <p className="type-caption text-muted-foreground" data-testid="benefits-usage-count">
             {usageCountText(usage.count, monthName)}
           </p>
           <CategoryBars bars={bars} />
@@ -565,7 +580,7 @@ function Recharges({ benefit, load, remove, onRemoved }: RechargesProps) {
       data-testid={`benefit-recharge-list-${benefit.kind}`}
     >
       {error ? (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="type-caption">
           {error}{" "}
           <Button variant="link" size="sm" onClick={() => void fetchPage(null)}>
             Tentar de novo
@@ -573,12 +588,12 @@ function Recharges({ benefit, load, remove, onRemoved }: RechargesProps) {
         </p>
       ) : null}
       {items === null && !error ? (
-        <p className="text-sm text-muted-foreground" aria-live="polite">
+        <p className="type-caption text-muted-foreground" aria-live="polite">
           Carregando…
         </p>
       ) : null}
       {items !== null && items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{BENEFITS_TEXTS.rechargesEmpty}</p>
+        <p className="type-caption text-muted-foreground">{BENEFITS_TEXTS.rechargesEmpty}</p>
       ) : null}
       {items && items.length > 0 ? (
         <ul className="flex flex-col">

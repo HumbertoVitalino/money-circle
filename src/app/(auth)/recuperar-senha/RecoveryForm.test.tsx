@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import { rememberRecoveryEmail } from "../recovery-email";
 import type { RecoveryFormState } from "./recovery-handlers";
 import { type RecoveryAction, RecoveryForm } from "./RecoveryForm";
@@ -17,6 +18,14 @@ const sent = (email: string): RecoveryFormState => ({
 afterEach(() => sessionStorage.clear());
 
 describe("RecoveryForm (T2)", () => {
+  it("has Enviar link in apricot and Voltar para Entrar as text (intent 261214, FR6.2)", () => {
+    render(<RecoveryForm requestAction={vi.fn()} />);
+    expectOnlyAccent("recovery-submit");
+    const back = screen.getByRole("link", { name: "Voltar para Entrar" });
+    expect(back).toHaveAttribute("href", "/entrar");
+    expect(back).toHaveClass("text-accent-ink");
+  });
+
   it("comes filled with the email typed on T1, read once from this tab and never from the URL", async () => {
     rememberRecoveryEmail("ana@exemplo.com");
     render(<RecoveryForm requestAction={vi.fn()} />);

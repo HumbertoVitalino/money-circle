@@ -9,7 +9,7 @@
 import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 import type { LegalBlock } from "@/account/legal/markdown";
-import { Button } from "@/ui-kit/Button/Button";
+import { Button, INLINE_LINK } from "@/ui-kit/Button/Button";
 import { LegalText } from "./LegalText";
 
 export interface LegalDocumentDialogProps {
@@ -36,7 +36,7 @@ export function LegalDocumentDialog({ title, blocks, href, testId }: LegalDocume
           event.preventDefault();
           setOpen(true);
         }}
-        className="font-semibold text-primary underline underline-offset-4"
+        className={INLINE_LINK}
         data-testid={`${testId}-link`}
       >
         {title}

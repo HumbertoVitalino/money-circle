@@ -7,9 +7,8 @@
 // the button that opened a dialog; a toast says what was done. U2 (BR5.1–BR5.3, F1–F5): the
 // section "Entradas do mês" with the month of `?mes` (MonthNav, never a future month nor one
 // before 2000-01) and [Abrir], which opens R4; R4 opens R5 for a one-off income. U4 (R3): the
-// "Patrimônio" section closes the screen.
-import { ChevronLeft } from "lucide-react";
-import Link from "next/link";
+// "Patrimônio" section closes the screen. Intent 261214, U4 (FR6.1, FR6.2): each section in a card
+// of its own, and "Adicionar fonte" the only apricot action.
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useRef, useState, useTransition } from "react";
 import type { IncomeSourcesData, MonthEntriesData } from "@/app/_server/personal-income-use-cases";
@@ -45,10 +44,11 @@ import {
   type OneOffFormResult,
   OneOffIncomeForm,
 } from "@/ui-kit/OneOffIncomeForm/OneOffIncomeForm";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
 import { APP_MESSAGES, INCOME_SOURCE_TOASTS, MONTH_INCOME_TOASTS } from "../../messages";
+import { BackLink } from "../../PanelLink";
+import { ScreenHeader } from "../../ScreenHeader";
 
 type Answer<T> = Promise<ActionResult<T>>;
 
@@ -169,22 +169,10 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
 
   return (
     <>
-      <header className="pt-6">
-        <Link
-          href="/perfil"
-          data-testid="back-link"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Perfil
-        </Link>
-        <div className="flex items-center justify-between gap-4 pt-2">
-          <h1 className="type-title">Rendimentos</h1>
-          <ThemeToggle />
-        </div>
-      </header>
+      <BackLink href="/perfil" label="Perfil" testId="back-link" />
+      <ScreenHeader title="Rendimentos" underBackLink />
 
-      <main ref={mainRef} className="pt-8">
+      <main ref={mainRef} className="flex flex-col gap-10 pt-6">
         <IncomeSourceList
           month={data.month}
           open={data.open}
@@ -335,33 +323,31 @@ function MonthEntriesSection({
   return (
     <section
       aria-labelledby="month-income-heading"
-      className="flex flex-col gap-3 pt-10"
+      className="flex flex-col gap-3"
       data-testid="month-income-section"
     >
-      <h2 id="month-income-heading" className="text-lg leading-[26px] font-semibold">
+      <h2 id="month-income-heading" className="type-section">
         Entradas do mês
       </h2>
       <MonthNav month={month} currentMonth={currentMonth} onChange={goTo} />
-      <dl className="grid grid-cols-2 gap-1 text-sm" aria-busy={pending || undefined}>
+      <dl
+        className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 rounded-card bg-card p-4 type-body"
+        aria-busy={pending || undefined}
+      >
         <dt className="text-muted-foreground">Renda do mês</dt>
-        <dd
-          className="text-right font-semibold tabular-nums"
-          data-testid="month-income-section-split"
-        >
+        <dd className="text-right font-bold tabular-nums" data-testid="month-income-section-split">
           {formatBRL(income.splitIncomeCents)}
         </dd>
         <dt className="text-muted-foreground">Total de entradas</dt>
-        <dd
-          className="text-right font-semibold tabular-nums"
-          data-testid="month-income-section-total"
-        >
+        <dd className="text-right font-bold tabular-nums" data-testid="month-income-section-total">
           {formatBRL(income.totalIncomeCents)}
         </dd>
       </dl>
       <Button
         ref={openRef}
         type="button"
-        variant="outline"
+        size="lg"
+        block
         disabled={pending}
         aria-label={`Abrir entradas de ${word}`}
         data-testid="month-income-open"

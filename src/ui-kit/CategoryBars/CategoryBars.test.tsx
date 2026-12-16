@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { expectEmptyList } from "@/testing/screen-expectations";
 import { categoryBarText, CategoryBars, chartColor } from "./CategoryBars";
 
 // BR19.3, BR19.13, AC3.2.1–AC3.2.3, NFR8.5: each bar written and read with name, value and percent.
@@ -36,9 +37,9 @@ describe("CategoryBars", () => {
     ]);
   });
 
-  it("shows Sem gastos neste mês. without expenses (AC3.2.2)", () => {
+  it("shows the empty list with the kitten without expenses (AC3.2.2, intent 261214 FR7.2)", () => {
     render(<CategoryBars bars={[]} />);
-    expect(screen.getByTestId("empty-state")).toHaveTextContent("Sem gastos neste mês.");
+    expectEmptyList("Os gastos do mês aparecem aqui, separados por categoria.");
     expect(screen.queryByTestId("category-bars")).not.toBeInTheDocument();
   });
 

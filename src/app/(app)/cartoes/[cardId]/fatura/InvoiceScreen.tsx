@@ -3,7 +3,9 @@
 // R12, the invoice of a month (intent 261206, U5: F10 to F12; BR4.1 to BR6.6), client side: the
 // summary, [Registrar pagamento] for the owner and [Registrar repasse] for the owner or the guest
 // of the active share, the purchases, and the payments and transfers with [Apagar] on her own.
-// After a record or a deletion the page reads the invoice again (router.refresh).
+// After a record or a deletion the page reads the invoice again (router.refresh). Intent 261214, U4
+// (FR6.2): one apricot action at a time: [Registrar pagamento], or [Registrar repasse] for who only
+// has that one, or [Registrar] while the form is open.
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { InvoiceRecordOutcomeV1, InvoiceV1 } from "@/cards/contracts/cards-port.v1";
@@ -102,7 +104,7 @@ export function InvoiceScreen(props: InvoiceScreenProps) {
 
   const transfers = invoice.transfers;
   return (
-    <div className="flex flex-col gap-6 pt-6">
+    <div className="flex flex-col gap-6 pt-2">
       <InvoiceSummary invoice={invoice} />
 
       {error ? (
@@ -130,13 +132,17 @@ export function InvoiceScreen(props: InvoiceScreenProps) {
       ) : (
         <div className="flex flex-wrap gap-2">
           {invoice.canRecordPayment ? (
-            <Button data-testid="invoice-pay-open" onClick={() => setOpen("payment")}>
+            <Button
+              variant="accent"
+              data-testid="invoice-pay-open"
+              onClick={() => setOpen("payment")}
+            >
               Registrar pagamento
             </Button>
           ) : null}
           {invoice.canRecordTransfer ? (
             <Button
-              variant="outline"
+              variant={invoice.canRecordPayment ? "outline" : "accent"}
               data-testid="invoice-transfer-open"
               onClick={() => setOpen("transfer")}
             >
@@ -149,20 +155,20 @@ export function InvoiceScreen(props: InvoiceScreenProps) {
       <InvoiceItems invoice={invoice} />
 
       {invoice.payments.length > 0 ? (
-        <section aria-labelledby="invoice-payments-title" className="flex flex-col gap-1">
-          <h3 id="invoice-payments-title" className="text-sm font-semibold text-muted-foreground">
+        <section aria-labelledby="invoice-payments-title" className="flex flex-col gap-2">
+          <h2 id="invoice-payments-title" className="type-section">
             Pagamentos
-          </h3>
-          <ul className="rounded-lg bg-card px-4" data-testid="invoice-payments">
+          </h2>
+          <ul className="rounded-card bg-card px-4" data-testid="invoice-payments">
             {invoice.payments.map((payment) => (
               <li
                 key={payment.paymentId}
                 className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
               >
-                <span className="w-12 text-[13px] text-muted-foreground">
+                <span className="w-12 type-caption text-muted-foreground tabular-nums">
                   {dayMonth(payment.paidOn)}
                 </span>
-                <span className="flex-1 text-[15px] font-semibold tabular-nums">
+                <span className="flex-1 text-base font-bold tabular-nums">
                   {formatBRL(payment.amountCents)}
                 </span>
                 {payment.mine ? (
@@ -194,24 +200,24 @@ export function InvoiceScreen(props: InvoiceScreenProps) {
       ) : null}
 
       {transfers.length > 0 ? (
-        <section aria-labelledby="invoice-transfers-title" className="flex flex-col gap-1">
-          <h3 id="invoice-transfers-title" className="text-sm font-semibold text-muted-foreground">
+        <section aria-labelledby="invoice-transfers-title" className="flex flex-col gap-2">
+          <h2 id="invoice-transfers-title" className="type-section">
             Repasses
-          </h3>
-          <ul className="rounded-lg bg-card px-4" data-testid="invoice-transfers">
+          </h2>
+          <ul className="rounded-card bg-card px-4" data-testid="invoice-transfers">
             {transfers.map((transfer) => (
               <li
                 key={transfer.transferId}
                 className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
               >
-                <span className="w-12 text-[13px] text-muted-foreground">
+                <span className="w-12 type-caption text-muted-foreground tabular-nums">
                   {dayMonth(transfer.transferredOn)}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold tabular-nums">
+                  <span className="block text-base font-bold tabular-nums">
                     {formatBRL(transfer.amountCents)}
                   </span>
-                  <span className="block text-[13px] text-muted-foreground">
+                  <span className="block type-caption text-muted-foreground">
                     {transfer.recordedByLabel}
                     {transfer.current ? "" : " · compartilhamento anterior"}
                   </span>

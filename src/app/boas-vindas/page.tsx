@@ -20,10 +20,10 @@ export default async function WelcomePage() {
   if (!identity) redirect("/entrar");
   return (
     <AppShell corner={<ThemeToggle />}>
-      <header className="flex flex-col gap-2 pt-12 pb-8">
-        <BrandLockup />
+      <header className="mt-4 flex h-11 items-center">
+        <BrandLockup size="small" />
       </header>
-      <main>
+      <main className="flex flex-1 flex-col">
         <WelcomeScreen deferAction={deferWelcomeAction} />
       </main>
     </AppShell>

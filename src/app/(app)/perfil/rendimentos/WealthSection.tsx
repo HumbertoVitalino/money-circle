@@ -58,14 +58,18 @@ export function WealthSection({ wealth, failed = false, saveAction }: WealthSect
       id="patrimonio"
       aria-labelledby="wealth-title"
       data-testid="wealth-section"
-      className="scroll-mt-6 pt-10"
+      className="flex scroll-mt-6 flex-col gap-3"
     >
-      <h2 id="wealth-title" className="pb-3 text-lg font-semibold">
+      <h2 id="wealth-title" className="type-section">
         Patrimônio
       </h2>
       {failed ? (
-        <div role="alert" data-testid="wealth-error" className="flex flex-col gap-2 text-sm">
-          <p>{WEALTH_LOAD_FAILED}</p>
+        <div
+          role="alert"
+          data-testid="wealth-error"
+          className="flex flex-col gap-3 rounded-card bg-card p-4"
+        >
+          <p className="type-body">{WEALTH_LOAD_FAILED}</p>
           <Button
             variant="outline"
             size="sm"
@@ -77,13 +81,13 @@ export function WealthSection({ wealth, failed = false, saveAction }: WealthSect
           </Button>
         </div>
       ) : (
-        <div className="rounded-lg bg-card p-4 shadow-card">
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-muted-foreground">Quanto você tem hoje</p>
+        <div className="rounded-card bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="type-body text-muted-foreground">Quanto você tem hoje</p>
             {wealth ? (
               <p
                 data-testid="wealth-amount"
-                className="text-base font-semibold whitespace-nowrap tabular-nums"
+                className="text-base font-bold whitespace-nowrap tabular-nums"
               >
                 {formatBRL(wealth.amountCents)}
               </p>
@@ -99,7 +103,7 @@ export function WealthSection({ wealth, failed = false, saveAction }: WealthSect
             </Button>
           </div>
           {wealth ? (
-            <p data-testid="wealth-start" className="pt-2 text-sm text-muted-foreground">
+            <p data-testid="wealth-start" className="pt-2 type-caption text-muted-foreground">
               {startsInText(wealth.startMonth)}
             </p>
           ) : null}

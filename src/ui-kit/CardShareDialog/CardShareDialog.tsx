@@ -6,12 +6,13 @@
 // a pessoa primeiro."; with an invitation, "Convite enviado para [nome]" and [Cancelar convite];
 // with an active share, "Compartilhado com [nome]" and [Parar de compartilhar], confirmed by a
 // ConfirmDialog. A failure keeps the dialog open with its message; the focus goes back to whoever
-// opened it (NFR8.4).
-import { Dialog } from "radix-ui";
+// opened it (NFR8.4). Intent 261214, U4 (FR6.5): it is the common Sheet, one level up
+// (`stackLevel` 1), with the failure and "Fechar" at its foot.
 import { useEffect, useState } from "react";
 import type { CardV1, EligibleGuestV1 } from "@/cards/contracts/cards-port.v1";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 
 export type ShareAnswer<T> =
   { ok: true; value: T } | { ok: false; message: string; correlationId?: string };
@@ -94,116 +95,93 @@ export function CardShareDialog(props: CardShareDialogProps) {
     <>
       {/* One modal at a time: while "Parar de compartilhar?" asks, this dialog steps aside, so
           its overlay never covers the confirmation; it comes back when the person cancels. */}
-      <Dialog.Root open={!confirmEnd} onOpenChange={(open) => (open ? undefined : props.onClose())}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-          <Dialog.Content
-            data-testid="card-share-dialog"
-            aria-describedby={undefined}
-            onCloseAutoFocus={(event) => {
-              // Stepping aside for the confirmation keeps the focus there.
-              if (confirmEnd) {
-                event.preventDefault();
-                return;
-              }
-              if (props.returnFocus) {
-                event.preventDefault();
-                props.returnFocus();
-              }
-            }}
-            className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto flex w-full max-w-[480px] flex-col gap-4 rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-          >
-            <Dialog.Title className="text-lg leading-[26px] font-semibold">
-              Compartilhar {card.name}
-            </Dialog.Title>
-
-            {share?.status === "invited" ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-[15px]" data-testid="share-invited">
-                  Convite enviado para {share.otherPersonLabel}
-                </p>
-                <Button
-                  variant="outline"
-                  data-testid="share-cancel-invite"
-                  aria-disabled={busy}
-                  onClick={() => void act(() => props.cancel(card.cardId), SHARE_TEXTS.cancelled)}
-                >
-                  Cancelar convite
-                </Button>
-              </div>
-            ) : null}
-
-            {share?.status === "active" ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-[15px]" data-testid="share-active">
-                  Compartilhado com {share.otherPersonLabel}
-                </p>
-                <Button
-                  variant="outline"
-                  data-testid="share-end"
-                  onClick={() => setConfirmEnd(true)}
-                >
-                  Parar de compartilhar
-                </Button>
-              </div>
-            ) : null}
-
-            {share ? null : guests === null && !error ? (
-              <p className="text-[15px] text-muted-foreground" data-testid="share-loading">
-                Carregando…
-              </p>
-            ) : guests && guests.length === 0 ? (
-              <p className="text-[15px] text-muted-foreground" data-testid="share-no-eligible">
-                {SHARE_TEXTS.noEligible}
-              </p>
-            ) : guests ? (
-              <ul className="flex flex-col" data-testid="share-guests">
-                {guests.map((guest) => (
-                  <li
-                    key={guest.personId}
-                    className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px]">{guest.displayName}</span>
-                      <span className="block text-[13px] text-muted-foreground">
-                        {guest.organizerName}
-                      </span>
-                    </span>
-                    <Button
-                      size="sm"
-                      aria-label={`Convidar ${guest.displayName}`}
-                      aria-disabled={busy}
-                      data-testid={`share-invite-${guest.displayName}`}
-                      onClick={() =>
-                        void act(
-                          () => props.invite(card.cardId, guest.personId),
-                          SHARE_TEXTS.invited,
-                        )
-                      }
-                    >
-                      Convidar
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
+      <Sheet
+        title={`Compartilhar ${card.name}`}
+        open={!confirmEnd}
+        onOpenChange={(open) => (open ? undefined : props.onClose())}
+        stackLevel={1}
+        testId="card-share-dialog"
+        // Stepping aside for the confirmation keeps the focus there.
+        returnFocus={confirmEnd ? () => undefined : props.returnFocus}
+        footer={
+          <div className="flex flex-col gap-3">
             {error ? (
-              <p
-                role="alert"
-                className="text-sm font-medium text-destructive"
-                data-testid="share-error"
-              >
+              <p role="alert" className="type-label text-destructive" data-testid="share-error">
                 {error}
               </p>
             ) : null}
-
-            <Button variant="ghost" data-testid="share-close" onClick={props.onClose}>
+            <Button variant="ghost" block data-testid="share-close" onClick={props.onClose}>
               Fechar
             </Button>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {share?.status === "invited" ? (
+            <div className="flex flex-col gap-3">
+              <p className="type-body" data-testid="share-invited">
+                Convite enviado para {share.otherPersonLabel}
+              </p>
+              <Button
+                variant="outline"
+                data-testid="share-cancel-invite"
+                aria-disabled={busy}
+                onClick={() => void act(() => props.cancel(card.cardId), SHARE_TEXTS.cancelled)}
+              >
+                Cancelar convite
+              </Button>
+            </div>
+          ) : null}
+
+          {share?.status === "active" ? (
+            <div className="flex flex-col gap-3">
+              <p className="type-body" data-testid="share-active">
+                Compartilhado com {share.otherPersonLabel}
+              </p>
+              <Button variant="outline" data-testid="share-end" onClick={() => setConfirmEnd(true)}>
+                Parar de compartilhar
+              </Button>
+            </div>
+          ) : null}
+
+          {share ? null : guests === null && !error ? (
+            <p className="type-body text-muted-foreground" data-testid="share-loading">
+              Carregando…
+            </p>
+          ) : guests && guests.length === 0 ? (
+            <p className="type-body text-muted-foreground" data-testid="share-no-eligible">
+              {SHARE_TEXTS.noEligible}
+            </p>
+          ) : guests ? (
+            <ul className="flex flex-col" data-testid="share-guests">
+              {guests.map((guest) => (
+                <li
+                  key={guest.personId}
+                  className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block type-body">{guest.displayName}</span>
+                    <span className="block type-caption text-muted-foreground">
+                      {guest.organizerName}
+                    </span>
+                  </span>
+                  <Button
+                    size="sm"
+                    aria-label={`Convidar ${guest.displayName}`}
+                    aria-disabled={busy}
+                    data-testid={`share-invite-${guest.displayName}`}
+                    onClick={() =>
+                      void act(() => props.invite(card.cardId, guest.personId), SHARE_TEXTS.invited)
+                    }
+                  >
+                    Convidar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </Sheet>
       <ConfirmDialog
         open={confirmEnd}
         title="Parar de compartilhar?"

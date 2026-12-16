@@ -3,26 +3,19 @@
 // R14 (intent 261206, U7): a failure outside the two reads of the screen shows
 // "Não foi possível carregar os benefícios." with "Tentar de novo", which reads it again. Only the
 // framework's opaque digest is shown, never the error message (NFR13.2).
-import { ErrorState } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { BENEFITS_TEXTS } from "../messages";
+import { BackLink } from "../PanelLink";
+import { ScreenError } from "../ScreenError";
 
 export default function BenefitsError({ error, retry }: { error: unknown; retry: () => void }) {
-  const digest =
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    typeof error.digest === "string"
-      ? error.digest
-      : undefined;
   return (
-    <div className="pt-6" data-testid="benefits-error-state">
-      <ThemeToggle className="justify-end" />
-      <ErrorState
-        message={BENEFITS_TEXTS.blockError}
-        onRetry={retry}
-        detail={digest ? `Código: ${digest}` : undefined}
-      />
-    </div>
+    <ScreenError
+      title={BENEFITS_TEXTS.title}
+      error={error}
+      retry={retry}
+      message={BENEFITS_TEXTS.blockError}
+      testId="benefits-error-state"
+      back={<BackLink href="/painel" label="Voltar ao painel" testId="back-link" />}
+    />
   );
 }

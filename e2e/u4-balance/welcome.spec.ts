@@ -23,8 +23,9 @@ test("aceite, boas-vindas e Fazer depois levam ao painel vazio (BR2.1 a BR2.4)",
   await submitSignIn(page, account, /\/antes-de-comecar$/);
   await acceptOnBeforeYouStart(page);
   await expect(page).toHaveURL(/\/boas-vindas$/);
-  // Work 261209-usability-quick-wins (FR4.1): a text for whoever just arrived.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bem-vindo ao Orçabeto");
+  // Work 261209-usability-quick-wins (FR4.1): a text for whoever just arrived. The title is the one
+  // of the Aconchego identity (intent 261214, FR13.1).
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Que bom ter você aqui!");
   await expect(page.getByTestId("welcome-text")).toHaveText(
     "Conte como você recebe e quanto você tem hoje para ver quanto sobra no mês. Leva 1 minuto.",
   );

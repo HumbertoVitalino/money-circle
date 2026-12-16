@@ -5,9 +5,9 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ErrorState } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES } from "../messages";
+import { ScreenHeader } from "../ScreenHeader";
 
 export function SpaceNotReady({
   retryAction,
@@ -19,8 +19,8 @@ export function SpaceNotReady({
   const [detail, setDetail] = useState<string | undefined>();
 
   return (
-    <div data-testid="space-not-ready" className="pt-6">
-      <ThemeToggle className="justify-end" />
+    <div data-testid="space-not-ready">
+      <ScreenHeader title="Lançamentos" />
       <ErrorState
         message={APP_MESSAGES.spaceNotReady}
         actionLabel={pending ? "Preparando…" : "Tentar de novo"}

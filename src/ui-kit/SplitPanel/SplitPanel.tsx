@@ -5,7 +5,8 @@
 // with avatar, name, income "informada" or its value, proportion and share: "Rafa 60% R$ 600,00",
 // AC1.2.1). The state and "falta a renda" / "falta o consentimento" are text, never only an icon
 // or a color. Another member's income shows only when she chose to show it (BR2.5): the server
-// never sends a hidden one.
+// never sends a hidden one. Intent 261214, U4 (FR6.1, FR6.2): a card with its title as an h2; the
+// shares stay in the colour of the text.
 import type { MissingReason } from "@/income-split/domain/month-split";
 import { formatProportion, NO_SPLIT_TEXT } from "@/income-split/domain/month-split";
 import { formatBRL } from "@/shared-kernel/format-brl";
@@ -72,17 +73,17 @@ function MemberRow({
     >
       <span
         aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-[13px] font-semibold text-foreground"
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted type-label text-foreground"
       >
         {initials(member.label)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-medium" data-testid="split-member-name">
+        <p className="truncate text-base font-bold" data-testid="split-member-name">
           {member.label}
           {member.isMe ? " (você)" : ""}
         </p>
         {showIncome ? (
-          <p className="text-[13px] text-muted-foreground" data-testid="split-member-income">
+          <p className="type-caption text-muted-foreground" data-testid="split-member-income">
             {incomeText(member)}
           </p>
         ) : null}
@@ -90,7 +91,7 @@ function MemberRow({
       <div className="text-right">
         {showProportion ? (
           <p
-            className="text-[13px] tabular-nums text-muted-foreground"
+            className="type-caption text-muted-foreground tabular-nums"
             data-testid="split-member-proportion"
           >
             {formatProportion(member.proportionBasisPoints!)}
@@ -98,7 +99,7 @@ function MemberRow({
         ) : null}
         {showShare ? (
           <p
-            className={`font-semibold whitespace-nowrap tabular-nums ${member.isMe ? "text-[22px] leading-[28px]" : "text-base"}`}
+            className={`font-bold whitespace-nowrap tabular-nums ${member.isMe ? "text-xl" : "text-base"}`}
             data-testid="split-member-share"
           >
             {formatBRL(member.shareCents!)}
@@ -122,31 +123,31 @@ export function SplitPanel({
       aria-labelledby="split-panel-title"
       data-testid="split-panel"
       data-status={status}
-      className="mt-6 rounded-lg bg-card p-4 shadow-card"
+      className="mt-4 rounded-card bg-card p-4"
     >
-      <h3 id="split-panel-title" className="text-base font-semibold">
+      <h2 id="split-panel-title" className="type-section">
         Divisão das despesas
-      </h3>
-      <p className="pt-1 text-[13px] text-muted-foreground" data-testid="split-total">
+      </h2>
+      <p className="pt-1 type-caption text-muted-foreground tabular-nums" data-testid="split-total">
         Total dividido: {formatBRL(splitTotalCents)}
       </p>
       {status === "frozen" && frozenText ? (
-        <p role="note" className="pt-3 text-[15px] font-medium" data-testid="split-frozen">
+        <p role="note" className="pt-3 type-body" data-testid="split-frozen">
           {frozenText}
         </p>
       ) : null}
       {status === "missing" && missingText ? (
-        <p role="status" className="pt-3 text-[15px] font-medium" data-testid="split-missing">
+        <p role="status" className="pt-3 type-body" data-testid="split-missing">
           {missingText}
         </p>
       ) : null}
       {status === "missing" && keepRecordingText ? (
-        <p className="pt-1 text-[13px] text-muted-foreground" data-testid="split-keep-recording">
+        <p className="pt-1 type-caption text-muted-foreground" data-testid="split-keep-recording">
           {keepRecordingText}
         </p>
       ) : null}
       {status === "no-split" ? (
-        <p role="status" className="pt-3 text-[15px]" data-testid="split-no-split">
+        <p role="status" className="pt-3 type-body" data-testid="split-no-split">
           {NO_SPLIT_TEXT}
         </p>
       ) : null}

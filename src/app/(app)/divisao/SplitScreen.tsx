@@ -7,8 +7,9 @@
 // nesta Divisão" with its confirmation. The income itself is never typed here: it is the person's,
 // in her profile (ADR-016). The month changes on the spot through the split action, with loading,
 // the failure and "Tentar de novo". Nothing on this screen ever holds the income another member
-// chose to hide: the server never sends it (BR2.5).
-import { User } from "lucide-react";
+// chose to hide: the server never sends it (BR2.5). Intent 261214, U4 (FR6.1, FR6.2): the title of
+// the screen with the switcher under it (OrganizerHeader), the profile income in the large amount
+// type, and "Aceitar" as the only apricot action while the consent is missing.
 import Link from "next/link";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { SplitPageData } from "@/app/_server/income-split-use-cases";
@@ -23,10 +24,10 @@ import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
 import { INCOME_PATH, SplitConsent } from "@/ui-kit/SplitPanel/SplitConsent";
 import { SplitPanel } from "@/ui-kit/SplitPanel/SplitPanel";
 import { EmptyState, ErrorState, LoadingRows } from "@/ui-kit/States/States";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, SPLIT_TOASTS } from "../messages";
+import { OrganizerHeader } from "../ScreenHeader";
 
 export interface SplitScreenProps {
   initial: SplitPageData;
@@ -121,24 +122,7 @@ export function SplitScreen(props: SplitScreenProps) {
 
   return (
     <>
-      <header className="flex items-center justify-between gap-4 pt-6">
-        {switcher ?? (
-          <h1 className="min-w-0 type-title break-words" data-testid="organizer-name">
-            {organizer.name}
-          </h1>
-        )}
-        <div className="flex shrink-0 items-center gap-1">
-          <ThemeToggle />
-          <Link
-            href="/perfil"
-            aria-label="Perfil"
-            data-testid="profile-link"
-            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
-          >
-            <User aria-hidden="true" className="size-5" />
-          </Link>
-        </div>
-      </header>
+      <OrganizerHeader title="Divisão" organizerName={organizer.name} switcher={switcher} />
 
       <OrganizerTabs
         current="split"
@@ -150,7 +134,7 @@ export function SplitScreen(props: SplitScreenProps) {
       <main ref={mainRef} className="flex-1 pb-12" data-testid="split">
         <MonthNav month={month} currentMonth={currentMonth} onChange={navigate} />
         {status === "loading" ? (
-          <div className="pt-6">
+          <div className="mt-4 rounded-card bg-card px-4 py-1">
             <LoadingRows rows={3} />
           </div>
         ) : status === "error" ? (
@@ -162,26 +146,23 @@ export function SplitScreen(props: SplitScreenProps) {
             <section
               aria-labelledby="income-card-title"
               data-testid="income-card"
-              className="mt-6 rounded-lg bg-card p-4 shadow-card"
+              className="mt-4 rounded-card bg-card p-4"
             >
-              <h3 id="income-card-title" className="text-xs leading-4 text-muted-foreground">
+              <h2 id="income-card-title" className="type-label text-muted-foreground">
                 Sua renda no perfil em {name}
-              </h3>
-              <p
-                className="pt-1 text-[28px] leading-[34px] font-semibold tabular-nums"
-                data-testid="income-card-amount"
-              >
+              </h2>
+              <p className="pt-1 type-amount-hero break-words" data-testid="income-card-amount">
                 {formatBRL(me.incomeCents)}
               </p>
               {me.frozenReason ? (
-                <p className="pt-2 text-[13px] text-muted-foreground" data-testid="income-frozen">
+                <p className="pt-2 type-caption text-muted-foreground" data-testid="income-frozen">
                   {me.frozenReason}
                 </p>
               ) : null}
               <Link
                 href={INCOME_PATH}
                 data-testid="income-card-link"
-                className="mt-2 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
+                className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-accent-ink underline-offset-4 hover:underline"
               >
                 Ver em Perfil &gt; Rendimentos
               </Link>

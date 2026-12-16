@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { signInNotice } from "@/app/account-messages";
 import { resendConfirmation, signIn } from "../actions";
 import { InviteBanner } from "../InviteBanner";
-import { GoogleSignIn, type LinkNotice, SignInForm } from "./SignInForm";
+import { type LinkNotice, SignInForm } from "./SignInForm";
 
 export const metadata: Metadata = { title: "Entrar · Orçabeto" };
 
@@ -22,7 +22,6 @@ export default async function SignInPage({
         linkNotice={notice}
         notice={signInNotice(aviso)}
       />
-      <GoogleSignIn />
     </>
   );
 }

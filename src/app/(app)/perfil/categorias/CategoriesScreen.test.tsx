@@ -3,6 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { CategoryItem } from "@/categories/application/manage-categories";
+import { expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent, expectOnSheet } from "@/testing/sheet-expectations";
 import type { ActionResult } from "../../app-handlers";
 import { CategoriesScreen, type CategoriesScreenProps } from "./CategoriesScreen";
 
@@ -72,6 +74,21 @@ describe("CategoriesScreen (T10)", () => {
     expect(screen.getByRole("button", { name: "Restaurar Lazer" })).toBeInTheDocument();
   });
 
+  // Intent 261214, U4 (FR6.1, FR6.2).
+  it("has its title, the way back named by the organizer, and Nova categoria as the only apricot action", () => {
+    setup();
+    expectScreenTitle("Categorias");
+    const back = screen.getByTestId("back-link");
+    expect(back).toHaveTextContent("Pessoal");
+    expect(back).toHaveAccessibleName("Voltar para Pessoal");
+    expect(back).toHaveAttribute("href", "/inicio");
+    expectOnlyAccent("new-category-button");
+    // The drawing of the category in its square, decorative: the name is written beside it.
+    const row = screen.getByTestId("category-row-expense-Alimentação");
+    expect(row.querySelector('[data-icon="food"]')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(actionsOf("Alimentação")?.querySelector('[data-icon="options"]')).not.toBeNull();
+  });
+
   it("creates an expense category with no type to choose, disabled while sending, and returns the focus", async () => {
     let resolve: (value: ActionResult<CategoryItem>) => void = () => {};
     const createAction = vi.fn(() => new Promise<ActionResult<CategoryItem>>((r) => (resolve = r)));
@@ -96,6 +113,25 @@ describe("CategoriesScreen (T10)", () => {
     expect(section("expense").getByText("Aluguéis")).toBeInTheDocument();
     expect(screen.getByTestId("toast")).toHaveTextContent("Categoria criada.");
     expect(screen.getByTestId("new-category-button")).toHaveFocus();
+  });
+
+  // Intent 261214, U4 (FR6.5): the name dialog is the common Sheet, new or renaming.
+  it("asks the name on the common Sheet, level 0, with Salvar in apricot at its foot", async () => {
+    const { user, props } = setup();
+    const sheet = { testId: "category-dialog", level: 0, action: "category-save" } as const;
+    await user.click(screen.getByTestId("new-category-button"));
+    expectOnSheet({ ...sheet, name: "Nova categoria" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("new-category-button")).toHaveFocus();
+
+    await user.click(actionsOf("Alimentação")!);
+    await user.click(screen.getByRole("menuitem", { name: "Renomear" }));
+    expectOnSheet({ ...sheet, name: "Renomear categoria" });
+    await user.click(screen.getByTestId("category-dialog-close"));
+    expect(actionsOf("Alimentação")).toHaveFocus();
+    expect(props.createAction).not.toHaveBeenCalled();
+    expect(props.renameAction).not.toHaveBeenCalled();
   });
 
   it("validates on leaving the field and ties the error to it (BR6.1)", async () => {

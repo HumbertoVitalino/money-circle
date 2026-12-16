@@ -5,8 +5,10 @@
 // cents; the total of the summary is the sum of the lines (NFR3.34).
 import type { InvoiceItemV1, InvoiceV1 } from "@/cards/contracts/cards-port.v1";
 import { formatBRL } from "@/shared-kernel/format-brl";
+import { EMPTY_TITLE, EmptyState } from "@/ui-kit/States/States";
 
-export const EMPTY_INVOICE = "Nenhuma compra nesta fatura";
+/** Under "Nada por aqui ainda.", with the kitten asleep (intent 261214, U4, FR7.1, FR7.2). */
+export const EMPTY_INVOICE = "As compras desta fatura aparecem aqui.";
 
 /** U3: "de quem é" and the confirmation, as text; null in a Pessoal. */
 export function ownershipText(item: InvoiceItemV1): string | null {
@@ -40,9 +42,9 @@ export function InvoiceItems({ invoice }: { invoice: InvoiceV1 }) {
   }
   if (groups.size === 0 && invoice.notVisibleSumCents === 0) {
     return (
-      <p className="text-[15px] text-muted-foreground" data-testid="invoice-empty">
-        {EMPTY_INVOICE}
-      </p>
+      <div data-testid="invoice-empty">
+        <EmptyState title={EMPTY_TITLE}>{EMPTY_INVOICE}</EmptyState>
+      </div>
     );
   }
   return (
@@ -52,9 +54,9 @@ export function InvoiceItems({ invoice }: { invoice: InvoiceV1 }) {
       data-testid="invoice-items"
     >
       {[...groups.entries()].map(([organizerId, group]) => (
-        <div key={organizerId} className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold text-muted-foreground">{group.name}</h3>
-          <ul className="rounded-lg bg-card px-4">
+        <div key={organizerId} className="flex flex-col gap-2">
+          <h3 className="type-label text-muted-foreground">{group.name}</h3>
+          <ul className="rounded-card bg-card px-4">
             {group.items.map((item) => {
               const ownership = ownershipText(item);
               return (
@@ -63,21 +65,21 @@ export function InvoiceItems({ invoice }: { invoice: InvoiceV1 }) {
                   className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-b-0"
                   data-testid="invoice-item"
                 >
-                  <span className="w-12 text-[13px] text-muted-foreground tabular-nums">
+                  <span className="w-12 type-caption text-muted-foreground tabular-nums">
                     {dayMonth(item.occurredOn)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] break-words">
+                    <span className="block text-base break-words">
                       {item.description ?? "Compra"}
                       {item.installment
                         ? ` · parcela ${item.installment.number} de ${item.installment.count}`
                         : ""}
                     </span>
                     {ownership ? (
-                      <span className="block text-[13px] text-muted-foreground">{ownership}</span>
+                      <span className="block type-caption text-muted-foreground">{ownership}</span>
                     ) : null}
                   </span>
-                  <span className="text-[15px] font-semibold tabular-nums">
+                  <span className="text-base font-bold whitespace-nowrap tabular-nums">
                     {formatBRL(item.amountCents)}
                   </span>
                 </li>
@@ -88,11 +90,11 @@ export function InvoiceItems({ invoice }: { invoice: InvoiceV1 }) {
       ))}
       {invoice.notVisibleSumCents > 0 ? (
         <div
-          className="flex min-h-12 items-center gap-3 rounded-lg bg-card px-4 py-2"
+          className="flex min-h-12 items-center gap-3 rounded-card bg-card px-4 py-2"
           data-testid="invoice-summed"
         >
-          <span className="min-w-0 flex-1 text-[15px]">{summedLabel(invoice)}</span>
-          <span className="text-[15px] font-semibold tabular-nums">
+          <span className="min-w-0 flex-1 text-base">{summedLabel(invoice)}</span>
+          <span className="text-base font-bold whitespace-nowrap tabular-nums">
             {formatBRL(invoice.notVisibleSumCents)}
           </span>
         </div>

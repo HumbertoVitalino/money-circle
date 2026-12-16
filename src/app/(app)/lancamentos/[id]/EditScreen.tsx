@@ -16,8 +16,9 @@
 // the total is still what is sent), and the scope dialog capped to the visible area (FR2).
 // Intent 261206, U7 (F5; BR2.1, BR2.2, BR2.4): "Pago com" for the author, outside a purchase;
 // with a benefit, "De quem é" is locked in Só minha in a shared organizer, and an occurrence
-// saved "Este e os próximos" carries the mark to the series.
-import { ChevronLeft } from "lucide-react";
+// saved "Este e os próximos" carries the mark to the series. Intent 261214, U4 (FR6.1, FR6.2): the
+// title under "Voltar" and the theme button, the fields in the box of the design system, and
+// "Salvar" as the only apricot action of the screen.
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { useId, useMemo, useRef, useState } from "react";
@@ -39,12 +40,15 @@ import { addMonths, dateInMonth, dayOfDate, monthOfDate } from "@/shared-kernel/
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { OwnershipChoice } from "@/ui-kit/OwnershipChoice/OwnershipChoice";
 import { type PaidWithOption, PaidWithField } from "@/ui-kit/PaidWithField/PaidWithField";
 import { paidWithMark } from "@/ui-kit/TransactionRow/TransactionRow";
 import { kindLabel } from "@/benefits/domain/benefit";
 import type { AmountMode } from "@/ui-kit/QuickAdd/form-context";
 import { AmountModeChoice, DescriptionField } from "@/ui-kit/QuickAdd/sections";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
+import { FIELD_CONTROL } from "@/ui-kit/TextField/TextField";
 import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../../app-handlers";
@@ -196,8 +200,6 @@ function dayMonthOf(iso: string): string {
   }).format(new Date(iso));
 }
 
-const SELECT =
-  "h-11 rounded-md border border-input bg-card px-3 text-[15px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const COUNTS = Array.from({ length: 23 }, (_, i) => i + 2);
 
 function messageOf(result: { message: string; correlationId?: string }): string {
@@ -487,34 +489,36 @@ export function EditScreen(props: EditScreenProps) {
 
   return (
     <>
-      <header className="flex items-center justify-between pt-6">
-        <button
-          ref={backRef}
-          type="button"
-          data-testid="edit-back"
-          onClick={() => (dirty ? setDiscarding(true) : leave())}
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Voltar
-        </button>
-        <div className="flex items-center gap-3">
-          <h1 className="type-section">Editar</h1>
+      <header className="pt-6">
+        <div className="flex items-center justify-between gap-4">
+          <button
+            ref={backRef}
+            type="button"
+            data-testid="edit-back"
+            onClick={() => (dirty ? setDiscarding(true) : leave())}
+            className="-ml-1 inline-flex min-h-11 items-center gap-1 pr-2 text-sm font-bold text-accent-ink underline-offset-4 hover:underline"
+          >
+            <Icon name="back" className="size-4" />
+            Voltar
+          </button>
           <ThemeToggle />
         </div>
+        <h1 className="pt-1 type-title" data-testid="screen-title">
+          Editar
+        </h1>
       </header>
 
-      <main className="flex flex-col gap-6 pt-6" data-testid="edit-screen">
+      <main className="flex flex-col gap-6 pt-4" data-testid="edit-screen">
         <p role="status" aria-live="polite" className="sr-only" data-testid="edit-notice">
           {notice ?? ""}
         </p>
         {answering && props.confirmAction && props.refuseAction ? (
           <section
             aria-label="Confirmação"
-            className="flex flex-col gap-3 rounded-lg bg-card p-4"
+            className="flex flex-col gap-3 rounded-card bg-card p-4"
             data-testid="confirm-panel"
           >
-            <p className="text-[15px]">
+            <p className="type-body">
               {stored?.authorName} lançou este gasto como só seu. Confirme para que ele desconte de
               você.
             </p>
@@ -548,10 +552,10 @@ export function EditScreen(props: EditScreenProps) {
         {decidingRefused && props.decideRefusedAction ? (
           <section
             aria-label="Gasto recusado"
-            className="flex flex-col gap-3 rounded-lg bg-card p-4"
+            className="flex flex-col gap-3 rounded-card bg-card p-4"
             data-testid="refused-panel"
           >
-            <p className="text-[15px]">
+            <p className="type-body">
               {stored?.ownerEnded
                 ? "Recusado: ex-membro saiu do organizador. O que fazer com este gasto?"
                 : `${stored?.ownerName ?? "ex-membro"} recusou este gasto. O que fazer com ele?`}
@@ -591,9 +595,9 @@ export function EditScreen(props: EditScreenProps) {
           <section
             aria-label="Compra parcelada"
             data-testid="purchase-summary"
-            className="rounded-lg bg-card p-4 text-[15px]"
+            className="rounded-card bg-card p-4 type-body"
           >
-            <p className="font-semibold">
+            <p className="font-bold">
               {purchase.description || data.categoryName} ·{" "}
               {tx.installment ? `${tx.installment.number}/${tx.installment.count}` : ""}
             </p>
@@ -617,7 +621,7 @@ export function EditScreen(props: EditScreenProps) {
         ) : null}
 
         {/* Intent 261206, U1 (AC1.5.2): a gasto, with no way to turn it into an entrada. */}
-        <p className="text-[13px] font-medium" data-testid="edit-kind">
+        <p className="type-label" data-testid="edit-kind">
           Gasto · {organizer.name}
         </p>
 
@@ -656,7 +660,7 @@ export function EditScreen(props: EditScreenProps) {
         {purchase ? (
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={countId} className="text-[13px] font-medium">
+              <label htmlFor={countId} className="type-label">
                 Parcelas
               </label>
               <select
@@ -664,7 +668,7 @@ export function EditScreen(props: EditScreenProps) {
                 value={count}
                 data-testid="edit-installment-count"
                 onChange={(event) => setCount(Number(event.target.value))}
-                className={SELECT}
+                className={FIELD_CONTROL}
               >
                 {COUNTS.map((value) => (
                   <option key={value} value={value}>
@@ -701,7 +705,7 @@ export function EditScreen(props: EditScreenProps) {
         ) : null}
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={categoryId} className="text-[13px] font-medium">
+          <label htmlFor={categoryId} className="type-label">
             Categoria
           </label>
           <select
@@ -709,7 +713,7 @@ export function EditScreen(props: EditScreenProps) {
             value={category}
             data-testid="edit-category"
             onChange={(event) => setCategory(event.target.value)}
-            className={SELECT}
+            className={FIELD_CONTROL}
           >
             {data.categories.map((c) => (
               <option key={c.categoryId} value={c.categoryId}>
@@ -720,7 +724,7 @@ export function EditScreen(props: EditScreenProps) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={dateId} className="text-[13px] font-medium">
+          <label htmlFor={dateId} className="type-label">
             {purchase ? "Data da compra" : "Data"}
           </label>
           <input
@@ -731,7 +735,7 @@ export function EditScreen(props: EditScreenProps) {
             required
             data-testid="edit-date"
             onChange={(event) => setDate(event.target.value)}
-            className={SELECT}
+            className={FIELD_CONTROL}
           />
         </div>
 
@@ -769,7 +773,7 @@ export function EditScreen(props: EditScreenProps) {
 
         {purchase && data.cards.length > 0 ? (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={cardFieldId} className="text-[13px] font-medium">
+            <label htmlFor={cardFieldId} className="type-label">
               Cartão
             </label>
             <select
@@ -777,7 +781,7 @@ export function EditScreen(props: EditScreenProps) {
               value={cardId}
               data-testid="edit-card"
               onChange={(event) => setCardId(event.target.value)}
-              className={SELECT}
+              className={FIELD_CONTROL}
             >
               <option value="">Manter o cartão atual</option>
               {data.cards
@@ -817,6 +821,8 @@ export function EditScreen(props: EditScreenProps) {
         <div className="flex flex-col gap-2 border-t border-border pt-6">
           <Button
             ref={saveRef}
+            variant="accent"
+            size="lg"
             block
             disabled={!canSave}
             aria-disabled={!canSave}
@@ -970,33 +976,30 @@ function ScopeDialog({
   onContinue: () => void;
   returnFocus: () => void;
 }) {
+  // Intent 261214, U4 (FR6.5): the common Sheet (`stackLevel` 0, the layer it had before), with
+  // "Continuar" at its foot.
   return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : onCancel())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
-        <Dialog.Content
-          data-testid="scope-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            returnFocus();
-          }}
-          className="sheet-fit fixed top-1/2 left-1/2 z-50 w-[calc(100%-48px)] max-w-[432px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-6 shadow-card"
-        >
-          <Dialog.Title className="text-lg leading-[26px] font-semibold">{title}</Dialog.Title>
-          <ScopeChoice scope={scope} onScope={onScope} name="save-scope" />
-          <div className="mt-6 flex flex-col gap-2">
-            <Button block data-testid="scope-continue" onClick={onContinue}>
-              Continuar
+    <Sheet
+      title={title}
+      open
+      onOpenChange={(open) => (open ? undefined : onCancel())}
+      stackLevel={0}
+      returnFocus={returnFocus}
+      testId="scope-dialog"
+      footer={
+        <div className="flex flex-col gap-2">
+          <Button variant="accent" block data-testid="scope-continue" onClick={onContinue}>
+            Continuar
+          </Button>
+          <Dialog.Close asChild>
+            <Button variant="ghost" block data-testid="scope-cancel">
+              Cancelar
             </Button>
-            <Dialog.Close asChild>
-              <Button variant="ghost" block data-testid="scope-cancel">
-                Cancelar
-              </Button>
-            </Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </Dialog.Close>
+        </div>
+      }
+    >
+      <ScopeChoice scope={scope} onScope={onScope} name="save-scope" />
+    </Sheet>
   );
 }

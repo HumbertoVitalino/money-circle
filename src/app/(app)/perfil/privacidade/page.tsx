@@ -1,12 +1,11 @@
-import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { readPrivacyFor } from "@/app/_server/account-use-cases";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { BackLink } from "../../PanelLink";
+import { ScreenHeader } from "../../ScreenHeader";
 import { PrivacyScreen } from "./PrivacyScreen";
 
 export const metadata: Metadata = { title: "Privacidade e dados · Orçabeto" };
@@ -20,20 +19,8 @@ export default async function PrivacyPage() {
 
   return (
     <>
-      <header className="pt-6">
-        <Link
-          href="/perfil"
-          data-testid="back-link"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Perfil
-        </Link>
-        <div className="flex items-center justify-between gap-4 pt-2">
-          <h1 className="type-title">Privacidade e dados</h1>
-          <ThemeToggle />
-        </div>
-      </header>
+      <BackLink href="/perfil" label="Perfil" testId="back-link" />
+      <ScreenHeader title="Privacidade e dados" underBackLink />
       <main className="pt-6 pb-12">{view.ok ? <PrivacyScreen view={view.value} /> : null}</main>
     </>
   );

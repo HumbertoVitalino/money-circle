@@ -3,7 +3,8 @@
 // T1, "Criar conta" (F1, US1.1): email, password and "Como você quer ser chamado?", validated
 // when leaving each field (BR1.1–BR1.3). The answer never reveals whether the email already
 // had an account (BR1.4). What was typed stays after any failure (NFR9.1). U7 (BR21.1, BR21.2):
-// the acceptance box, whose links open the texts over the form.
+// the acceptance box, whose links open the texts over the form. Intent 261214, U4: "Criar conta" is
+// the one apricot action and the way to "Entrar" is text.
 import Link from "next/link";
 import { useActionState, useState, useTransition, type FormEvent } from "react";
 import {
@@ -12,7 +13,7 @@ import {
   validateEmail,
   validatePassword,
 } from "@/account/domain/registration";
-import { Button } from "@/ui-kit/Button/Button";
+import { Button, INLINE_LINK } from "@/ui-kit/Button/Button";
 import {
   type LegalDocumentView,
   PolicyAcceptance,
@@ -76,20 +77,16 @@ export function SignUpForm({
         className="flex flex-col gap-4"
         data-testid="signup-sent"
       >
-        <h1 id="sent-title" className="text-lg leading-[26px] font-semibold">
+        <h1 id="sent-title" className="type-section">
           Confira seu email
         </h1>
-        <p role="status" className="text-[15px] leading-[22px]">
+        <p role="status" className="type-body">
           {state.message}
         </p>
         <ResendLink email={values.email} resendAction={resendAction} />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           Já tem conta?{" "}
-          <Link
-            href="/entrar"
-            className="font-semibold text-primary underline-offset-4 hover:underline"
-            data-testid="go-sign-in"
-          >
+          <Link href="/entrar" className={INLINE_LINK} data-testid="go-sign-in">
             Entrar
           </Link>
         </p>
@@ -110,7 +107,7 @@ export function SignUpForm({
       aria-labelledby="signup-title"
       data-testid="signup-form"
     >
-      <h1 id="signup-title" className="text-lg leading-[26px] font-semibold">
+      <h1 id="signup-title" className="type-section">
         Criar conta
       </h1>
       <TextField
@@ -168,15 +165,19 @@ export function SignUpForm({
           {state.message}
         </p>
       ) : null}
-      <Button type="submit" block disabled={pending} data-testid="signup-submit">
+      <Button
+        type="submit"
+        variant="accent"
+        size="lg"
+        block
+        disabled={pending}
+        data-testid="signup-submit"
+      >
         {pending ? "Criando…" : "Criar conta"}
       </Button>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-center text-sm text-muted-foreground">
         Já tem conta?{" "}
-        <Link
-          href="/entrar"
-          className="font-semibold text-primary underline-offset-4 hover:underline"
-        >
+        <Link href="/entrar" className={INLINE_LINK}>
           Entrar
         </Link>
       </p>

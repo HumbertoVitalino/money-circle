@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { MembersView } from "@/organizers/application/members";
+import { expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent, expectOnSheet } from "@/testing/sheet-expectations";
 import { MembersScreen, type MembersScreenProps } from "./MembersScreen";
 
 vi.mock("next/link", () => ({
@@ -74,6 +76,17 @@ function setup(overrides: Partial<MembersScreenProps> = {}, data = view()) {
 }
 
 describe("MembersScreen (T12)", () => {
+  it("intent 261214: has one h1, Membros, with and without the switcher, and one apricot action (FR6.1, FR6.2)", () => {
+    setup();
+    expectScreenTitle("Membros");
+    expect(screen.getByTestId("organizer-name")).toHaveTextContent("Casa");
+    expectOnlyAccent("invite-button");
+    cleanup();
+    setup({ switcher: <button>Casa</button> });
+    expectScreenTitle("Membros");
+    expect(screen.queryByTestId("organizer-name")).not.toBeInTheDocument();
+  });
+
   it("shows the sentence, the members by joining date and the pending invitation with its dates", () => {
     setup();
     expect(screen.getByTestId("members-sentence")).toHaveTextContent(
@@ -195,6 +208,32 @@ describe("MembersScreen (T12)", () => {
       "Convite enviado para dani@email.com",
     );
     expect(refresh).toHaveBeenCalled();
+  });
+
+  // Intent 261214, U4 (FR6.5): the invitation is the common Sheet.
+  it("invites on the common Sheet, level 0, with Enviar convite in apricot at its foot", async () => {
+    const props = setup();
+    await userEvent.click(screen.getByTestId("invite-button"));
+    await screen.findByTestId("invite-dialog");
+    expectOnSheet({
+      name: "Convidar alguém",
+      testId: "invite-dialog",
+      level: 0,
+      action: "invite-send",
+    });
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+    // The button is outside the form, at the foot: Enter in the field still sends it.
+    await userEvent.type(screen.getByLabelText("Email"), "dani@email.com{Enter}");
+    await waitFor(() => expect(props.inviteAction).toHaveBeenCalledTimes(1));
+  });
+
+  it("closes the invitation without sending and gives the focus back to the button", async () => {
+    const props = setup();
+    await userEvent.click(screen.getByTestId("invite-button"));
+    await userEvent.click(await screen.findByTestId("invite-dialog-close"));
+    await waitFor(() => expect(screen.queryByTestId("invite-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("invite-button")).toHaveFocus();
+    expect(props.inviteAction).not.toHaveBeenCalled();
   });
 
   it("validates the email and keeps it after a refusal", async () => {

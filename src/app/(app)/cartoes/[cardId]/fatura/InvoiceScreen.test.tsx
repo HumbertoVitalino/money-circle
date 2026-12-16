@@ -3,6 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InvoiceItemV1, InvoiceV1 } from "@/cards/contracts/cards-port.v1";
+import { expectEmptyList } from "@/testing/screen-expectations";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import { InvoiceRecordForm } from "@/ui-kit/InvoiceRecordForm/InvoiceRecordForm";
 import { InvoiceScreen } from "./InvoiceScreen";
 
@@ -160,7 +162,32 @@ describe("InvoiceScreen (R12; intent 261206, U5: F10 to F12)", () => {
     });
     expect(screen.queryByTestId("invoice-share")).not.toBeInTheDocument();
     expect(screen.queryByTestId("invoice-transfer-open")).not.toBeInTheDocument();
-    expect(screen.getByTestId("invoice-empty")).toHaveTextContent("Nenhuma compra nesta fatura");
+    const empty = expectEmptyList("As compras desta fatura aparecem aqui.");
+    expect(screen.getByTestId("invoice-empty")).toContainElement(empty);
+  });
+
+  it("intent 261214: the total is large in the highlight card, in the colour of the text (FR6.1, FR6.2)", () => {
+    setup();
+    expect(screen.getByTestId("invoice-summary")).toHaveClass("bg-card-hero", "rounded-card");
+    const total = screen.getByTestId("invoice-total");
+    expect(total).toHaveClass("type-amount-hero");
+    expect(total.className).not.toMatch(/text-(accent|income|expense|destructive)/);
+    const levels = screen.getAllByRole("heading").map((h) => h.tagName);
+    // Under the "Fatura" of the page: no h1 here, and no level skipped.
+    expect(levels[0]).toBe("H2");
+    expect(levels).not.toContain("H1");
+  });
+
+  it("intent 261214: one apricot action at a time: the payment, then Registrar in the open form (FR6.2)", async () => {
+    setup();
+    expectOnlyAccent("invoice-pay-open");
+    await userEvent.click(screen.getByTestId("invoice-pay-open"));
+    expectOnlyAccent("invoice-payment-submit");
+  });
+
+  it("intent 261214: the transfer is the apricot action of who only has that one (FR6.2)", () => {
+    setup(GUEST);
+    expectOnlyAccent("invoice-transfer-open");
   });
 
   it("records a payment with the month of the invoice and shows the warning past the total (BR5.2)", async () => {

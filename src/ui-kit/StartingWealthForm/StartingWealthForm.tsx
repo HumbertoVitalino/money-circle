@@ -7,13 +7,15 @@
 // before saving that changing it changes every month since the start (BR1.4), as text in the form
 // (interaction-spec "Aviso antes de salvar"). A refused value shows its message tied to the field
 // and keeps what was typed; a failure to save offers [Tentar de novo]. The focus goes back to the
-// button that opened it.
+// button that opened it. Intent 261214, U4 (FR6.5): it is the common Sheet, one level up
+// (`stackLevel` 1), with "Salvar" at its foot and a failure right above it.
 import { Dialog } from "radix-ui";
 import { useId, useState } from "react";
 import { formatAmountInput } from "@/shared-kernel/amount-input";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { monthWithYear } from "@/ui-kit/PersonBalanceCard/balance-lines";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 
 export type StartingWealthFormResult =
   { ok: true } | { ok: false; message: string; field?: "amount"; correlationId?: string };
@@ -49,30 +51,14 @@ export function wealthProblem(text: string, cents: number): string | undefined {
   return undefined;
 }
 
-export function StartingWealthForm(props: StartingWealthFormProps) {
-  return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-        <Dialog.Content
-          data-testid="starting-wealth-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <WealthForm {...props} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function WealthForm({ current, save, onSaved, onClose }: StartingWealthFormProps) {
+export function StartingWealthForm({
+  current,
+  save,
+  onSaved,
+  onClose,
+  returnFocus,
+}: StartingWealthFormProps) {
+  const formId = useId();
   const [text, setText] = useState(current ? formatAmountInput(current.amountCents) : "");
   const [cents, setCents] = useState(current?.amountCents ?? 0);
   const [fieldError, setFieldError] = useState<string | undefined>();
@@ -112,82 +98,102 @@ function WealthForm({ current, save, onSaved, onClose }: StartingWealthFormProps
   }
 
   return (
-    <form
-      noValidate
-      className="flex flex-col gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void submit();
-      }}
-    >
-      <Dialog.Title className="text-lg leading-[26px] font-semibold">Patrimônio</Dialog.Title>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={amountId} className="text-[13px] leading-[18px] font-medium">
-          Quanto você tem hoje
-        </label>
-        <AmountField
-          id={amountId}
-          value={text}
-          invalid={Boolean(fieldError)}
-          describedBy={[fieldError ? errorId : null, hintId, savingsHintId]
-            .filter(Boolean)
-            .join(" ")}
-          onValueChange={(next, value) => {
-            setText(next);
-            setCents(value);
-            setFieldError(undefined);
-          }}
-          onEnter={() => void submit()}
-        />
-        {fieldError ? (
-          <p
-            id={errorId}
-            className="text-xs font-medium text-destructive"
-            data-testid="starting-wealth-field-error"
-          >
-            {fieldError}
-          </p>
-        ) : null}
-        <p id={hintId} className="text-xs text-muted-foreground" data-testid="starting-wealth-hint">
-          {current
-            ? changeWarning(current.startMonth)
-            : "Seu saldo começa neste mês, com este valor. Dívidas entram como gastos."}
-        </p>
-        <p
-          id={savingsHintId}
-          className="text-xs text-muted-foreground"
-          data-testid="starting-wealth-savings-hint"
-        >
-          {SAVINGS_HINT}
-        </p>
-      </div>
-
-      {error ? (
-        <div role="alert" className="flex flex-col gap-2" data-testid="starting-wealth-error">
-          <p className="text-sm font-medium text-destructive">{error}</p>
+    <Sheet
+      title="Patrimônio"
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      stackLevel={1}
+      returnFocus={returnFocus}
+      testId="starting-wealth-dialog"
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <div role="alert" className="flex flex-col gap-2" data-testid="starting-wealth-error">
+              <p className="type-label text-destructive">{error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="starting-wealth-retry"
+                onClick={() => void submit()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
+          ) : null}
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="starting-wealth-retry"
-            onClick={() => void submit()}
+            type="submit"
+            form={formId}
+            variant="accent"
+            block
+            disabled={saving}
+            data-testid="starting-wealth-save"
           >
-            Tentar de novo
+            {saving ? "Salvando…" : "Salvar"}
           </Button>
+          <Dialog.Close asChild>
+            <Button type="button" variant="ghost" block data-testid="starting-wealth-cancel">
+              Cancelar
+            </Button>
+          </Dialog.Close>
         </div>
-      ) : null}
-
-      <div className="flex flex-col gap-2">
-        <Button type="submit" block disabled={saving} data-testid="starting-wealth-save">
-          {saving ? "Salvando…" : "Salvar"}
-        </Button>
-        <Dialog.Close asChild>
-          <Button type="button" variant="ghost" block data-testid="starting-wealth-cancel">
-            Cancelar
-          </Button>
-        </Dialog.Close>
-      </div>
-    </form>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        className="flex flex-col gap-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void submit();
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={amountId} className="type-label text-foreground">
+            Quanto você tem hoje
+          </label>
+          <AmountField
+            id={amountId}
+            value={text}
+            invalid={Boolean(fieldError)}
+            describedBy={[fieldError ? errorId : null, hintId, savingsHintId]
+              .filter(Boolean)
+              .join(" ")}
+            onValueChange={(next, value) => {
+              setText(next);
+              setCents(value);
+              setFieldError(undefined);
+            }}
+            onEnter={() => void submit()}
+          />
+          {fieldError ? (
+            <p
+              id={errorId}
+              className="text-xs font-medium text-destructive"
+              data-testid="starting-wealth-field-error"
+            >
+              {fieldError}
+            </p>
+          ) : null}
+          <p
+            id={hintId}
+            className="text-xs text-muted-foreground"
+            data-testid="starting-wealth-hint"
+          >
+            {current
+              ? changeWarning(current.startMonth)
+              : "Seu saldo começa neste mês, com este valor. Dívidas entram como gastos."}
+          </p>
+          <p
+            id={savingsHintId}
+            className="text-xs text-muted-foreground"
+            data-testid="starting-wealth-savings-hint"
+          >
+            {SAVINGS_HINT}
+          </p>
+        </div>
+      </form>
+    </Sheet>
   );
 }

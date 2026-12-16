@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { Button, buttonVariants } from "./Button";
+import { Button, buttonVariants, INLINE_LINK, TEXT_ACTION } from "./Button";
 
 // Intent 261214 (FR1.4, decision 6): the button of the Aconchego identity, always a pill, with the
 // `accent` call to action in place of the old one and neutral hovers.
@@ -73,6 +73,34 @@ describe("Button", () => {
     }
     expect(buttonVariants({ variant: "outline" })).toContain("hover:bg-muted");
     expect(buttonVariants({ variant: "ghost" })).toContain("hover:bg-muted");
+  });
+
+  it("`link` is text in the dark apricot, without a fill or a border (U4)", () => {
+    render(<Button variant="link">Fazer depois</Button>);
+    const button = screen.getByRole("button", { name: "Fazer depois" });
+    expect(button).toHaveClass("text-accent-ink");
+    expect(button).not.toHaveClass("text-primary");
+    expect(button.className).not.toMatch(/(^|\s)(bg|border)-/);
+  });
+
+  it("`lg` is the 48 px action of the entry screens, and the text action is as tall (U4)", () => {
+    render(
+      <Button variant="accent" size="lg">
+        Entrar
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Entrar" });
+    expect(button).toHaveClass("h-12", "text-base", "font-bold");
+    expect(button).not.toHaveClass("h-10", "text-sm");
+    const textAction = TEXT_ACTION.split(" ");
+    expect(textAction).toEqual(expect.arrayContaining(["h-12", "w-full", "text-accent-ink"]));
+    expect(textAction).not.toContain("h-auto");
+  });
+
+  it("a link inside a sentence is underlined, so it never depends on colour alone (NFR1)", () => {
+    expect(INLINE_LINK.split(" ")).toEqual(
+      expect.arrayContaining(["text-accent-ink", "underline"]),
+    );
   });
 
   it("shows a 3 px focus ring in the ring colour (NFR1)", () => {

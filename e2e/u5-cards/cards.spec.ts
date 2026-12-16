@@ -46,6 +46,8 @@ test("cria, muda, arquiva e restaura um cartão na tela Cartões", async ({ page
   // The row opens the invoice of the current month.
   await page.getByTestId("card-invoice-link-Nubank").click();
   await expect(page).toHaveURL(/\/cartoes\/[0-9a-f-]{36}\/fatura\?mes=\d{4}-\d{2}$/);
-  await expect(page.getByTestId("invoice-empty")).toHaveText("Nenhuma compra nesta fatura");
+  await expect(page.getByTestId("invoice-empty")).toHaveText(
+    "Nada por aqui ainda.As compras desta fatura aparecem aqui.",
+  );
   await expectNoViolations(page, "Fatura vazia (R12)");
 });

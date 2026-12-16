@@ -83,10 +83,10 @@ export function BeforeYouStartScreen({
       className="flex flex-col gap-5"
       data-testid="before-you-start"
     >
-      <h1 id="before-title" className="text-lg leading-[26px] font-semibold">
+      <h1 id="before-title" className="type-section">
         Antes de começar
       </h1>
-      <p className="text-[15px] leading-[22px]" data-testid="before-intro">
+      <p className="type-body" data-testid="before-intro">
         {hasProfile
           ? [
               ACCOUNT_MESSAGES.newVersion,
@@ -113,6 +113,8 @@ export function BeforeYouStartScreen({
         </p>
       ) : null}
       <Button
+        variant="accent"
+        size="lg"
         block
         disabled={!accepted || pending}
         onClick={continueWithAcceptance}
@@ -126,9 +128,10 @@ export function BeforeYouStartScreen({
       ) : (
         <Button
           variant="link"
+          size="lg"
+          block
           disabled={pending}
           onClick={giveUp}
-          className="self-start"
           data-testid="before-give-up"
         >
           Não quero criar a conta

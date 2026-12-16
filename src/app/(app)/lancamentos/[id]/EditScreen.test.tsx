@@ -3,6 +3,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditScreenData } from "@/app/_server/ledger-use-cases";
+import { expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent, expectOnSheet } from "@/testing/sheet-expectations";
 import { centsToInput, EditScreen, type EditScreenProps, installmentShare } from "./EditScreen";
 
 const push = vi.fn();
@@ -102,6 +104,13 @@ function setup(
 }
 
 describe("EditScreen (T6, BR14.5, BR14.6)", () => {
+  it("intent 261214: has one h1, Editar, and Salvar as the only apricot action (FR6.1, FR6.2)", () => {
+    setup("single");
+    expectScreenTitle("Editar");
+    expectOnlyAccent("edit-save");
+    expect(screen.getByTestId("edit-back")).toHaveClass("min-h-11");
+  });
+
   it("starts with Salvar disabled and the registered line, and saves the changes", async () => {
     const props = setup("single");
     expect(screen.getByTestId("amount-input")).toHaveValue("2.100,00");
@@ -181,6 +190,25 @@ describe("EditScreen of an occurrence (BR15.3, BR15.4, BR15.7)", () => {
         expect.objectContaining({ amountCents: 2_100_000, scope: "forward" }),
       ),
     );
+  });
+
+  // Intent 261214, U4 (FR6.5): the scope dialog is the common Sheet, with Continuar at its foot.
+  it("asks the scope on the common Sheet, level 0, with Continuar in apricot at its foot", async () => {
+    const props = setup("occurrence");
+    await userEvent.clear(screen.getByTestId("amount-input"));
+    await userEvent.type(screen.getByTestId("amount-input"), "21000");
+    await userEvent.click(screen.getByTestId("edit-save"));
+    await screen.findByTestId("scope-dialog");
+    expectOnSheet({
+      name: "Alterar este recorrente",
+      testId: "scope-dialog",
+      level: 0,
+      action: "scope-continue",
+    });
+    expect(screen.getByTestId("save-scope-only")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("scope-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("scope-dialog")).not.toBeInTheDocument());
+    expect(props.editAction).not.toHaveBeenCalled();
   });
 
   it("asks the scope when deleting", async () => {

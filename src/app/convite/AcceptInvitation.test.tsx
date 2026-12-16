@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { inviteBannerText } from "@/app/(auth)/InviteBanner";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import { AcceptInvitation } from "./AcceptInvitation";
 import type { AcceptAnswer } from "./invite-handlers";
 import { InvitationNotice } from "./InvitationNotice";
@@ -68,6 +69,8 @@ describe("InvitationNotice and the banner", () => {
       "Este convite não vale mais. Peça um novo para quem convidou você.",
     );
     expect(screen.getByTestId("invitation-continue")).toHaveAttribute("href", "/entrar");
+    // Intent 261214 (FR6.2): the one way on is the apricot action.
+    expectOnlyAccent("invitation-continue");
   });
 
   it("says who invited and to which organizer (T1)", () => {

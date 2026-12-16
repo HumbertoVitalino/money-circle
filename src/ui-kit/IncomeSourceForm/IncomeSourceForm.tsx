@@ -8,6 +8,8 @@
 // when leaving a field, tied to it; a field the server refuses shows its message there; a failure
 // to save keeps what was typed and offers "Tentar de novo" (AC1.1.3). The amount is integer cents
 // from the first key to the request: never a float. The focus goes back to whoever opened it.
+// Intent 261214, U4 (FR6.5): it is the common Sheet, one level up (`stackLevel` 1), with the main
+// action at its foot and a failure right above it.
 import { Dialog } from "radix-ui";
 import { useId, useState } from "react";
 import type { MonthRef } from "@/shared-kernel/month-ref";
@@ -15,6 +17,7 @@ import { formatAmountInput } from "@/shared-kernel/amount-input";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 
 export type IncomeSourceField = "name" | "amount" | "month";
@@ -116,30 +119,15 @@ function titleOf(mode: IncomeSourceFormMode): string {
   return "Encerrar a partir de um mês";
 }
 
-export function IncomeSourceForm(props: IncomeSourceFormProps) {
-  return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-        <Dialog.Content
-          data-testid="income-source-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <SourceForm {...props} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function SourceForm({ mode, currentMonth, save, onSaved, onClose }: IncomeSourceFormProps) {
+export function IncomeSourceForm({
+  mode,
+  currentMonth,
+  save,
+  onSaved,
+  onClose,
+  returnFocus,
+}: IncomeSourceFormProps) {
+  const formId = useId();
   const initialCents = mode.type === "change" ? mode.currentCents : 0;
   const [name, setName] = useState("");
   const [amountText, setAmountText] = useState(
@@ -205,124 +193,140 @@ function SourceForm({ mode, currentMonth, save, onSaved, onClose }: IncomeSource
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void submit();
-      }}
-      className="flex flex-col gap-6"
-    >
-      <Dialog.Title className="text-lg leading-[26px] font-semibold">{titleOf(mode)}</Dialog.Title>
-      {mode.type !== "create" ? (
-        <p className="text-[15px] font-medium" data-testid="income-source-dialog-name">
-          {mode.name}
-        </p>
-      ) : null}
-
-      {asks.name ? (
-        <TextField
-          label="Nome"
-          value={name}
-          maxLength={MAX_NAME_CHARS}
-          autoComplete="off"
-          data-testid="income-source-name-input"
-          error={errors.name}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => setErrors((e) => ({ ...e, name: nameProblem(name) }))}
-        />
-      ) : null}
-
-      {asks.amount ? (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={amountId} className="text-[13px] leading-[18px] font-medium">
-            {mode.type === "change" ? "Valor novo" : "Valor padrão por mês"}
-          </label>
-          {mode.type === "change" ? (
-            <p className="text-xs text-muted-foreground" data-testid="income-source-current">
-              Valor atual: {formatBRL(mode.currentCents)}
-            </p>
+    <Sheet
+      title={titleOf(mode)}
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      stackLevel={1}
+      returnFocus={returnFocus}
+      testId="income-source-dialog"
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <div role="alert" className="flex flex-col gap-2" data-testid="income-source-error">
+              <p className="type-label text-destructive">{error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="income-source-retry"
+                onClick={() => void submit()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
           ) : null}
-          <AmountField
-            id={amountId}
-            value={amountText}
-            invalid={Boolean(errors.amount)}
-            describedBy={
-              [errors.amount ? amountErrorId : null, mode.type === "change" ? amountHintId : null]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-            onValueChange={(text, value) => {
-              setAmountText(text);
-              setCents(value);
-            }}
-            onEnter={() => void submit()}
-          />
-          {errors.amount ? (
-            <p id={amountErrorId} className="text-xs font-medium text-destructive">
-              {errors.amount}
-            </p>
-          ) : null}
-          {mode.type === "change" ? (
-            <p
-              id={amountHintId}
-              className="text-xs text-muted-foreground"
-              data-testid="income-source-change-hint"
-            >
-              Vale de {longMonth(currentMonth)} em diante. Os meses anteriores continuam com o valor
-              que tinham.
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {asks.month ? (
-        <TextField
-          label={mode.type === "end" ? "Deixa de contar a partir de" : "Mês de início"}
-          type="month"
-          value={month}
-          min={mode.type === "end" ? nextMonth(mode.startMonth) : FIRST_START_MONTH}
-          max={mode.type === "end" ? undefined : currentMonth}
-          hint={
-            mode.type === "end"
-              ? "A fonte conta até o mês anterior. Os meses anteriores continuam como estão."
-              : undefined
-          }
-          data-testid={
-            mode.type === "end" ? "income-source-end-input" : "income-source-start-input"
-          }
-          error={errors.month}
-          onChange={(event) => setMonth(event.target.value)}
-          onBlur={() => setErrors((e) => ({ ...e, month: monthProblem(month) }))}
-        />
-      ) : null}
-
-      {error ? (
-        <div role="alert" className="flex flex-col gap-2" data-testid="income-source-error">
-          <p className="text-sm font-medium text-destructive">{error}</p>
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="income-source-retry"
-            onClick={() => void submit()}
+            type="submit"
+            form={formId}
+            variant="accent"
+            block
+            disabled={saving}
+            data-testid="income-source-save"
           >
-            Tentar de novo
+            {saving ? "Salvando…" : mode.type === "end" ? "Encerrar" : "Salvar"}
           </Button>
+          <Dialog.Close asChild>
+            <Button type="button" variant="ghost" block data-testid="income-source-cancel">
+              Cancelar
+            </Button>
+          </Dialog.Close>
         </div>
-      ) : null}
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void submit();
+        }}
+        className="flex flex-col gap-6"
+      >
+        {mode.type !== "create" ? (
+          <p className="type-body font-bold" data-testid="income-source-dialog-name">
+            {mode.name}
+          </p>
+        ) : null}
 
-      <div className="flex flex-col gap-2">
-        <Button type="submit" block disabled={saving} data-testid="income-source-save">
-          {saving ? "Salvando…" : mode.type === "end" ? "Encerrar" : "Salvar"}
-        </Button>
-        <Dialog.Close asChild>
-          <Button type="button" variant="ghost" block data-testid="income-source-cancel">
-            Cancelar
-          </Button>
-        </Dialog.Close>
-      </div>
-    </form>
+        {asks.name ? (
+          <TextField
+            label="Nome"
+            value={name}
+            maxLength={MAX_NAME_CHARS}
+            autoComplete="off"
+            data-testid="income-source-name-input"
+            error={errors.name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={() => setErrors((e) => ({ ...e, name: nameProblem(name) }))}
+          />
+        ) : null}
+
+        {asks.amount ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={amountId} className="type-label text-foreground">
+              {mode.type === "change" ? "Valor novo" : "Valor padrão por mês"}
+            </label>
+            {mode.type === "change" ? (
+              <p className="text-xs text-muted-foreground" data-testid="income-source-current">
+                Valor atual: {formatBRL(mode.currentCents)}
+              </p>
+            ) : null}
+            <AmountField
+              id={amountId}
+              value={amountText}
+              invalid={Boolean(errors.amount)}
+              describedBy={
+                [errors.amount ? amountErrorId : null, mode.type === "change" ? amountHintId : null]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              onValueChange={(text, value) => {
+                setAmountText(text);
+                setCents(value);
+              }}
+              onEnter={() => void submit()}
+            />
+            {errors.amount ? (
+              <p id={amountErrorId} className="text-xs font-medium text-destructive">
+                {errors.amount}
+              </p>
+            ) : null}
+            {mode.type === "change" ? (
+              <p
+                id={amountHintId}
+                className="text-xs text-muted-foreground"
+                data-testid="income-source-change-hint"
+              >
+                Vale de {longMonth(currentMonth)} em diante. Os meses anteriores continuam com o
+                valor que tinham.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {asks.month ? (
+          <TextField
+            label={mode.type === "end" ? "Deixa de contar a partir de" : "Mês de início"}
+            type="month"
+            value={month}
+            min={mode.type === "end" ? nextMonth(mode.startMonth) : FIRST_START_MONTH}
+            max={mode.type === "end" ? undefined : currentMonth}
+            hint={
+              mode.type === "end"
+                ? "A fonte conta até o mês anterior. Os meses anteriores continuam como estão."
+                : undefined
+            }
+            data-testid={
+              mode.type === "end" ? "income-source-end-input" : "income-source-start-input"
+            }
+            error={errors.month}
+            onChange={(event) => setMonth(event.target.value)}
+            onBlur={() => setErrors((e) => ({ ...e, month: monthProblem(month) }))}
+          />
+        ) : null}
+      </form>
+    </Sheet>
   );
 }

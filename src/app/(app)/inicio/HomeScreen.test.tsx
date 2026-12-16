@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomeData, TransactionItem } from "@/app/_server/use-cases";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { ActionResult } from "../app-handlers";
 import { HomeScreen } from "./HomeScreen";
 
@@ -64,6 +66,12 @@ function data(items: TransactionItem[], nextCursor: string | null = null): HomeD
   };
 }
 
+// The screen loads the quick record on demand. Compiling that module for the first time can take
+// longer than a findBy waits when the whole suite runs, so it is loaded before the tests.
+beforeAll(async () => {
+  await import("@/ui-kit/QuickAdd/QuickAdd");
+});
+
 describe("HomeScreen (T3/T5, F5)", () => {
   it("shows the organizer, the Lançamentos tab, the month and the empty state (AC1.5.1)", () => {
     render(
@@ -77,10 +85,70 @@ describe("HomeScreen (T3/T5, F5)", () => {
     expect(screen.getByTestId("organizer-name")).toHaveTextContent("Pessoal");
     expect(screen.getByTestId("tab-transactions")).toHaveTextContent("Lançamentos");
     expect(screen.getByTestId("month-title")).toHaveTextContent("Novembro 2026");
-    expect(screen.getByTestId("empty-state")).toHaveTextContent(
-      "Nenhum lançamento ainda. Toque em + para registrar o primeiro.",
-    );
+    const empty = expectEmptyList("Que tal registrar o primeiro gasto?");
+    expect(within(empty).getByTestId("empty-record")).toHaveTextContent("Registrar gasto");
     expect(screen.getByTestId("profile-link")).toHaveAttribute("href", "/perfil");
+  });
+
+  it("intent 261214: has one h1, Lançamentos, with and without the switcher (FR6.1)", () => {
+    const props = { today: "2026-11-28", recordAction: vi.fn(), loadMoreAction: vi.fn() };
+    const { unmount } = render(<HomeScreen data={data([])} {...props} />);
+    expectScreenTitle("Lançamentos");
+    unmount();
+    render(<HomeScreen data={data([])} {...props} switcher={<button>Casa</button>} />);
+    expectScreenTitle("Lançamentos");
+    expect(screen.getByRole("button", { name: "Casa" })).toBeInTheDocument();
+    expect(screen.queryByTestId("organizer-name")).not.toBeInTheDocument();
+  });
+
+  it("intent 261214: has one apricot action, Registrar gasto when empty and (+) with a list (FR6.2)", () => {
+    const props = { today: "2026-11-28", recordAction: vi.fn(), loadMoreAction: vi.fn() };
+    const { unmount } = render(<HomeScreen data={data([])} {...props} />);
+    expectOnlyAccent("empty-record");
+    expect(screen.getByTestId("fab-add")).toBeInTheDocument();
+    unmount();
+    render(<HomeScreen data={data([item(1, "2026-11-28")])} {...props} />);
+    expectOnlyAccent("fab-add");
+    expect(screen.queryByTestId("empty-state")).not.toBeInTheDocument();
+  });
+
+  it("intent 261214: Registrar gasto opens the same quick record as (+) and takes the focus back (FR7.1)", async () => {
+    render(
+      <HomeScreen
+        data={data([])}
+        today="2026-11-28"
+        recordAction={vi.fn()}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("empty-record"));
+    expect(await screen.findByTestId("quick-add")).toBeInTheDocument();
+    expect(screen.getByTestId("amount-input")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("quick-add")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("empty-record")).toHaveFocus());
+  });
+
+  it("intent 261214: the first expense recorded from the empty list leaves the focus on (+)", async () => {
+    const recordAction = vi.fn(async (): Promise<ActionResult<TransactionItem>> => ({
+      ok: true,
+      value: { ...item(7, "2026-11-28"), categoryName: "Alimentação" },
+    }));
+    render(
+      <HomeScreen
+        data={data([])}
+        today="2026-11-28"
+        recordAction={recordAction}
+        loadMoreAction={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("empty-record"));
+    await userEvent.type(await screen.findByTestId("amount-input"), "50");
+    await userEvent.click(screen.getByTestId("category-chip-Alimentação"));
+    await userEvent.click(screen.getByTestId("record-button"));
+    expect(await screen.findByTestId("transaction-row")).toBeInTheDocument();
+    expect(screen.queryByTestId("empty-record")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("fab-add")).toHaveFocus());
   });
 
   it("U5: shows the BalanceCard of the month and navigates months through the address (F1, F3)", async () => {

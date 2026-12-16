@@ -77,8 +77,14 @@ describe("colours (FR1.3, FR1.4)", () => {
 
   it("uses the apricot only in the call to action and in the charts, never as a quiet background", () => {
     // Regression of decision 6: in the previous identity `bg-accent` was the quiet background of
-    // notices and hovered items; a place left behind would turn orange.
-    const allowed = ["src/app/_landing/SplitSimulator.tsx", "src/ui-kit/Button/Button.tsx"];
+    // notices and hovered items; a place left behind would turn orange. The chosen category of the
+    // quick add is apricot by design (U4, decision 3), and sheet-expectations only asserts the class.
+    const allowed = [
+      "src/app/_landing/SplitSimulator.tsx",
+      "src/testing/sheet-expectations.ts",
+      "src/ui-kit/Button/Button.tsx",
+      "src/ui-kit/QuickAdd/QuickAdd.tsx",
+    ];
     const apricot = /\bbg-accent(?![\w-])/;
     const offenders = APP_FILES.filter((path) => /\.tsx?$/.test(path))
       .filter((path) => apricot.test(read(path)))

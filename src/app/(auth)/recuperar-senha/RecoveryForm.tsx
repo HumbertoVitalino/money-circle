@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { validateEmail } from "@/account/domain/registration";
-import { Button } from "@/ui-kit/Button/Button";
+import { Button, TEXT_ACTION } from "@/ui-kit/Button/Button";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { fieldMessage } from "../messages";
 import { takeRecoveryEmail } from "../recovery-email";
@@ -54,10 +54,10 @@ export function RecoveryForm({ requestAction }: { requestAction: RecoveryAction 
       aria-labelledby="recovery-title"
       data-testid="recovery-form"
     >
-      <h1 id="recovery-title" className="text-lg leading-[26px] font-semibold">
+      <h1 id="recovery-title" className="type-section">
         Recuperar senha
       </h1>
-      <p className="text-[15px] leading-[22px] text-muted-foreground">
+      <p className="type-body text-muted-foreground">
         Digite o email da sua conta. Enviamos um link para você criar uma nova senha.
       </p>
       <TextField
@@ -77,7 +77,7 @@ export function RecoveryForm({ requestAction }: { requestAction: RecoveryAction 
           role={state.status === "sent" ? "status" : "alert"}
           className={
             state.status === "sent"
-              ? "rounded-md bg-muted px-4 py-3 text-sm text-foreground"
+              ? "rounded-field bg-muted px-4 py-3 text-sm text-foreground"
               : "text-sm font-medium text-destructive"
           }
           data-testid="recovery-message"
@@ -85,13 +85,17 @@ export function RecoveryForm({ requestAction }: { requestAction: RecoveryAction 
           {state.message}
         </p>
       ) : null}
-      <Button type="submit" block disabled={pending} data-testid="recovery-submit">
+      <Button
+        type="submit"
+        variant="accent"
+        size="lg"
+        block
+        disabled={pending}
+        data-testid="recovery-submit"
+      >
         {pending ? "Enviando…" : "Enviar link"}
       </Button>
-      <Link
-        href="/entrar"
-        className="self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
-      >
+      <Link href="/entrar" className={TEXT_ACTION}>
         Voltar para Entrar
       </Link>
     </form>

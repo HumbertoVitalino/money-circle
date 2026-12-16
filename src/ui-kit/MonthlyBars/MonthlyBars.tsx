@@ -1,7 +1,8 @@
 "use client";
 
 // MonthlyBars (T7, interaction-spec "MonthlyBars"): the saídas of the months of the last 6 with
-// any expense, in `chart-5` with a striped pattern (BR19.5, BR19.13, NFR8.5). Since intent 261206
+// any expense, as full bars in `chart-5` (BR19.5, BR19.13, NFR8.5; intent 261214, U4: the stripes
+// of the previous identity are gone, and the legend and the table name the bars). Since intent 261206
 // (U1: BR4.1) an organizer holds only expenses, so there is no "Entradas" bar. The chart is
 // decorative for screen readers: "Ver tabela" is an expand button with `aria-expanded` that shows
 // a table with the same numbers (AC3.3.1).
@@ -14,8 +15,6 @@ export interface MonthlyBar {
   month: string; // "YYYY-MM"
   expenseCents: number;
 }
-
-const STRIPES = "repeating-linear-gradient(45deg, var(--chart-5) 0 3px, transparent 3px 6px)";
 
 /** The height of a bar in whole percents of the tallest, in integer arithmetic (NFR5). */
 export function barHeight(cents: number, tallestCents: number): number {
@@ -40,28 +39,21 @@ export function MonthlyBars({ points }: { points: readonly MonthlyBar[] }) {
             <div className="flex h-28 items-end gap-1">
               <span
                 data-testid="monthly-bar-expense"
-                className="w-3 rounded-t-sm border border-chart-5"
-                style={{
-                  height: `${barHeight(point.expenseCents, tallest)}%`,
-                  backgroundImage: STRIPES,
-                }}
+                className="w-7 rounded-t-md bg-chart-5"
+                style={{ height: `${barHeight(point.expenseCents, tallest)}%` }}
               />
             </div>
-            <span className="text-xs text-muted-foreground">{shortMonth(point.month)}</span>
+            <span className="type-caption text-muted-foreground">{shortMonth(point.month)}</span>
           </div>
         ))}
       </div>
-      <p className="flex items-center gap-1 pt-2 text-xs text-muted-foreground">
-        <span
-          aria-hidden="true"
-          className="size-3 rounded-sm border border-chart-5"
-          style={{ backgroundImage: STRIPES }}
-        />
+      <p className="flex items-center gap-1.5 pt-2 type-caption text-muted-foreground">
+        <span aria-hidden="true" className="size-3 rounded-sm bg-chart-5" />
         Saídas
       </p>
       <Button
         variant="link"
-        className="mt-2"
+        className="mt-1 min-h-11"
         aria-expanded={open}
         aria-controls={tableId}
         data-testid="monthly-table-toggle"

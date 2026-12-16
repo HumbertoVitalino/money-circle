@@ -1,6 +1,4 @@
-import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadInvoiceFor } from "@/app/_server/card-use-cases";
 import { requestMeta } from "@/app/_server/request";
@@ -8,7 +6,8 @@ import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
 import { nextCookieJar } from "@/platform/auth/next-cookies";
 import { addMonths, civilDateInSaoPaulo, isMonthRef, monthOf } from "@/shared-kernel/month-ref";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { BackLink } from "../../../PanelLink";
+import { ScreenHeader } from "../../../ScreenHeader";
 import {
   deleteInvoicePaymentAction,
   deleteInvoiceTransferAction,
@@ -62,17 +61,8 @@ export default async function InvoicePage({
 
   return (
     <>
-      <header className="flex items-center justify-between gap-4 pt-6">
-        <Link
-          href="/cartoes"
-          data-testid="back-link"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Cartões
-        </Link>
-        <ThemeToggle />
-      </header>
+      <BackLink href="/cartoes" label="Cartões" testId="back-link" />
+      <ScreenHeader title="Fatura" underBackLink />
       <InvoiceMonthNav
         cardId={cardId}
         month={month}

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useActionState, useState, type FormEvent, useTransition } from "react";
 import { validatePassword } from "@/account/domain/registration";
-import { Button } from "@/ui-kit/Button/Button";
+import { Button, TEXT_ACTION } from "@/ui-kit/Button/Button";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { fieldMessage } from "../(auth)/messages";
 import type { NewPasswordState } from "./new-password";
@@ -41,7 +41,7 @@ export function NewPasswordForm({ saveAction }: { saveAction: SavePasswordAction
       aria-labelledby="new-password-title"
       data-testid="new-password-form"
     >
-      <h1 id="new-password-title" className="text-lg leading-[26px] font-semibold">
+      <h1 id="new-password-title" className="type-section">
         Criar nova senha
       </h1>
       <TextField
@@ -69,14 +69,18 @@ export function NewPasswordForm({ saveAction }: { saveAction: SavePasswordAction
         </p>
       ) : null}
       {state.status === "unauthenticated" ? (
-        <Link
-          href="/entrar"
-          className="self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
-        >
+        <Link href="/entrar" className={TEXT_ACTION}>
           Entrar
         </Link>
       ) : null}
-      <Button type="submit" block disabled={pending} data-testid="new-password-submit">
+      <Button
+        type="submit"
+        variant="accent"
+        size="lg"
+        block
+        disabled={pending}
+        data-testid="new-password-submit"
+      >
         {pending ? "Salvando…" : "Salvar"}
       </Button>
     </form>

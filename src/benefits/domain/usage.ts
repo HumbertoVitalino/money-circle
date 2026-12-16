@@ -73,8 +73,11 @@ const MONTH_NAMES = [
   "dezembro",
 ];
 
-/** R14: "Nenhum uso do VR em dezembro." */
+/**
+ * R14: "Os gastos pagos com VR em dezembro aparecem aqui.", under "Nada por aqui ainda." (intent
+ * 261214, U4, FR7.2).
+ */
 export function emptyUsageText(kindLabel: string, month: string): string {
   const name = MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month;
-  return `Nenhum uso do ${kindLabel} em ${name}.`;
+  return `Os gastos pagos com ${kindLabel} em ${name} aparecem aqui.`;
 }

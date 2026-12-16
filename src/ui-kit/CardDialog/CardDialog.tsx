@@ -4,9 +4,12 @@
 // person's cards. Used by the cards screen and on top of the quick record when there is no card
 // yet (BR17.5). Validation shows when leaving a field, tied to it; a failure keeps what was typed
 // and offers "Tentar de novo" (NFR9.20); the focus goes back to whoever opened it (NFR8.4).
+// Intent 261214, U4 (FR6.5): it is the common Sheet, one level up (`stackLevel` 1, the layer it
+// had before), with "Salvar" at its foot and the failure right above it.
 import { Dialog } from "radix-ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/ui-kit/Button/Button";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 
 export interface CardDraft {
@@ -43,30 +46,15 @@ export function dayProblem(day: string): string | undefined {
     : "Informe um dia entre 1 e 31";
 }
 
-export function CardDialog<T>(props: CardDialogProps<T>) {
-  return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-        <Dialog.Content
-          data-testid="card-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <CardForm {...props} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function CardForm<T>({ title, initial, save, onSaved, onClose }: CardDialogProps<T>) {
+export function CardDialog<T>({
+  title,
+  initial,
+  save,
+  onSaved,
+  onClose,
+  returnFocus,
+}: CardDialogProps<T>) {
+  const formId = useId();
   const [name, setName] = useState(initial?.name ?? "");
   const [day, setDay] = useState(initial ? String(initial.closingDay) : "");
   const [nameError, setNameError] = useState<string | undefined>();
@@ -101,61 +89,79 @@ function CardForm<T>({ title, initial, save, onSaved, onClose }: CardDialogProps
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void submit();
-      }}
-      className="flex flex-col gap-6"
-    >
-      <Dialog.Title className="text-lg leading-[26px] font-semibold">{title}</Dialog.Title>
-      <TextField
-        label="Nome"
-        value={name}
-        maxLength={60}
-        autoComplete="off"
-        data-testid="card-name-input"
-        error={nameError}
-        onChange={(event) => setName(event.target.value)}
-        onBlur={() => setNameError(nameProblem(name))}
-      />
-      <TextField
-        label="Dia de fechamento (1 a 31)"
-        value={day}
-        inputMode="numeric"
-        maxLength={2}
-        autoComplete="off"
-        data-testid="card-closing-day-input"
-        error={dayError}
-        onChange={(event) => setDay(event.target.value.replace(/\D/g, ""))}
-        onBlur={() => setDayError(dayProblem(day))}
-      />
-      {error ? (
-        <div role="alert" className="flex flex-col gap-2" data-testid="card-dialog-error">
-          <p className="text-sm font-medium text-destructive">{error}</p>
+    <Sheet
+      title={title}
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      stackLevel={1}
+      returnFocus={returnFocus}
+      testId="card-dialog"
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <div role="alert" className="flex flex-col gap-2" data-testid="card-dialog-error">
+              <p className="type-label text-destructive">{error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="card-dialog-retry"
+                onClick={() => void submit()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
+          ) : null}
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="card-dialog-retry"
-            onClick={() => void submit()}
+            type="submit"
+            form={formId}
+            variant="accent"
+            block
+            disabled={saving}
+            data-testid="card-save"
           >
-            Tentar de novo
+            {saving ? "Salvando…" : "Salvar"}
           </Button>
+          <Dialog.Close asChild>
+            <Button type="button" variant="ghost" block data-testid="card-cancel">
+              Cancelar
+            </Button>
+          </Dialog.Close>
         </div>
-      ) : null}
-      <div className="flex flex-col gap-2">
-        <Button type="submit" block disabled={saving} data-testid="card-save">
-          {saving ? "Salvando…" : "Salvar"}
-        </Button>
-        <Dialog.Close asChild>
-          <Button type="button" variant="ghost" block data-testid="card-cancel">
-            Cancelar
-          </Button>
-        </Dialog.Close>
-      </div>
-    </form>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void submit();
+        }}
+        className="flex flex-col gap-6"
+      >
+        <TextField
+          label="Nome"
+          value={name}
+          maxLength={60}
+          autoComplete="off"
+          data-testid="card-name-input"
+          error={nameError}
+          onChange={(event) => setName(event.target.value)}
+          onBlur={() => setNameError(nameProblem(name))}
+        />
+        <TextField
+          label="Dia de fechamento (1 a 31)"
+          value={day}
+          inputMode="numeric"
+          maxLength={2}
+          autoComplete="off"
+          data-testid="card-closing-day-input"
+          error={dayError}
+          onChange={(event) => setDay(event.target.value.replace(/\D/g, ""))}
+          onBlur={() => setDayError(dayProblem(day))}
+        />
+      </form>
+    </Sheet>
   );
 }

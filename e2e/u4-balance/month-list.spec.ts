@@ -73,7 +73,7 @@ test("os filtros e o rodapé (BR5.4, BR5.5)", async ({ page, browser }) => {
   await page.getByTestId("filter-organizer").selectOption({ label: "Pessoal" });
   await page.getByTestId("filter-category").selectOption({ label: "Moradia" });
   await expect(page.getByTestId("month-lines-empty")).toContainText(
-    `Nenhum gasto de Pessoal · Moradia em ${monthName(month)}`,
+    `Não achamos gastos de Pessoal · Moradia em ${monthName(month)}. Que tal ver todos?`,
   );
   await expect(footer).toContainText("R$ 0,00");
   await page.getByTestId("filter-clear").click();

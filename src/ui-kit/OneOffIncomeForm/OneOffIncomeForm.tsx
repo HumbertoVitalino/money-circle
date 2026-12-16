@@ -5,12 +5,15 @@
 // amount (AmountField, integer cents, never a float) and the description. The idempotency key is
 // generated once per opening, so a retry of the same opening answers the same row (BR2.4).
 // Validation shows when leaving a field, tied to it; a field the server refuses shows its message
-// there; a failure to save keeps what was typed and offers "Tentar de novo".
+// there; a failure to save keeps what was typed and offers "Tentar de novo". Intent 261214, U4
+// (FR6.5): it is the common Sheet, opened on top of the entries of the month (`stackLevel` 2, the
+// layer it had before), with "Salvar" at its foot and a failure right above it.
 import { Dialog } from "radix-ui";
 import { useId, useState } from "react";
 import type { MonthRef } from "@/shared-kernel/month-ref";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 
 export type OneOffField = "date" | "amount" | "description";
@@ -70,30 +73,16 @@ export function descriptionProblem(description: string): string | undefined {
     : undefined;
 }
 
-export function OneOffIncomeForm(props: OneOffIncomeFormProps) {
-  return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[80] bg-overlay" />
-        <Dialog.Content
-          data-testid="one-off-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[90] mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <OneOffForm {...props} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function OneOffForm({ month, today, save, onSaved, onClose, newKey }: OneOffIncomeFormProps) {
+export function OneOffIncomeForm({
+  month,
+  today,
+  save,
+  onSaved,
+  onClose,
+  returnFocus,
+  newKey,
+}: OneOffIncomeFormProps) {
+  const formId = useId();
   // Once per opening (BR2.4): every retry of this opening sends the same key.
   const [key] = useState(() => (newKey ?? (() => crypto.randomUUID()))());
   const [date, setDate] = useState(() => initialDate(month, today));
@@ -148,87 +137,102 @@ function OneOffForm({ month, today, save, onSaved, onClose, newKey }: OneOffInco
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void submit();
-      }}
-      className="flex flex-col gap-6"
-    >
-      <Dialog.Title className="text-lg leading-[26px] font-semibold">Entrada avulsa</Dialog.Title>
-
-      <TextField
-        label="Data"
-        type="date"
-        value={date}
-        min={FIRST_ONE_OFF_DATE}
-        max={today}
-        data-testid="one-off-date-input"
-        error={errors.date}
-        onChange={(event) => setDate(event.target.value)}
-        onBlur={() => setErrors((e) => ({ ...e, date: dateProblem(date, today) }))}
-      />
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={amountId} className="text-[13px] leading-[18px] font-medium">
-          Valor
-        </label>
-        <AmountField
-          id={amountId}
-          value={amountText}
-          invalid={Boolean(errors.amount)}
-          describedBy={errors.amount ? amountErrorId : undefined}
-          onValueChange={(text, value) => {
-            setAmountText(text);
-            setCents(value);
-          }}
-          onEnter={() => void submit()}
-        />
-        {errors.amount ? (
-          <p id={amountErrorId} className="text-xs font-medium text-destructive">
-            {errors.amount}
-          </p>
-        ) : null}
-      </div>
-
-      <TextField
-        label="Descrição"
-        value={description}
-        maxLength={MAX_DESCRIPTION}
-        autoComplete="off"
-        data-testid="one-off-description-input"
-        error={errors.description}
-        onChange={(event) => setDescription(event.target.value)}
-        onBlur={() => setErrors((e) => ({ ...e, description: descriptionProblem(description) }))}
-      />
-
-      {error ? (
-        <div role="alert" className="flex flex-col gap-2" data-testid="one-off-error">
-          <p className="text-sm font-medium text-destructive">{error}</p>
+    <Sheet
+      title="Entrada avulsa"
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      stackLevel={2}
+      returnFocus={returnFocus}
+      testId="one-off-dialog"
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <div role="alert" className="flex flex-col gap-2" data-testid="one-off-error">
+              <p className="type-label text-destructive">{error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="one-off-retry"
+                onClick={() => void submit()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
+          ) : null}
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="one-off-retry"
-            onClick={() => void submit()}
+            type="submit"
+            form={formId}
+            variant="accent"
+            block
+            disabled={saving}
+            data-testid="one-off-save"
           >
-            Tentar de novo
+            {saving ? "Salvando…" : "Salvar"}
           </Button>
+          <Dialog.Close asChild>
+            <Button type="button" variant="ghost" block data-testid="one-off-cancel">
+              Cancelar
+            </Button>
+          </Dialog.Close>
         </div>
-      ) : null}
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void submit();
+        }}
+        className="flex flex-col gap-6"
+      >
+        <TextField
+          label="Data"
+          type="date"
+          value={date}
+          min={FIRST_ONE_OFF_DATE}
+          max={today}
+          data-testid="one-off-date-input"
+          error={errors.date}
+          onChange={(event) => setDate(event.target.value)}
+          onBlur={() => setErrors((e) => ({ ...e, date: dateProblem(date, today) }))}
+        />
 
-      <div className="flex flex-col gap-2">
-        <Button type="submit" block disabled={saving} data-testid="one-off-save">
-          {saving ? "Salvando…" : "Salvar"}
-        </Button>
-        <Dialog.Close asChild>
-          <Button type="button" variant="ghost" block data-testid="one-off-cancel">
-            Cancelar
-          </Button>
-        </Dialog.Close>
-      </div>
-    </form>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={amountId} className="type-label text-foreground">
+            Valor
+          </label>
+          <AmountField
+            id={amountId}
+            value={amountText}
+            invalid={Boolean(errors.amount)}
+            describedBy={errors.amount ? amountErrorId : undefined}
+            onValueChange={(text, value) => {
+              setAmountText(text);
+              setCents(value);
+            }}
+            onEnter={() => void submit()}
+          />
+          {errors.amount ? (
+            <p id={amountErrorId} className="text-xs font-medium text-destructive">
+              {errors.amount}
+            </p>
+          ) : null}
+        </div>
+
+        <TextField
+          label="Descrição"
+          value={description}
+          maxLength={MAX_DESCRIPTION}
+          autoComplete="off"
+          data-testid="one-off-description-input"
+          error={errors.description}
+          onChange={(event) => setDescription(event.target.value)}
+          onBlur={() => setErrors((e) => ({ ...e, description: descriptionProblem(description) }))}
+        />
+      </form>
+    </Sheet>
   );
 }

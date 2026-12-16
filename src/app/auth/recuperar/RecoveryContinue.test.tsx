@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { ContinueState } from "./actions";
 import { type ContinueAction, RecoveryContinue } from "./RecoveryContinue";
 
@@ -18,6 +19,7 @@ describe("RecoveryContinue", () => {
   it("spends nothing on opening: it waits for Continuar", () => {
     const continueAction = setup({ status: "idle" });
     expect(screen.getByTestId("recovery-continue")).toHaveTextContent("Continuar");
+    expectOnlyAccent("recovery-continue");
     expect(continueAction).not.toHaveBeenCalled();
   });
 
@@ -40,6 +42,7 @@ describe("RecoveryContinue", () => {
     await userEvent.click(screen.getByTestId("recovery-continue"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Este link expirou");
     expect(screen.getByTestId("recovery-ask-again")).toHaveTextContent("Pedir outro link");
+    expect(screen.getByTestId("recovery-ask-again")).toHaveClass("text-accent-ink");
   });
 
   it("keeps Continuar to try again when the provider was unavailable", async () => {

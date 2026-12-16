@@ -5,7 +5,9 @@
 // gastos" (BR7.3). When the month has pending or refused expenses, a line says how much stayed out
 // of the total (BR7.4). The Pessoal shows only the expenses (BR7.2). It is a region named
 // "Resumo de novembro"; every value is text, never only a color. A month without expenses says
-// "Nenhum gasto neste mês".
+// "Nenhum gasto neste mês". Intent 261214, U4 (FR6.1, FR6.2, FR3.3): the highlight card in sand,
+// with the amount in the large reading type and in the colour of the text, no accent; its empty
+// month stays a sentence, without the kitten, because the card shows amounts.
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
 
@@ -41,20 +43,17 @@ export function BalanceCard({
     <section
       aria-label={`Resumo de ${monthName(month)}`}
       data-testid="balance-card"
-      className="mt-6 rounded-lg bg-card-hero p-4 shadow-card"
+      className="mt-4 rounded-card bg-card-hero p-4"
     >
-      <dl className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-4">
-          <dt className="text-sm text-muted-foreground">Saídas do mês</dt>
-          <dd
-            data-testid="balance-expense"
-            className="text-[24px] leading-[32px] font-semibold whitespace-nowrap tabular-nums"
-          >
+      <dl className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <dt className="type-label text-muted-foreground">Saídas do mês</dt>
+          <dd data-testid="balance-expense" className="type-amount-hero break-words">
             {formatBRL(expenseCents)}
           </dd>
         </div>
         {myShare ? (
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex items-baseline justify-between gap-4 border-t border-border pt-3">
             <dt className="text-sm text-muted-foreground" data-testid="balance-my-share-label">
               {myShare.partial ? "Minha parte (parcial)" : "Minha parte"}
             </dt>
@@ -68,7 +67,10 @@ export function BalanceCard({
         ) : null}
       </dl>
       {myShare?.partial ? (
-        <p className="pt-2 text-xs text-muted-foreground" data-testid="balance-my-share-partial">
+        <p
+          className="pt-2 type-caption text-muted-foreground"
+          data-testid="balance-my-share-partial"
+        >
           Sua cota nos gastos divididos ainda não entrou.
         </p>
       ) : null}

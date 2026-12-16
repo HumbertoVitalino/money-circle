@@ -106,6 +106,13 @@ describe("LegalText", () => {
     expect(screen.getByTestId("legal-text").querySelector("img")).toBeNull();
   });
 
+  it("uses the named scale: the titles hand-lettered, the text in the reading font (intent 261214, FR6.1)", () => {
+    render(<LegalText blocks={BLOCKS} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("type-title");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveClass("type-section");
+    expect(screen.getByTestId("legal-text")).toHaveClass("type-body");
+  });
+
   it("drops the document's title and lowers the sections inside a dialog", () => {
     render(<LegalText blocks={BLOCKS} headingLevel={2} />);
     expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();

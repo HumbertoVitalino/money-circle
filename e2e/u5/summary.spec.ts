@@ -78,7 +78,9 @@ test("os gastos por categoria somam 100% e um mês sem gastos avisa (AC3.2.1, AC
   await expect(page.getByTestId("month-next")).toHaveAccessibleName("Próximo mês");
 
   await page.getByTestId("month-previous").click();
-  await expect(page.getByTestId("empty-state")).toHaveText("Sem gastos neste mês.");
+  await expect(page.getByTestId("empty-state")).toHaveText(
+    "Nada por aqui ainda.Os gastos do mês aparecem aqui, separados por categoria.",
+  );
   await expect(page).toHaveURL(new RegExp(`/resumo\\?mes=${monthFromNow(-1)}$`));
   // The list goes to the same month.
   await page.getByTestId("tab-transactions").click();

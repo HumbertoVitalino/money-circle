@@ -2,6 +2,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { expectEmptyList } from "@/testing/screen-expectations";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import {
   monthsText,
   PENDING_EMPTY,
@@ -164,6 +166,15 @@ describe("PendingList", () => {
     setup({ toConfirm: [], refused: [], waiting: [] });
     expect(screen.getByTestId("pending-empty")).toHaveTextContent(PENDING_EMPTY);
     expect(screen.getByTestId("pending-back-to-panel")).toHaveAttribute("href", "/painel");
+    // Intent 261214 (FR7.1, FR6.2): the kitten asleep and the same way back, the only apricot.
+    expectEmptyList(PENDING_EMPTY);
+    expectOnlyAccent("pending-back-to-panel");
+  });
+
+  it("with items, no action is apricot and no kitten shows (intent 261214, FR6.2)", () => {
+    setup();
+    expect(document.querySelectorAll(".bg-accent")).toHaveLength(0);
+    expect(screen.queryByTestId("brand-mascot")).not.toBeInTheDocument();
   });
 
   it("says it shows the 100 most recent when a list reached the limit (BR6.6)", () => {

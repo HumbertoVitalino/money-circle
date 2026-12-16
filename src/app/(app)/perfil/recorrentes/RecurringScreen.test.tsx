@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RecurringItem } from "@/ledger/application/manage-recurring";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
 import { endMonthsOf, RecurringScreen } from "./RecurringScreen";
 
 vi.mock("next/link", () => ({
@@ -42,6 +43,14 @@ function setup(items: RecurringItem[] = [ALUGUEL]) {
 }
 
 describe("RecurringScreen (T11, F5, BR15.5)", () => {
+  it("has its title, the way back to the Perfil and nothing in apricot (intent 261214, FR6.1, FR6.2)", () => {
+    setup();
+    expectScreenTitle("Recorrentes");
+    expect(screen.getByTestId("back-link")).toHaveAttribute("href", "/perfil");
+    expect(document.querySelector(".bg-accent")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).not.toBeInTheDocument();
+  });
+
   it("lists each series with its amount, day and start month", () => {
     setup();
     const row = screen.getByTestId("recurring-row-Aluguel");
@@ -70,6 +79,8 @@ describe("RecurringScreen (T11, F5, BR15.5)", () => {
   it("shows the empty state, and offers months from the start up to 12 months ahead", () => {
     setup([]);
     expect(screen.getByTestId("recurring-empty")).toHaveTextContent("Repetir todo mês");
+    // Intent 261214, U4 (FR7.1): the kitten asleep and the sentence, with the name of the organizer.
+    expectEmptyList("Marque “Repetir todo mês” ao registrar um gasto em Casa e ele aparece aqui.");
     const months = endMonthsOf(ALUGUEL, "2026-05");
     expect(months[0]).toBe("2026-01");
     expect(months.at(-1)).toBe("2027-05");

@@ -4,20 +4,20 @@
 // and the pending invitations with "Reenviar" and "Cancelar". Every member sees "Convidar
 // alguém"; only the owner sees "Remover" and "Apagar organizador"; a member sees "Sair deste
 // organizador". Destructive actions ask in the ConfirmDialog. The lists come from the page,
-// which is read again after each change.
-import { User } from "lucide-react";
-import Link from "next/link";
+// which is read again after each change. Intent 261214, U4 (FR6.1, FR6.2): the title of the screen
+// with the switcher under it (OrganizerHeader); it already says "Membros", so the title of the list
+// is only for screen readers. "Convidar alguém" is the only apricot action.
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { MembersView } from "@/organizers/application/members";
 import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { deleteImpactText, invitationDates, membersSentence, ORGANIZER_TEXTS } from "../messages";
 import type { InviteAnswer } from "../organizer-handlers";
+import { OrganizerHeader } from "../ScreenHeader";
 import { InviteDialog } from "./InviteDialog";
 
 type Target = { organizerId: string };
@@ -160,20 +160,11 @@ export function MembersScreen(props: MembersScreenProps) {
 
   return (
     <>
-      <header className="flex items-center justify-between gap-4 pt-6">
-        {props.switcher ?? <h1 className="min-w-0 type-title break-words">{view.organizerName}</h1>}
-        <div className="flex shrink-0 items-center gap-1">
-          <ThemeToggle />
-          <Link
-            href="/perfil"
-            aria-label="Perfil"
-            data-testid="profile-link"
-            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
-          >
-            <User aria-hidden="true" className="size-5" />
-          </Link>
-        </div>
-      </header>
+      <OrganizerHeader
+        title="Membros"
+        organizerName={view.organizerName}
+        switcher={props.switcher}
+      />
       <OrganizerTabs
         current="members"
         organizerKind="shared"
@@ -181,7 +172,7 @@ export function MembersScreen(props: MembersScreenProps) {
       />
 
       <main className="flex-1 pt-6">
-        <p className="text-[15px] leading-[22px]" data-testid="members-sentence">
+        <p className="type-body" data-testid="members-sentence">
           {membersSentence(others)}
         </p>
 
@@ -197,7 +188,7 @@ export function MembersScreen(props: MembersScreenProps) {
         {emailFailed ? (
           <div
             role="alert"
-            className="mt-4 flex flex-col gap-2 rounded-md bg-muted px-4 py-3"
+            className="mt-4 flex flex-col gap-2 rounded-card bg-muted px-4 py-3"
             data-testid="invite-email-failed"
           >
             <p className="text-sm text-foreground">{ORGANIZER_TEXTS.inviteEmailFailed}</p>
@@ -214,23 +205,23 @@ export function MembersScreen(props: MembersScreenProps) {
           </div>
         ) : null}
 
-        <section aria-labelledby="members-title" className="mt-8">
-          <h2 id="members-title" className="mb-2 text-lg leading-[26px] font-semibold">
+        <section aria-labelledby="members-title" className="mt-4">
+          <h2 id="members-title" className="sr-only">
             Membros
           </h2>
-          <ul className="rounded-lg bg-card px-4" data-testid="members-list">
+          <ul className="rounded-card bg-card px-4" data-testid="members-list">
             {view.members.map((member) => (
               <li
                 key={member.membershipId}
                 className={ROW}
                 data-testid={`member-row-${member.displayName}`}
               >
-                <span className="min-w-0 flex-1 text-[15px] break-words">
+                <span className="min-w-0 flex-1 text-base break-words">
                   {member.displayName}
                   {member.isMe ? <span className="text-muted-foreground"> (você)</span> : null}
                 </span>
                 {member.role === "owner" ? (
-                  <span className="text-xs text-muted-foreground" data-testid="member-owner">
+                  <span className="type-caption text-muted-foreground" data-testid="member-owner">
                     Dona
                   </span>
                 ) : null}
@@ -259,18 +250,18 @@ export function MembersScreen(props: MembersScreenProps) {
 
         {view.invitations.length > 0 ? (
           <section aria-labelledby="invitations-title" className="mt-8">
-            <h2 id="invitations-title" className="mb-2 text-lg leading-[26px] font-semibold">
+            <h2 id="invitations-title" className="mb-2 type-section">
               Convites pendentes
             </h2>
-            <ul className="rounded-lg bg-card px-4" data-testid="invitations-list">
+            <ul className="rounded-card bg-card px-4" data-testid="invitations-list">
               {view.invitations.map((invitation) => (
                 <li
                   key={invitation.invitationId}
                   className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0"
                   data-testid={`invitation-row-${invitation.email}`}
                 >
-                  <span className="text-[15px] break-all">{invitation.email}</span>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-base break-all">{invitation.email}</span>
+                  <span className="type-caption text-muted-foreground">
                     {invitationDates(invitation.sentAt, invitation.expiresAt)}
                   </span>
                   <span className="flex gap-2">
@@ -303,6 +294,8 @@ export function MembersScreen(props: MembersScreenProps) {
 
         <div className="mt-8 flex flex-col gap-3">
           <Button
+            variant="accent"
+            size="lg"
             block
             data-testid="invite-button"
             onClick={(event) => {

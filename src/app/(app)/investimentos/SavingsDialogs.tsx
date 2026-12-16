@@ -7,13 +7,14 @@
 // investment are typed, the dialog tells, as text and never as a block, when the balance of the
 // date's month would go negative (BR1.5, role="status").
 import { Dialog } from "radix-ui";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { formatAmountInput } from "@/shared-kernel/amount-input";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { negativeAfterInvest } from "@/savings/domain/movement";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { monthWord } from "@/ui-kit/PersonBalanceCard/balance-lines";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { negativeBalanceNotice, SAVINGS_MESSAGES } from "../messages";
 
@@ -33,35 +34,30 @@ export function boxNameProblem(name: string): string | undefined {
   return length >= 1 && length <= 40 ? undefined : SAVINGS_MESSAGES["name.invalid"];
 }
 
-function Sheet(props: {
+/**
+ * Intent 261214, U4 (FR6.5): every dialog of R13 is the common Sheet, one level up (`stackLevel`
+ * 1, the layer they had before), with the refusal and the actions at its foot.
+ */
+function DialogSheet(props: {
   title: string;
   testId: string;
   onClose: () => void;
   returnFocus?: () => void;
+  footer: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-        <Dialog.Content
-          data-testid={props.testId}
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <Dialog.Title className="pb-6 text-lg leading-[26px] font-semibold">
-            {props.title}
-          </Dialog.Title>
-          {props.children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Sheet
+      title={props.title}
+      open
+      onOpenChange={(open) => (open ? undefined : props.onClose())}
+      stackLevel={1}
+      returnFocus={props.returnFocus}
+      testId={props.testId}
+      footer={<div className="flex flex-col gap-3">{props.footer}</div>}
+    >
+      {props.children}
+    </Sheet>
   );
 }
 
@@ -86,10 +82,25 @@ function useSend(onDone: () => void) {
   return { error, setError, sending, send };
 }
 
-function Actions({ sending, testId }: { sending: boolean; testId: string }) {
+function Actions({
+  sending,
+  testId,
+  formId,
+}: {
+  sending: boolean;
+  testId: string;
+  formId: string;
+}) {
   return (
     <div className="flex flex-col gap-2">
-      <Button type="submit" block disabled={sending} data-testid={`${testId}-save`}>
+      <Button
+        type="submit"
+        form={formId}
+        variant="accent"
+        block
+        disabled={sending}
+        data-testid={`${testId}-save`}
+      >
         {sending ? "Salvando…" : "Salvar"}
       </Button>
       <Dialog.Close asChild>
@@ -103,11 +114,7 @@ function Actions({ sending, testId }: { sending: boolean; testId: string }) {
 
 function ErrorText({ error, testId }: { error: string | null; testId: string }) {
   return error ? (
-    <p
-      role="alert"
-      className="text-sm font-medium text-destructive"
-      data-testid={`${testId}-error`}
-    >
+    <p role="alert" className="type-label text-destructive" data-testid={`${testId}-error`}>
       {error}
     </p>
   ) : null;
@@ -129,19 +136,27 @@ export function BoxDialog(props: BoxDialogProps) {
   const [nameError, setNameError] = useState<string | undefined>();
   const [initial, setInitial] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const { error, sending, send } = useSend(() => {
     props.onSaved();
     props.onClose();
   });
 
   return (
-    <Sheet
+    <DialogSheet
       title={creating ? "Nova caixinha" : "Renomear caixinha"}
       testId="savings-box-dialog"
       onClose={props.onClose}
       returnFocus={props.returnFocus}
+      footer={
+        <>
+          <ErrorText error={error} testId="savings-box-dialog" />
+          <Actions sending={sending} testId="savings-box" formId={formId} />
+        </>
+      }
     >
       <form
+        id={formId}
         ref={formRef}
         noValidate
         className="flex flex-col gap-6"
@@ -170,7 +185,7 @@ export function BoxDialog(props: BoxDialogProps) {
         />
         {creating ? (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="savings-initial" className="text-[13px] font-medium">
+            <label htmlFor="savings-initial" className="type-label text-foreground">
               Quanto ela já tem
             </label>
             <AmountField
@@ -182,10 +197,8 @@ export function BoxDialog(props: BoxDialogProps) {
             />
           </div>
         ) : null}
-        <ErrorText error={error} testId="savings-box-dialog" />
-        <Actions sending={sending} testId="savings-box" />
       </form>
-    </Sheet>
+    </DialogSheet>
   );
 }
 
@@ -217,6 +230,7 @@ export function MovementDialog(props: MovementDialogProps) {
   const [cents, setCents] = useState(0);
   const [date, setDate] = useState(props.today);
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const { error, setError, sending, send } = useSend(() => {
     props.onSaved();
     props.onClose();
@@ -228,13 +242,20 @@ export function MovementDialog(props: MovementDialogProps) {
     investing && cents > 0 && closing !== undefined ? negativeAfterInvest(closing, cents) : null;
 
   return (
-    <Sheet
+    <DialogSheet
       title={`${investing ? "Aplicar em" : "Resgatar de"} ${props.boxName}`}
       testId="savings-movement-dialog"
       onClose={props.onClose}
       returnFocus={props.returnFocus}
+      footer={
+        <>
+          <ErrorText error={error} testId="savings-movement" />
+          <Actions sending={sending} testId="savings-movement" formId={formId} />
+        </>
+      }
     >
       <form
+        id={formId}
         ref={formRef}
         noValidate
         className="flex flex-col gap-6"
@@ -258,7 +279,10 @@ export function MovementDialog(props: MovementDialogProps) {
           }}
           onEnter={() => formRef.current?.requestSubmit()}
         />
-        <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="savings-movement-date">
+        <label
+          className="flex flex-col gap-1.5 type-label text-foreground"
+          htmlFor="savings-movement-date"
+        >
           Data
           <input
             id="savings-movement-date"
@@ -268,20 +292,18 @@ export function MovementDialog(props: MovementDialogProps) {
             value={date}
             data-testid="savings-movement-date"
             onChange={(event) => setDate(event.target.value)}
-            className="min-h-11 rounded-md border border-input bg-background px-3 text-[15px]"
+            className="min-h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
           />
         </label>
         <p
           role="status"
-          className="text-sm font-medium text-destructive"
+          className="type-label text-destructive"
           data-testid="savings-negative-notice"
         >
           {negative !== null ? negativeBalanceNotice(monthWord(month), formatBRL(negative)) : ""}
         </p>
-        <ErrorText error={error} testId="savings-movement" />
-        <Actions sending={sending} testId="savings-movement" />
       </form>
-    </Sheet>
+    </DialogSheet>
   );
 }
 
@@ -298,18 +320,26 @@ export interface UpdateValueDialogProps {
 export function UpdateValueDialog(props: UpdateValueDialogProps) {
   const [value, setValue] = useState(() => formatAmountInput(props.currentValueCents));
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const { error, sending, send } = useSend(() => {
     props.onSaved();
     props.onClose();
   });
   return (
-    <Sheet
+    <DialogSheet
       title={`Atualizar valor de ${props.boxName}`}
       testId="savings-value-dialog"
       onClose={props.onClose}
       returnFocus={props.returnFocus}
+      footer={
+        <>
+          <ErrorText error={error} testId="savings-value" />
+          <Actions sending={sending} testId="savings-value" formId={formId} />
+        </>
+      }
     >
       <form
+        id={formId}
         ref={formRef}
         noValidate
         className="flex flex-col gap-6"
@@ -319,7 +349,7 @@ export function UpdateValueDialog(props: UpdateValueDialogProps) {
           void send(() => props.save({ value }));
         }}
       >
-        <p className="text-sm text-muted-foreground">
+        <p className="type-body text-muted-foreground">
           Informe quanto a caixinha tem agora. O saldo do mês não muda.
         </p>
         <AmountField
@@ -329,9 +359,7 @@ export function UpdateValueDialog(props: UpdateValueDialogProps) {
           onValueChange={(text) => setValue(text)}
           onEnter={() => formRef.current?.requestSubmit()}
         />
-        <ErrorText error={error} testId="savings-value" />
-        <Actions sending={sending} testId="savings-value" />
       </form>
-    </Sheet>
+    </DialogSheet>
   );
 }

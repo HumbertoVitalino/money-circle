@@ -51,6 +51,17 @@ function setup(overrides: Partial<SplitPanelProps>) {
 }
 
 describe("SplitPanel (R8)", () => {
+  it("is a card with its title under the one of the screen, the shares in the colour of the text (intent 261214, FR6.1, FR6.2)", () => {
+    setup({});
+    expect(screen.getByRole("heading", { level: 2, name: "Divisão das despesas" })).toHaveClass(
+      "type-section",
+    );
+    expect(screen.getByTestId("split-panel")).toHaveClass("rounded-card", "bg-card");
+    for (const share of screen.getAllByTestId("split-member-share")) {
+      expect(share.className).not.toMatch(/text-(accent|income|expense|destructive)/);
+    }
+  });
+
   it("computed: '60% R$ 600,00' per member, the hidden income as 'informada' (AC1.2.1, AC1.2.4)", () => {
     setup({});
     const rows = screen.getAllByTestId("split-member");

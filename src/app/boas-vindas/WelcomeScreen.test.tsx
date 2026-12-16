@@ -3,6 +3,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import { WelcomeScreen } from "./WelcomeScreen";
 
 vi.mock("next/link", () => ({
@@ -21,7 +22,7 @@ describe("WelcomeScreen (FR4)", () => {
 
   it("greets whoever just arrived, with the new title and text and the same buttons (FR4.1)", () => {
     render(<WelcomeScreen deferAction={vi.fn()} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bem-vindo ao Orçabeto");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Que bom ter você aqui!");
     expect(screen.getByTestId("welcome-text")).toHaveTextContent(
       "Conte como você recebe e quanto você tem hoje para ver quanto sobra no mês. Leva 1 minuto.",
     );
@@ -33,6 +34,21 @@ describe("WelcomeScreen (FR4)", () => {
       "/perfil/rendimentos",
     );
     expect(screen.getByRole("button", { name: "Fazer depois" })).toBeInTheDocument();
+  });
+
+  it("has the kitten playing, as a decoration (intent 261214, FR7.1)", () => {
+    render(<WelcomeScreen deferAction={vi.fn()} />);
+    const kitten = screen.getByTestId("brand-mascot");
+    expect(kitten).toHaveAttribute("data-pose", "playing");
+    expect(kitten).toHaveAttribute("data-animated", "true");
+    expect(kitten).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("type-title");
+  });
+
+  it("has Configurar rendimentos in apricot and Fazer depois as text (intent 261214, FR6.2)", () => {
+    render(<WelcomeScreen deferAction={vi.fn()} />);
+    expectOnlyAccent("welcome-configure");
+    expect(screen.getByTestId("welcome-defer")).toHaveClass("text-accent-ink");
   });
 
   it("goes to the panel after Fazer depois", async () => {

@@ -1,7 +1,8 @@
 // The top of R12 (intent 261206, U5: F10, BR4.5, BR5.1 to BR6.5): the card, the month, the total,
 // the situation as text (NFR6.6), what was paid and what is left; with an active share, the
 // guest's part, what was transferred and what is left, and "Parte parcial: ..." when a Divisão
-// still waits (BR6.2). Every amount in BRL, from integer cents.
+// still waits (BR6.2). Every amount in BRL, from integer cents. Intent 261214, U4 (FR6.1, FR6.2):
+// the highlight card, in sand, with the total in the large reading type.
 import type { InvoiceV1 } from "@/cards/contracts/cards-port.v1";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { INVOICE_STATUS_TEXT } from "@/ui-kit/CardList/CardList";
@@ -16,8 +17,8 @@ export function partialText(waiting: InvoiceV1["waitingOrganizers"]): string {
 function Row({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-[15px] text-muted-foreground">{label}</dt>
-      <dd className="text-[15px] font-semibold tabular-nums" data-testid={testId}>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-base font-bold whitespace-nowrap tabular-nums" data-testid={testId}>
         {value}
       </dd>
     </div>
@@ -30,23 +31,25 @@ export function InvoiceSummary({ invoice }: { invoice: InvoiceV1 }) {
   return (
     <section
       aria-labelledby="invoice-summary-title"
-      className="flex flex-col gap-4 rounded-lg bg-card p-4"
+      className="flex flex-col gap-3 rounded-card bg-card-hero p-4"
       data-testid="invoice-summary"
     >
-      <h2 id="invoice-summary-title" className="text-lg font-semibold">
+      <h2 id="invoice-summary-title" className="type-section break-words">
         {invoice.cardName}{" "}
-        <span className="font-normal text-muted-foreground">
+        <span className="text-muted-foreground">
           {invoice.role === "owner" ? "(seu)" : `(de ${invoice.activeShareLabel ?? ""})`}
         </span>
       </h2>
-      <p className="type-amount-hero" data-testid="invoice-total">
-        {formatBRL(invoice.totalCents)}
-      </p>
-      <p className="text-[15px]" data-testid="invoice-status">
-        {INVOICE_STATUS_TEXT[invoice.status]} · fatura de{" "}
-        {monthTitle(invoice.invoiceMonth).toLowerCase()}
-      </p>
-      <dl className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1">
+        <p className="type-amount-hero break-words" data-testid="invoice-total">
+          {formatBRL(invoice.totalCents)}
+        </p>
+        <p className="text-sm" data-testid="invoice-status">
+          {INVOICE_STATUS_TEXT[invoice.status]} · fatura de{" "}
+          {monthTitle(invoice.invoiceMonth).toLowerCase()}
+        </p>
+      </div>
+      <dl className="flex flex-col gap-2 border-t border-border pt-3">
         <Row label="Pago" value={formatBRL(invoice.paidCents)} testId="invoice-paid" />
         <Row
           label="Falta pagar"
@@ -57,7 +60,7 @@ export function InvoiceSummary({ invoice }: { invoice: InvoiceV1 }) {
       {hasShare ? (
         // A <dl> holds only its dt/dd groups (axe definition-list): the partial note follows it.
         <div
-          className="flex flex-col gap-2 border-t border-border pt-4"
+          className="flex flex-col gap-2 border-t border-border pt-3"
           data-testid="invoice-share"
         >
           <dl className="flex flex-col gap-2">
@@ -78,7 +81,7 @@ export function InvoiceSummary({ invoice }: { invoice: InvoiceV1 }) {
             />
           </dl>
           {invoice.guestSharePartial ? (
-            <p className="text-[13px] text-muted-foreground" data-testid="invoice-partial">
+            <p className="type-caption text-muted-foreground" data-testid="invoice-partial">
               {partialText(invoice.waitingOrganizers)}
             </p>
           ) : null}

@@ -13,10 +13,10 @@ import {
   PendingList,
   type PendingOutcome,
 } from "@/ui-kit/PendingList/PendingList";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, CARD_TOASTS, LEDGER_TOASTS } from "../messages";
 import { PanelLink } from "../PanelLink";
+import { ScreenHeader } from "../ScreenHeader";
 
 /** BR6.6: the ledger answers at most 100 items per list. */
 export const PENDING_LIMIT = 100;
@@ -104,13 +104,8 @@ export function PendingScreen({
   return (
     <>
       <PanelLink />
-      <header className="flex items-center justify-between gap-4 pt-2">
-        <h1 ref={titleRef} tabIndex={-1} className="type-title outline-none">
-          Pendências
-        </h1>
-        <ThemeToggle />
-      </header>
-      <main className="pt-4">
+      <ScreenHeader title="Pendências" titleRef={titleRef} underBackLink />
+      <main>
         <PendingList
           toConfirm={data.toConfirm.map(pendingItemOf)}
           refused={data.refused.map(pendingItemOf)}

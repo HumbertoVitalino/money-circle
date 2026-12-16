@@ -4,19 +4,21 @@
 // (since intent 261206, U1: BR4.1, an organizer has only expense categories; the income is the
 // person's, in Perfil > Rendimentos), each category with its actions (none on the fixed "Outras"), the archived
 // ones in a collapsed section with "Restaurar", and the name dialog. The screen updates with
-// the answer of each action.
-import { ChevronDown, ChevronLeft, Ellipsis, Plus } from "lucide-react";
-import Link from "next/link";
+// the answer of each action. Intent 261214, U4 (FR6.1, FR6.2): the list in a card, each category
+// with its drawing in a sand square, as in the list of transactions, and "Nova categoria" the only
+// apricot action. The list is never empty: "Outras" is fixed.
 import { Collapsible, DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CategoryItem } from "@/categories/application/manage-categories";
 import type { TransactionKind } from "@/categories/contracts/categories-port.v1";
 import { Button } from "@/ui-kit/Button/Button";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
 import type { ActionResult } from "../../app-handlers";
 import { APP_MESSAGES, CATEGORY_TOASTS } from "../../messages";
+import { BackLink } from "../../PanelLink";
+import { ScreenHeader } from "../../ScreenHeader";
 import { CategoryDialog } from "./CategoryDialog";
 
 type Answer = Promise<ActionResult<CategoryItem>>;
@@ -38,9 +40,9 @@ const SECTIONS: readonly { kind: TransactionKind; title: string }[] = [
 
 type Editing = { type: "create" } | { type: "rename"; category: CategoryItem };
 
-const ROW = "flex min-h-12 items-center gap-3 border-b border-border py-1 last:border-b-0";
+const ROW = "flex min-h-14 items-center gap-3 border-b border-border py-1 last:border-b-0";
 const MENU_ITEM =
-  "cursor-pointer rounded-sm px-3 py-2 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground";
+  "flex min-h-11 cursor-pointer items-center rounded-md px-3 text-base outline-none data-highlighted:bg-muted data-highlighted:text-foreground";
 
 export function CategoriesScreen(props: CategoriesScreenProps) {
   const { organizerId, organizerName } = props;
@@ -109,8 +111,13 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
     const id = `${category.kind}-${category.name}`;
     return (
       <li key={category.categoryId} className={ROW} data-testid={`category-row-${id}`}>
-        <CategoryIcon name={category.name} className="size-5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 text-[15px] break-words">{category.name}</span>
+        <span
+          aria-hidden="true"
+          className="flex size-9 shrink-0 items-center justify-center rounded-field bg-muted"
+        >
+          <CategoryIcon name={category.name} className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1 type-body break-words">{category.name}</span>
         {category.fixed ? null : (
           <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger
@@ -118,9 +125,9 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
               aria-label={`Ações de ${category.name}`}
               aria-disabled={busyId === category.categoryId}
               data-testid={`category-actions-${id}`}
-              className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+              className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
             >
-              <Ellipsis aria-hidden="true" className="size-5" />
+              <Icon name="options" />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content
@@ -130,7 +137,7 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
                   if (openingDialog.current) event.preventDefault();
                   openingDialog.current = false;
                 }}
-                className="z-30 min-w-40 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-card"
+                className="z-(--layer-bar) min-w-40 rounded-field border border-border bg-popover p-1 text-popover-foreground"
               >
                 <DropdownMenu.Item
                   className={MENU_ITEM}
@@ -164,19 +171,19 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
         <Collapsible.Trigger
           data-focus-key={`archived:${kind}`}
           data-testid={`categories-archived-${kind}`}
-          className="group flex min-h-10 w-full items-center justify-between rounded-md px-1 text-sm font-medium text-muted-foreground hover:bg-muted"
+          className="group flex min-h-11 w-full items-center justify-between rounded-full px-4 type-label text-muted-foreground hover:bg-muted"
         >
           Arquivadas ({archived.length})
-          <ChevronDown
-            aria-hidden="true"
+          <Icon
+            name="expand"
             className="size-4 group-data-[state=open]:rotate-180 motion-safe:transition-transform"
           />
         </Collapsible.Trigger>
         <Collapsible.Content>
-          <ul className="rounded-lg bg-card px-4">
+          <ul className="mt-2 rounded-card bg-card px-4">
             {archived.map((category) => (
               <li key={category.categoryId} className={ROW}>
-                <span className="min-w-0 flex-1 text-[15px] break-words text-muted-foreground">
+                <span className="min-w-0 flex-1 type-body break-words text-muted-foreground">
                   {category.name}
                 </span>
                 <Button
@@ -199,23 +206,15 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
 
   return (
     <>
-      <header className="pt-6">
-        <Link
-          href="/inicio"
-          aria-label={`Voltar para ${organizerName}`}
-          data-testid="back-link"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          {organizerName}
-        </Link>
-        <div className="flex items-center justify-between gap-4 pt-2">
-          <h1 className="type-title">Categorias</h1>
-          <ThemeToggle />
-        </div>
-      </header>
+      <BackLink
+        href="/inicio"
+        label={organizerName}
+        ariaLabel={`Voltar para ${organizerName}`}
+        testId="back-link"
+      />
+      <ScreenHeader title="Categorias" underBackLink />
 
-      <main ref={mainRef} className="pt-8">
+      <main ref={mainRef} className="pt-6">
         {error ? (
           <p
             role="alert"
@@ -233,12 +232,12 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
               key={kind}
               aria-labelledby={`section-${kind}`}
               data-testid={`categories-section-${kind}`}
-              className="mb-8"
+              className="mb-6"
             >
-              <h2 id={`section-${kind}`} className="mb-2 text-lg leading-[26px] font-semibold">
+              <h2 id={`section-${kind}`} className="mb-2 type-section">
                 {title}
               </h2>
-              <ul className="rounded-lg bg-card px-4">
+              <ul className="rounded-card bg-card px-4">
                 {ofKind.filter((c) => !c.archived).map(renderActive)}
               </ul>
               {renderArchived(
@@ -251,11 +250,13 @@ export function CategoriesScreen(props: CategoriesScreenProps) {
 
         <Button
           data-focus-key="new"
+          variant="accent"
+          size="lg"
           block
           data-testid="new-category-button"
           onClick={() => openDialog({ type: "create" }, "new")}
         >
-          <Plus aria-hidden="true" />
+          <Icon name="plus" />
           Nova categoria
         </Button>
       </main>

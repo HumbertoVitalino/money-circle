@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IncomeSourcesData, MonthEntriesData } from "@/app/_server/personal-income-use-cases";
 import type { IncomeSourceV1 } from "@/personal-income/contracts/personal-income-port.v1";
+import { expectEmptyList, expectScreenTitle } from "@/testing/screen-expectations";
+import { expectOnlyAccent } from "@/testing/sheet-expectations";
 import type { ActionResult } from "../../app-handlers";
 import {
   DELETE_IMPACT,
@@ -206,6 +208,17 @@ describe("IncomeSourcesScreen (R3)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Rendimentos" })).toBeInTheDocument();
     expect(screen.getByTestId("back-link")).toHaveAttribute("href", "/perfil");
     expect(screen.getByTestId("income-source-row-Salário")).toHaveTextContent("desde out/2026");
+  });
+
+  // Intent 261214, U4 (FR6.1, FR6.2, FR7.1).
+  it("has one h1 and Adicionar fonte as its only apricot action, with sources or without", () => {
+    setup();
+    expectScreenTitle("Rendimentos");
+    expectOnlyAccent("add-income-source");
+    cleanup();
+    setup({ data: { ...DATA, open: [], monthTotalCents: 0 } });
+    expectEmptyList("Que tal adicionar o que entra todo mês? Pode ser um salário, por exemplo.");
+    expectOnlyAccent("add-income-source");
   });
 
   it("adds a source, reads the page again and gives the focus back to the button (F1, AC1.1.1)", async () => {

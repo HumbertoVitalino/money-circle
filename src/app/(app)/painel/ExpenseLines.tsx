@@ -73,8 +73,14 @@ export function ExpenseLines({
   /** Intent 261214 (FR6.2): inside a block of the panel, which is already the card of the lines. */
   inBlock?: boolean;
 }) {
-  const groupCard = inBlock ? "mt-1" : "mt-1 rounded-lg bg-card px-4";
-  const groupClass = inBlock ? "not-first:pt-4" : "pt-4";
+  // Intent 261214, U4 (FR6.1): in "Gastos do mês" each day is a card, like in Lançamentos.
+  const groupCard = inBlock
+    ? "mt-1"
+    : "mt-2 rounded-card bg-card px-4 [&>a:first-child]:rounded-t-card [&>a:last-child]:rounded-b-card";
+  const groupClass = inBlock ? "not-first:pt-4" : "pt-5";
+  const groupLabel = inBlock
+    ? "text-[13px] leading-[18px] font-medium text-muted-foreground"
+    : "type-label text-muted-foreground";
   const dated = lines.filter(
     (l): l is ExpenseLineView & { occurredOn: string } => l.occurredOn !== null,
   );
@@ -87,10 +93,7 @@ export function ExpenseLines({
           aria-labelledby={`${testId}-${group.date}`}
           className={groupClass}
         >
-          <h3
-            id={`${testId}-${group.date}`}
-            className="text-[13px] leading-[18px] font-medium text-muted-foreground"
-          >
+          <h3 id={`${testId}-${group.date}`} className={groupLabel}>
             {group.label}
           </h3>
           <div className={groupCard}>
@@ -102,10 +105,7 @@ export function ExpenseLines({
       ))}
       {undated.length > 0 ? (
         <section aria-labelledby={`${testId}-others`} className={groupClass}>
-          <h3
-            id={`${testId}-others`}
-            className="text-[13px] leading-[18px] font-medium text-muted-foreground"
-          >
+          <h3 id={`${testId}-others`} className={groupLabel}>
             Outros
           </h3>
           <div className={groupCard}>

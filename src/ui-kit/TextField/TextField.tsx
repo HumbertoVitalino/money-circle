@@ -5,6 +5,10 @@
 import { useId, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
+/** The box of a field, also for the native `select` and date inputs of the screens (U4). */
+export const FIELD_CONTROL =
+  "h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-foreground";
+
 export interface TextFieldProps extends Omit<ComponentProps<"input">, "id"> {
   label: string;
   error?: string;
@@ -26,10 +30,7 @@ export function TextField({ label, error, hint, className, ...input }: TextField
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={cn(
-          "h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-foreground",
-          error && "border-destructive",
-        )}
+        className={cn(FIELD_CONTROL, error && "border-destructive")}
         {...input}
       />
       {hint && !error ? (

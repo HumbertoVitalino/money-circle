@@ -8,14 +8,18 @@
 // waiting for it; each organizer shows its value of the month once it arrives; a failing slot
 // leaves the list as it is, without values (NFR1.19, NFR9.23). Intent 261206, U4 (BR7.3): the
 // slot answers each organizer's expenses of the month (MonthlyOverviewPortV2), shown as
-// "− R$ …" and read as "saídas do mês", never "entradas menos gastos".
-import { Check, ChevronDown, Plus } from "lucide-react";
-import { Dialog, Popover } from "radix-ui";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+// "− R$ …" and read as "saídas do mês", never "entradas menos gastos". Intent 261214, U4 (FR6.1,
+// FR6.5; mockups.md "Lançamentos"): the switcher is a pill under the title of the screen, with the
+// brand's own icons, and "Criar organizador" is the common Sheet; the list says, without the
+// kitten, that there is no shared organizer yet (FR3.3: it shows amounts).
+import { Popover } from "radix-ui";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { validateOrganizerName } from "@/organizers/domain/organizer-name";
 import { formatSignedBRL } from "@/shared-kernel/format-brl";
 import { Button } from "@/ui-kit/Button/Button";
 import type { OrganizerSwitcherBalanceSlotV1 } from "@/ui-kit/contracts/extension-points.v1";
+import { Icon } from "@/ui-kit/Icon/Icon";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 
 export interface SwitcherOrganizer {
@@ -146,7 +150,7 @@ export function OrganizerSwitcher({
   return (
     <>
       <Popover.Root open={open} onOpenChange={setOpen}>
-        <h1 className="min-w-0 type-title">
+        <div className="min-w-0">
           <Popover.Trigger asChild>
             <button
               ref={triggerRef}
@@ -154,15 +158,15 @@ export function OrganizerSwitcher({
               aria-haspopup="listbox"
               aria-label={`Organizador atual: ${current?.name ?? ""}`}
               data-testid="organizer-switcher"
-              className="inline-flex max-w-full items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="motion-press inline-flex h-11 max-w-full items-center gap-1.5 rounded-full bg-muted pr-3 pl-4 text-left type-label text-foreground outline-none hover:bg-secondary/80 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span className="truncate" data-testid="organizer-name">
                 {current?.name ?? ""}
               </span>
-              <ChevronDown aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
+              <Icon name="expand" className="size-4 text-muted-foreground" />
             </button>
           </Popover.Trigger>
-        </h1>
+        </div>
         <Popover.Portal>
           <Popover.Content
             align="start"
@@ -183,7 +187,8 @@ export function OrganizerSwitcher({
                 event.preventDefault();
               }
             }}
-            className="z-30 w-[min(432px,calc(100vw-48px))] rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-card"
+            // Above the (+) of Lançamentos, which a long list reaches on a short screen.
+            className="z-[calc(var(--layer-fab)+1)] w-[min(432px,calc(100vw-48px))] rounded-card border border-border bg-popover p-2 text-popover-foreground"
           >
             <ul
               ref={listRef}
@@ -211,7 +216,7 @@ export function OrganizerSwitcher({
                         void choose(organizer.organizerId);
                       }
                     }}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-[15px] outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-field px-3 type-body outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="min-w-0 flex-1 truncate">{organizer.name}</span>
                     {balance !== undefined ? (
@@ -223,7 +228,7 @@ export function OrganizerSwitcher({
                         {formatSignedBRL(balance, "expense")}
                       </span>
                     ) : null}
-                    {selected ? <Check aria-hidden="true" className="size-4 shrink-0" /> : null}
+                    {selected ? <Icon name="done" className="size-4" /> : null}
                   </li>
                 );
               })}
@@ -257,7 +262,7 @@ export function OrganizerSwitcher({
                   setCreating(true);
                 }}
               >
-                <Plus aria-hidden="true" />
+                <Icon name="plus" />
                 Criar organizador
               </Button>
             </div>
@@ -288,6 +293,7 @@ function CreateOrganizerDialog({
   onClose: () => void;
   returnFocus: () => void;
 }) {
+  const formId = useId();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
@@ -318,55 +324,56 @@ function CreateOrganizerDialog({
   }
 
   return (
-    <Dialog.Root open onOpenChange={(next) => (next ? undefined : onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
-        <Dialog.Content
-          data-testid="create-organizer-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            returnFocus();
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <form
-            noValidate
-            className="flex flex-col gap-6"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
+    <Sheet
+      title="Criar organizador"
+      open
+      onOpenChange={(next) => (next ? undefined : onClose())}
+      stackLevel={0}
+      returnFocus={returnFocus}
+      testId="create-organizer-dialog"
+      footer={
+        <div className="flex flex-col gap-3">
+          <Button
+            type="submit"
+            form={formId}
+            variant="accent"
+            block
+            disabled={saving}
+            data-testid="organizer-create-save"
           >
-            <Dialog.Title className="text-lg leading-[26px] font-semibold">
-              Criar organizador
-            </Dialog.Title>
-            <TextField
-              label="Nome"
-              value={name}
-              error={error}
-              autoComplete="off"
-              data-testid="organizer-name-input"
-              onChange={(event) => {
-                setName(event.target.value);
-                setError(undefined);
-              }}
-              onBlur={() => {
-                const problem = nameProblem(name);
-                if (problem) setError(problem);
-              }}
-            />
-            <div className="flex flex-col gap-2">
-              <Button type="submit" block disabled={saving} data-testid="organizer-create-save">
-                {saving ? "Criando…" : "Criar"}
-              </Button>
-              <Button variant="ghost" block onClick={onClose} data-testid="organizer-create-cancel">
-                Cancelar
-              </Button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            {saving ? "Criando…" : "Criar"}
+          </Button>
+          <Button variant="ghost" block onClick={onClose} data-testid="organizer-create-cancel">
+            Cancelar
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        className="flex flex-col gap-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <TextField
+          label="Nome"
+          value={name}
+          error={error}
+          autoComplete="off"
+          data-testid="organizer-name-input"
+          onChange={(event) => {
+            setName(event.target.value);
+            setError(undefined);
+          }}
+          onBlur={() => {
+            const problem = nameProblem(name);
+            if (problem) setError(problem);
+          }}
+        />
+      </form>
+    </Sheet>
   );
 }

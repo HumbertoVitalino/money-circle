@@ -21,8 +21,11 @@
 // `onRecorded` tells the card, its invoice month and the installments, for the toast (FR1.1).
 // Intent 261206, U7 (F4; BR2.1, BR2.2, BR2.4): "Pago com", only with an active benefit and never in
 // an installment purchase. A benefit hides the card chip and, in a shared organizer, locks "De
-// quem é" in Só minha; the minimal path still sends nothing new.
-import { Dialog } from "radix-ui";
+// quem é" in Só minha; the minimal path still sends nothing new. Intent 261214, U4 (FR6.5, FR9.1;
+// mockups.md "Registro rápido"): the common Sheet, with the large amount, the categories as pills
+// with their icon (the chosen one in apricot), "Mais opções" as a text link and "Registrar" the
+// full width at its foot. The date and the organizer stay on view, as before, so the flow and the
+// phone keyboard behave the same.
 import {
   useCallback,
   useId,
@@ -53,6 +56,8 @@ import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
 import { CardDialog, type CardDialogResult, type CardDraft } from "@/ui-kit/CardDialog/CardDialog";
 import { formSections } from "@/ui-kit/extension-registry";
+import { Icon } from "@/ui-kit/Icon/Icon";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { CategoryIcon } from "@/ui-kit/TransactionRow/category-icon";
 import { dayLabel, monthTitle } from "@/ui-kit/TransactionRow/group-by-day";
 import { invoiceMonth as invoiceMonthOf } from "@/cards/domain/invoice-month";
@@ -187,35 +192,27 @@ function recordedCardOf(
 }
 
 const CHIP_SELECT =
-  "h-11 max-w-[60%] rounded-full border border-input bg-card px-3 text-[13px] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+  "h-11 max-w-[60%] rounded-full border-[1.5px] border-input bg-card px-3 type-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 /** BR14.2: a typed date goes up to the same day 12 months later. */
 function maxDate(today: string): string {
   return dateInMonth(addMonths(monthOfDate(today), 12), dayOfDate(today));
 }
 
+/**
+ * Intent 261214, U4 (FR6.5, FR9.1): the quick record is the common Sheet. The form starts afresh
+ * at each opening (a new idempotency key, the order of the categories of that moment): it is
+ * mounted with a new key when the sheet opens, and stays mounted while it closes, so the sheet
+ * can go down in its own time.
+ */
 export function QuickAdd<T>(props: QuickAddProps<T>) {
-  const { open, onOpenChange, returnFocusTo } = props;
-  return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
-        <Dialog.Content
-          data-testid="quick-add"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (returnFocusTo?.current) {
-              event.preventDefault();
-              returnFocusTo.current.focus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          {open ? <QuickAddForm {...props} /> : null}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
+  const [opening, setOpening] = useState(props.open ? 1 : 0);
+  const [wasOpen, setWasOpen] = useState(props.open);
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
+    if (props.open) setOpening((count) => count + 1);
+  }
+  return opening > 0 ? <QuickAddForm key={opening} {...props} /> : null;
 }
 
 function useChipKeys(chipsRef: RefObject<HTMLDivElement | null>) {
@@ -246,6 +243,8 @@ function useChipKeys(chipsRef: RefObject<HTMLDivElement | null>) {
 
 function QuickAddForm<T>(props: QuickAddProps<T>) {
   const {
+    open,
+    returnFocusTo,
     organizerName,
     record,
     onRecorded,
@@ -300,6 +299,7 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
       : null,
   );
   const lockId = useId();
+  const formId = useId();
   const choices = useMemo(
     () =>
       people
@@ -515,255 +515,271 @@ function QuickAddForm<T>(props: QuickAddProps<T>) {
   const contextLabel = `${today && date ? dayLabel(date, today) : "Hoje"} · ${organizer?.name ?? organizerName}`;
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-      className="flex flex-col gap-6"
+    <Sheet
+      title="Novo gasto"
+      open={open}
+      onOpenChange={onOpenChange}
+      stackLevel={0}
+      testId="quick-add"
+      returnFocus={returnFocusTo ? () => returnFocusTo.current?.focus() : undefined}
+      footer={
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <div role="alert" className="flex flex-col gap-2">
+              <p data-testid="quick-add-error" className="type-label text-destructive">
+                {error}
+              </p>
+              {canRetry ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="quick-add-retry"
+                  disabled={!canRecord}
+                  onClick={() => void submit()}
+                >
+                  Tentar de novo
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-2">
+            {/* FR5.3: always in the DOM, so a change is announced; empty when nothing is missing. */}
+            <p
+              id="amount-hint"
+              aria-live="polite"
+              data-testid="amount-hint"
+              className="min-h-4 text-center type-caption text-muted-foreground"
+            >
+              {hint ?? ""}
+            </p>
+            <Button
+              type="submit"
+              form={formId}
+              variant="accent"
+              block
+              disabled={!canRecord}
+              aria-disabled={!canRecord}
+              aria-describedby="amount-hint"
+              data-testid="record-button"
+              className="h-12"
+            >
+              {saving ? "Salvando…" : "Registrar"}
+            </Button>
+          </div>
+        </div>
+      }
     >
-      <Dialog.Title className="text-lg leading-[26px] font-semibold">Novo gasto</Dialog.Title>
-
-      <AmountField
-        label={perInstallment ? "Valor da parcela em reais" : undefined}
-        value={amountText}
-        onValueChange={(text, cents) => {
-          setAmountText(text);
-          setAmountCents(cents);
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
         }}
-        onEnter={() => focusChip(0)}
-        describedBy={hint ? "amount-hint" : undefined}
-        invalid={tooLarge}
-      />
-
-      <div
-        ref={chipsRef}
-        role="group"
-        aria-label="Categoria"
-        aria-busy={loadingOptions}
-        onKeyDown={handleChipKeys}
-        className="flex flex-wrap gap-2"
+        className="flex flex-col gap-6"
       >
-        {visible.map((category) => {
-          const selected = category.categoryId === categoryId;
-          return (
+        <AmountField
+          label={perInstallment ? "Valor da parcela em reais" : undefined}
+          value={amountText}
+          onValueChange={(text, cents) => {
+            setAmountText(text);
+            setAmountCents(cents);
+          }}
+          onEnter={() => focusChip(0)}
+          describedBy={hint ? "amount-hint" : undefined}
+          invalid={tooLarge}
+        />
+
+        <div
+          ref={chipsRef}
+          role="group"
+          aria-label="Categoria"
+          aria-busy={loadingOptions}
+          onKeyDown={handleChipKeys}
+          className="flex flex-wrap gap-2"
+        >
+          {visible.map((category) => {
+            const selected = category.categoryId === categoryId;
+            return (
+              <button
+                key={category.categoryId}
+                type="button"
+                data-chip
+                data-testid={`category-chip-${category.name}`}
+                aria-pressed={selected}
+                disabled={loadingOptions}
+                onClick={() => setCategoryId(category.categoryId)}
+                className={cn(
+                  "motion-press inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] px-3.5 type-label",
+                  selected
+                    ? "border-accent bg-accent text-accent-foreground"
+                    : "border-transparent bg-muted text-foreground hover:bg-secondary/80",
+                )}
+              >
+                <CategoryIcon name={category.name} className="size-4" />
+                {category.name}
+              </button>
+            );
+          })}
+          {!showAll && hidden > 0 ? (
             <button
-              key={category.categoryId}
               type="button"
               data-chip
-              data-testid={`category-chip-${category.name}`}
-              aria-pressed={selected}
-              disabled={loadingOptions}
-              onClick={() => setCategoryId(category.categoryId)}
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-sm border px-3 text-[13px] font-medium",
-                selected
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-input bg-transparent text-foreground hover:bg-muted",
-              )}
+              data-testid="category-more"
+              aria-expanded={false}
+              onClick={() => setShowAll(true)}
+              className="motion-press inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-input px-3.5 type-label text-foreground hover:bg-muted"
             >
-              <CategoryIcon name={category.name} className="size-4" />
-              {category.name}
+              <Icon name="other" className="size-4" />
+              Mais
             </button>
-          );
-        })}
-        {!showAll && hidden > 0 ? (
-          <button
-            type="button"
-            data-chip
-            data-testid="category-more"
-            aria-expanded={false}
-            onClick={() => setShowAll(true)}
-            className="inline-flex h-9 items-center rounded-sm border border-input px-3 text-[13px] font-medium text-foreground hover:bg-muted"
-          >
-            Mais
-          </button>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
 
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {today ? (
-            <button
-              type="button"
-              data-testid="quick-add-context"
-              aria-expanded={contextOpen}
-              aria-controls="quick-add-context-panel"
-              onClick={() => setContextOpen((value) => !value)}
-              className="rounded-sm text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {contextLabel}
-            </button>
-          ) : (
-            <p className="text-xs text-muted-foreground" data-testid="quick-add-context">
-              Hoje · {organizerName}
-            </p>
-          )}
-          {/* FR6.1, FR6.3: the card chip, only with an active card; never on a recurring
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {today ? (
+              <button
+                type="button"
+                data-testid="quick-add-context"
+                aria-expanded={contextOpen}
+                aria-controls="quick-add-context-panel"
+                onClick={() => setContextOpen((value) => !value)}
+                className="inline-flex min-h-11 items-center gap-1 rounded-full type-label text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {contextLabel}
+                <Icon name="expand" className="size-4 text-muted-foreground" />
+              </button>
+            ) : (
+              <p className="type-caption text-muted-foreground" data-testid="quick-add-context">
+                Hoje · {organizerName}
+              </p>
+            )}
+            {/* FR6.1, FR6.3: the card chip, only with an active card; never on a recurring
               expense (BR3.1), where it stays at "Sem cartão" and disabled. Intent 261206, U7
               (BR2.2): it goes away while "Pago com" is a benefit. */}
-          {cards.length > 0 && paidWith === null ? (
-            <select
-              aria-label="Cartão"
-              value={recurring ? "" : (cardId ?? "")}
-              disabled={recurring}
-              data-testid="record-card"
-              onChange={(event) => setCardId(event.target.value === "" ? null : event.target.value)}
-              className={CHIP_SELECT}
-            >
-              <option value="">Sem cartão</option>
-              {cards.map((c) => (
-                <option key={c.cardId} value={c.cardId}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
-        {cards.length > 0 ? (
-          <p
-            aria-live="polite"
-            data-testid="record-invoice-preview"
-            className="text-[13px] text-muted-foreground"
-          >
-            {paidWith === null ? (invoicePreview ?? "") : ""}
-          </p>
-        ) : null}
-        {/* Intent 261206, U7 (F4.1, BR2.4): with an active benefit, never with installments. */}
-        {benefits.length > 0 && !installments ? (
-          <PaidWithField
-            options={benefits}
-            value={paidWith}
-            onChange={setPaidWith}
-            locksOwnership={shared}
-            lockId={lockId}
-            disabled={saving}
-          />
-        ) : null}
-        {today && contextOpen ? (
-          <div id="quick-add-context-panel" className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-              Data
-              <input
-                type="date"
-                value={date}
-                max={maxDate(today)}
-                required
-                data-testid="record-date"
-                onChange={(event) => setDate(event.target.value || startDate)}
-                className="h-11 rounded-md border border-input bg-card px-3 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </label>
-            {organizers.length > 1 && loadOptions ? (
-              <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-                Organizador
-                <select
-                  value={organizerId}
-                  data-testid="record-organizer"
-                  onChange={(event) => void chooseOrganizer(event.target.value)}
-                  className="h-11 rounded-md border border-input bg-card px-3 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {organizers.map((o) => (
-                    <option key={o.organizerId} value={o.organizerId}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {cards.length > 0 && paidWith === null ? (
+              <select
+                aria-label="Cartão"
+                value={recurring ? "" : (cardId ?? "")}
+                disabled={recurring}
+                data-testid="record-card"
+                onChange={(event) =>
+                  setCardId(event.target.value === "" ? null : event.target.value)
+                }
+                className={CHIP_SELECT}
+              >
+                <option value="">Sem cartão</option>
+                {cards.map((c) => (
+                  <option key={c.cardId} value={c.cardId}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             ) : null}
           </div>
-        ) : null}
-
-        {today ? (
-          <>
-            <button
-              type="button"
-              data-testid="more-options"
-              aria-expanded={moreOpen}
-              aria-controls="quick-add-more"
-              onClick={() => setMoreOpen((value) => !value)}
-              className="self-start rounded-sm text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          {cards.length > 0 ? (
+            <p
+              aria-live="polite"
+              data-testid="record-invoice-preview"
+              className="type-caption text-muted-foreground"
             >
-              Mais opções
-            </button>
-            {moreOpen ? (
-              <div id="quick-add-more" ref={installmentsRef} className="flex flex-col gap-4">
-                {sections.map((section) => (
-                  <section.Component key={section.id} ctx={ctx} />
-                ))}
-              </div>
-            ) : null}
-          </>
-        ) : null}
-      </div>
+              {paidWith === null ? (invoicePreview ?? "") : ""}
+            </p>
+          ) : null}
+          {/* Intent 261206, U7 (F4.1, BR2.4): with an active benefit, never with installments. */}
+          {benefits.length > 0 && !installments ? (
+            <PaidWithField
+              options={benefits}
+              value={paidWith}
+              onChange={setPaidWith}
+              locksOwnership={shared}
+              lockId={lockId}
+              disabled={saving}
+            />
+          ) : null}
+          {today && contextOpen ? (
+            <div id="quick-add-context-panel" className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1.5 type-label text-foreground">
+                Data
+                <input
+                  type="date"
+                  value={date}
+                  max={maxDate(today)}
+                  required
+                  data-testid="record-date"
+                  onChange={(event) => setDate(event.target.value || startDate)}
+                  className="h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+                />
+              </label>
+              {organizers.length > 1 && loadOptions ? (
+                <label className="flex flex-col gap-1.5 type-label text-foreground">
+                  Organizador
+                  <select
+                    value={organizerId}
+                    data-testid="record-organizer"
+                    onChange={(event) => void chooseOrganizer(event.target.value)}
+                    className="h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+                  >
+                    {organizers.map((o) => (
+                      <option key={o.organizerId} value={o.organizerId}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+          ) : null}
 
-      {error ? (
-        <div role="alert" className="flex flex-col gap-2">
-          <p data-testid="quick-add-error" className="text-sm font-medium text-destructive">
-            {error}
-          </p>
-          {canRetry ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="quick-add-retry"
-              disabled={!canRecord}
-              onClick={() => void submit()}
-            >
-              Tentar de novo
-            </Button>
+          {today ? (
+            <>
+              <button
+                type="button"
+                data-testid="more-options"
+                aria-expanded={moreOpen}
+                aria-controls="quick-add-more"
+                onClick={() => setMoreOpen((value) => !value)}
+                className="min-h-11 self-start rounded-sm type-label text-accent-ink underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Mais opções
+              </button>
+              {moreOpen ? (
+                <div id="quick-add-more" ref={installmentsRef} className="flex flex-col gap-4">
+                  {sections.map((section) => (
+                    <section.Component key={section.id} ctx={ctx} />
+                  ))}
+                </div>
+              ) : null}
+            </>
           ) : null}
         </div>
-      ) : null}
 
-      <div className="flex flex-col gap-2">
-        {/* FR5.3: always in the DOM, so a change is announced; empty when nothing is missing. */}
-        <p
-          id="amount-hint"
-          aria-live="polite"
-          data-testid="amount-hint"
-          className="min-h-4 text-center text-xs text-muted-foreground"
-        >
-          {hint ?? ""}
-        </p>
-        <Button
-          type="submit"
-          variant="accent"
-          block
-          disabled={!canRecord}
-          aria-disabled={!canRecord}
-          aria-describedby="amount-hint"
-          data-testid="record-button"
-        >
-          {saving ? "Salvando…" : "Registrar"}
-        </Button>
-      </div>
-
-      {cardSheet && createCard ? (
-        <CardDialog<QuickAddCard>
-          title="Novo cartão"
-          save={createCard}
-          onSaved={(saved) => {
-            cardChosen.current = true;
-            setCards((current) => [...current, saved]);
-            setCardId(saved.cardId);
-            setInstallmentsState(true);
-          }}
-          onClose={() => {
-            setCardSheet(false);
-            // Closed without a card: "Parcelar no cartão" goes back off; the rest stays typed.
-            if (!cardChosen.current && cards.length === 0) setInstallmentsState(false);
-            cardChosen.current = false;
-          }}
-          returnFocus={() =>
-            installmentsRef.current
-              ?.querySelector<HTMLElement>("[data-testid='record-installments']")
-              ?.focus()
-          }
-        />
-      ) : null}
-    </form>
+        {cardSheet && createCard ? (
+          <CardDialog<QuickAddCard>
+            title="Novo cartão"
+            save={createCard}
+            onSaved={(saved) => {
+              cardChosen.current = true;
+              setCards((current) => [...current, saved]);
+              setCardId(saved.cardId);
+              setInstallmentsState(true);
+            }}
+            onClose={() => {
+              setCardSheet(false);
+              // Closed without a card: "Parcelar no cartão" goes back off; the rest stays typed.
+              if (!cardChosen.current && cards.length === 0) setInstallmentsState(false);
+              cardChosen.current = false;
+            }}
+            returnFocus={() =>
+              installmentsRef.current
+                ?.querySelector<HTMLElement>("[data-testid='record-installments']")
+                ?.focus()
+            }
+          />
+        ) : null}
+      </form>
+    </Sheet>
   );
 }

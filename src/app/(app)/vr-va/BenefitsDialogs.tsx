@@ -5,11 +5,12 @@
 // The recharge creates its idempotency key when the dialog opens, so a second tap or a retry never
 // records twice (F2.2); its date starts today and never goes to the future (BR1.3).
 import { Dialog } from "radix-ui";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { BenefitKindV1 } from "@/benefits/contracts/benefits-port.v1";
 import { kindLabel, MAX_BENEFIT_NAME_LENGTH } from "@/benefits/domain/benefit";
 import { AmountField } from "@/ui-kit/AmountField/AmountField";
 import { Button } from "@/ui-kit/Button/Button";
+import { Sheet } from "@/ui-kit/Sheet/Sheet";
 import { TextField } from "@/ui-kit/TextField/TextField";
 import { BENEFITS_MESSAGES } from "../messages";
 
@@ -31,35 +32,30 @@ export function benefitNameProblem(name: string): string | undefined {
     : BENEFITS_MESSAGES["name.invalid"];
 }
 
-function Sheet(props: {
+/**
+ * Intent 261214, U4 (FR6.5): every dialog of R14 is the common Sheet, one level up (`stackLevel`
+ * 1, the layer they had before), with the refusal and the actions at its foot.
+ */
+function DialogSheet(props: {
   title: string;
   testId: string;
   onClose: () => void;
   returnFocus?: () => void;
+  footer: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Dialog.Root open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-overlay" />
-        <Dialog.Content
-          data-testid={props.testId}
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (props.returnFocus) {
-              event.preventDefault();
-              props.returnFocus();
-            }
-          }}
-          className="sheet-fit fixed inset-x-0 bottom-0 z-[70] mx-auto w-full max-w-[480px] rounded-t-lg bg-card p-6 shadow-card md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-lg"
-        >
-          <Dialog.Title className="pb-6 text-lg leading-[26px] font-semibold">
-            {props.title}
-          </Dialog.Title>
-          {props.children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Sheet
+      title={props.title}
+      open
+      onOpenChange={(open) => (open ? undefined : props.onClose())}
+      stackLevel={1}
+      returnFocus={props.returnFocus}
+      testId={props.testId}
+      footer={<div className="flex flex-col gap-3">{props.footer}</div>}
+    >
+      {props.children}
+    </Sheet>
   );
 }
 
@@ -84,10 +80,25 @@ function useSend(onDone: () => void) {
   return { error, setError, sending, send };
 }
 
-function Actions({ sending, testId }: { sending: boolean; testId: string }) {
+function Actions({
+  sending,
+  testId,
+  formId,
+}: {
+  sending: boolean;
+  testId: string;
+  formId: string;
+}) {
   return (
     <div className="flex flex-col gap-2">
-      <Button type="submit" block disabled={sending} data-testid={`${testId}-save`}>
+      <Button
+        type="submit"
+        form={formId}
+        variant="accent"
+        block
+        disabled={sending}
+        data-testid={`${testId}-save`}
+      >
         {sending ? "Salvando…" : "Salvar"}
       </Button>
       <Dialog.Close asChild>
@@ -101,11 +112,7 @@ function Actions({ sending, testId }: { sending: boolean; testId: string }) {
 
 function ErrorText({ error, testId }: { error: string | null; testId: string }) {
   return error ? (
-    <p
-      role="alert"
-      className="text-sm font-medium text-destructive"
-      data-testid={`${testId}-error`}
-    >
+    <p role="alert" className="type-label text-destructive" data-testid={`${testId}-error`}>
       {error}
     </p>
   ) : null;
@@ -126,6 +133,7 @@ export interface BenefitDialogProps {
 export function BenefitDialog(props: BenefitDialogProps) {
   const creating = props.initialName === undefined;
   const kinds = props.kinds ?? [];
+  const formId = useId();
   const [kind, setKind] = useState<BenefitKindV1>(kinds[0] ?? "vr");
   const [name, setName] = useState(props.initialName ?? kindLabel(kinds[0] ?? "vr"));
   const [nameTouched, setNameTouched] = useState(!creating);
@@ -136,13 +144,20 @@ export function BenefitDialog(props: BenefitDialogProps) {
   });
 
   return (
-    <Sheet
+    <DialogSheet
       title={creating ? "Cadastrar benefício" : "Renomear benefício"}
       testId="benefit-dialog"
       onClose={props.onClose}
       returnFocus={props.returnFocus}
+      footer={
+        <>
+          <ErrorText error={error} testId="benefit-dialog" />
+          <Actions sending={sending} testId="benefit" formId={formId} />
+        </>
+      }
     >
       <form
+        id={formId}
         noValidate
         className="flex flex-col gap-6"
         onSubmit={(event) => {
@@ -156,9 +171,9 @@ export function BenefitDialog(props: BenefitDialogProps) {
       >
         {creating ? (
           <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 text-[13px] font-medium">Tipo</legend>
+            <legend className="pb-1 type-label text-foreground">Tipo</legend>
             {kinds.map((option) => (
-              <label key={option} className="flex min-h-11 items-center gap-3 text-[15px]">
+              <label key={option} className="flex min-h-11 items-center gap-3 type-body">
                 <input
                   type="radio"
                   name="benefit-kind"
@@ -190,10 +205,8 @@ export function BenefitDialog(props: BenefitDialogProps) {
           }}
           onBlur={() => setNameError(benefitNameProblem(name))}
         />
-        <ErrorText error={error} testId="benefit-dialog" />
-        <Actions sending={sending} testId="benefit" />
       </form>
-    </Sheet>
+    </DialogSheet>
   );
 }
 
@@ -220,19 +233,27 @@ export function RechargeDialog(props: RechargeDialogProps) {
   const [cents, setCents] = useState(0);
   const [date, setDate] = useState(props.today);
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const { error, setError, sending, send } = useSend(() => {
     props.onSaved();
     props.onClose();
   });
 
   return (
-    <Sheet
+    <DialogSheet
       title={`Registrar recarga no ${props.benefitName}`}
       testId="benefit-recharge-dialog"
       onClose={props.onClose}
       returnFocus={props.returnFocus}
+      footer={
+        <>
+          <ErrorText error={error} testId="benefit-recharge" />
+          <Actions sending={sending} testId="benefit-recharge" formId={formId} />
+        </>
+      }
     >
       <form
+        id={formId}
         ref={formRef}
         noValidate
         className="flex flex-col gap-6"
@@ -260,7 +281,10 @@ export function RechargeDialog(props: RechargeDialogProps) {
           }}
           onEnter={() => formRef.current?.requestSubmit()}
         />
-        <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="benefit-recharge-date">
+        <label
+          className="flex flex-col gap-1.5 type-label text-foreground"
+          htmlFor="benefit-recharge-date"
+        >
           Data
           <input
             id="benefit-recharge-date"
@@ -269,12 +293,10 @@ export function RechargeDialog(props: RechargeDialogProps) {
             value={date}
             data-testid="benefit-recharge-date"
             onChange={(event) => setDate(event.target.value)}
-            className="min-h-11 rounded-md border border-input bg-background px-3 text-[15px]"
+            className="min-h-11 rounded-field border-[1.5px] border-input bg-card px-4 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground"
           />
         </label>
-        <ErrorText error={error} testId="benefit-recharge" />
-        <Actions sending={sending} testId="benefit-recharge" />
       </form>
-    </Sheet>
+    </DialogSheet>
   );
 }

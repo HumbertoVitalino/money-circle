@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { AppShell, BrandLockup } from "@/ui-kit/AppShell/AppShell";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
+import { EntryShell } from "@/ui-kit/AppShell/EntryShell";
 import { continueRecovery } from "./actions";
 import { RecoveryContinue } from "./RecoveryContinue";
 
@@ -16,16 +15,11 @@ export default async function RecoveryLinkPage({
 }) {
   const { token_hash: tokenHash } = await searchParams;
   return (
-    <AppShell corner={<ThemeToggle />}>
-      <header className="flex flex-col gap-2 pt-12 pb-8">
-        <BrandLockup />
-      </header>
-      <main>
-        <RecoveryContinue
-          tokenHash={typeof tokenHash === "string" ? tokenHash.slice(0, 200) : ""}
-          continueAction={continueRecovery}
-        />
-      </main>
-    </AppShell>
+    <EntryShell>
+      <RecoveryContinue
+        tokenHash={typeof tokenHash === "string" ? tokenHash.slice(0, 200) : ""}
+        continueAction={continueRecovery}
+      />
+    </EntryShell>
   );
 }

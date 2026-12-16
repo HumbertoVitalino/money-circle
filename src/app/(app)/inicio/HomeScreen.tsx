@@ -15,10 +15,11 @@
 // record starts with a date of that month (FR3.5); the (+) and "Registrar" are the apricot call to
 // action (intent 261214, FR1.4). Work 261209-usability-quick-wins: a purchase on a card
 // names its invoice in the toast, with "Ver fatura" next to "Desfazer", for 8 s (FR1.1, FR1.2);
-// the (+) stays above the bottom navigation bar (FR2.4).
-import { Plus, User } from "lucide-react";
+// the (+) stays above the bottom navigation bar (FR2.4). Intent 261214, U4 (FR6.1, FR6.2, FR7.1;
+// mockups.md "Lançamentos" and "Estado vazio"): the title of the screen, with the switcher under it
+// (OrganizerHeader). One apricot action per screen: in an empty month it is "Registrar gasto", as in
+// the mockup, and the (+), which does the same, stays calm in sand until there is an expense.
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { CardV1 } from "@/cards/contracts/cards-port.v1";
@@ -30,6 +31,7 @@ import { defaultDateInMonth } from "@/ledger/domain/transaction-rules";
 import { BalanceCard } from "@/ui-kit/BalanceCard/BalanceCard";
 import { Button } from "@/ui-kit/Button/Button";
 import type { CardDraft } from "@/ui-kit/CardDialog/CardDialog";
+import { Icon } from "@/ui-kit/Icon/Icon";
 import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
 import type {
@@ -38,12 +40,12 @@ import type {
   QuickAddProps,
   QuickAddResult,
 } from "@/ui-kit/QuickAdd/QuickAdd";
-import { ThemeToggle } from "@/ui-kit/ThemeToggle/ThemeToggle";
 import { Toast, type ToastAction, type ToastLink } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { APP_MESSAGES, LEDGER_TOASTS } from "../messages";
 import { PanelLink } from "../PanelLink";
 import { recordedToastOf } from "../recorded-toast";
+import { OrganizerHeader } from "../ScreenHeader";
 import { TransactionList } from "./TransactionList";
 
 const loadQuickAdd = () => import("@/ui-kit/QuickAdd/QuickAdd");
@@ -119,6 +121,8 @@ export function HomeScreen({
   const [toast, setToast] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<Recorded | null>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
+  // Who opened the quick record, the (+) or "Registrar gasto": the focus goes back to it.
+  const openerRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const currentMonth = data.currentMonth ?? data.month;
 
@@ -189,6 +193,11 @@ export function HomeScreen({
     [createCardAction],
   );
 
+  const openQuickAdd = useCallback((opener: HTMLButtonElement) => {
+    openerRef.current = opener;
+    setOpen(true);
+  }, []);
+
   const dismissToast = useCallback(() => {
     setToast(null);
     setRecorded(null);
@@ -225,24 +234,12 @@ export function HomeScreen({
   return (
     <>
       <PanelLink />
-      <header className="flex items-center justify-between gap-4 pt-2">
-        {switcher ?? (
-          <h1 className="min-w-0 type-title break-words" data-testid="organizer-name">
-            {data.organizer.name}
-          </h1>
-        )}
-        <div className="flex shrink-0 items-center gap-1">
-          <ThemeToggle />
-          <Link
-            href="/perfil"
-            aria-label="Perfil"
-            data-testid="profile-link"
-            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
-          >
-            <User aria-hidden="true" className="size-5" />
-          </Link>
-        </div>
-      </header>
+      <OrganizerHeader
+        title="Lançamentos"
+        organizerName={data.organizer.name}
+        switcher={switcher}
+        underBackLink
+      />
 
       <OrganizerTabs
         current="transactions"
@@ -275,19 +272,20 @@ export function HomeScreen({
           loadingMore={loadingMore}
           loadError={loadError}
           onLoadMore={() => void loadMore()}
+          onRecord={openQuickAdd}
         />
       </main>
 
-      <div className="fixed inset-x-0 bottom-[calc(1.5rem+var(--bottom-nav-offset,0px))] z-30 mx-auto flex w-full max-w-[480px] justify-end px-6">
+      <div className="fixed inset-x-0 bottom-[calc(1.5rem+var(--bottom-nav-offset,0px))] z-(--layer-fab) mx-auto flex w-full max-w-[480px] justify-end px-6">
         <Button
           ref={fabRef}
-          variant="accent"
+          variant={items.length === 0 && !loadError ? "secondary" : "accent"}
           size="fab"
           aria-label="Registrar lançamento"
           data-testid="fab-add"
-          onClick={() => setOpen(true)}
+          onClick={(event) => openQuickAdd(event.currentTarget)}
         >
-          <Plus aria-hidden="true" />
+          <Icon name="plus" />
         </Button>
       </div>
 
@@ -307,8 +305,10 @@ export function HomeScreen({
         createCard={createCardAction ? createCard : undefined}
         previewOf={previewOf}
         record={record}
-        returnFocusTo={fabRef}
+        returnFocusTo={openerRef}
         onRecorded={(item, info) => {
+          // "Registrar gasto" leaves with the empty state: the focus goes to the (+).
+          openerRef.current = fabRef.current;
           // Only a row of this organizer and month joins the list (BR14.8).
           if (
             info.organizerId === data.organizer.organizerId &&
