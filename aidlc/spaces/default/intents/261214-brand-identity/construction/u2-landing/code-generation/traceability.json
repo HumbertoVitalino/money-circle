@@ -1,0 +1,68 @@
+{
+  "stage": "code-generation",
+  "unit": "u2-landing",
+  "upstream_ids": [
+    "FR3.3",
+    "FR5.1",
+    "FR5.2",
+    "FR5.3",
+    "FR5.4",
+    "FR5.5",
+    "FR5.6",
+    "FR13.1",
+    "NFR3",
+    "NFR7"
+  ],
+  "coverage": [
+    {
+      "id": "FR3.3",
+      "status": "OK",
+      "target": "src/app/_landing/LandingPage.tsx"
+    },
+    {
+      "id": "FR5.1",
+      "status": "OK",
+      "target": "src/app/_landing/LandingPage.tsx"
+    },
+    {
+      "id": "FR5.2",
+      "status": "OK",
+      "target": "src/app/_landing/landing-content.ts"
+    },
+    {
+      "id": "FR5.3",
+      "status": "OK",
+      "target": "e2e/screenshots/landing-screens.spec.ts"
+    },
+    {
+      "id": "FR5.4",
+      "status": "OK",
+      "target": "e2e/landing/landing.spec.ts"
+    },
+    {
+      "id": "FR5.5",
+      "status": "OK",
+      "target": "src/app/_landing/landing-content.test.ts"
+    },
+    {
+      "id": "FR5.6",
+      "status": "OK",
+      "target": "src/app/_landing/LandingPage.test.tsx"
+    },
+    {
+      "id": "FR13.1",
+      "status": "OK",
+      "target": "src/app/_landing/landing-content.ts"
+    },
+    {
+      "id": "NFR3",
+      "status": "OK",
+      "target": "lighthouserc.landing.json"
+    },
+    {
+      "id": "NFR7",
+      "status": "OK",
+      "target": "e2e/landing/landing.spec.ts"
+    }
+  ]
+}

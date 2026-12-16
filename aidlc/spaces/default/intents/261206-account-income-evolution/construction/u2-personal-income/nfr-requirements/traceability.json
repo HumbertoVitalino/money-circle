@@ -1,0 +1,17 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u2-personal-income",
+  "upstream_ids": ["NFR1", "NFR2", "NFR3", "NFR4", "NFR5", "NFR6", "NFR7", "NFR8", "NFR9", "NFR10"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.10, NFR1.11, NFR1.12, NFR1.13, NFR1.14, NFR1.15, NFR1.16, NFR1.17, NFR1.18" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.8, NFR2.9, NFR2.10, NFR2.11, NFR2.12, NFR2.13" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.7, NFR3.8, NFR3.9, NFR3.10, NFR3.11, NFR3.12, NFR3.13" },
+    { "id": "NFR4", "status": "OK", "target": "NFR4.2" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.2" },
+    { "id": "NFR6", "status": "OK", "target": "NFR6.2" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.7, NFR7.8, NFR7.9, NFR7.10, NFR7.11" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.4, NFR8.5, NFR8.6" },
+    { "id": "NFR9", "status": "N/A", "target": "u4-personal-balance" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.4, NFR10.5" }
+  ]
+}

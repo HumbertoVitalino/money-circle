@@ -1,0 +1,21 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u7-account",
+  "upstream_ids": ["NFR1","NFR2","NFR3","NFR4","NFR5","NFR6","NFR7","NFR8","NFR9","NFR10","NFR11","NFR12","NFR13","NFR14"],
+  "coverage": [
+    {"id": "NFR1", "status": "OK", "target": "NFR1.24, NFR1.25, NFR1.26"},
+    {"id": "NFR2", "status": "OK", "target": "NFR2.6"},
+    {"id": "NFR3", "status": "OK", "target": "NFR3.30, NFR3.31, NFR3.32"},
+    {"id": "NFR4", "status": "OK", "target": "NFR4.7"},
+    {"id": "NFR5", "status": "N/A", "target": "a U7 não guarda nem calcula valores em dinheiro"},
+    {"id": "NFR6", "status": "OK", "target": "NFR6.4"},
+    {"id": "NFR7", "status": "OK", "target": "NFR7.16, NFR7.17, NFR7.18, NFR7.19, NFR7.20"},
+    {"id": "NFR8", "status": "OK", "target": "NFR8.7"},
+    {"id": "NFR9", "status": "OK", "target": "NFR9.29, NFR9.30, NFR9.31, NFR9.32, NFR9.33"},
+    {"id": "NFR10", "status": "OK", "target": "NFR10.16, NFR10.17, NFR10.18"},
+    {"id": "NFR11", "status": "OK", "target": "NFR11.10"},
+    {"id": "NFR12", "status": "OK", "target": "NFR12.2, NFR12.3"},
+    {"id": "NFR13", "status": "OK", "target": "NFR13.15, NFR13.16"},
+    {"id": "NFR14", "status": "OK", "target": "NFR14.8, NFR14.9, NFR14.10, NFR14.11, NFR14.12, NFR14.13, NFR14.14, NFR14.15, NFR14.16"}
+  ]
+}

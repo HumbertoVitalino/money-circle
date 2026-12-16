@@ -1,0 +1,3075 @@
+{
+  "id": "9c23766c-d446-464e-b1a0-07d9c9fc82da",
+  "prevId": "2ecd21cb-7c9f-434e-b0e8-4cd52897e9c8",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "app.account_deletion_log": {
+      "name": "account_deletion_log",
+      "schema": "app",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "account_deletion_log_deleted_at_idx": {
+          "name": "account_deletion_log_deleted_at_idx",
+          "columns": [
+            {
+              "expression": "deleted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "app.balance_dirty": {
+      "name": "balance_dirty",
+      "schema": "app",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "from_month": {
+          "name": "from_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "balance_dirty_person_id_user_profile_person_id_fk": {
+          "name": "balance_dirty_person_id_user_profile_person_id_fk",
+          "tableFrom": "balance_dirty",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "app.balance_month_organizer": {
+      "name": "balance_month_organizer",
+      "schema": "app",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "my_share_cents": {
+          "name": "my_share_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "split_status": {
+          "name": "split_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "left": {
+          "name": "left",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "balance_month_organizer_organizer_id_organizer_id_fk": {
+          "name": "balance_month_organizer_organizer_id_organizer_id_fk",
+          "tableFrom": "balance_month_organizer",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "balance_month_organizer_summary_fk": {
+          "name": "balance_month_organizer_summary_fk",
+          "tableFrom": "balance_month_organizer",
+          "tableTo": "balance_month_summary",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id",
+            "month"
+          ],
+          "columnsTo": [
+            "person_id",
+            "month"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "balance_month_organizer_pkey": {
+          "name": "balance_month_organizer_pkey",
+          "columns": [
+            "person_id",
+            "month",
+            "organizer_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "balance_month_organizer_split_status_valid": {
+          "name": "balance_month_organizer_split_status_valid",
+          "value": "\"app\".\"balance_month_organizer\".\"split_status\" in ('frozen', 'no-split', 'waiting', 'complete', 'left-unsettled', 'none')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.balance_month_summary": {
+      "name": "balance_month_summary",
+      "schema": "app",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "income_cents": {
+          "name": "income_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "my_expenses_cents": {
+          "name": "my_expenses_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closing_cents": {
+          "name": "closing_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "balance_month_summary_person_id_user_profile_person_id_fk": {
+          "name": "balance_month_summary_person_id_user_profile_person_id_fk",
+          "tableFrom": "balance_month_summary",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "balance_month_summary_pkey": {
+          "name": "balance_month_summary_pkey",
+          "columns": [
+            "person_id",
+            "month"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "balance_month_summary_month_valid": {
+          "name": "balance_month_summary_month_valid",
+          "value": "\"app\".\"balance_month_summary\".\"month\" = date_trunc('month', \"app\".\"balance_month_summary\".\"month\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.card": {
+      "name": "card",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closing_day": {
+          "name": "closing_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "card_person_idx": {
+          "name": "card_person_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "card_person_id_user_profile_person_id_fk": {
+          "name": "card_person_id_user_profile_person_id_fk",
+          "tableFrom": "card",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "card_name_length": {
+          "name": "card_name_length",
+          "value": "char_length(\"app\".\"card\".\"name\") between 1 and 40 and \"app\".\"card\".\"name\" = btrim(\"app\".\"card\".\"name\")"
+        },
+        "card_closing_day_range": {
+          "name": "card_closing_day_range",
+          "value": "\"app\".\"card\".\"closing_day\" between 1 and 31"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.category": {
+      "name": "category",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "category_normalized_name_key": {
+          "name": "category_normalized_name_key",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(translate(\"name\", 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN'))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "category_organizer_kind_sort_idx": {
+          "name": "category_organizer_kind_sort_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sort_order",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "category_organizer_id_organizer_id_fk": {
+          "name": "category_organizer_id_organizer_id_fk",
+          "tableFrom": "category",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "category_organizer_id_id_kind_key": {
+          "name": "category_organizer_id_id_kind_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organizer_id",
+            "id",
+            "kind"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "category_kind_valid": {
+          "name": "category_kind_valid",
+          "value": "\"app\".\"category\".\"kind\" = 'expense'"
+        },
+        "category_name_length": {
+          "name": "category_name_length",
+          "value": "char_length(\"app\".\"category\".\"name\") between 1 and 40"
+        },
+        "category_sort_order_non_negative": {
+          "name": "category_sort_order_non_negative",
+          "value": "\"app\".\"category\".\"sort_order\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.income_one_off": {
+      "name": "income_one_off",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_on": {
+          "name": "received_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "income_one_off_person_received_idx": {
+          "name": "income_one_off_person_received_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "income_one_off_person_id_user_profile_person_id_fk": {
+          "name": "income_one_off_person_id_user_profile_person_id_fk",
+          "tableFrom": "income_one_off",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "income_one_off_person_key": {
+          "name": "income_one_off_person_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "person_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "income_one_off_received_on_valid": {
+          "name": "income_one_off_received_on_valid",
+          "value": "\"app\".\"income_one_off\".\"received_on\" >= date '2000-01-01'"
+        },
+        "income_one_off_cents_range": {
+          "name": "income_one_off_cents_range",
+          "value": "\"app\".\"income_one_off\".\"amount_cents\" between 1 and 999999999"
+        },
+        "income_one_off_description_length": {
+          "name": "income_one_off_description_length",
+          "value": "char_length(\"app\".\"income_one_off\".\"description\") between 1 and 140 and \"app\".\"income_one_off\".\"description\" = btrim(\"app\".\"income_one_off\".\"description\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.income_sharing_settings": {
+      "name": "income_sharing_settings",
+      "schema": "app",
+      "columns": {
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "visibility": {
+          "name": "visibility",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'proportion'"
+        },
+        "consent_accepted_at": {
+          "name": "consent_accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "income_sharing_settings_organizer_idx": {
+          "name": "income_sharing_settings_organizer_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "income_sharing_settings_organizer_id_organizer_id_fk": {
+          "name": "income_sharing_settings_organizer_id_organizer_id_fk",
+          "tableFrom": "income_sharing_settings",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "income_sharing_settings_membership_same_organizer_fk": {
+          "name": "income_sharing_settings_membership_same_organizer_fk",
+          "tableFrom": "income_sharing_settings",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "income_sharing_settings_visibility_valid": {
+          "name": "income_sharing_settings_visibility_valid",
+          "value": "\"app\".\"income_sharing_settings\".\"visibility\" in ('proportion', 'amount')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.income_source": {
+      "name": "income_source",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_month": {
+          "name": "start_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_month": {
+          "name": "end_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "income_source_person_idx": {
+          "name": "income_source_person_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "income_source_person_id_user_profile_person_id_fk": {
+          "name": "income_source_person_id_user_profile_person_id_fk",
+          "tableFrom": "income_source",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "income_source_name_length": {
+          "name": "income_source_name_length",
+          "value": "char_length(\"app\".\"income_source\".\"name\") between 1 and 60 and \"app\".\"income_source\".\"name\" = btrim(\"app\".\"income_source\".\"name\")"
+        },
+        "income_source_start_month_valid": {
+          "name": "income_source_start_month_valid",
+          "value": "\"app\".\"income_source\".\"start_month\" >= date '2000-01-01' and extract(day from \"app\".\"income_source\".\"start_month\") = 1"
+        },
+        "income_source_end_month_valid": {
+          "name": "income_source_end_month_valid",
+          "value": "\"app\".\"income_source\".\"end_month\" is null or (\"app\".\"income_source\".\"end_month\" >= \"app\".\"income_source\".\"start_month\" and extract(day from \"app\".\"income_source\".\"end_month\") = 1)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.income_source_adjustment": {
+      "name": "income_source_adjustment",
+      "schema": "app",
+      "columns": {
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "income_source_adjustment_source_id_income_source_id_fk": {
+          "name": "income_source_adjustment_source_id_income_source_id_fk",
+          "tableFrom": "income_source_adjustment",
+          "tableTo": "income_source",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "source_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "income_source_adjustment_pkey": {
+          "name": "income_source_adjustment_pkey",
+          "columns": [
+            "source_id",
+            "month"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "income_source_adjustment_cents_range": {
+          "name": "income_source_adjustment_cents_range",
+          "value": "\"app\".\"income_source_adjustment\".\"amount_cents\" between 0 and 999999999"
+        },
+        "income_source_adjustment_month_valid": {
+          "name": "income_source_adjustment_month_valid",
+          "value": "extract(day from \"app\".\"income_source_adjustment\".\"month\") = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.income_source_amount": {
+      "name": "income_source_amount",
+      "schema": "app",
+      "columns": {
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_month": {
+          "name": "from_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "income_source_amount_source_id_income_source_id_fk": {
+          "name": "income_source_amount_source_id_income_source_id_fk",
+          "tableFrom": "income_source_amount",
+          "tableTo": "income_source",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "source_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "income_source_amount_pkey": {
+          "name": "income_source_amount_pkey",
+          "columns": [
+            "source_id",
+            "from_month"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "income_source_amount_cents_range": {
+          "name": "income_source_amount_cents_range",
+          "value": "\"app\".\"income_source_amount\".\"amount_cents\" between 1 and 999999999"
+        },
+        "income_source_amount_from_month_valid": {
+          "name": "income_source_amount_from_month_valid",
+          "value": "extract(day from \"app\".\"income_source_amount\".\"from_month\") = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.installment_purchase": {
+      "name": "installment_purchase",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'expense'"
+        },
+        "total_amount_cents": {
+          "name": "total_amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "installment_count": {
+          "name": "installment_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "card_id": {
+          "name": "card_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchased_on": {
+          "name": "purchased_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_installment_month": {
+          "name": "first_installment_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_membership_id": {
+          "name": "author_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closing_day_used": {
+          "name": "closing_day_used",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp(6) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "split_mode": {
+          "name": "split_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ownership": {
+          "name": "ownership",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_membership_id": {
+          "name": "owner_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_status": {
+          "name": "confirmation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_answered_at": {
+          "name": "confirmation_answered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_revision": {
+          "name": "confirmation_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "installment_purchase_pending_owner_idx": {
+          "name": "installment_purchase_pending_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"installment_purchase\".\"confirmation_status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "installment_purchase_refused_author_idx": {
+          "name": "installment_purchase_refused_author_idx",
+          "columns": [
+            {
+              "expression": "author_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"installment_purchase\".\"confirmation_status\" = 'refused'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "installment_purchase_organizer_idx": {
+          "name": "installment_purchase_organizer_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "installment_purchase_card_idx": {
+          "name": "installment_purchase_card_idx",
+          "columns": [
+            {
+              "expression": "card_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "installment_purchase_organizer_id_organizer_id_fk": {
+          "name": "installment_purchase_organizer_id_organizer_id_fk",
+          "tableFrom": "installment_purchase",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "installment_purchase_card_id_card_id_fk": {
+          "name": "installment_purchase_card_id_card_id_fk",
+          "tableFrom": "installment_purchase",
+          "tableTo": "card",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "card_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "installment_purchase_owner_same_organizer_fk": {
+          "name": "installment_purchase_owner_same_organizer_fk",
+          "tableFrom": "installment_purchase",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "owner_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "installment_purchase_category_same_organizer_fk": {
+          "name": "installment_purchase_category_same_organizer_fk",
+          "tableFrom": "installment_purchase",
+          "tableTo": "category",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "category_id",
+            "kind"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "installment_purchase_author_same_organizer_fk": {
+          "name": "installment_purchase_author_same_organizer_fk",
+          "tableFrom": "installment_purchase",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "author_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "installment_purchase_organizer_id_id_key": {
+          "name": "installment_purchase_organizer_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organizer_id",
+            "id"
+          ]
+        },
+        "installment_purchase_author_idempotency_key": {
+          "name": "installment_purchase_author_idempotency_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "author_membership_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "installment_purchase_ownership_valid": {
+          "name": "installment_purchase_ownership_valid",
+          "value": "\"app\".\"installment_purchase\".\"ownership\" is null or \"app\".\"installment_purchase\".\"ownership\" in ('split', 'author', 'member')"
+        },
+        "installment_purchase_confirmation_status_valid": {
+          "name": "installment_purchase_confirmation_status_valid",
+          "value": "\"app\".\"installment_purchase\".\"confirmation_status\" is null or \"app\".\"installment_purchase\".\"confirmation_status\" in ('pending', 'confirmed', 'refused')"
+        },
+        "installment_purchase_owner_iff_member": {
+          "name": "installment_purchase_owner_iff_member",
+          "value": "(\"app\".\"installment_purchase\".\"ownership\" is not distinct from 'member') = (\"app\".\"installment_purchase\".\"owner_membership_id\" is not null)"
+        },
+        "installment_purchase_confirmation_iff_member": {
+          "name": "installment_purchase_confirmation_iff_member",
+          "value": "(\"app\".\"installment_purchase\".\"ownership\" is not distinct from 'member') = (\"app\".\"installment_purchase\".\"confirmation_status\" is not null)"
+        },
+        "installment_purchase_kind_expense": {
+          "name": "installment_purchase_kind_expense",
+          "value": "\"app\".\"installment_purchase\".\"kind\" = 'expense'"
+        },
+        "installment_purchase_split_mode_valid": {
+          "name": "installment_purchase_split_mode_valid",
+          "value": "\"app\".\"installment_purchase\".\"split_mode\" is null or \"app\".\"installment_purchase\".\"split_mode\" in ('split', 'individual')"
+        },
+        "installment_purchase_count_range": {
+          "name": "installment_purchase_count_range",
+          "value": "\"app\".\"installment_purchase\".\"installment_count\" between 2 and 24"
+        },
+        "installment_purchase_total_range": {
+          "name": "installment_purchase_total_range",
+          "value": "\"app\".\"installment_purchase\".\"total_amount_cents\" >= \"app\".\"installment_purchase\".\"installment_count\" and \"app\".\"installment_purchase\".\"total_amount_cents\" <= 999999999"
+        },
+        "installment_purchase_closing_day_range": {
+          "name": "installment_purchase_closing_day_range",
+          "value": "\"app\".\"installment_purchase\".\"closing_day_used\" between 1 and 31"
+        },
+        "installment_purchase_description_length": {
+          "name": "installment_purchase_description_length",
+          "value": "\"app\".\"installment_purchase\".\"description\" is null or char_length(\"app\".\"installment_purchase\".\"description\") <= 140"
+        },
+        "installment_purchase_month_format": {
+          "name": "installment_purchase_month_format",
+          "value": "\"app\".\"installment_purchase\".\"first_installment_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.invitation": {
+      "name": "invitation",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invited_email": {
+          "name": "invited_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invited_by_membership_id": {
+          "name": "invited_by_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invitation_token_hash_key": {
+          "name": "invitation_token_hash_key",
+          "columns": [
+            {
+              "expression": "token_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invitation_organizer_email_key": {
+          "name": "invitation_organizer_email_key",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "invited_email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invitation_invited_email_idx": {
+          "name": "invitation_invited_email_idx",
+          "columns": [
+            {
+              "expression": "invited_email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invitation_organizer_id_organizer_id_fk": {
+          "name": "invitation_organizer_id_organizer_id_fk",
+          "tableFrom": "invitation",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitation_inviter_same_organizer_fk": {
+          "name": "invitation_inviter_same_organizer_fk",
+          "tableFrom": "invitation",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "invited_by_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "invitation_email_normalized": {
+          "name": "invitation_email_normalized",
+          "value": "char_length(\"app\".\"invitation\".\"invited_email\") between 3 and 254 and \"app\".\"invitation\".\"invited_email\" = lower(btrim(\"app\".\"invitation\".\"invited_email\"))"
+        },
+        "invitation_token_hash_format": {
+          "name": "invitation_token_hash_format",
+          "value": "\"app\".\"invitation\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.membership": {
+      "name": "membership",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'owner'"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "membership_one_active_per_person": {
+          "name": "membership_one_active_per_person",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"membership\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "membership_person_status_idx": {
+          "name": "membership_person_status_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "membership_organizer_status_idx": {
+          "name": "membership_organizer_status_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "membership_organizer_active_joined_idx": {
+          "name": "membership_organizer_active_joined_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "joined_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"membership\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "membership_organizer_id_organizer_id_fk": {
+          "name": "membership_organizer_id_organizer_id_fk",
+          "tableFrom": "membership",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "membership_person_id_user_profile_person_id_fk": {
+          "name": "membership_person_id_user_profile_person_id_fk",
+          "tableFrom": "membership",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "membership_organizer_id_id_key": {
+          "name": "membership_organizer_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organizer_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "membership_role_valid": {
+          "name": "membership_role_valid",
+          "value": "\"app\".\"membership\".\"role\" in ('owner', 'member')"
+        },
+        "membership_status_valid": {
+          "name": "membership_status_valid",
+          "value": "\"app\".\"membership\".\"status\" in ('active', 'ended')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.membership_exit": {
+      "name": "membership_exit",
+      "schema": "app",
+      "columns": {
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_month": {
+          "name": "ended_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "membership_exit_person_idx": {
+          "name": "membership_exit_person_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "membership_exit_membership_id_membership_id_fk": {
+          "name": "membership_exit_membership_id_membership_id_fk",
+          "tableFrom": "membership_exit",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "membership_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "membership_exit_person_id_user_profile_person_id_fk": {
+          "name": "membership_exit_person_id_user_profile_person_id_fk",
+          "tableFrom": "membership_exit",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "membership_exit_organizer_id_organizer_id_fk": {
+          "name": "membership_exit_organizer_id_organizer_id_fk",
+          "tableFrom": "membership_exit",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "app.organizer": {
+      "name": "organizer",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Pessoal'"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "personal_owner_id": {
+          "name": "personal_owner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "organizer_personal_owner_id_user_profile_person_id_fk": {
+          "name": "organizer_personal_owner_id_user_profile_person_id_fk",
+          "tableFrom": "organizer",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "personal_owner_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "organizer_personal_owner_id_key": {
+          "name": "organizer_personal_owner_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "personal_owner_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "organizer_kind_valid": {
+          "name": "organizer_kind_valid",
+          "value": "\"app\".\"organizer\".\"kind\" in ('personal', 'shared')"
+        },
+        "organizer_name_length": {
+          "name": "organizer_name_length",
+          "value": "char_length(\"app\".\"organizer\".\"name\") between 1 and 60"
+        },
+        "organizer_personal_owner_matches_kind": {
+          "name": "organizer_personal_owner_matches_kind",
+          "value": "(\"app\".\"organizer\".\"kind\" = 'personal' and \"app\".\"organizer\".\"personal_owner_id\" is not null) or (\"app\".\"organizer\".\"kind\" = 'shared' and \"app\".\"organizer\".\"personal_owner_id\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.policy_acceptance": {
+      "name": "policy_acceptance",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_version": {
+          "name": "policy_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terms_version": {
+          "name": "terms_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "policy_acceptance_person_accepted_idx": {
+          "name": "policy_acceptance_person_accepted_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "accepted_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "policy_acceptance_person_id_user_profile_person_id_fk": {
+          "name": "policy_acceptance_person_id_user_profile_person_id_fk",
+          "tableFrom": "policy_acceptance",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "policy_acceptance_person_versions_key": {
+          "name": "policy_acceptance_person_versions_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "person_id",
+            "policy_version",
+            "terms_version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "policy_acceptance_channel_valid": {
+          "name": "policy_acceptance_channel_valid",
+          "value": "\"app\".\"policy_acceptance\".\"channel\" in ('signup-form', 'before-you-start')"
+        },
+        "policy_acceptance_versions_format": {
+          "name": "policy_acceptance_versions_format",
+          "value": "char_length(\"app\".\"policy_acceptance\".\"policy_version\") between 1 and 40 and char_length(\"app\".\"policy_acceptance\".\"terms_version\") between 1 and 40"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.recovery_link_use": {
+      "name": "recovery_link_use",
+      "schema": "app",
+      "columns": {
+        "token_hash_hmac": {
+          "name": "token_hash_hmac",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "recovery_link_use_used_at_idx": {
+          "name": "recovery_link_use_used_at_idx",
+          "columns": [
+            {
+              "expression": "used_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "recovery_link_use_hmac_format": {
+          "name": "recovery_link_use_hmac_format",
+          "value": "\"app\".\"recovery_link_use\".\"token_hash_hmac\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.recurring_series": {
+      "name": "recurring_series",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day_of_month": {
+          "name": "day_of_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_month": {
+          "name": "start_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_month": {
+          "name": "end_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_materialized_month": {
+          "name": "last_materialized_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_membership_id": {
+          "name": "author_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp(6) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "split_mode": {
+          "name": "split_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ownership": {
+          "name": "ownership",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_membership_id": {
+          "name": "owner_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_status": {
+          "name": "confirmation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_answered_at": {
+          "name": "confirmation_answered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_revision": {
+          "name": "confirmation_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "recurring_series_pending_owner_idx": {
+          "name": "recurring_series_pending_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"recurring_series\".\"confirmation_status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "recurring_series_refused_author_idx": {
+          "name": "recurring_series_refused_author_idx",
+          "columns": [
+            {
+              "expression": "author_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"recurring_series\".\"confirmation_status\" = 'refused'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "recurring_series_organizer_last_idx": {
+          "name": "recurring_series_organizer_last_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "last_materialized_month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "recurring_series_organizer_id_organizer_id_fk": {
+          "name": "recurring_series_organizer_id_organizer_id_fk",
+          "tableFrom": "recurring_series",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recurring_series_owner_same_organizer_fk": {
+          "name": "recurring_series_owner_same_organizer_fk",
+          "tableFrom": "recurring_series",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "owner_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recurring_series_category_same_organizer_fk": {
+          "name": "recurring_series_category_same_organizer_fk",
+          "tableFrom": "recurring_series",
+          "tableTo": "category",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "category_id",
+            "kind"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recurring_series_author_same_organizer_fk": {
+          "name": "recurring_series_author_same_organizer_fk",
+          "tableFrom": "recurring_series",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "author_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "recurring_series_organizer_id_id_key": {
+          "name": "recurring_series_organizer_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organizer_id",
+            "id"
+          ]
+        },
+        "recurring_series_author_idempotency_key": {
+          "name": "recurring_series_author_idempotency_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "author_membership_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "recurring_series_ownership_valid": {
+          "name": "recurring_series_ownership_valid",
+          "value": "\"app\".\"recurring_series\".\"ownership\" is null or \"app\".\"recurring_series\".\"ownership\" in ('split', 'author', 'member')"
+        },
+        "recurring_series_confirmation_status_valid": {
+          "name": "recurring_series_confirmation_status_valid",
+          "value": "\"app\".\"recurring_series\".\"confirmation_status\" is null or \"app\".\"recurring_series\".\"confirmation_status\" in ('pending', 'confirmed', 'refused')"
+        },
+        "recurring_series_owner_iff_member": {
+          "name": "recurring_series_owner_iff_member",
+          "value": "(\"app\".\"recurring_series\".\"ownership\" is not distinct from 'member') = (\"app\".\"recurring_series\".\"owner_membership_id\" is not null)"
+        },
+        "recurring_series_confirmation_iff_member": {
+          "name": "recurring_series_confirmation_iff_member",
+          "value": "(\"app\".\"recurring_series\".\"ownership\" is not distinct from 'member') = (\"app\".\"recurring_series\".\"confirmation_status\" is not null)"
+        },
+        "recurring_series_kind_valid": {
+          "name": "recurring_series_kind_valid",
+          "value": "\"app\".\"recurring_series\".\"kind\" = 'expense'"
+        },
+        "recurring_series_split_mode_valid": {
+          "name": "recurring_series_split_mode_valid",
+          "value": "\"app\".\"recurring_series\".\"split_mode\" is null or (\"app\".\"recurring_series\".\"split_mode\" in ('split', 'individual') and \"app\".\"recurring_series\".\"kind\" = 'expense')"
+        },
+        "recurring_series_amount_cents_range": {
+          "name": "recurring_series_amount_cents_range",
+          "value": "\"app\".\"recurring_series\".\"amount_cents\" between 1 and 999999999"
+        },
+        "recurring_series_description_length": {
+          "name": "recurring_series_description_length",
+          "value": "\"app\".\"recurring_series\".\"description\" is null or char_length(\"app\".\"recurring_series\".\"description\") <= 140"
+        },
+        "recurring_series_day_range": {
+          "name": "recurring_series_day_range",
+          "value": "\"app\".\"recurring_series\".\"day_of_month\" between 1 and 31"
+        },
+        "recurring_series_month_format": {
+          "name": "recurring_series_month_format",
+          "value": "\"app\".\"recurring_series\".\"start_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' and \"app\".\"recurring_series\".\"last_materialized_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' and (\"app\".\"recurring_series\".\"end_month\" is null or \"app\".\"recurring_series\".\"end_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$')"
+        },
+        "recurring_series_end_after_start": {
+          "name": "recurring_series_end_after_start",
+          "value": "\"app\".\"recurring_series\".\"end_month\" is null or \"app\".\"recurring_series\".\"end_month\" > \"app\".\"recurring_series\".\"start_month\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.split_snapshot": {
+      "name": "split_snapshot",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "split_total_cents": {
+          "name": "split_total_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "frozen_at": {
+          "name": "frozen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "reason_membership_id": {
+          "name": "reason_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "split_snapshot_organizer_month_key": {
+          "name": "split_snapshot_organizer_month_key",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "split_snapshot_organizer_id_organizer_id_fk": {
+          "name": "split_snapshot_organizer_id_organizer_id_fk",
+          "tableFrom": "split_snapshot",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "split_snapshot_reason_same_organizer_fk": {
+          "name": "split_snapshot_reason_same_organizer_fk",
+          "tableFrom": "split_snapshot",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "reason_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "split_snapshot_month_format": {
+          "name": "split_snapshot_month_format",
+          "value": "\"app\".\"split_snapshot\".\"month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        },
+        "split_snapshot_total_non_negative": {
+          "name": "split_snapshot_total_non_negative",
+          "value": "\"app\".\"split_snapshot\".\"split_total_cents\" >= 0"
+        },
+        "split_snapshot_reason_valid": {
+          "name": "split_snapshot_reason_valid",
+          "value": "\"app\".\"split_snapshot\".\"reason\" in ('left', 'removed', 'account-deleted', 'consent-withdrawn')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.split_snapshot_share": {
+      "name": "split_snapshot_share",
+      "schema": "app",
+      "columns": {
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proportion_basis_points": {
+          "name": "proportion_basis_points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "share_cents": {
+          "name": "share_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "split_snapshot_share_snapshot_id_split_snapshot_id_fk": {
+          "name": "split_snapshot_share_snapshot_id_split_snapshot_id_fk",
+          "tableFrom": "split_snapshot_share",
+          "tableTo": "split_snapshot",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "split_snapshot_share_membership_id_membership_id_fk": {
+          "name": "split_snapshot_share_membership_id_membership_id_fk",
+          "tableFrom": "split_snapshot_share",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "membership_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "split_snapshot_share_pkey": {
+          "name": "split_snapshot_share_pkey",
+          "columns": [
+            "snapshot_id",
+            "membership_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "split_snapshot_share_proportion_range": {
+          "name": "split_snapshot_share_proportion_range",
+          "value": "\"app\".\"split_snapshot_share\".\"proportion_basis_points\" between 0 and 10000"
+        },
+        "split_snapshot_share_non_negative": {
+          "name": "split_snapshot_share_non_negative",
+          "value": "\"app\".\"split_snapshot_share\".\"share_cents\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.starting_wealth": {
+      "name": "starting_wealth",
+      "schema": "app",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_month": {
+          "name": "start_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "starting_wealth_person_id_user_profile_person_id_fk": {
+          "name": "starting_wealth_person_id_user_profile_person_id_fk",
+          "tableFrom": "starting_wealth",
+          "tableTo": "user_profile",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "person_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "starting_wealth_amount_range": {
+          "name": "starting_wealth_amount_range",
+          "value": "\"app\".\"starting_wealth\".\"amount_cents\" between 0 and 9999999999"
+        },
+        "starting_wealth_start_month_valid": {
+          "name": "starting_wealth_start_month_valid",
+          "value": "\"app\".\"starting_wealth\".\"start_month\" = date_trunc('month', \"app\".\"starting_wealth\".\"start_month\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.transaction": {
+      "name": "transaction",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organizer_id": {
+          "name": "organizer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_membership_id": {
+          "name": "author_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp(6) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "recurring_series_id": {
+          "name": "recurring_series_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurrence_month": {
+          "name": "occurrence_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "installment_purchase_id": {
+          "name": "installment_purchase_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "installment_number": {
+          "name": "installment_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "split_mode": {
+          "name": "split_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ownership": {
+          "name": "ownership",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_membership_id": {
+          "name": "owner_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_status": {
+          "name": "confirmation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_answered_at": {
+          "name": "confirmation_answered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_revision": {
+          "name": "confirmation_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "transaction_pending_owner_idx": {
+          "name": "transaction_pending_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"transaction\".\"confirmation_status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transaction_refused_author_idx": {
+          "name": "transaction_refused_author_idx",
+          "columns": [
+            {
+              "expression": "author_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"app\".\"transaction\".\"confirmation_status\" = 'refused'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transaction_organizer_list_idx": {
+          "name": "transaction_organizer_list_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_on",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transaction_category_usage_idx": {
+          "name": "transaction_category_usage_idx",
+          "columns": [
+            {
+              "expression": "organizer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "author_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "transaction_organizer_id_organizer_id_fk": {
+          "name": "transaction_organizer_id_organizer_id_fk",
+          "tableFrom": "transaction",
+          "tableTo": "organizer",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_owner_same_organizer_fk": {
+          "name": "transaction_owner_same_organizer_fk",
+          "tableFrom": "transaction",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "owner_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_series_same_organizer_fk": {
+          "name": "transaction_series_same_organizer_fk",
+          "tableFrom": "transaction",
+          "tableTo": "recurring_series",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "recurring_series_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_purchase_same_organizer_fk": {
+          "name": "transaction_purchase_same_organizer_fk",
+          "tableFrom": "transaction",
+          "tableTo": "installment_purchase",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "installment_purchase_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_category_same_organizer_fk": {
+          "name": "transaction_category_same_organizer_fk",
+          "tableFrom": "transaction",
+          "tableTo": "category",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "category_id",
+            "kind"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transaction_author_same_organizer_fk": {
+          "name": "transaction_author_same_organizer_fk",
+          "tableFrom": "transaction",
+          "tableTo": "membership",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "organizer_id",
+            "author_membership_id"
+          ],
+          "columnsTo": [
+            "organizer_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transaction_series_month_key": {
+          "name": "transaction_series_month_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "recurring_series_id",
+            "occurrence_month"
+          ]
+        },
+        "transaction_purchase_number_key": {
+          "name": "transaction_purchase_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "installment_purchase_id",
+            "installment_number"
+          ]
+        },
+        "transaction_author_idempotency_key": {
+          "name": "transaction_author_idempotency_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "author_membership_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "transaction_ownership_valid": {
+          "name": "transaction_ownership_valid",
+          "value": "\"app\".\"transaction\".\"ownership\" is null or \"app\".\"transaction\".\"ownership\" in ('split', 'author', 'member')"
+        },
+        "transaction_confirmation_status_valid": {
+          "name": "transaction_confirmation_status_valid",
+          "value": "\"app\".\"transaction\".\"confirmation_status\" is null or \"app\".\"transaction\".\"confirmation_status\" in ('pending', 'confirmed', 'refused')"
+        },
+        "transaction_owner_iff_member": {
+          "name": "transaction_owner_iff_member",
+          "value": "(\"app\".\"transaction\".\"ownership\" is not distinct from 'member') = (\"app\".\"transaction\".\"owner_membership_id\" is not null)"
+        },
+        "transaction_confirmation_iff_member": {
+          "name": "transaction_confirmation_iff_member",
+          "value": "(\"app\".\"transaction\".\"ownership\" is not distinct from 'member') = (\"app\".\"transaction\".\"confirmation_status\" is not null)"
+        },
+        "transaction_split_mode_valid": {
+          "name": "transaction_split_mode_valid",
+          "value": "\"app\".\"transaction\".\"split_mode\" is null or (\"app\".\"transaction\".\"split_mode\" in ('split', 'individual') and \"app\".\"transaction\".\"kind\" = 'expense')"
+        },
+        "transaction_idempotency_key_required": {
+          "name": "transaction_idempotency_key_required",
+          "value": "\"app\".\"transaction\".\"idempotency_key\" is not null or \"app\".\"transaction\".\"recurring_series_id\" is not null or \"app\".\"transaction\".\"installment_purchase_id\" is not null"
+        },
+        "transaction_series_with_month": {
+          "name": "transaction_series_with_month",
+          "value": "(\"app\".\"transaction\".\"recurring_series_id\" is null) = (\"app\".\"transaction\".\"occurrence_month\" is null)"
+        },
+        "transaction_occurrence_month_format": {
+          "name": "transaction_occurrence_month_format",
+          "value": "\"app\".\"transaction\".\"occurrence_month\" is null or \"app\".\"transaction\".\"occurrence_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        },
+        "transaction_purchase_with_number": {
+          "name": "transaction_purchase_with_number",
+          "value": "(\"app\".\"transaction\".\"installment_purchase_id\" is null) = (\"app\".\"transaction\".\"installment_number\" is null)"
+        },
+        "transaction_not_occurrence_and_installment": {
+          "name": "transaction_not_occurrence_and_installment",
+          "value": "\"app\".\"transaction\".\"recurring_series_id\" is null or \"app\".\"transaction\".\"installment_purchase_id\" is null"
+        },
+        "transaction_installment_number_range": {
+          "name": "transaction_installment_number_range",
+          "value": "\"app\".\"transaction\".\"installment_number\" is null or \"app\".\"transaction\".\"installment_number\" between 1 and 24"
+        },
+        "transaction_kind_valid": {
+          "name": "transaction_kind_valid",
+          "value": "\"app\".\"transaction\".\"kind\" = 'expense'"
+        },
+        "transaction_amount_cents_range": {
+          "name": "transaction_amount_cents_range",
+          "value": "\"app\".\"transaction\".\"amount_cents\" between 1 and 999999999"
+        },
+        "transaction_description_length": {
+          "name": "transaction_description_length",
+          "value": "\"app\".\"transaction\".\"description\" is null or char_length(\"app\".\"transaction\".\"description\") <= 140"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.user_profile": {
+      "name": "user_profile",
+      "schema": "app",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activated_at": {
+          "name": "activated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "welcome_deferred_at": {
+          "name": "welcome_deferred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "user_profile_person_id_users_id_fk": {
+          "name": "user_profile_person_id_users_id_fk",
+          "tableFrom": "user_profile",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "user_profile_email_key": {
+          "name": "user_profile_email_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "user_profile_display_name_length": {
+          "name": "user_profile_display_name_length",
+          "value": "char_length(\"app\".\"user_profile\".\"display_name\") between 1 and 60 and \"app\".\"user_profile\".\"display_name\" = btrim(\"app\".\"user_profile\".\"display_name\")"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "app": "app"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

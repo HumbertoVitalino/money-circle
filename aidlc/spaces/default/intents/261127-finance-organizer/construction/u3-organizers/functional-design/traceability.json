@@ -1,0 +1,38 @@
+{
+  "stage": "functional-design",
+  "unit": "u3-organizers",
+  "upstream_ids": [
+    "AC4.1.1", "AC4.1.2", "AC4.2.1", "AC4.2.2", "AC4.2.3", "AC4.3.1", "AC4.3.2",
+    "AC4.4.1", "AC4.4.2", "AC4.5.1", "AC4.5.2", "AC4.6.1", "AC4.6.2", "AC4.7.1", "AC4.7.2",
+    "AC4.8.1", "AC4.8.2", "AC4.8.3", "AC6.2.1", "AC6.2.2", "AC6.2.3"
+  ],
+  "coverage": [
+    { "id": "AC4.1.1", "status": "OK", "target": "BR9.1" },
+    { "id": "AC4.1.2", "status": "OK", "target": "BR9.1" },
+    { "id": "AC4.2.1", "status": "OK", "target": "BR10.1" },
+    { "id": "AC4.2.2", "status": "OK", "target": "BR10.2, BR10.3" },
+    { "id": "AC4.2.3", "status": "OK", "target": "BR10.4" },
+    { "id": "AC4.3.1", "status": "OK", "target": "BR10.5, BR10.6" },
+    { "id": "AC4.3.2", "status": "OK", "target": "BR10.5" },
+    { "id": "AC4.4.1", "status": "N/A", "target": "u5-monthly-overview" },
+    { "id": "AC4.4.2", "status": "OK", "target": "BR9.3" },
+    { "id": "AC4.5.1", "status": "OK", "target": "BR11.2, BR11.3, BR11.6" },
+    { "id": "AC4.5.2", "status": "OK", "target": "BR9.2, BR11.3" },
+    { "id": "AC4.6.1", "status": "OK", "target": "BR11.2, BR11.4" },
+    { "id": "AC4.6.2", "status": "OK", "target": "BR11.1" },
+    { "id": "AC4.7.1", "status": "OK", "target": "BR12.1" },
+    { "id": "AC4.7.2", "status": "OK", "target": "BR12.1" },
+    { "id": "AC4.8.1", "status": "OK", "target": "BR13.1" },
+    { "id": "AC4.8.2", "status": "OK", "target": "BR13.2" },
+    { "id": "AC4.8.3", "status": "OK", "target": "BR13.3" },
+    { "id": "AC6.2.1", "status": "N/A", "target": "u7-account" },
+    { "id": "AC6.2.2", "status": "OK", "target": "BR11.2, BR11.6, BR12.2" },
+    { "id": "AC6.2.3", "status": "OK", "target": "BR12.2, BR10.8" }
+  ],
+  "reverse": [
+    { "id": "BR9.4", "status": "N/A", "target": "resposta Q2: o Pessoal não é compartilhado" },
+    { "id": "BR10.7", "status": "N/A", "target": "falha do provedor de email, ligada a NFR9" },
+    { "id": "BR11.5", "status": "N/A", "target": "volta de ex-membro, consequência de FR6.5" },
+    { "id": "BR10.9", "status": "N/A", "target": "limite de envios, ligado a NFR7 e NFR9" }
+  ]
+}

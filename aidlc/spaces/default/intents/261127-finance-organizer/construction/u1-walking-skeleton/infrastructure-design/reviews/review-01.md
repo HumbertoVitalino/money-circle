@@ -1,0 +1,27 @@
+## Review
+
+**Verdict:** NOT-READY
+**Reviewer:** aidlc-architecture-reviewer-agent
+**Date:** 2026-11-28T15:35:43Z
+**Iteration:** 1
+**Verdict Dictated:** no
+
+### Findings
+
+| ID | Severity | Location | Finding | Required action | Status |
+|---|---|---|---|---|---|
+| R-01 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u1-walking-skeleton/infrastructure-design/cicd-pipeline.md > Etapas e portões (etapas 5 e 6) e Migrações compatíveis com a versão anterior | A publicação da Vercel (etapa 6) não depende da migração (etapa 5). A regra de compatibilidade cobre só "esquema novo com código antigo". Se a migração falhar ou demorar, o código novo entra no ar com o esquema antigo, e o texto da etapa 5 ("a publicação anterior continua funcionando") só vale se a Vercel não tiver publicado. Em produção isso pode derrubar o registro de gastos até alguém fazer a volta atrás. Pelo que sei da Vercel (conhecimento do produto), a integração com o GitHub publica a cada merge, sem esperar um job do Actions. | Definir como a publicação fica ordenada com a migração. Opções: migrar antes de publicar, com a Vercel só publicando depois de um job verde; ou exigir que o código novo funcione com o esquema antigo. Escrever a regra e o que acontece quando a migração falha. | New |
+| R-02 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u1-walking-skeleton/infrastructure-design/cicd-pipeline.md > Etapa 7 (Conferência pós-publicação) e fluxo de entrega | O mecanismo da etapa 7 não está definido. A publicação é feita pela Vercel, fora do GitHub Actions, e o texto diz só "espera a publicação ficar pronta". Também não está dito como o teste ponta a ponta de homologação (criar conta, confirmar o email, registrar) lê o email de confirmação: homologação usa o SMTP real, e o capturador de emails (Inbucket) só existe no Supabase local. Faltam ainda a limpeza dos dados criados a cada publicação e o efeito no teto de 300 emails por dia. Sem isso, a conferência da demonstração não pode ser implementada, e ela é o que sustenta a métrica de saúde e o alerta P1. | Descrever o gatilho (por exemplo o evento de status da publicação ou uma consulta à API da Vercel), como a confirmação é obtida em homologação (usuário de teste pré-confirmado, caixa de teste ou outro meio), como os dados de teste são limpos e o consumo diário de emails. | New |
+| R-03 | Major | aidlc/spaces/default/intents/261127-finance-organizer/construction/u1-walking-skeleton/infrastructure-design/monitoring-design.md > Metrics & KPIs (Maior conteúdo visível do início) | A medição Lighthouse "bloqueia a promoção para `main`", mas nenhuma etapa de `cicd-pipeline.md` a executa. Ela não está em `ci.yml`, `deploy-db.yml` nem `post-deploy.yml`, e não está entre as verificações obrigatórias da proteção das branches. Como o merge de `develop` em `main` é a promoção, o bloqueio hoje não tem como acontecer. A meta NFR1.1 do desenho de desempenho fica sem verificação. | Incluir a etapa Lighthouse no fluxo (qual job, contra qual URL, mediana de 3 execuções) e dizer como ela bloqueia o pull request de `develop` para `main`. Ou rebaixar o texto para uma conferência manual, dizendo isso. | New |
+| R-04 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u1-walking-skeleton/infrastructure-design/infrastructure-specification.md > Variáveis de ambiente (Credencial do dono do banco também no CI) | A credencial do dono do banco passa para segredos do GitHub, e `security-design.md` (seções 4 e 7) e `logical-components.md` ainda dizem que ela fica só na sua máquina. A ampliação está reconhecida aqui, mas o desenho de segurança de origem não foi atualizado, e há duas versões da regra. Além disso, a migração em produção roda sem backup anterior, e o backup é manual e semanal, então a janela de perda após uma migração destrutiva é de até uma semana. | Registrar a exceção na documentação de segurança ou apontar para este documento como a regra vigente. Acrescentar um backup antes da migração em produção, ou aceitar o risco por escrito. | New |
+| R-05 | Minor | aidlc/spaces/default/intents/261127-finance-organizer/construction/u1-walking-skeleton/infrastructure-design/cicd-pipeline.md > Etapa 5 (Aplicar migrações) | A etapa não diz como o job alcança o banco. Pelo que sei do Supabase (conhecimento do produto), a conexão direta é só IPv6 e os executores do GitHub são IPv4, então o job precisa do pooler em modo de sessão. Também falta dizer o que acontece se o projeto gratuito estiver pausado por inatividade, o que faria o job de migração e a conferência da etapa 7 falharem. | Dizer qual conexão a CLI usa no CI e como a pausa por inatividade é tratada (por exemplo, a própria conferência mantendo o projeto ativo). | New |
+
+### Validation Tool Results
+
+| Tool | Result | Interpretation |
+|---|---|---|
+| sensor-traceability (infrastructure-design, u1-walking-skeleton) | pass: true; sem lacunas, órfãos ou entradas inválidas | A rastreabilidade formal está completa. Os achados acima são de coerência do desenho, que a ferramenta não mede. |
+
+### Summary
+
+A estrutura é coerente e rastreável, mas o pipeline tem três lacunas que impedem implementar sem adivinhar: a ordem entre migração e publicação só cobre um sentido, a conferência pós-publicação não define gatilho nem como lê o email de confirmação em homologação, e o bloqueio por Lighthouse não existe em nenhum job. Corrigidas essas três, o desenho fica pronto para o Code Generation.

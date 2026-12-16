@@ -1,0 +1,111 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795900592368,
+      "tag": "20261128211632_u1_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795919469072,
+      "tag": "20261129023109_u2_category_usage_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795985857616,
+      "tag": "20261129205737_u3_organizers",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796266558867,
+      "tag": "20261203025558_u4_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796328523998,
+      "tag": "20261203200843_u6_income_split",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796346756665,
+      "tag": "20261204011236_u7_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796570253909,
+      "tag": "20261206151733_u1_income_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796617346880,
+      "tag": "20261207042226_u2_income_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796648063237,
+      "tag": "20261207125423_u3_expense_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796668688777,
+      "tag": "20261207183808_u4_personal_balance",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796686937829,
+      "tag": "20261207234217_u4_balance_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796722080399,
+      "tag": "20261208092800_u4_balance_dirty_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796807859907,
+      "tag": "20261209091739_u5_shared_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796903160274,
+      "tag": "20261210114600_u6_savings",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796956386038,
+      "tag": "20261211023306_u7_benefits",
+      "breakpoints": true
+    }
+  ]
+}

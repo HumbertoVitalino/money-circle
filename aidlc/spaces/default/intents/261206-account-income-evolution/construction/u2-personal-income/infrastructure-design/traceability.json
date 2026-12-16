@@ -1,0 +1,194 @@
+{
+  "stage": "infrastructure-design",
+  "unit": "u2-personal-income",
+  "upstream_ids": [
+    "NFR1.10",
+    "NFR1.14",
+    "NFR1.11",
+    "NFR1.18",
+    "NFR1.12",
+    "NFR1.13",
+    "NFR1.7",
+    "NFR2.8",
+    "NFR2.13",
+    "NFR3.7",
+    "NFR7.7",
+    "NFR7.8",
+    "NFR5.2",
+    "NFR4.2",
+    "NFR2.9",
+    "NFR2.10",
+    "NFR2.11",
+    "NFR2.12",
+    "NFR1.15",
+    "NFR1.16",
+    "NFR1.17",
+    "NFR3.8",
+    "NFR3.13",
+    "NFR10.4",
+    "NFR10.5",
+    "NFR3.9",
+    "NFR3.5",
+    "NFR3.10",
+    "NFR3.11",
+    "NFR3.12",
+    "NFR8.6"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.10",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase: índices das tabelas novas; SLO em monitoring-design"
+    },
+    {
+      "id": "NFR1.14",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase: congelamento pela mesma função; SLO em monitoring-design"
+    },
+    {
+      "id": "NFR1.11",
+      "status": "OK",
+      "target": "Funções da Vercel em gru1 e trava do perfil; SLO em monitoring-design"
+    },
+    {
+      "id": "NFR1.18",
+      "status": "OK",
+      "target": "pg_stat_statements no Supabase local e do CI"
+    },
+    {
+      "id": "NFR1.12",
+      "status": "OK",
+      "target": "Índice (person_id, received_on); SLO em monitoring-design"
+    },
+    {
+      "id": "NFR1.13",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase: corpo novo de person_month_incomes; SLO em monitoring-design"
+    },
+    {
+      "id": "NFR1.7",
+      "status": "OK",
+      "target": "pg_stat_statements no Supabase local e do CI, como em U1"
+    },
+    {
+      "id": "NFR2.8",
+      "status": "OK",
+      "target": "Migração de U2: RLS forçada e privilégios por coluna"
+    },
+    {
+      "id": "NFR2.13",
+      "status": "OK",
+      "target": "Teste do catálogo no CI depois de todas as migrações"
+    },
+    {
+      "id": "NFR3.7",
+      "status": "OK",
+      "target": "Migração de U2: bigint com check nas tabelas novas"
+    },
+    {
+      "id": "NFR7.7",
+      "status": "N/A",
+      "target": "Formato das ações e das URLs no código; nenhuma infraestrutura"
+    },
+    {
+      "id": "NFR7.8",
+      "status": "N/A",
+      "target": "Formato da resposta da função; nenhuma infraestrutura"
+    },
+    {
+      "id": "NFR5.2",
+      "status": "OK",
+      "target": "Nenhum segredo novo (cicd-pipeline)"
+    },
+    {
+      "id": "NFR4.2",
+      "status": "OK",
+      "target": "Vercel gru1 e Supabase sa-east-1 sem mudança"
+    },
+    {
+      "id": "NFR2.9",
+      "status": "OK",
+      "target": "Migração de U2: my_month_split_targets com execute só para authenticated"
+    },
+    {
+      "id": "NFR2.10",
+      "status": "OK",
+      "target": "Migração de U2: create or replace sem drop; teste de catálogo no CI"
+    },
+    {
+      "id": "NFR2.11",
+      "status": "OK",
+      "target": "Migração de U2: delete_my_income_on_account_deletion com as tabelas novas"
+    },
+    {
+      "id": "NFR2.12",
+      "status": "N/A",
+      "target": "Conferência de origem no código das ações; nenhuma infraestrutura"
+    },
+    {
+      "id": "NFR1.15",
+      "status": "OK",
+      "target": "Migração de U2: chave (source_id, month) e índice (person_id, received_on)"
+    },
+    {
+      "id": "NFR1.16",
+      "status": "OK",
+      "target": "pg_stat_statements no Supabase local e do CI"
+    },
+    {
+      "id": "NFR1.17",
+      "status": "OK",
+      "target": "pg_stat_statements no Supabase local e do CI"
+    },
+    {
+      "id": "NFR3.8",
+      "status": "N/A",
+      "target": "Transação no código; nenhuma infraestrutura"
+    },
+    {
+      "id": "NFR3.13",
+      "status": "N/A",
+      "target": "Tela; nenhuma infraestrutura"
+    },
+    {
+      "id": "NFR10.4",
+      "status": "OK",
+      "target": "deliver.yml: supabase db push no merge; testes da migração no CI"
+    },
+    {
+      "id": "NFR10.5",
+      "status": "OK",
+      "target": "cicd-pipeline: volta atrás pela Vercel, sem backup"
+    },
+    {
+      "id": "NFR3.9",
+      "status": "OK",
+      "target": "Ordem de travas em infrastructure-specification; teste de concorrência no CI"
+    },
+    {
+      "id": "NFR3.5",
+      "status": "OK",
+      "target": "Ordem de travas de U1 mantida (infrastructure-specification)"
+    },
+    {
+      "id": "NFR3.10",
+      "status": "OK",
+      "target": "Migração de U2: chave única (person_id, idempotency_key)"
+    },
+    {
+      "id": "NFR3.11",
+      "status": "OK",
+      "target": "deliver.yml e CI: teste da exclusão com as tabelas novas"
+    },
+    {
+      "id": "NFR3.12",
+      "status": "N/A",
+      "target": "Transação no repositório; nenhuma infraestrutura"
+    },
+    {
+      "id": "NFR8.6",
+      "status": "OK",
+      "target": "CI: teste de equivalência no npm run verify"
+    }
+  ]
+}

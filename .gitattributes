@@ -1,0 +1,13 @@
+# CI Pipeline Q3: every checkout gets LF, as Prettier requires (.prettierrc, endOfLine: lf).
+* text=auto eol=lf
+
+# Binary files are never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.zip binary

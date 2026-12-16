@@ -1,0 +1,290 @@
+{
+  "stage": "nfr-design",
+  "unit": "u7-benefits",
+  "upstream_ids": [
+    "NFR1.39",
+    "NFR1.40",
+    "NFR1.51",
+    "NFR1.58",
+    "NFR1.62",
+    "NFR1.65",
+    "NFR1.66",
+    "NFR1.67",
+    "NFR1.68",
+    "NFR1.69",
+    "NFR1.70",
+    "NFR2.1",
+    "NFR2.43",
+    "NFR7.1",
+    "NFR7.29",
+    "NFR2.44",
+    "NFR2.45",
+    "NFR2.46",
+    "NFR2.47",
+    "NFR2.48",
+    "NFR2.49",
+    "NFR2.50",
+    "NFR2.51",
+    "NFR2.52",
+    "NFR7.30",
+    "NFR2.26",
+    "NFR2.53",
+    "NFR4.7",
+    "NFR5.7",
+    "NFR1.63",
+    "NFR1.64",
+    "NFR1.71",
+    "NFR1.72",
+    "NFR3.50",
+    "NFR3.51",
+    "NFR3.46",
+    "NFR3.52",
+    "NFR3.53",
+    "NFR3.54",
+    "NFR3.55",
+    "NFR3.56",
+    "NFR3.57",
+    "NFR6.9",
+    "NFR9.4",
+    "NFR10.14",
+    "NFR10.15",
+    "NFR10.16"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.39",
+      "status": "OK",
+      "target": "performance-design.md: metas de U4 a U6 mantidas"
+    },
+    {
+      "id": "NFR1.40",
+      "status": "OK",
+      "target": "performance-design.md: metas de U4 a U6 mantidas"
+    },
+    {
+      "id": "NFR1.51",
+      "status": "OK",
+      "target": "performance-design.md: metas de U4 a U6 mantidas"
+    },
+    {
+      "id": "NFR1.58",
+      "status": "OK",
+      "target": "performance-design.md: metas de U4 a U6 mantidas"
+    },
+    {
+      "id": "NFR1.62",
+      "status": "OK",
+      "target": "performance-design.md: metas de U4 a U6 mantidas"
+    },
+    {
+      "id": "NFR1.65",
+      "status": "OK",
+      "target": "performance-design.md: NFR1.65"
+    },
+    {
+      "id": "NFR1.66",
+      "status": "OK",
+      "target": "performance-design.md: NFR1.66"
+    },
+    {
+      "id": "NFR1.67",
+      "status": "OK",
+      "target": "performance-design.md: NFR1.67"
+    },
+    {
+      "id": "NFR1.68",
+      "status": "OK",
+      "target": "performance-design.md: NFR1.68"
+    },
+    {
+      "id": "NFR1.69",
+      "status": "OK",
+      "target": "performance-design.md: NFR1.69"
+    },
+    {
+      "id": "NFR1.70",
+      "status": "OK",
+      "target": "performance-design.md: NFR1.70"
+    },
+    {
+      "id": "NFR2.1",
+      "status": "OK",
+      "target": "security-design.md: requisitos de U1 a U6 mantidos"
+    },
+    {
+      "id": "NFR2.43",
+      "status": "OK",
+      "target": "security-design.md: requisitos de U1 a U6 mantidos"
+    },
+    {
+      "id": "NFR7.1",
+      "status": "OK",
+      "target": "security-design.md: requisitos de U1 a U6 mantidos"
+    },
+    {
+      "id": "NFR7.29",
+      "status": "OK",
+      "target": "security-design.md: requisitos de U1 a U6 mantidos"
+    },
+    {
+      "id": "NFR2.44",
+      "status": "OK",
+      "target": "security-design.md: NFR2.44"
+    },
+    {
+      "id": "NFR2.45",
+      "status": "OK",
+      "target": "security-design.md: NFR2.45"
+    },
+    {
+      "id": "NFR2.46",
+      "status": "OK",
+      "target": "security-design.md: NFR2.46"
+    },
+    {
+      "id": "NFR2.47",
+      "status": "OK",
+      "target": "security-design.md: NFR2.47"
+    },
+    {
+      "id": "NFR2.48",
+      "status": "OK",
+      "target": "security-design.md: NFR2.48"
+    },
+    {
+      "id": "NFR2.49",
+      "status": "OK",
+      "target": "security-design.md: NFR2.49"
+    },
+    {
+      "id": "NFR2.50",
+      "status": "OK",
+      "target": "security-design.md: NFR2.50"
+    },
+    {
+      "id": "NFR2.51",
+      "status": "OK",
+      "target": "security-design.md: NFR2.51"
+    },
+    {
+      "id": "NFR2.52",
+      "status": "OK",
+      "target": "security-design.md: NFR2.52"
+    },
+    {
+      "id": "NFR7.30",
+      "status": "OK",
+      "target": "security-design.md: NFR7.30"
+    },
+    {
+      "id": "NFR2.26",
+      "status": "OK",
+      "target": "security-design.md: requisitos de U1 a U6 mantidos"
+    },
+    {
+      "id": "NFR2.53",
+      "status": "OK",
+      "target": "security-design.md: NFR2.53"
+    },
+    {
+      "id": "NFR4.7",
+      "status": "OK",
+      "target": "security-design.md: NFR4.7"
+    },
+    {
+      "id": "NFR5.7",
+      "status": "OK",
+      "target": "security-design.md: NFR5.7"
+    },
+    {
+      "id": "NFR1.63",
+      "status": "OK",
+      "target": "scalability-design.md: escalabilidade de U6 mantida"
+    },
+    {
+      "id": "NFR1.64",
+      "status": "OK",
+      "target": "scalability-design.md: escalabilidade de U6 mantida"
+    },
+    {
+      "id": "NFR1.71",
+      "status": "OK",
+      "target": "scalability-design.md: NFR1.71"
+    },
+    {
+      "id": "NFR1.72",
+      "status": "OK",
+      "target": "scalability-design.md: NFR1.72"
+    },
+    {
+      "id": "NFR3.50",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.50"
+    },
+    {
+      "id": "NFR3.51",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.51"
+    },
+    {
+      "id": "NFR3.46",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.51 segue o padrão de NFR3.46"
+    },
+    {
+      "id": "NFR3.52",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.52"
+    },
+    {
+      "id": "NFR3.53",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.53"
+    },
+    {
+      "id": "NFR3.54",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.54"
+    },
+    {
+      "id": "NFR3.55",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.55"
+    },
+    {
+      "id": "NFR3.56",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.56"
+    },
+    {
+      "id": "NFR3.57",
+      "status": "OK",
+      "target": "reliability-design.md: NFR3.57"
+    },
+    {
+      "id": "NFR6.9",
+      "status": "OK",
+      "target": "reliability-design.md: NFR6.9"
+    },
+    {
+      "id": "NFR9.4",
+      "status": "OK",
+      "target": "reliability-design.md: NFR9.4"
+    },
+    {
+      "id": "NFR10.14",
+      "status": "OK",
+      "target": "reliability-design.md: NFR10.14"
+    },
+    {
+      "id": "NFR10.15",
+      "status": "OK",
+      "target": "reliability-design.md: NFR10.15"
+    },
+    {
+      "id": "NFR10.16",
+      "status": "OK",
+      "target": "reliability-design.md: NFR10.16"
+    }
+  ]
+}

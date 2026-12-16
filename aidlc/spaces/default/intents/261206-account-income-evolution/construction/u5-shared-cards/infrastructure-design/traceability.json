@@ -1,0 +1,260 @@
+{
+  "stage": "infrastructure-design",
+  "unit": "u5-shared-cards",
+  "upstream_ids": [
+    "NFR1.47",
+    "NFR1.53",
+    "NFR1.54",
+    "NFR1.57",
+    "NFR1.48",
+    "NFR1.49",
+    "NFR1.50",
+    "NFR1.51",
+    "NFR2.34",
+    "NFR3.41",
+    "NFR10.10",
+    "NFR1.52",
+    "NFR1.40",
+    "NFR5.5",
+    "NFR1.56",
+    "NFR2.29",
+    "NFR2.38",
+    "NFR4.5",
+    "NFR7.22",
+    "NFR2.30",
+    "NFR2.36",
+    "NFR3.38",
+    "NFR2.35",
+    "NFR8.11",
+    "NFR2.31",
+    "NFR7.24",
+    "NFR3.35",
+    "NFR2.32",
+    "NFR3.37",
+    "NFR2.33",
+    "NFR2.37",
+    "NFR1.55",
+    "NFR1.42",
+    "NFR3.34",
+    "NFR3.42",
+    "NFR8.10",
+    "NFR9.2",
+    "NFR10.11",
+    "NFR3.36",
+    "NFR3.39",
+    "NFR3.40",
+    "NFR8.8"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.47",
+      "status": "OK",
+      "target": "transaction_card_month_idx na migração de U5 e pool de 1 conexão, uma chamada a app.card_invoice por tela (infrastructure-specification.md, Deployment e Migração); SLI de 500 ms no verify (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.53",
+      "status": "OK",
+      "target": "R12 renderizada a cada pedido na Vercel (gru1), com Suspense por bloco e cabeçalho primeiro (infrastructure-specification.md, Modelo de execução); medida pelo LCP da fatura (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.54",
+      "status": "OK",
+      "target": "índice parcial transaction_card_month_idx (infrastructure-specification.md); SLI de 12 contra 36 meses no verify (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.57",
+      "status": "OK",
+      "target": "nenhum serviço, fila, cache, tarefa ou banco novo; planos gratuitos e acompanhamento de uso acima de 70% (infrastructure-specification.md, Deployment; monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.48",
+      "status": "OK",
+      "target": "app.my_cards e app.my_card_invites, uma chamada cada por tela, sobre a conexão única (infrastructure-specification.md, Conexões); SLIs de 300 ms e 50 ms (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.49",
+      "status": "OK",
+      "target": "app.card pela chave sob a RLS e gatilhos do cartão na migração (infrastructure-specification.md, Migração, passos 4 a 6); SLI de 50 ms (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.50",
+      "status": "OK",
+      "target": "funções do Cards com for update, no passo 5 da migração (infrastructure-specification.md); investigação de p95 acima de 500 ms em private.request_metric (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.51",
+      "status": "OK",
+      "target": "coluna counting_month com a edição à mão da linha gerada, preenchimento, set not null e índices transaction_counting_month_list_idx e transaction_card_month_idx (infrastructure-specification.md, Migração, passos 1 a 3)"
+    },
+    {
+      "id": "NFR2.34",
+      "status": "OK",
+      "target": "gatilhos app.transaction_card_guard e app.installment_purchase_card_guard criados por último, troca de installment_purchase_card_change, grant update (card_id) com risco avaliado (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR3.41",
+      "status": "OK",
+      "target": "preenchimento das parcelas e de counting_month numa transação do supabase db push, gatilhos por último, tempo do lock no relatório do CI (infrastructure-specification.md, Migração; monitoring-design.md)"
+    },
+    {
+      "id": "NFR10.10",
+      "status": "OK",
+      "target": "uma migração num arquivo e numa transação, sem remover nada, e a tabela de compatibilidade com o código anterior (infrastructure-specification.md); testes de U1 a U4 com o código anterior no CI (cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR1.52",
+      "status": "OK",
+      "target": "passo do Cartão (referência) no semear com saída card_id e invoice_month, Lighthouse do conferir em /cartoes/<id>/fatura e etapa 'painel e fatura (Lighthouse)' do verify (cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR1.40",
+      "status": "OK",
+      "target": "Lighthouse do painel mantido no conferir e no verify, agora junto com a fatura (cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR5.5",
+      "status": "OK",
+      "target": "nenhuma variável nem segredo novo; o semear usa SUPABASE_DB_PASSWORD e E2E_TEST_EMAIL que já existem, e o conferir recebe só card_id e invoice_month (cicd-pipeline.md, Segredos)"
+    },
+    {
+      "id": "NFR1.56",
+      "status": "OK",
+      "target": "tempo da fatura com 600 compras no relatório do CI, limite de 1 s para a paginação (monitoring-design.md; cicd-pipeline.md, Ordem dentro de U5, passo 3)"
+    },
+    {
+      "id": "NFR2.29",
+      "status": "OK",
+      "target": "app.card_share com RLS forçada, índices e as quatro funções de escrita, passos 1, 4 e 5 da migração (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR2.38",
+      "status": "OK",
+      "target": "app.my_cards no passo 5 da migração e leitura de app.card pela RLS recriada (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR4.5",
+      "status": "OK",
+      "target": "migração nos dois projetos Supabase de sa-east-1 pelo deliver.yml; vercel.json com gru1 sem mudança (infrastructure-specification.md, Infrastructure Services)"
+    },
+    {
+      "id": "NFR7.22",
+      "status": "OK",
+      "target": "lista fechada de rotas e campos do registrador, sem valores nem nomes (monitoring-design.md, Logs & Tracing)"
+    },
+    {
+      "id": "NFR2.30",
+      "status": "OK",
+      "target": "card_select recriada com app.is_active_card_guest no esquema app; risco avaliado em Implicações de segurança (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR2.36",
+      "status": "OK",
+      "target": "app.my_card_eligible_guests e private.card_eligible_guests no passo 5 da migração (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR3.38",
+      "status": "OK",
+      "target": "índice único parcial card_share_open_uidx e for update (infrastructure-specification.md, Travas); acompanhamento de CONFLICT (monitoring-design.md)"
+    },
+    {
+      "id": "NFR2.35",
+      "status": "OK",
+      "target": "app.cards_on_membership_ended e app.cards_on_account_deleted no passo 5 e o Cards no barramento (infrastructure-specification.md, Infrastructure Services); conferência de compartilhamentos depois de uma volta atrás (monitoring-design.md; cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR8.11",
+      "status": "N/A",
+      "target": "dublês em memória (src/testing/in-memory.ts): código de teste, sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR2.31",
+      "status": "OK",
+      "target": "app.card_invoice e private.month_split_core no passo 5 da migração; month_split_core sem grant a papel cliente (infrastructure-specification.md, Implicações de segurança)"
+    },
+    {
+      "id": "NFR7.24",
+      "status": "OK",
+      "target": "invoice.read com unexpected e a linha invoice.sum_mismatch nos registros da Vercel (monitoring-design.md, Logs & Tracing)"
+    },
+    {
+      "id": "NFR3.35",
+      "status": "OK",
+      "target": "private.split_cents_by_shares no passo 5 da migração e teste de equivalência no CI (infrastructure-specification.md; cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR2.32",
+      "status": "OK",
+      "target": "app.invoice_payment com RLS forçada e só SELECT para authenticated (infrastructure-specification.md, Migração, passos 1 e 4)"
+    },
+    {
+      "id": "NFR3.37",
+      "status": "OK",
+      "target": "índice único (recorded_by_person_id, idempotency_key) nas tabelas de pagamento e repasse; acompanhamento de idempotency.mismatch e replayed (infrastructure-specification.md; monitoring-design.md)"
+    },
+    {
+      "id": "NFR2.33",
+      "status": "OK",
+      "target": "app.invoice_transfer com RLS forçada e só SELECT para authenticated (infrastructure-specification.md, Migração, passos 1 e 4)"
+    },
+    {
+      "id": "NFR2.37",
+      "status": "N/A",
+      "target": "coluna Cartão na exportação: muda só o código da exportação, sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR1.55",
+      "status": "OK",
+      "target": "índices card_share_guest_idx e card_share_owner_idx na migração (infrastructure-specification.md, Armazenamento); SLI de planos sem Seq Scan com 1.000 cartões de fundo (monitoring-design.md)"
+    },
+    {
+      "id": "NFR1.42",
+      "status": "OK",
+      "target": "o mesmo formato de relatório do CI usado pelo tempo da fatura com 600 compras e pelo tempo da migração (monitoring-design.md)"
+    },
+    {
+      "id": "NFR3.34",
+      "status": "OK",
+      "target": "invoice.sum_mismatch como defeito de limite zero, busca nos registros da Vercel (monitoring-design.md)"
+    },
+    {
+      "id": "NFR3.42",
+      "status": "OK",
+      "target": "R12 e bloco Cartões com Suspense e ErrorBoundary próprios na Vercel (infrastructure-specification.md, Modelo de execução); teste de componentes no CI (cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR8.10",
+      "status": "OK",
+      "target": "app.invoice_month no passo 5 da migração e a equivalência de 2026 a 2028 no CI (infrastructure-specification.md; cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR9.2",
+      "status": "OK",
+      "target": "private.balance_on_transaction recriada por counting_month no passo 5 da migração (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR10.11",
+      "status": "OK",
+      "target": "seção 'Cartões compartilhados (U5)' de volta-atras.md, com o passo SQL que apaga os resumos e marca app.balance_dirty_log (cicd-pipeline.md, Volta atrás)"
+    },
+    {
+      "id": "NFR3.36",
+      "status": "N/A",
+      "target": "status e over_cents calculados nas funções e no domínio; nenhum recurso de infraestrutura além da migração das funções"
+    },
+    {
+      "id": "NFR3.39",
+      "status": "OK",
+      "target": "Cards assinante de MembershipEnded no barramento, dentro da transação da saída (infrastructure-specification.md, Infrastructure Services e Travas)"
+    },
+    {
+      "id": "NFR3.40",
+      "status": "OK",
+      "target": "app.cards_on_account_deleted na ordem do ADR-018; app.delete_my_cards_on_account_deletion fica sem chamador; efeito na volta atrás registrado (infrastructure-specification.md; cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR8.8",
+      "status": "OK",
+      "target": "teste de equivalência do saldo de U4 com compras à vista no cartão no verify do CI (cicd-pipeline.md, passo 3)"
+    }
+  ]
+}

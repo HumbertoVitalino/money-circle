@@ -1,0 +1,29 @@
+# Findings reviewed by hand on 2026-12-04 (first GitHub CI run, PR #1). Each one is a fake value
+# written only for tests: passwords of people created in the local Supabase, a test-only HMAC
+# secret and made-up PKCE tokens. None is a real credential. Only these exact findings are
+# ignored (commit:file:rule:line); any new finding still fails the CI.
+0279722c85670c4562af8a165234d2ff58185328:tests/integration/u7/server.test.ts:generic-api-key:374
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/account/domain/session-meta.test.ts:generic-api-key:13
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/app/auth/recuperar/RecoveryContinue.test.tsx:generic-api-key:9
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/app/auth/recuperar/recovery-link.test.ts:generic-api-key:7
+55369ccc9947c7b1c977a1eefda27d64454cb674:src/platform/log/logger.test.ts:generic-api-key:333
+55369ccc9947c7b1c977a1eefda27d64454cb674:tests/integration/u1/server.test.ts:generic-api-key:79
+56aa388ddc61fd32659d9f389c246b2de8ddf116:e2e/u3/invite.spec.ts:generic-api-key:31
+65fce3087bc2bbb66652df9c8446660c42af3247:tests/integration/u1/server.test.ts:generic-api-key:71
+# Reviewed by hand on 2026-12-07 (PR #7, U2): made-up UUIDs used as idempotency keys in tests,
+# flagged only because the variable is named KEY / idempotencyKey. None is a credential.
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/app/(app)/perfil/rendimentos/income-source-handlers.test.ts:generic-api-key:241
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/domain/one-off.test.ts:generic-api-key:11
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.test.tsx:generic-api-key:16
+f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/application/month-income.test.ts:generic-api-key:14
+# Reviewed by hand on 2026-12-09 (PR #11, U5): the same kind, a made-up UUID used as the
+# idempotency key of the card handler tests. Not a credential.
+829bfecceb99ca660d9c96a480e452c5128fa382:src/app/(app)/cartoes/card-handlers.test.ts:generic-api-key:55
+# Reviewed by hand on 2026-12-10 (PR #13, U6): the same kind, a made-up UUID used as the
+# idempotency key of the savings handler and screen tests. Not a credential.
+9a9ba0501b3b7a02c79d15cf317b443ebb75b5dc:src/app/(app)/investimentos/savings-handlers.test.ts:generic-api-key:49
+9a9ba0501b3b7a02c79d15cf317b443ebb75b5dc:src/app/(app)/investimentos/SavingsScreen.test.tsx:generic-api-key:22
+# Reviewed by hand on 2026-12-11 (PR #14, U7): the same kind, a made-up UUID used as the
+# idempotency key of the benefits handler and screen tests. Not a credential.
+d6da613b39d7f5a05604a3df653d1157714133e1:src/app/(app)/vr-va/benefits-handlers.test.ts:generic-api-key:44
+d6da613b39d7f5a05604a3df653d1157714133e1:src/app/(app)/vr-va/BenefitsScreen.test.tsx:generic-api-key:22

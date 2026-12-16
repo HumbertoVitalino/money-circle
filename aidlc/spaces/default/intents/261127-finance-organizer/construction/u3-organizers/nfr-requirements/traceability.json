@@ -1,0 +1,21 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u3-organizers",
+  "upstream_ids": ["NFR1", "NFR2", "NFR3", "NFR4", "NFR5", "NFR6", "NFR7", "NFR8", "NFR9", "NFR10", "NFR11", "NFR12", "NFR13", "NFR14"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.8, NFR1.9, NFR1.10, NFR1.11" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.3" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.12, NFR3.13, NFR3.14, NFR3.15, NFR3.16" },
+    { "id": "NFR4", "status": "OK", "target": "NFR4.6" },
+    { "id": "NFR5", "status": "N/A", "target": "a unidade não guarda nem calcula valores" },
+    { "id": "NFR6", "status": "OK", "target": "NFR6.3" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.7, NFR7.8, NFR7.9" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.3" },
+    { "id": "NFR9", "status": "OK", "target": "NFR9.11, NFR9.12, NFR9.13, NFR9.14, NFR9.15" },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.7, NFR10.8" },
+    { "id": "NFR11", "status": "OK", "target": "NFR11.6" },
+    { "id": "NFR12", "status": "N/A", "target": "as tabelas novas entram no backup definido pela U1" },
+    { "id": "NFR13", "status": "OK", "target": "NFR13.8, NFR13.9, NFR13.10" },
+    { "id": "NFR14", "status": "OK", "target": "NFR14.4" }
+  ]
+}

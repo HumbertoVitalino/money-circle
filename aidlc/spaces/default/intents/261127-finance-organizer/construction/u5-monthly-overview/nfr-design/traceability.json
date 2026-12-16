@@ -1,0 +1,28 @@
+{
+  "stage": "nfr-design",
+  "unit": "u5-monthly-overview",
+  "upstream_ids": ["NFR1.13","NFR1.15","NFR1.17","NFR1.18","NFR1.19","NFR1.8","NFR1.20","NFR3.23","NFR3.24","NFR7.11","NFR3.25","NFR7.12","NFR14.6","NFR14.2","NFR10.11","NFR10.12","NFR10.13","NFR5.3","NFR9.22","NFR9.23","NFR9.24"],
+  "coverage": [
+    { "id": "NFR1.13", "status": "OK", "target": "performance-design.md: ensureMonth barato da U4 antes de cada leitura" },
+    { "id": "NFR1.15", "status": "OK", "target": "performance-design.md: totais e 6 meses pelas consultas agregadas da U4" },
+    { "id": "NFR1.17", "status": "OK", "target": "performance-design.md: getMonthTotals na mesma transação do início" },
+    { "id": "NFR1.18", "status": "OK", "target": "performance-design.md: Resumo numa transação com as três leituras agregadas" },
+    { "id": "NFR1.19", "status": "OK", "target": "performance-design.md: getMonthTotalsByOrganizer agrupado e slot de saldo assíncrono" },
+    { "id": "NFR1.8", "status": "OK", "target": "performance-design.md: o seletor abre sem esperar os saldos" },
+    { "id": "NFR1.20", "status": "OK", "target": "performance-design.md: getTransactionMonthRange e janelas de 60 meses, abaixo de 10 s da Vercel" },
+    { "id": "NFR3.23", "status": "OK", "target": "security-design.md: portas com requireActiveMembership e ids filtrados por listMyOrganizers" },
+    { "id": "NFR3.24", "status": "OK", "target": "security-design.md: organizadores da exportação só de listMyOrganizers" },
+    { "id": "NFR7.11", "status": "OK", "target": "security-design.md: teste de dependências sem IncomeSplit e cabeçalho constante" },
+    { "id": "NFR3.25", "status": "OK", "target": "security-design.md: função pura de célula com apóstrofo e aspas" },
+    { "id": "NFR7.12", "status": "OK", "target": "security-design.md e observability-design.md: só códigos e contagem; arquivo só com a data" },
+    { "id": "NFR14.6", "status": "OK", "target": "security-design.md: POST /perfil/exportar com origem conferida pelo proxy e sessão no manipulador" },
+    { "id": "NFR14.2", "status": "OK", "target": "security-design.md: a rota fica fora de /api/ e passa pelo proxy" },
+    { "id": "NFR10.11", "status": "OK", "target": "scalability-design.md: só portas agregadas" },
+    { "id": "NFR10.12", "status": "OK", "target": "scalability-design.md: janelas de 60 meses descartadas depois de convertidas" },
+    { "id": "NFR10.13", "status": "OK", "target": "scalability-design.md: uma consulta agrupada mais um ensureMonth por organizador" },
+    { "id": "NFR5.3", "status": "OK", "target": "reliability-design.md: percentuais e reais em inteiros" },
+    { "id": "NFR9.22", "status": "OK", "target": "reliability-design.md: estado de erro da UiKit com Tentar de novo" },
+    { "id": "NFR9.23", "status": "OK", "target": "reliability-design.md: slot de saldo opcional" },
+    { "id": "NFR9.24", "status": "OK", "target": "reliability-design.md: corpo montado inteiro antes do envio" }
+  ]
+}
