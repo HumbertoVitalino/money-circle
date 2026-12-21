@@ -1,7 +1,8 @@
 // RecordArea composition of the quick record order (F6): the active categories come first, in
 // the default order; the usage count then runs in its own transaction, with 1 s for the query
 // and 1 s for the whole wait (connection included). On any failure the default order stays and
-// the failure is logged without personal data (BR7.4, NFR9.8, NFR13.7).
+// the failure is logged without personal data (BR7.4, NFR9.8, NFR13.7). Intent 261220 (FR5.3,
+// FR6.1): the organizers port also receives the invitation repository.
 import { sql } from "drizzle-orm";
 import type {
   CategoryNameV1,
@@ -12,6 +13,7 @@ import { mostUsedFirst } from "@/categories/domain/quick-record-order";
 import { createLedgerPort } from "@/ledger/application/ledger-port";
 import { createTransactionRepository } from "@/ledger/infrastructure/transaction-repository";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
+import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
 import { withPersonTransaction } from "@/platform/db/person-transaction";
@@ -41,6 +43,7 @@ const countUsage: CountUsage = ({ personId, sessionId, organizerId }) =>
       personId,
       organizers: createOrganizerRepository(tx),
       memberships: createMembershipRepository(tx),
+      invitations: createInvitationRepository(tx),
     });
     return createLedgerPort({
       organizers,

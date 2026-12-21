@@ -1,12 +1,13 @@
 "use client";
 
-// Membros (T12, F3–F8): "Você e Ana organizam este espaço.", the active members by joining date
+// Membros (T12, F3–F8): "Você e Ana estão neste organizador.", the active members by joining date
 // and the pending invitations with "Reenviar" and "Cancelar". Every member sees "Convidar
 // alguém"; only the owner sees "Remover" and "Apagar organizador"; a member sees "Sair deste
 // organizador". Destructive actions ask in the ConfirmDialog. The lists come from the page,
 // which is read again after each change. Intent 261214, U4 (FR6.1, FR6.2): the title of the screen
 // with the switcher under it (OrganizerHeader); it already says "Membros", so the title of the list
-// is only for screen readers. "Convidar alguém" is the only apricot action.
+// is only for screen readers. "Convidar alguém" is the only apricot action. Intent 261220 (FR3.2 to
+// FR3.7): sending and resending end in the same result, with the link to share.
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { MembersView } from "@/organizers/application/members";
@@ -16,9 +17,9 @@ import { OrganizerTabs } from "@/ui-kit/OrganizerTabs/OrganizerTabs";
 import { Toast } from "@/ui-kit/Toast/Toast";
 import type { ActionResult } from "../app-handlers";
 import { deleteImpactText, invitationDates, membersSentence, ORGANIZER_TEXTS } from "../messages";
+import { InviteDialog } from "../invite/InviteDialog";
 import type { InviteAnswer } from "../organizer-handlers";
 import { OrganizerHeader } from "../ScreenHeader";
-import { InviteDialog } from "./InviteDialog";
 
 type Target = { organizerId: string };
 
@@ -53,7 +54,8 @@ export function MembersScreen(props: MembersScreenProps) {
   const { view } = props;
   const target = { organizerId: view.organizerId };
   const router = useRouter();
-  const [inviting, setInviting] = useState(false);
+  // The sheet of the invitation: the form, or the result of a resending (FR3.6).
+  const [inviting, setInviting] = useState<{ sent: InviteAnswer | null } | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,12 +72,8 @@ export function MembersScreen(props: MembersScreenProps) {
   }
 
   function afterSend(answer: InviteAnswer) {
-    if (answer.emailSent) {
-      setEmailFailed(null);
-      setToast(ORGANIZER_TEXTS.inviteSent(answer.email));
-    } else {
-      setEmailFailed(answer.invitationId);
-    }
+    // The result shows in the sheet; a failed email also stays said here, with "Reenviar".
+    setEmailFailed(answer.emailSent ? null : answer.invitationId);
     router.refresh();
   }
 
@@ -85,8 +83,12 @@ export function MembersScreen(props: MembersScreenProps) {
     setError(null);
     try {
       const result = await props.resendAction({ ...target, invitationId });
-      if (result.ok) afterSend(result.value);
-      else setError(failure(result));
+      if (result.ok) {
+        afterSend(result.value);
+        setInviting({ sent: result.value });
+      } else {
+        setError(failure(result));
+      }
     } catch {
       setError("Algo deu errado. Tente de novo.");
     } finally {
@@ -198,7 +200,10 @@ export function MembersScreen(props: MembersScreenProps) {
               className="self-start"
               aria-disabled={busy === emailFailed}
               data-testid="invite-email-failed-resend"
-              onClick={() => void resend(emailFailed)}
+              onClick={(event) => {
+                remember(event.currentTarget);
+                void resend(emailFailed);
+              }}
             >
               Reenviar
             </Button>
@@ -271,7 +276,10 @@ export function MembersScreen(props: MembersScreenProps) {
                       aria-label={`Reenviar convite para ${invitation.email}`}
                       aria-disabled={busy === invitation.invitationId}
                       data-testid={`invitation-resend-${invitation.email}`}
-                      onClick={() => void resend(invitation.invitationId)}
+                      onClick={(event) => {
+                        remember(event.currentTarget);
+                        void resend(invitation.invitationId);
+                      }}
                     >
                       Reenviar
                     </Button>
@@ -300,7 +308,7 @@ export function MembersScreen(props: MembersScreenProps) {
             data-testid="invite-button"
             onClick={(event) => {
               remember(event.currentTarget);
-              setInviting(true);
+              setInviting({ sent: null });
             }}
           >
             Convidar alguém
@@ -337,7 +345,8 @@ export function MembersScreen(props: MembersScreenProps) {
         <InviteDialog
           invite={(email) => props.inviteAction({ ...target, email })}
           onInvited={afterSend}
-          onClose={() => setInviting(false)}
+          sent={inviting.sent}
+          onClose={() => setInviting(null)}
           returnFocus={() => opener.current?.focus()}
         />
       ) : null}

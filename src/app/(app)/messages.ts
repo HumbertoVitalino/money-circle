@@ -328,7 +328,7 @@ export const APP_MESSAGES = {
   loadFailed: "Não foi possível carregar.",
   // Intent 261214, U4 (FR7.2, mockups.md "Estado vazio"): under "Nada por aqui ainda.".
   empty: "Que tal registrar o primeiro gasto?",
-  spaceNotReady: "Não foi possível preparar seu espaço.",
+  spaceNotReady: "Não foi possível preparar seu organizador.",
 } as const;
 
 export function recordMessage(reason: string): string {
@@ -434,6 +434,12 @@ export const ORGANIZER_TEXTS = {
   inviteSent: (email: string) => `Convite enviado para ${email}`,
   /** BR10.7 */
   inviteEmailFailed: "O convite foi criado, mas o email não foi enviado. Tente reenviar.",
+  // Intent 261220 (FR3.2 to FR3.6): the result of a sending, with the link to share.
+  inviteEmailFailedShare: "O convite foi criado, mas o email não saiu. Mande o link para a pessoa.",
+  inviteShareHint: "Se preferir, mande também o link por mensagem.",
+  inviteEnterWith: (email: string) => `A pessoa precisa entrar com ${email}.`,
+  inviteOldLink: "O link anterior deixou de valer. Use este novo.",
+  inviteCopied: "Link copiado. Agora é só colar na conversa.",
   inviteCancelled: "Convite cancelado.",
   memberRemoved: (name: string) => `${name} não participa mais deste organizador.`,
 } as const;
@@ -446,12 +452,12 @@ export const INVITATION_NOTICES = {
   otherEmail: (email: string) => `Este convite foi enviado para ${email}`,
 } as const;
 
-/** T12: "Você e Ana organizam este espaço." */
+/** T12: "Você e Ana estão neste organizador." */
 export function membersSentence(otherNames: readonly string[]): string {
-  if (otherNames.length === 0) return "Só você organiza este espaço.";
-  if (otherNames.length === 1) return `Você e ${otherNames[0]} organizam este espaço.`;
+  if (otherNames.length === 0) return "Só você está neste organizador.";
+  if (otherNames.length === 1) return `Você e ${otherNames[0]} estão neste organizador.`;
   const head = otherNames.slice(0, -1).join(", ");
-  return `Você, ${head} e ${otherNames.at(-1)} organizam este espaço.`;
+  return `Você, ${head} e ${otherNames.at(-1)} estão neste organizador.`;
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -476,6 +482,11 @@ export function dayMonth(iso: string): string {
     day: "2-digit",
     month: "2-digit",
   }).format(new Date(iso));
+}
+
+/** Intent 261220 (FR5.3, FR6.1): "Convite enviado para ana@email.com, vale até 27/11". */
+export function invitationStatus(invitation: { email: string; expiresAt: string }): string {
+  return `Convite enviado para ${invitation.email}, vale até ${dayMonth(invitation.expiresAt)}`;
 }
 
 /** T12: "convite enviado em 20/11, expira em 27/11". */

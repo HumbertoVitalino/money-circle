@@ -3,14 +3,15 @@
 // Client parts of the panel (intent 261206, U4; R1, F4): the month navigation, which moves every
 // block to the month chosen (BR5.6: never a future month, "?mes=YYYY-MM"), the organizer lines,
 // which open the organizer on the same month (R8, F4.5), and "Gastos por categoria" with its 5
-// largest and [Ver todas] (BR5.3).
+// largest and [Ver todas] (BR5.3). Intent 261220 (FR5.2): `useOpenOrganizer` moved to
+// ../OpenOrganizer, shared with the "Primeiros passos" card and the guided steps.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { type CategoryBar, CategoryBars } from "@/ui-kit/CategoryBars/CategoryBars";
 import { Button } from "@/ui-kit/Button/Button";
 import { MonthNav } from "@/ui-kit/MonthNav/MonthNav";
 import { MyShareList, type MyShareRow } from "@/ui-kit/MyShareList/MyShareList";
-import type { ActionResult } from "../app-handlers";
+import { type SwitchAction, useOpenOrganizer } from "../OpenOrganizer";
 import { panelHref } from "./panel-month";
 
 export function PanelMonthNav({ month, currentMonth }: { month: string; currentMonth: string }) {
@@ -25,23 +26,6 @@ export function PanelMonthNav({ month, currentMonth }: { month: string; currentM
       />
     </div>
   );
-}
-
-export type SwitchAction = (input: { organizerId: string }) => Promise<ActionResult<void>>;
-
-/** Makes the organizer the current one and opens `path` on `month` (R8, BR6.3). */
-export function useOpenOrganizer(switchAction: SwitchAction) {
-  const router = useRouter();
-  return async (organizerId: string, path: string): Promise<string | null> => {
-    const result = await switchAction({ organizerId });
-    if (!result.ok) {
-      return result.correlationId
-        ? `${result.message} Código: ${result.correlationId}`
-        : result.message;
-    }
-    router.push(path);
-    return null;
-  };
 }
 
 export function PanelOrganizers({

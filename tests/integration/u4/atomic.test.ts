@@ -15,6 +15,7 @@ import { createInstallmentPurchaseRepository } from "@/ledger/infrastructure/ins
 import { createRecurringSeriesRepository } from "@/ledger/infrastructure/recurring-series-repository";
 import { createTransactionRepository } from "@/ledger/infrastructure/transaction-repository";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
+import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
 import { closeDatabase } from "@/platform/db/client";
@@ -58,6 +59,7 @@ function depsOver(tx: PersonTx, override: (deps: Required<LedgerDeps>) => void):
     personId: ana.id,
     organizers: createOrganizerRepository(tx),
     memberships: createMembershipRepository(tx),
+    invitations: createInvitationRepository(tx),
   });
   const deps: Required<LedgerDeps> = {
     organizers,

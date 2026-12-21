@@ -127,6 +127,17 @@ describe("invitation mailer", () => {
     expect(text).not.toMatch(/<[a-z]/i);
   });
 
+  it("says what Orçabeto is, that an account is needed and with which email (261220, FR4.6)", () => {
+    const { html, text } = buildInvitationMessage(EMAIL, "convites@x.local");
+    for (const body of [html, text]) {
+      expect(body).toContain("O Orçabeto é um app para cuidar do dinheiro em conjunto");
+      expect(body).toContain("entre com este mesmo email");
+      expect(body).toContain("Se você ainda não tem conta, crie uma com ele");
+      // The address is still only in the envelope (NFR7.7).
+      expect(body).not.toContain("@");
+    }
+  });
+
   it("calls an inviter without a name «Alguém»", () => {
     const { html, text, subject } = buildInvitationMessage(
       { ...EMAIL, inviterName: "   " },

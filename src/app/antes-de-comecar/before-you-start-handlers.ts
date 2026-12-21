@@ -7,6 +7,8 @@ import type { AcceptPolicyInput } from "@/account/application/accept-policy";
 import { signSessionMeta } from "@/account/domain/session-meta";
 import { currentVersions } from "@/account/legal/catalog";
 import { ACCOUNT_MESSAGES } from "@/app/account-messages";
+import { type EntryLanding, entryLanding } from "@/app/_server/entry-landing";
+import { inviteCodeFrom } from "@/app/convite/invite-cookie";
 import { acceptPolicyFor, giveUpSignupFor } from "@/app/_server/account-use-cases";
 import type { RequestMeta } from "@/app/_server/request";
 import type { ActionResult } from "@/app/(app)/app-handlers";
@@ -93,31 +95,40 @@ function fromAcceptance(
   };
 }
 
+/** Intent 261220 (FR4.2): where to go on, decided here because the invitation cookie is HttpOnly. */
+export interface PolicyAccepted {
+  activated: boolean;
+  landing: EntryLanding;
+}
+
 /** "Continuar" (F3.3). */
 export function handleAcceptPolicy(
   input: AcceptPolicyInput,
   deps: BeforeYouStartDeps,
-): Promise<ActionResult<{ activated: boolean }>> {
+): Promise<ActionResult<PolicyAccepted>> {
   return frame("policy.accept", deps, async (identity) => {
     const now = deps.now ?? (() => new Date());
     const result = fromAcceptance(await (deps.acceptFor ?? acceptPolicyFor)(identity, input, now));
-    if (result.ok) {
-      // The proxy reads the accepted versions from session_meta: rewrite it right away.
-      const current = currentVersions(now());
-      writeSessionMeta(
-        deps.jar,
-        signSessionMeta(
-          {
-            sid: identity.sessionId,
-            pv: current.policyVersion,
-            tv: current.termsVersion,
-            lu: now().getTime(),
-          },
-          (deps.secret ?? (() => process.env.SESSION_META_SECRET))(),
-        ),
-      );
-    }
-    return result;
+    if (!result.ok) return result;
+    // The proxy reads the accepted versions from session_meta: rewrite it right away.
+    const current = currentVersions(now());
+    writeSessionMeta(
+      deps.jar,
+      signSessionMeta(
+        {
+          sid: identity.sessionId,
+          pv: current.policyVersion,
+          tv: current.termsVersion,
+          lu: now().getTime(),
+        },
+        (deps.secret ?? (() => process.env.SESSION_META_SECRET))(),
+      ),
+    );
+    const landing = entryLanding({
+      acceptancePending: false,
+      hasInvite: inviteCodeFrom(deps.jar) !== null,
+    });
+    return { ok: true, value: { ...result.value, landing } };
   });
 }
 

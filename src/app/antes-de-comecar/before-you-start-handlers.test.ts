@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSessionMeta } from "@/account/domain/session-meta";
+import { INVITE_COOKIE } from "@/app/convite/invite-cookie";
 import { createMemoryCookieJar, SESSION_META_COOKIE } from "@/platform/auth/cookies";
 import { SessionRevokedError } from "@/platform/db/errors";
 import { fail, ok } from "@/shared-kernel/result";
@@ -42,7 +43,7 @@ describe("handleAcceptPolicy (F3.3; BR21.4, BR21.5)", () => {
       now: () => NOW,
       secret: () => SECRET,
     });
-    expect(result).toEqual({ ok: true, value: { activated: true } });
+    expect(result).toEqual({ ok: true, value: { activated: true, landing: "/painel" } });
     const cookie = jar.getAll().find((c) => c.name === SESSION_META_COOKIE)?.value;
     expect(readSessionMeta(cookie, identity.sessionId, SECRET)).toEqual({
       sid: identity.sessionId,
@@ -50,6 +51,21 @@ describe("handleAcceptPolicy (F3.3; BR21.4, BR21.5)", () => {
       tv: "2026-12-v1",
       lu: NOW.getTime(),
     });
+  });
+
+  it("goes on to the open invitation, which only the server can see (intent 261220, FR4.2)", async () => {
+    const invitation = { name: INVITE_COOKIE, value: "c".repeat(43) };
+    const jar = createMemoryCookieJar([invitation]);
+    const result = await handleAcceptPolicy(INPUT, {
+      meta: meta(),
+      jar,
+      identity,
+      acceptFor: vi.fn(async () => ok({ activated: true })),
+      now: () => NOW,
+      secret: () => SECRET,
+    });
+    expect(result).toEqual({ ok: true, value: { activated: true, landing: "/convite" } });
+    expect(jar.getAll()).toContainEqual(invitation);
   });
 
   it("answers a version changed with the screen open as a conflict, writing nothing (NFR9.33)", async () => {

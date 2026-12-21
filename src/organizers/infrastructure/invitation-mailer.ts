@@ -7,6 +7,7 @@
 // or a timeout is an answer, never an exception: the invitation stays and the screen offers
 // "Reenviar" (BR10.7). Only the kind of SMTP error is reported, never an address (NFR13.10).
 import { createTransport } from "nodemailer";
+import { PRODUCT_SENTENCE } from "@/organizers/domain/invitation-share";
 import { BRAND_COLORS } from "@/ui-kit/brand/brand-colors";
 
 export const SEND_TIMEOUT_MS = 5_000;
@@ -109,7 +110,9 @@ function signature(link: string): string {
  * Nothing about amounts, members or anyone's email. Intent 261214, U5 (FR10.1, FR10.2, FR13.1):
  * built for mail clients, with a simple table and every style inline. The background is sand, the
  * card paper and the button apricot with dark text, as the Auth templates in supabase/templates/.
- * An email reads no CSS variable, so its colours come from brand-colors.ts (FR1.3).
+ * An email reads no CSS variable, so its colours come from brand-colors.ts (FR1.3). Intent 261220
+ * (FR4.6): it also says what Orçabeto is, that an account is needed and that it has to be with this
+ * same email; the address itself is still never written in the body.
  */
 export function buildInvitationMessage(email: InvitationEmail, from: string): MailMessage {
   const inviter = email.inviterName.trim() || "Alguém";
@@ -117,11 +120,17 @@ export function buildInvitationMessage(email: InvitationEmail, from: string): Ma
   const title = "Você recebeu um convite";
   const invitation = (who: string, organizer: string) =>
     `${who} chamou você para organizar as contas de ${organizer} junto no Orçabeto.`;
+  const account =
+    "Para aceitar, entre com este mesmo email. Se você ainda não tem conta, crie uma com ele: é rápido.";
   const notice = "Se você não esperava este email, pode ignorar. O convite vale por 7 dias.";
   const text = [
     title,
     "",
     invitation(inviter, email.organizerName),
+    "",
+    PRODUCT_SENTENCE,
+    "",
+    account,
     "",
     `Para aceitar, abra este link: ${email.link}`,
     "",
@@ -146,7 +155,9 @@ export function buildInvitationMessage(email: InvitationEmail, from: string): Ma
               <td style="padding:28px;font-family:${EMAIL_FONT};font-size:16px;line-height:24px;color:${ink}">
                 ${signature(email.link)}
                 <h1 style="margin:0 0 12px;font-family:${EMAIL_FONT};font-size:22px;line-height:28px;font-weight:700;color:${ink}">${title}</h1>
-                <p style="margin:0 0 24px;color:${ink}">${invitation(escapeHtml(inviter), escapeHtml(email.organizerName))}</p>
+                <p style="margin:0 0 12px;color:${ink}">${invitation(escapeHtml(inviter), escapeHtml(email.organizerName))}</p>
+                <p style="margin:0 0 12px;color:${ink}">${PRODUCT_SENTENCE}</p>
+                <p style="margin:0 0 24px;color:${ink}">${account}</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td style="border-radius:999px;background:${apricot}">

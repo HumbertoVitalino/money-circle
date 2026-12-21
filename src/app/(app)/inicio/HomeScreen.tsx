@@ -64,6 +64,8 @@ export interface HomeScreenProps {
   today: string;
   /** U3: the OrganizerSwitcher in place of the organizer's name. */
   switcher?: ReactNode;
+  /** Intent 261220 (FR2.3, FR6.1): the invitation, in a shared organizer (InviteHere). */
+  invite?: ReactNode;
   recordAction: (input: QuickAddInput) => Promise<ActionResult<TransactionItem>>;
   loadMoreAction: (input: {
     organizerId: string;
@@ -107,6 +109,7 @@ export function HomeScreen({
   top,
   today,
   switcher,
+  invite,
   recordAction,
   loadMoreAction,
   undoAction,
@@ -257,6 +260,7 @@ export function HomeScreen({
             router.push(month === currentMonth ? "/inicio" : `/inicio?mes=${month}`)
           }
         />
+        {invite}
         {data.balance ? (
           <BalanceCard
             month={data.month}

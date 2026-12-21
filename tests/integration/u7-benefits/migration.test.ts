@@ -22,7 +22,9 @@ import { currentMonth, shiftMonth } from "../support/ledger";
 // the local database; it leaves it with every migration applied.
 // `supabase migration up` applies every later migration too, so the lines that belong to the
 // migrations after U7 are set aside: 20261213120000_admin_insights.sql (intent 261213) adds exactly
-// the four functions of ADDED_BY_ADMIN_INSIGHTS.
+// the four functions of ADDED_BY_ADMIN_INSIGHTS, and 20261220182135_onboarding_first_steps.sql
+// (intent 261220; FR1.2, FR5.4) adds only lines naming `usage_mode` or `first_steps` (two columns
+// of app.user_profile, their check, two functions and the trigger that keeps the dismissal).
 const U6 = "20261210114600";
 const RECREATED = [
   "app.ensure_series_month(uuid,text)",
@@ -91,7 +93,9 @@ async function structureOf(admin: Sql): Promise<string[]> {
 const isFunctionOf = (signatures: string[], line: string) =>
   signatures.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
 const isRecreated = (line: string) => isFunctionOf(RECREATED, line);
-const isOfLaterUnits = (line: string) => isFunctionOf(ADDED_BY_ADMIN_INSIGHTS, line);
+const ADDED_BY_ONBOARDING = /usage_mode|first_steps/;
+const isOfLaterUnits = (line: string) =>
+  isFunctionOf(ADDED_BY_ADMIN_INSIGHTS, line) || ADDED_BY_ONBOARDING.test(line);
 
 let admin: Sql;
 let appServer: Sql;

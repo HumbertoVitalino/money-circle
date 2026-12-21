@@ -16,7 +16,9 @@ import {
 } from "@/account/domain/policy-acceptance";
 import { currentVersions } from "@/account/legal/catalog";
 import { latestAcceptanceFor } from "@/app/_server/account-use-cases";
+import { type EntryLanding, entryLanding } from "@/app/_server/entry-landing";
 import type { RequestMeta } from "@/app/_server/request";
+import { inviteCodeFrom } from "@/app/convite/invite-cookie";
 import { type CookieJar, dropSessionMeta } from "@/platform/auth/cookies";
 import { type PersonSession, sessionIdOf } from "@/platform/auth/identity";
 import { createAuthClient } from "@/platform/auth/supabase-server";
@@ -49,11 +51,8 @@ export interface AuthFormState {
    * inside the action's own response, so a redirect the proxy makes there would show "Antes de
    * começar" under the address of Início; the action therefore goes straight to the right page.
    */
-  landing?: SignedInLanding;
+  landing?: EntryLanding;
 }
-
-/** Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies. */
-export type SignedInLanding = "/painel" | "/antes-de-comecar";
 
 /** The outcome written to the log and the metric. */
 export function outcomeOfAuth(state: AuthFormState): string {
@@ -248,20 +247,20 @@ export async function handleSignIn(
 
 /**
  * BR21.4, BR21.25: "Antes de começar" when the latest acceptance is not of the current versions
- * (or there is none yet), the panel otherwise (intent 261206, U4). If the acceptance cannot be
- * read now, the panel: the proxy reads it again on that page and still sends the person to "Antes
- * de começar" (a recoverable fallback, never a way around the acceptance).
+ * (or there is none yet); then the open invitation (intent 261220, FR4.2), or the panel (intent
+ * 261206, U4). If the acceptance cannot be read now, it goes on as if accepted: the proxy, or
+ * /convite, reads it again on that page and still sends the person to "Antes de começar" (a
+ * recoverable fallback, never a way around the acceptance).
  */
-async function landingAfterSignIn(
-  session: PersonSession,
-  deps: AuthDeps,
-): Promise<SignedInLanding> {
+async function landingAfterSignIn(session: PersonSession, deps: AuthDeps): Promise<EntryLanding> {
   const now = deps.now?.() ?? new Date();
+  const hasInvite = inviteCodeFrom(deps.jar) !== null;
   try {
     const latest = await (deps.latestAcceptance ?? latestAcceptanceFor)(session);
-    return needsAcceptance(latest, currentVersions(now)) ? "/antes-de-comecar" : "/painel";
+    const acceptancePending = needsAcceptance(latest, currentVersions(now));
+    return entryLanding({ acceptancePending, hasInvite });
   } catch {
-    return "/painel";
+    return entryLanding({ acceptancePending: false, hasInvite });
   }
 }
 

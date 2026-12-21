@@ -23,7 +23,6 @@ import { Button } from "@/ui-kit/Button/Button";
 import { ConfirmDialog } from "@/ui-kit/ConfirmDialog/ConfirmDialog";
 import {
   IncomeSourceForm,
-  type IncomeSourceField,
   type IncomeSourceFormMode,
   type IncomeSourceFormResult,
 } from "@/ui-kit/IncomeSourceForm/IncomeSourceForm";
@@ -49,6 +48,8 @@ import type { ActionResult } from "../../app-handlers";
 import { APP_MESSAGES, INCOME_SOURCE_TOASTS, MONTH_INCOME_TOASTS } from "../../messages";
 import { BackLink } from "../../PanelLink";
 import { ScreenHeader } from "../../ScreenHeader";
+// Intent 261220 (FR1.4): the form result is shared with the income step of the guided steps.
+import { incomeFormResult } from "./income-form-result";
 
 type Answer<T> = Promise<ActionResult<T>>;
 
@@ -77,19 +78,6 @@ export interface IncomeSourcesScreenProps {
 /** Q2 of the functional design: the warning before deleting a source. */
 export const DELETE_IMPACT =
   "A fonte sai de todos os meses. A Divisão dos meses que não estão congelados muda. Os meses congelados ficam como estão.";
-
-const FIELD_OF_REASON: Record<string, IncomeSourceField> = {
-  "incomeSource.name": "name",
-  "incomeSource.amount": "amount",
-  "incomeSource.startMonth": "month",
-  "incomeSource.endMonth": "month",
-};
-
-function formResult(result: ActionResult<unknown>): IncomeSourceFormResult {
-  if (result.ok) return { ok: true };
-  const field = result.reason ? FIELD_OF_REASON[result.reason] : undefined;
-  return { ok: false, message: result.message, field, correlationId: result.correlationId };
-}
 
 function failureText(result: ActionResult<unknown>): string | null {
   if (result.ok) return null;
@@ -152,7 +140,7 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
     draft: { name: string; defaultCents: number; month: string },
   ): Promise<IncomeSourceFormResult> {
     if (mode.type === "create") {
-      return formResult(
+      return incomeFormResult(
         await props.createAction({
           name: draft.name,
           defaultCents: draft.defaultCents,
@@ -162,9 +150,11 @@ export function IncomeSourcesScreen(props: IncomeSourcesScreenProps) {
     }
     const sourceId = source?.sourceId ?? "";
     if (mode.type === "change") {
-      return formResult(await props.changeAction({ sourceId, defaultCents: draft.defaultCents }));
+      return incomeFormResult(
+        await props.changeAction({ sourceId, defaultCents: draft.defaultCents }),
+      );
     }
-    return formResult(await props.endAction({ sourceId, fromMonth: draft.month }));
+    return incomeFormResult(await props.endAction({ sourceId, fromMonth: draft.month }));
   }
 
   return (

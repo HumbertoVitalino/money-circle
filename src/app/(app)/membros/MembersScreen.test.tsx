@@ -19,6 +19,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const ORGANIZER = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+const LINK = { shareUrl: "https://app.local/convite/abc", shareText: "Ana convidou você." };
 
 function view(overrides: Partial<MembersView> = {}): MembersView {
   return {
@@ -59,11 +60,23 @@ function setup(overrides: Partial<MembersScreenProps> = {}, data = view()) {
     view: data,
     inviteAction: vi.fn(async () => ({
       ok: true as const,
-      value: { invitationId: "i-2", email: "dani@email.com", resent: false, emailSent: true },
+      value: {
+        invitationId: "i-2",
+        email: "dani@email.com",
+        resent: false,
+        emailSent: true,
+        ...LINK,
+      },
     })),
     resendAction: vi.fn(async () => ({
       ok: true as const,
-      value: { invitationId: "i-1", email: "caio@email.com", resent: true, emailSent: true },
+      value: {
+        invitationId: "i-1",
+        email: "caio@email.com",
+        resent: true,
+        emailSent: true,
+        ...LINK,
+      },
     })),
     cancelAction: vi.fn(async () => ({ ok: true as const, value: { invitationId: "i-1" } })),
     removeAction: vi.fn(async () => ({ ok: true as const, value: { membershipId: "m-beto" } })),
@@ -90,7 +103,7 @@ describe("MembersScreen (T12)", () => {
   it("shows the sentence, the members by joining date and the pending invitation with its dates", () => {
     setup();
     expect(screen.getByTestId("members-sentence")).toHaveTextContent(
-      "Você e Beto organizam este espaço.",
+      "Você e Beto estão neste organizador.",
     );
     const rows = within(screen.getByTestId("members-list")).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -138,7 +151,7 @@ describe("MembersScreen (T12)", () => {
     setup({}, view({ members }));
     expect(within(screen.getByTestId("members-list")).getAllByRole("listitem")).toHaveLength(50);
     expect(screen.getByTestId("members-sentence")).toHaveTextContent(
-      "Membro 48 e Membro 49 organizam",
+      "Membro 48 e Membro 49 estão neste organizador.",
     );
   });
 
@@ -193,7 +206,7 @@ describe("MembersScreen (T12)", () => {
     );
   });
 
-  it("invites by email and confirms it in a toast (BR10.1)", async () => {
+  it("invites by email and confirms it with the link to share (BR10.1; 261220, FR3.2)", async () => {
     const props = setup();
     await userEvent.click(screen.getByTestId("invite-button"));
     await userEvent.type(await screen.findByTestId("invite-email-input"), "dani@email.com");
@@ -204,10 +217,13 @@ describe("MembersScreen (T12)", () => {
         email: "dani@email.com",
       }),
     );
-    expect(await screen.findByTestId("toast")).toHaveTextContent(
+    expect(await screen.findByTestId("invite-sent")).toHaveTextContent(
       "Convite enviado para dani@email.com",
     );
+    expect(screen.getByTestId("invite-share")).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("invite-done"));
+    await waitFor(() => expect(screen.queryByTestId("invite-dialog")).not.toBeInTheDocument());
   });
 
   // Intent 261214, U4 (FR6.5): the invitation is the common Sheet.
@@ -260,7 +276,13 @@ describe("MembersScreen (T12)", () => {
     const props = setup({
       inviteAction: vi.fn(async () => ({
         ok: true as const,
-        value: { invitationId: "i-2", email: "dani@email.com", resent: false, emailSent: false },
+        value: {
+          invitationId: "i-2",
+          email: "dani@email.com",
+          resent: false,
+          emailSent: false,
+          ...LINK,
+        },
       })),
     });
     await userEvent.click(screen.getByTestId("invite-button"));
@@ -269,6 +291,7 @@ describe("MembersScreen (T12)", () => {
     expect(await screen.findByTestId("invite-email-failed")).toHaveTextContent(
       "O convite foi criado, mas o email não foi enviado. Tente reenviar.",
     );
+    await userEvent.click(screen.getByTestId("invite-done"));
     await userEvent.click(screen.getByTestId("invite-email-failed-resend"));
     await waitFor(() =>
       expect(props.resendAction).toHaveBeenCalledWith({
@@ -278,6 +301,13 @@ describe("MembersScreen (T12)", () => {
     );
     await waitFor(() =>
       expect(screen.queryByTestId("invite-email-failed")).not.toBeInTheDocument(),
+    );
+    // Intent 261220 (FR3.6): the resending ends in the same result, with the new link.
+    expect(screen.getByTestId("invite-sent")).toHaveTextContent(
+      "Convite enviado para caio@email.com",
+    );
+    expect(screen.getByTestId("invite-old-link")).toHaveTextContent(
+      "O link anterior deixou de valer. Use este novo.",
     );
   });
 

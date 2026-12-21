@@ -26,7 +26,9 @@ import {
   verifySessionMeta,
 } from "@/account/domain/session-meta";
 import { currentVersions } from "@/account/legal/catalog";
+import { inviteCodeFrom } from "@/app/convite/invite-cookie";
 import { latestAcceptanceFor } from "@/app/_server/account-use-cases";
+import { entryLanding } from "@/app/_server/entry-landing";
 import { ACCEPTANCE_PENDING_HEADER, CORRELATION_HEADER } from "@/app/_server/request";
 import {
   clearSessionCookies,
@@ -218,8 +220,13 @@ export async function handleProxy(request: NextRequest, deps: ProxyDeps): Promis
         !decision.acceptancePending &&
         isSafeMethod(request.method)
       ) {
-        // Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies.
-        return finish(NextResponse.redirect(new URL("/painel", request.url)));
+        // Intent 261220 (FR4.2): the open invitation, or the panel (intent 261206, U4), which opens
+        // the guided steps when they apply.
+        const landing = entryLanding({
+          acceptancePending: false,
+          hasInvite: inviteCodeFrom(jar) !== null,
+        });
+        return finish(NextResponse.redirect(new URL(landing, request.url)));
       }
     }
   }

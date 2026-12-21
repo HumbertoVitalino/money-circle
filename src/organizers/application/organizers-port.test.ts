@@ -27,6 +27,7 @@ async function setup() {
       personId,
       organizers: repos.organizers,
       memberships: repos.memberships,
+      invitations: repos.invitations,
     });
   };
   const personalOf = (personId: string) =>
@@ -184,10 +185,71 @@ describe("OrganizersPort (BR2.2, BR2.4)", () => {
       personId: ANA,
       organizers: repos.organizers,
       memberships: repos.memberships,
+      invitations: repos.invitations,
     });
     expect(await port.getLastUsedOrganizer()).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     });
+  });
+});
+
+describe("listPendingInvitations (intent 261220; FR5.3, FR6.1)", () => {
+  const NOW = new Date("2026-12-20T15:00:00.000Z");
+  const DAY = 86_400_000;
+
+  async function withInvitations() {
+    const { store } = await setup();
+    const ana = inMemoryRepositories(store, ANA);
+    const casa = await ana.organizers.createShared("Casa");
+    const mine = store.memberships.find((m) => m.organizerId === casa && m.personId === ANA)!.id;
+    const invite = (email: string, sentAt: Date) =>
+      ana.invitations.insert({
+        invitationId: randomUUID(),
+        organizerId: casa,
+        invitedEmail: email,
+        invitedByMembershipId: mine,
+        tokenHash: email,
+        sentAt,
+        expiresAt: new Date(sentAt.getTime() + 7 * DAY),
+      });
+    await invite("vencido@exemplo.com", new Date(NOW.getTime() - 7 * DAY));
+    await invite("caio@exemplo.com", new Date(NOW.getTime() - DAY));
+    const portFor = (personId: string) => {
+      const repos = inMemoryRepositories(store, personId);
+      return createOrganizersPort({
+        personId,
+        organizers: repos.organizers,
+        memberships: repos.memberships,
+        invitations: repos.invitations,
+        now: () => NOW,
+      });
+    };
+    return { store, casa, portFor };
+  }
+
+  it("lists the valid ones, leaves the expired out and deletes nothing", async () => {
+    const { store, casa, portFor } = await withInvitations();
+    expect(await portFor(ANA).listPendingInvitations(casa)).toEqual({
+      ok: true,
+      value: [
+        {
+          invitationId: expect.any(String),
+          email: "caio@exemplo.com",
+          expiresAt: "2026-12-26T15:00:00.000Z",
+        },
+      ],
+    });
+    expect(store.invitations).toHaveLength(2);
+  });
+
+  it("answers NOT_FOUND to who is not an active member", async () => {
+    const { casa, portFor } = await withInvitations();
+    for (const id of [casa, randomUUID(), "not-an-id"]) {
+      expect(await portFor(BETO).listPendingInvitations(id)).toMatchObject({
+        ok: false,
+        error: { code: "NOT_FOUND" },
+      });
+    }
   });
 });

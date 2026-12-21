@@ -4,6 +4,8 @@
 // a person without profile, or without the current acceptance, is taken by the proxy to
 // "Antes de começar", and the form's SignupAcceptance is never used (BR21.25).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { entryLanding } from "@/app/_server/entry-landing";
+import { inviteCodeFrom } from "@/app/convite/invite-cookie";
 import { type CookieJar, dropSessionMeta } from "@/platform/auth/cookies";
 import { createAuthClient } from "@/platform/auth/supabase-server";
 import { appOrigin } from "@/platform/http/origin";
@@ -43,8 +45,10 @@ export async function startGoogle(deps: GoogleDeps): Promise<GoogleOutcome> {
 
 /**
  * The return from Google. Cancelled ("access_denied"): back to T1 without a message. Failed or
- * without a code: T1 with "Não foi possível entrar com o Google." (BR21.8). Authorized: Início,
- * where the proxy decides between the personal space and "Antes de começar".
+ * without a code: T1 with "Não foi possível entrar com o Google." (BR21.8). Authorized: the panel,
+ * where the proxy decides between the personal space and "Antes de começar". Intent 261220 (FR4.2):
+ * with an open invitation, /convite, which sends to "Antes de começar" first when the legal texts
+ * are still to accept; before, the invitation was lost here.
  */
 export async function finishGoogle(
   params: { code: string | null; error: string | null },
@@ -66,6 +70,10 @@ export async function finishGoogle(
     return { kind: "redirect", to: GOOGLE_FAILED_PATH, outcome: "UNAVAILABLE" };
   }
   dropSessionMeta(deps.jar);
-  // Intent 261206, U4 (BR2.1): the panel, which sends to the welcome when it applies.
-  return { kind: "redirect", to: "/painel", outcome: "ok" };
+  // The acceptance is read by the proxy (the panel) or by /convite, with the new session.
+  const to = entryLanding({
+    acceptancePending: false,
+    hasInvite: inviteCodeFrom(deps.jar) !== null,
+  });
+  return { kind: "redirect", to, outcome: "ok" };
 }

@@ -5,6 +5,7 @@ import {
   confirmedAccount,
   createOrganizer,
   invite,
+  JOINED,
   openMembers,
   resetAuthAttempts,
   signIn,
@@ -40,6 +41,10 @@ test("convidar, ler o email, criar a conta pelo link e entrar no compartilhado",
   const urls: string[] = [];
   betoPage.on("framenavigated", (frame) => urls.push(frame.url()));
   await betoPage.goto(link);
+  // Intent 261220 (FR4.1): the invitation has its own screen, with both ways in.
+  await expect(betoPage).toHaveURL(/\/convite$/);
+  await expect(betoPage.getByTestId("invitation-who")).toHaveText("Ana convidou você para Casa");
+  await betoPage.getByTestId("invitation-sign-in").click();
   await expect(betoPage).toHaveURL(/\/entrar$/);
   await expect(betoPage.getByTestId("invite-banner")).toHaveText("Ana convidou você para Casa");
 
@@ -68,8 +73,9 @@ test("convidar, ler o email, criar a conta pelo link e entrar no compartilhado",
   const otherDevice = await browser.newContext();
   const phone = await otherDevice.newPage();
   await phone.goto(confirmation);
-  // Intent 261206, U4: the acceptance leads to the panel, which sends Beto to the welcome.
-  await expect(phone).toHaveURL(/\/boas-vindas$/);
+  // Intent 261220 (FR4.3): the acceptance leads to the confirmation.
+  await expect(phone).toHaveURL(JOINED);
+  await expect(phone.getByTestId("joined-title")).toHaveText("Você entrou em Casa");
   await phone.goto("/inicio");
   await expect(phone.getByTestId("organizer-name")).toHaveText("Casa");
   await phone.getByTestId("organizer-switcher").click();

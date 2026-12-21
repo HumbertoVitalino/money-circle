@@ -19,6 +19,7 @@ import {
 } from "@/app/_server/personal-balance-use-cases";
 import { loadCardListFor } from "@/app/_server/card-use-cases";
 import { loadBenefitsFor } from "@/app/_server/benefits-use-cases";
+import { loadFirstStepsBlock } from "@/app/_server/onboarding-use-cases";
 import { loadSavingsListFor } from "@/app/_server/savings-use-cases";
 import { formatBRL } from "@/shared-kernel/format-brl";
 import { loadMonthEntries } from "@/app/_server/personal-income-use-cases";
@@ -37,10 +38,12 @@ import {
   saveMonthIncomeAction,
 } from "../perfil/rendimentos/actions";
 import { BENEFITS_TEXTS, SAVINGS_TEXTS } from "../messages";
+import { dismissFirstStepsAction } from "../onboarding-actions";
 import { switchOrganizerAction } from "../organizer-actions";
 import { ExpenseLines, FROZEN_LINE, LEFT_LINE } from "./ExpenseLines";
 import { PanelCategories, PanelOrganizers } from "./PanelClient";
 import { panelHref } from "./panel-month";
+import { PanelFirstSteps } from "./PanelFirstSteps";
 import { PanelIncomeEntries } from "./PanelIncomeEntries";
 
 export interface BlockProps {
@@ -62,6 +65,8 @@ export const BLOCK_MESSAGES = {
   savings: SAVINGS_TEXTS.blockError,
   // Intent 261206, U7 (F9, NFR1.70).
   benefits: BENEFITS_TEXTS.blockError,
+  // Intent 261220 (FR5.1).
+  firstSteps: "Não foi possível carregar os primeiros passos.",
 } as const;
 
 function failureDetail(result: { correlationId?: string }): string | undefined {
@@ -269,6 +274,31 @@ export async function BenefitsBlock({ session, options }: Pick<BlockProps, "sess
         </Link>
       </div>
     </BlockSection>
+  );
+}
+
+/** Intent 261220 (FR5.1 to FR5.6): "Primeiros passos", while one is missing and not dismissed. */
+export async function FirstStepsBlock({
+  session,
+  options,
+}: Omit<BlockProps, "month" | "currentMonth">) {
+  const block = await loadFirstStepsBlock(session, options);
+  if (!block.ok) {
+    return (
+      <BlockError
+        message={BLOCK_MESSAGES.firstSteps}
+        detail={failureDetail(options)}
+        testId="block-error-first-steps"
+      />
+    );
+  }
+  if (!block.value) return null;
+  return (
+    <PanelFirstSteps
+      view={block.value}
+      switchAction={switchOrganizerAction}
+      dismissAction={dismissFirstStepsAction}
+    />
   );
 }
 

@@ -21,6 +21,7 @@ function servicesFor(store: InMemoryStore, personId: string) {
     personId,
     organizers: repos.organizers,
     memberships: repos.memberships,
+    invitations: repos.invitations,
   });
   const categories = createCategoriesPort({ organizers, categories: repos.categories });
   const ledger = createLedgerPort({ organizers, transactions: repos.transactions });

@@ -43,6 +43,7 @@ import { type MonthSummary, readMonthSummary } from "@/monthly-overview/applicat
 import { futureLimit, resolveMonthUpTo } from "@/monthly-overview/domain/month-window";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
 import type { OrganizerSummaryV1 } from "@/organizers/contracts/organizers-port.v1";
+import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
 import {
@@ -64,6 +65,8 @@ export function servicesFor(tx: PersonTx, personId: string, correlationId?: stri
     personId,
     organizers: createOrganizerRepository(tx),
     memberships: createMembershipRepository(tx),
+    // Intent 261220 (FR5.3, FR6.1): the pending invitations of an organizer, for its members.
+    invitations: createInvitationRepository(tx),
   });
   const categories = createCategoriesPort({ organizers, categories: createCategoryRepository(tx) });
   const transactions = createTransactionRepository(tx);

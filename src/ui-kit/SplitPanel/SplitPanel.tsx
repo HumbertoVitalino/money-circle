@@ -6,10 +6,12 @@
 // AC1.2.1). The state and "falta a renda" / "falta o consentimento" are text, never only an icon
 // or a color. Another member's income shows only when she chose to show it (BR2.5): the server
 // never sends a hidden one. Intent 261214, U4 (FR6.1, FR6.2): a card with its title as an h2; the
-// shares stay in the colour of the text.
+// shares stay in the colour of the text. Intent 261220 (FR6.3): while it waits, the panel also says how
+// the bill is going to be divided, with the example every other screen shows.
 import type { MissingReason } from "@/income-split/domain/month-split";
 import { formatProportion, NO_SPLIT_TEXT } from "@/income-split/domain/month-split";
 import { formatBRL } from "@/shared-kernel/format-brl";
+import { SplitExplanation } from "@/ui-kit/SplitExplanation/SplitExplanation";
 
 export interface SplitPanelMember {
   membershipId: string;
@@ -146,6 +148,7 @@ export function SplitPanel({
           {keepRecordingText}
         </p>
       ) : null}
+      {status === "missing" ? <SplitExplanation className="pt-3" /> : null}
       {status === "no-split" ? (
         <p role="status" className="pt-3 type-body" data-testid="split-no-split">
           {NO_SPLIT_TEXT}

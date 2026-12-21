@@ -23,6 +23,9 @@ import { currentMonth, shiftMonth } from "../support/ledger";
 // migrations after U6 are set aside: U7 (VR/VA) adds only lines naming `benefit` and recreates
 // three functions (tests/integration/u7-benefits/migration.test.ts checks those on its own), and
 // 20261213120000_admin_insights.sql (intent 261213) adds exactly the four functions below.
+// 20261220182135_onboarding_first_steps.sql (intent 261220; FR1.2, FR5.4) adds only lines naming
+// `usage_mode` or `first_steps` (two columns of app.user_profile, their check, two functions and
+// the trigger that keeps the dismissal).
 const U5 = "20261209091739";
 const RECREATED_LATER = [
   "app.ensure_series_month(uuid,text)",
@@ -35,12 +38,14 @@ const ADDED_BY_ADMIN_INSIGHTS = [
   "private.metric_counts(date,date)",
   "private.record_daily_metrics()",
 ];
+const ADDED_BY_ONBOARDING = /usage_mode|first_steps/;
 const isFunctionOf = (signatures: string[], line: string) =>
   signatures.some((signature) => line.replaceAll(" ", "").startsWith(`function${signature}`));
 const isOfLaterUnits = (line: string) =>
   /benefit/.test(line) ||
   isFunctionOf(RECREATED_LATER, line) ||
-  isFunctionOf(ADDED_BY_ADMIN_INSIGHTS, line);
+  isFunctionOf(ADDED_BY_ADMIN_INSIGHTS, line) ||
+  ADDED_BY_ONBOARDING.test(line);
 
 function resetTo(version: string): void {
   execSync(`npx supabase db reset --no-seed --version ${version}`, { stdio: "pipe" });

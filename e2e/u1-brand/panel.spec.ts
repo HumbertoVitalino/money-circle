@@ -2,12 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { openPanel, setStartingWealth } from "../support/balance";
 import { currentMonth } from "../support/ledger";
 import { expectNoViolations, monthWord } from "../support/month-income";
-import {
-  confirmedAccount,
-  resetAuthAttempts,
-  SIGNED_IN_LANDING,
-  signIn,
-} from "../support/organizers";
+import { confirmedAccount, resetAuthAttempts, signIn } from "../support/organizers";
 import { addTransactions } from "../support/overview";
 
 // Intent 261214, U1 (FR6.1 to FR6.3, NFR2, NFR7, G4): the panel in the new identity, empty and
@@ -96,7 +91,11 @@ for (const { scheme, name } of THEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 360, height: 780 });
     const account = await confirmedAccount("Ana");
-    await signIn(page, account, SIGNED_IN_LANDING);
+    // Intent 261220 (FR1.1, FR5.5): a starting wealth alone no longer skips the guided steps;
+    // "Fazer depois" leaves them, as on the empty panel.
+    await signIn(page, account, /\/boas-vindas$/);
+    await page.getByRole("button", { name: "Fazer depois" }).click();
+    await expect(page).toHaveURL(/\/painel$/);
     await setStartingWealth(account.email, 1_000_000);
     await addTransactions(account.email, "Pessoal", [
       {

@@ -207,6 +207,25 @@ describe("SplitScreen (R8)", () => {
     expect(screen.getByTestId("split-income-link")).toHaveAttribute("href", "/perfil/rendimentos");
   });
 
+  // Intent 261220 (FR6.2, FR6.3): while it waits, how it is divided and the button of her own part.
+  it("waiting: explains the split and highlights only what is missing from her", () => {
+    const noIncome = { noIncomeText: "Você ainda não tem renda no perfil para dezembro" };
+    const still = waiting();
+    setup({}, page({ ...still, me: { ...still.me, ...noIncome, hasConsent: true } }));
+    expect(screen.getByTestId("split-explanation")).toHaveTextContent(
+      "A conta é dividida na proporção do que cada um recebe.",
+    );
+    expect(screen.getByTestId("split-income-link")).toHaveTextContent("Informar minha renda");
+    expectOnlyAccent("split-income-link");
+    cleanup();
+    setup({}, page({ ...still, me: { ...still.me, ...noIncome } }));
+    expect(screen.getByTestId("split-income-link")).toBeInTheDocument();
+    expectOnlyAccent("split-consent-accept");
+    cleanup();
+    setup();
+    expect(screen.queryByTestId("split-explanation")).not.toBeInTheDocument();
+  });
+
   it("keeps the server's refusal of the consent in text, with no toast", async () => {
     const giveConsent = vi.fn(async (): Promise<ActionResult<unknown>> => ({
       ok: false,

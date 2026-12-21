@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ACCOUNT_MESSAGES } from "@/app/account-messages";
 import type { LegalDocumentScreenView } from "@/app/_server/legal-documents";
+import type { EntryLanding } from "@/app/_server/entry-landing";
 import type { ActionResult } from "@/app/(app)/app-handlers";
 import { DeleteAccountItem, SignOutItem } from "@/app/(app)/perfil/AccountItems";
 import { Button } from "@/ui-kit/Button/Button";
@@ -23,7 +24,7 @@ export interface BeforeYouStartScreenProps {
     policyVersion: string;
     termsVersion: string;
     accepted: boolean;
-  }) => Promise<ActionResult<{ activated: boolean }>>;
+  }) => Promise<ActionResult<{ activated: boolean; landing: EntryLanding }>>;
   giveUpAction: () => Promise<ActionResult<{ removed: boolean }>>;
   signOutAction: () => Promise<ActionResult<null>>;
   deleteAccountAction: (input: {
@@ -55,8 +56,8 @@ export function BeforeYouStartScreen({
         accepted,
       });
       if (result.ok) {
-        // Intent 261206, U4 (BR2.2): after the acceptance, the panel or the welcome.
-        router.replace("/painel");
+        // Intent 261220 (FR4.2): the open invitation, or the panel, as the server decided.
+        router.replace(result.value.landing);
         return;
       }
       setMessage(result.message);

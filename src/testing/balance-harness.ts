@@ -2,6 +2,7 @@
 // U4 (unit-test-instructions: "dublês em memória"): the IncomeSplit world (Ana owner of Casa with
 // Caio, Beto with his Solo, Ana's Pessoal) plus, for each person, the ports of U4 over the
 // in-memory doubles, wired as the composition wires them over the database. Used only by tests.
+// Intent 261220 (FR5.3): the organizers port also gets the invitations and the injected clock.
 import { createIncomeSplitPort } from "@/income-split/application/income-split-port";
 import { giveConsent } from "@/income-split/application/manage-income";
 import { recordTransaction } from "@/ledger/application/record-transaction";
@@ -146,6 +147,8 @@ export function balancePortsOver(
     personId,
     organizers: repos.organizers,
     memberships: repos.memberships,
+    invitations: repos.invitations,
+    now: store.now,
   });
   const ledger = createLedgerPort({
     organizers,

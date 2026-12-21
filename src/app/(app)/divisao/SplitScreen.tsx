@@ -185,6 +185,9 @@ export function SplitScreen(props: SplitScreenProps) {
               visibility={me.visibility}
               deductionWarning={me.deductionWarning}
               noIncomeText={me.noIncomeText}
+              // Intent 261220 (FR6.2, FR6.3): while someone is missing, the block explains the split
+              // and offers her own part as the only highlight.
+              waiting={view.status === "missing"}
               onAccept={() =>
                 change(
                   props.giveConsent({ organizerId: organizer.organizerId }),
