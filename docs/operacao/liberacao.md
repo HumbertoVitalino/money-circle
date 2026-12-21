@@ -49,6 +49,16 @@ Lista de verificação do pull request de `develop` em `main`. O merge é a sua 
 - [ ] A rodada com quem testou foi feita em homologação: pelo menos 5 pessoas viram a versão nova, e a maioria não citou aparência genérica ou "de IA" (medida de sucesso da intenção).
 - [ ] Logo depois do merge: aplicar os modelos do Auth em produção com `scripts/apply-auth-config.mjs` (`APP_ORIGIN='https://orcabeto.vercel.app'`), depois que a publicação de produção estiver no ar.
 
+### Intenção 261220: primeiros passos guiados
+
+- [ ] **Teste com 3 duplas novas em homologação (NFR6).** Cada dupla faz o caminho sozinha, sem ajuda: uma pessoa cria a conta, cria o organizador e convida; a outra aceita pelo link. Pelo menos 2 das 3 duplas chegam às duas pessoas dentro do mesmo organizador. Anote onde cada dupla parou ou hesitou. Com menos de 2, a intenção não está pronta.
+- [ ] **Política de privacidade em vigor contra os dois dados novos.** O perfil passou a guardar a escolha de uso ("Com outra pessoa" ou "Só para mim") e o momento em que a pessoa dispensou o cartão "Primeiros passos". A política em vigor (`src/account/legal/privacy-policy/2026-12-v3.md`) lista os dados guardados e não cita esses dois. O dono do produto lê a lista e decide se publica uma versão nova da política, que pede o aceite de todos outra vez; um texto já publicado nunca é editado.
+- [ ] No celular, "Compartilhar link" abre o menu de compartilhar do aparelho com o texto e o link do convite; fechar o menu não mostra erro. No computador, o mesmo botão copia o convite. O link recebido pela conversa e o recebido por email abrem o mesmo convite.
+- [ ] Uma pessoa convidada entra **pelo Google** com o email do convite, aceita os textos em "Antes de começar" e chega a "Você entrou em [organizador]", e não ao Painel. O teste automático cobre esse caminho sem a tela real do Google.
+- [ ] Um convite aberto com a conta de outro email mostra "Sair e entrar com outra conta", e depois de entrar com a conta certa a pessoa cai no organizador.
+- [ ] Uma conta que já tinha renda ou organizador compartilhado antes desta entrega continua entrando direto no Painel. Se faltar algum passo, ela vê o cartão "Primeiros passos", que some ao ser dispensado e não volta em outro aparelho.
+- [ ] A promoção leva a migração `20261220182135_onboarding_first_steps.sql` (duas colunas novas em `app.user_profile`, sem mudar dados que já existem), então o backup de produção do dia foi feito.
+
 ### Login real pelo Google em homologação
 
 - [ ] Uma conta Google nova entra, passa por "Antes de começar", aceita e chega ao Início com o espaço Pessoal.
