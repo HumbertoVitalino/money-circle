@@ -14,14 +14,17 @@ Nota de 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`): a inten
 
 Nota de 2026-12-16 (intenção 261215-keyboard-and-date, commit `db1bd1d` com a árvore de trabalho): a intenção 261214-brand-identity está no meio do caminho na branch `feature/brand-identity-rest`. Já têm commit a folha comum `Sheet` e os componentes na identidade "Aconchego" (U3, commit `e7896e1`) e os emails e o kit da marca (U5); a passagem das telas e do registro rápido para a identidade nova (U4) está na árvore de trabalho, sem commit. As fontes agora são Shantell Sans (títulos) e Atkinson Hyperlegible Next (leitura), e `design-system/` ficou só com um `README.md` que a declara obsoleta e aponta para `docs/marca/`. As regras de negócio não mudaram.
 
+Nota de 2026-12-20 (intenção 261220-guided-onboarding, commit `5bd57e3`): a intenção 261214-brand-identity está completa em `develop` (PR #22, commit `5171036`) e a 261215-keyboard-and-date está no código da branch `feature/keyboard-date-amount` (commit `d290546`): folhas acima do teclado do iPhone, "Novo gasto" sem abrir o teclado, linha "Quando" com "Hoje", "Ontem" e "Outra data", e valores digitados a partir dos centavos. Onde uma nota de 2026-12-16 diz que isso falta, vale esta.
+
 ## Conceitos do domínio
 
 | Conceito | O que é hoje no código |
 | --- | --- |
 | Pessoa / conta | `app.user_profile` (nome de exibição e email verificado), com a credencial no Supabase Auth. Ativada na primeira entrada, depois do aceite da política de privacidade e dos termos de uso. |
-| Organizador | Espaço de lançamentos. `kind = 'personal'` (um por pessoa, "Pessoal", nunca compartilhado) ou `kind = 'shared'` (criado pela pessoa, com convidados). |
+| Organizador | Espaço de lançamentos. `kind = 'personal'` (um por pessoa, "Pessoal", nunca compartilhado) ou `kind = 'shared'` (criado pela pessoa, com convidados). "Organizador" é a palavra da tela; "separador" não existe em nenhum texto do produto, e "espaço" aparece em alguns como sinônimo (verificado em 2026-12-20). |
 | Vínculo (membership) | Liga uma pessoa a um organizador com papel `owner` ou `member` e estado `active` ou `ended`. É a base de todo o isolamento de dados e o autor dos lançamentos. Ao terminar, perde a pessoa e o nome (aparece como "ex-membro"). |
-| Convite | Convite pendente por email para um organizador compartilhado, válido 7 dias, com o código guardado só como SHA-256. |
+| Convite | Convite pendente por email para um organizador compartilhado, válido 7 dias, com o código guardado só como SHA-256. Só vale para o email convidado; qualquer membro ativo convida; até 10 envios por pessoa em 24 h, 1 por convite a cada 10 minutos e 100 por dia no produto inteiro. Aceito, cancelado ou vencido, é apagado, sem avisar ninguém (relido em 2026-12-20). |
+| Boas-vindas | Tela única, só sobre renda e patrimônio, mostrada ao chegar ao Painel enquanto a pessoa não tem fonte de renda, nem patrimônio, nem tocou em "Fazer depois" (`app.user_profile.welcome_deferred_at`, escrita uma vez e nunca desfeita). É o único estado de primeiro uso guardado; não há marca de "primeiros passos" (2026-12-20). |
 | Categoria | Por organizador e por tipo (gasto ou entrada). Lista padrão: 10 de gasto (Alimentação, Mercado, Transporte, Moradia, Saúde, Lazer, Educação, Contas, Compras, Outras) e 5 de entrada (Salário, Freelance, Rendimentos, Presentes, Outras). |
 | Lançamento | Gasto ou entrada de um organizador, em centavos inteiros, com data, categoria, descrição opcional e autor (o vínculo de quem registrou). |
 | Série recorrente | Lançamento repetido todo mês no mesmo dia; as ocorrências são escritas pelo banco quando o mês é aberto ("garantir o mês"). |
@@ -36,7 +39,7 @@ Nota de 2026-12-16 (intenção 261215-keyboard-and-date, commit `db1bd1d` com a 
 | Saldo do mês | Entradas menos gastos de um organizador num mês (BalanceCard), a partir dos lançamentos. |
 | Texto legal (versão) | Política de privacidade e termos de uso, cada versão um arquivo Markdown imutável em `src/account/legal/<tipo>/<versão>.md`, com data de vigência no fuso de Brasília (`LEGAL_DOCUMENTS` em `catalog.ts`). A versão atual de cada tipo é a de vigência mais recente já alcançada; quem aceitou outra volta para "Antes de começar". Verificado em 2026-12-11. |
 | Tema | Preferência de aparência deste navegador: "Automático" (padrão, segue o aparelho), "Claro" ou "Escuro", guardada só no cookie `theme` (BR21.15), nunca no servidor nem como dado pessoal; escolhida hoje só no Perfil. Verificado em 2026-12-14. |
-| Data do gasto | Data civil (`YYYY-MM-DD`, fuso de São Paulo) do lançamento. No registro rápido começa em hoje (ou num dia do mês futuro mostrado na Início) e vai até o mesmo dia 12 meses à frente; só é escolhida abrindo a linha "Hoje · [organizador]". Verificado em 2026-12-16; ver `component-inventory.md` (UiKit, "Folha comum, teclado e data"). |
+| Data do gasto | Data civil (`YYYY-MM-DD`, fuso de São Paulo) do lançamento. No registro rápido começa em hoje (ou num dia do mês futuro mostrado na Início) e vai até o mesmo dia 12 meses à frente. Fica à vista na linha "Quando", com "Hoje", "Ontem" e "Outra data"; o organizador tem um controle próprio. Atualizado em 2026-12-20 (a versão de 2026-12-16 dizia que a data só aparecia na linha "Hoje · [organizador]"); ver `component-inventory.md` (UiKit, "Campos de data"). |
 
 ## Funcionalidades existentes (por unidade da entrega anterior)
 
@@ -73,7 +76,21 @@ Verificado nas pastas varridas em 2026-12-09 (detalhes em `component-inventory.m
 - **U6, investimentos** (só percorrido em 2026-12-11): caixinhas da pessoa com aplicar e resgatar (`src/savings/`, `SavingsPortV1`, migração `20261210114600_u6_savings.sql`), tela `/investimentos` e bloco "Investimentos" no Painel; o patrimônio total soma saldo e caixinhas.
 - **U7, VR/VA** (só percorrido em 2026-12-11): benefícios VR e VA da pessoa com recargas e a marca "Pago com" nos gastos (`src/benefits/`, `BenefitsPortV1`, migração `20261211023306_u7_benefits.sql`), tela `/vr-va` com "Lançar gasto" em cada benefício ativo (o mesmo `PanelQuickAdd`, com `launch`), bloco "VR/VA" no Painel; gasto pago com VR/VA é só da pessoa e fica fora da Divisão.
 
+## Contexto para a intenção 261220-guided-onboarding
+
+Pedido da pessoa (2026-12-20), nas palavras dela: "o pessoal está passando por muitas dificuldades no fluxo inicial, convidar o parceiro criar o separador, precisamos criar um processo de onboarding para que fique simples e compreensivel da pessoa entender". "Separador" deve ser o organizador compartilhado (inferência pelo contexto; a palavra não existe no produto e precisa ser confirmada). Varredura focada na entrada, nas boas-vindas, no convite e nas telas do organizador, no commit `5bd57e3`. Cada achado está registrado uma vez, no artefato indicado; as telas, uma a uma, com os textos, estão no `developer-scan.md` da intenção:
+
+1. **As boas-vindas só falam de renda e patrimônio**: nenhuma tela do primeiro uso cita organizador compartilhado, convite ou Divisão. Ver `architecture.md` (Interação 20).
+2. **Criar e convidar são dois caminhos separados e escondidos**: 4 toques e 1 campo para criar, mais 3 toques e 1 campo para convidar, sem ligação entre os dois. Ver `component-inventory.md` (Web App, "Primeiro uso e convite").
+3. **O convite só sai por email e o convidado chega a "Entrar"**, mesmo sem ter conta; quem cria a conta por email passa por dois emails e termina sem uma tela que diga que entrou. Ver `architecture.md` (Interação 21).
+4. **Entrar com Google com um convite aberto perde o convite** (achado por leitura, não reproduzido). Ver `code-quality-assessment.md` (dívida 34).
+5. **A Divisão é invisível até a segunda pessoa aceitar**, e depois pede de cada uma a renda no perfil e o consentimento no organizador, em telas diferentes. Ver `component-inventory.md` (Web App, "Primeiro uso e convite").
+6. **Quase todo passo de um guia pode ser derivado dos dados de hoje**; falta expor o convite pendente na `OrganizersPortV1`. Ver `api-documentation.md` (seção 4).
+7. **Restrições e testes que fixam o fluxo**: aceite legal antes de tudo, RLS e funções restritas, conta fixa de homologação. Ver `code-quality-assessment.md` (Riscos para a intenção 261220-guided-onboarding).
+
 ## Contexto para a intenção 261215-keyboard-and-date
+
+Nota de 2026-12-20: os dois pedidos estão no código (commit `d290546`); os itens 2, 3 e 4 abaixo descrevem o estado anterior. O estado de hoje está em `component-inventory.md` (UiKit, "Folha comum, teclado e data" e "Campos de data").
 
 Pedido da pessoa (2026-12-15), duas correções rápidas no celular: (1) ao abrir a folha de preencher um gasto, a folha sobe e o teclado cobre os campos, e não dá para ver o que se digita; (2) preencher a data do gasto não é intuitivo, talvez junto da identidade visual em andamento (intenção 261214-brand-identity). Varredura focada na folha comum, no teclado e nos campos de data, dentro de `src/ui-kit/`, `src/app/` e `design-system/`, no commit `db1bd1d` com a árvore de trabalho. Cada achado está registrado uma vez, no artefato indicado:
 
