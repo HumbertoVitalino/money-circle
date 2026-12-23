@@ -27,3 +27,6 @@ f3a0ddaa9aae39b79b21b10700bce20a0c52c8ac:src/personal-income/application/month-i
 # idempotency key of the benefits handler and screen tests. Not a credential.
 d6da613b39d7f5a05604a3df653d1157714133e1:src/app/(app)/vr-va/benefits-handlers.test.ts:generic-api-key:44
 d6da613b39d7f5a05604a3df653d1157714133e1:src/app/(app)/vr-va/BenefitsScreen.test.tsx:generic-api-key:22
+# Reviewed by hand on 2026-12-23 (PR #25, intent 261220): the made-up password of an account the
+# onboarding end-to-end test creates in the local Supabase of the CI run. Not a credential.
+a8c789e237cee9d9329fb74b920e1f23e92a1e7f:e2e/onboarding/onboarding.spec.ts:generic-api-key:138
