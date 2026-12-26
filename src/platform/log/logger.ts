@@ -54,10 +54,18 @@ const END_REASONS = new Set<string>([
 /** Intent 261206, U5 (NFR7.22): the prefixes of the Cards codes. */
 const CARDS_ROUTE = /^(card|card_share|invoice|invoice_payment|invoice_transfer)\./;
 
-/** Intent 261206, U4 (NFR7.18): the five blocks of the panel. */
-export type DashboardBlock = "balance" | "organizers" | "categories" | "expenses" | "pending";
+/** Intent 261206, U4 (NFR7.18): the blocks of the panel. Intent 261220 adds "first-steps". */
+export type DashboardBlock =
+  "balance" | "organizers" | "categories" | "expenses" | "pending" | "first-steps";
 
-const BLOCKS = new Set<string>(["balance", "organizers", "categories", "expenses", "pending"]);
+const BLOCKS = new Set<string>([
+  "balance",
+  "organizers",
+  "categories",
+  "expenses",
+  "pending",
+  "first-steps",
+]);
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** NFR7.18: the most organizer ids one line carries. */
@@ -92,8 +100,9 @@ const CORRELATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // "savings.list" and "savings.movements". U7 (NFR7.30) adds the benefits prefix:
 // "benefits.create", "benefits.rename", "benefits.archive", "benefits.restore",
 // "benefits.recharge", "benefits.delete_recharge", "benefits.recharges" and "benefits.usage".
+// Intent 261220 adds the first_steps prefix: "first_steps.choose" and "first_steps.dismiss".
 const ROUTE =
-  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice|savings|benefits)\.[a-z_]{1,40})$/;
+  /^((action|route|api|page):[A-Za-z0-9/_-]{1,80}|(category|organizer|invitation|membership|transaction|series|installment|card_share|card|month|overview|split|income_source|income_one_off|income|auth|policy|account|starting_wealth|welcome|dashboard|balance|invoice_payment|invoice_transfer|invoice|savings|benefits|first_steps)\.[a-z_]{1,40})$/;
 // "ok", "unexpected", "email_failed" (invitation emails, U3) or a DomainError / limiter code.
 const OUTCOME = /^(ok|unexpected|email_failed|[A-Z][A-Z_]{1,39})$/;
 /** Outcomes that carry the type of their error. */

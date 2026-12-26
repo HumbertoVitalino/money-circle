@@ -268,6 +268,7 @@ describe("the switcher in 300 ms with 20 organizers (NFR1.8, NFR10.7)", () => {
           personId: dani.id,
           organizers: createOrganizerRepository(tx),
           memberships: createMembershipRepository(tx),
+          invitations: createInvitationRepository(tx),
         }).listMyOrganizers(),
       );
       durations.push(performance.now() - started);
@@ -322,6 +323,7 @@ describe("deleting an organizer with 5.000 transactions and 10 members in 5 s (N
           personId: ana.id,
           organizers: createOrganizerRepository(tx),
           memberships: createMembershipRepository(tx),
+          invitations: createInvitationRepository(tx),
         }),
         transactions: createTransactionRepository(tx),
       });

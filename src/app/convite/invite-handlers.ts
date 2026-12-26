@@ -11,7 +11,8 @@ import { observe } from "@/platform/log/observe";
 import { clearInviteCookie, inviteCodeFrom } from "./invite-cookie";
 
 export type AcceptAnswer =
-  | { outcome: "accepted" }
+  /** Intent 261220 (FR4.3): the organizer she is in now, for the screen that confirms it. */
+  | { outcome: "accepted"; organizerId: string }
   | { outcome: "other_email"; invitedEmail: string }
   | { outcome: "expired" | "not_found" | "rate_limited" }
   | { outcome: "unauthenticated" | "forbidden" | "unexpected"; correlationId?: string };
@@ -39,7 +40,7 @@ export async function handleAcceptInvitation(deps: AcceptDeps): Promise<AcceptAn
       case "accepted":
       case "already_member":
         clearInviteCookie(deps.jar);
-        return { outcome: "accepted" };
+        return { outcome: "accepted", organizerId: result.organizerId };
       case "other_email":
         // Kept: the person may sign in with the invited account and open it again.
         return { outcome: "other_email", invitedEmail: result.invitedEmail };

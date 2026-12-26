@@ -13,18 +13,15 @@
 // page starts before the blocks anyway.
 // The blocks show with their slices (BR5.8): cartões with U5, investimentos with U6 (F8); VR/VA
 // comes with its slice. Without "?mes=",
-// a person who never set anything up and never chose "Fazer depois" goes to the welcome (BR2.1).
+// a person who has not left the guided first steps goes to them (intent 261220, FR1.1, FR1.6).
 // Work 261209-usability-quick-wins (FR3, NFR2): the (+) of the quick record, outside the blocks
 // and their Suspense; the form's code loads only when it is tapped.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import {
-  computeMonthFor,
-  currentMonth,
-  shouldShowWelcomeFor,
-} from "@/app/_server/personal-balance-use-cases";
+import { guidedStepsOpenFor } from "@/app/_server/onboarding-use-cases";
+import { computeMonthFor, currentMonth } from "@/app/_server/personal-balance-use-cases";
 import { requestMeta } from "@/app/_server/request";
 import { orSessionEnded } from "@/app/_server/session-ended";
 import { getIdentity } from "@/platform/auth/identity";
@@ -50,6 +47,7 @@ import {
   BlockSection,
   CardsBlock,
   CategoriesBlock,
+  FirstStepsBlock,
   ExpensesBlock,
   OrganizersBlock,
   PendingBlock,
@@ -76,8 +74,9 @@ export default async function PanelPage({
   const current = currentMonth(now);
   const month = panelMonthOf(mes, current);
 
-  // F1 (BR2.1): the welcome, only when she arrives without a month in the address.
-  if (mes === undefined && (await orSessionEnded(shouldShowWelcomeFor(identity)))) {
+  // Intent 261220 (FR1.1, FR1.6): the guided steps, only when she arrives without a month in the
+  // address.
+  if (mes === undefined && (await orSessionEnded(guidedStepsOpenFor(identity)))) {
     redirect("/boas-vindas");
   }
 
@@ -119,6 +118,14 @@ export default async function PanelPage({
             card never throws: BalanceBlock shows its own error card. */}
         <BlockErrorBoundary message={BLOCK_MESSAGES.balance} block="balance">
           <BalanceBlock {...block} />
+        </BlockErrorBoundary>
+
+        {/* Intent 261220 (FR5.1): "Primeiros passos", after the balance, which stays in the first
+            part of the response; nothing holds its place, since most people do not have it. */}
+        <BlockErrorBoundary message={BLOCK_MESSAGES.firstSteps} block="first-steps">
+          <Suspense fallback={null}>
+            <FirstStepsBlock session={block.session} options={block.options} />
+          </Suspense>
         </BlockErrorBoundary>
 
         <BlockErrorBoundary message={BLOCK_MESSAGES.pending} block="pending">

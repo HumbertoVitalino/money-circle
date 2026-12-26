@@ -16,7 +16,11 @@ test("caixinhas: criar, aplicar, resgatar, atualizar, apagar, arquivar e o paine
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const account = await confirmedAccount("Ana");
-  await signIn(page, account);
+  // Intent 261220 (FR1.1, FR5.5): a starting wealth alone no longer skips the guided steps;
+  // "Fazer depois" leaves them.
+  await signIn(page, account, /\/boas-vindas$/);
+  await page.getByTestId("guided-defer").click();
+  await expect(page).toHaveURL(/\/painel$/);
   // R$ 300,00 of starting wealth this month, so an investment of R$ 500,00 leaves it negative.
   await setStartingWealth(account.email, 30_000, currentMonth());
 

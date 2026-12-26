@@ -1,31 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { balanceEmptyState, shouldShowWelcome } from "./welcome";
+import { balanceEmptyState } from "./welcome";
 
-// Intent 261206, U4: BR2.1 (the welcome) and BR2.4 (the empty states of the balance block).
-
-describe("shouldShowWelcome (BR2.1)", () => {
-  it("shows to whom has no source, no starting wealth and never deferred", () => {
-    expect(
-      shouldShowWelcome({ hasAnySource: false, hasStartingWealth: false, welcomeDeferredAt: null }),
-    ).toBe(true);
-  });
-
-  it("does not show with a source, a starting wealth or the mark", () => {
-    expect(
-      shouldShowWelcome({ hasAnySource: true, hasStartingWealth: false, welcomeDeferredAt: null }),
-    ).toBe(false);
-    expect(
-      shouldShowWelcome({ hasAnySource: false, hasStartingWealth: true, welcomeDeferredAt: null }),
-    ).toBe(false);
-    expect(
-      shouldShowWelcome({
-        hasAnySource: false,
-        hasStartingWealth: false,
-        welcomeDeferredAt: new Date(),
-      }),
-    ).toBe(false);
-  });
-});
+// Intent 261206, U4: BR2.4 (the empty states of the balance block). Who sees the first steps (BR2.1
+// then, FR1.1 since intent 261220) is tested in src/onboarding/domain/first-steps.test.ts.
 
 describe("balanceEmptyState (BR2.4)", () => {
   it("leads to the welcome without source nor wealth", () => {

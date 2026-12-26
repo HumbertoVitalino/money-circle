@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSessionMeta, signSessionMeta } from "@/account/domain/session-meta";
+import { INVITE_COOKIE } from "@/app/convite/invite-cookie";
 import { SESSION_META_COOKIE } from "@/platform/auth/cookies";
 import { SessionRevokedError } from "@/platform/db/errors";
 import { handleProxy, proxy, type ProxyDeps } from "./proxy";
@@ -247,6 +248,19 @@ describe("handleProxy, U7 (security-design §2; BR21.4, BR21.12)", () => {
   it("sends Antes de começar to the panel once the acceptance is current (intent 261206, U4)", async () => {
     const response = await handleProxy(request("/antes-de-comecar"), deps());
     expect(location(response)).toBe("/painel");
+  });
+
+  it("sends Antes de começar back to an open invitation (regression, intent 261220, FR4.2)", async () => {
+    const cookie = `${INVITE_COOKIE}=${"c".repeat(43)}`;
+    const response = await handleProxy(request("/antes-de-comecar", { cookie }), deps());
+    expect(location(response)).toBe("/convite");
+    // While the acceptance is pending the texts come first, and the invitation stays.
+    const pending = await handleProxy(
+      request("/antes-de-comecar", { cookie }),
+      deps({ latestAcceptance: vi.fn(async () => null) }),
+    );
+    expect(pending.headers.get("x-middleware-next")).toBe("1");
+    expect(pending.cookies.get(INVITE_COOKIE)).toBeUndefined();
   });
 
   it("lets Antes de começar open while the acceptance is pending", async () => {

@@ -63,9 +63,12 @@ export async function confirmedAccount(displayName: string): Promise<E2EAccount>
 
 /**
  * Intent 261206, U4 (F1; BR2.1, BR2.2): signing in lands on the panel, which sends a person
- * without any income source, starting wealth or "Fazer depois" to the welcome.
+ * without any income source, shared organizer or "Fazer depois" to the guided steps (261220).
  */
 export const SIGNED_IN_LANDING = /\/(?:painel|boas-vindas)$/;
+
+/** Intent 261220 (FR4.3): "Você entrou em [organizador]". */
+export const JOINED = /\/boas-vindas\/organizador\/[0-9a-f-]{36}$/;
 
 /**
  * Signs in through the screen. With `landing`, waits for that page; without it, waits for the
@@ -97,6 +100,10 @@ export async function createOrganizer(page: Page, name: string) {
   await page.getByTestId("organizer-name-input").fill(name);
   await page.getByTestId("organizer-create-save").click();
   await expect(page.getByTestId("organizer-name")).toHaveText(name);
+  // Intent 261220 (FR2.3): a new organizer offers the invitation right away, once.
+  await page.getByTestId("invite-cancel").click();
+  await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/inicio$/);
 }
 
 export async function openMembers(page: Page) {
@@ -109,7 +116,10 @@ export async function invite(page: Page, email: string) {
   await page.getByTestId("invite-button").click();
   await page.getByTestId("invite-email-input").fill(email);
   await page.getByTestId("invite-send").click();
-  await expect(page.getByTestId("toast")).toHaveText(`Convite enviado para ${email}`);
+  // Intent 261220 (FR3.2): the result stays open with the link to share.
+  await expect(page.getByTestId("invite-sent")).toHaveText(`Convite enviado para ${email}`);
+  await page.getByTestId("invite-done").click();
+  await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
 }
 
 /** Signs `account` in on a new browser context and accepts the invitation of its email. */
@@ -122,8 +132,9 @@ export async function acceptInNewContext(
   const page = await context.newPage();
   await signIn(page, account);
   await page.goto(await invitationLinkFor(account.email));
-  // Intent 261206, U4: the acceptance leads to the panel (or the welcome).
-  await expect(page).toHaveURL(SIGNED_IN_LANDING);
+  // Intent 261220 (FR4.3): the acceptance leads to the confirmation.
+  await expect(page).toHaveURL(JOINED);
+  await expect(page.getByTestId("joined-title")).toHaveText(`Você entrou em ${organizerName}`);
   await openLancamentos(page);
   await expect(page.getByTestId("organizer-name")).toHaveText(organizerName);
   return { context, page };

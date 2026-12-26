@@ -28,6 +28,7 @@ async function setup() {
       personId,
       organizers: repos.organizers,
       memberships: repos.memberships,
+      invitations: repos.invitations,
     });
     return createCategoriesPort({ organizers, categories: repos.categories });
   };

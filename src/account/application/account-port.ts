@@ -1,6 +1,7 @@
 // Account application: AccountPortV1 (contract 4), bound to the caller. Only the caller's own data.
 // U1 offers getCurrentPerson. Intent 261206, U4 adds getWelcomeState and deferWelcome (BR2.1,
-// BR2.3); U5 moved the cards (listMyCards, getCardClosingDay) to CardsPortV1.
+// BR2.3); U5 moved the cards (listMyCards, getCardClosingDay) to CardsPortV1. Intent 261220 adds
+// the usage choice and the dismissal of the card "Primeiros passos" (FR1.2, FR5.4).
 import type { AccountPortV1 } from "@/account/contracts/account-port.v1";
 import type { UserProfileRepository } from "@/account/infrastructure/user-profile-repository";
 import { notFound, ok } from "@/shared-kernel/result";
@@ -37,6 +38,28 @@ export function createAccountPort(deps: {
      */
     async deferWelcome() {
       await deps.profiles.deferMyWelcome();
+      return ok(undefined);
+    },
+
+    /** Intent 261220 (FR1.2, FR5.4): the usage choice and the dismissal of the card. */
+    async getFirstStepsState() {
+      const profile = await deps.profiles.findByPersonId(deps.personId);
+      if (!profile) return notFound("person.not_found");
+      return ok({
+        usageMode: profile.usageMode ?? null,
+        dismissedAt: profile.firstStepsDismissedAt?.toISOString() ?? null,
+      });
+    },
+
+    /** Intent 261220 (FR1.2, FR5.6). As in deferWelcome, a database failure is not translated. */
+    async setUsageMode(mode) {
+      await deps.profiles.setMyUsageMode(mode);
+      return ok(undefined);
+    },
+
+    /** Intent 261220 (FR5.4): app.dismiss_my_first_steps keeps the first instant. */
+    async dismissFirstSteps() {
+      await deps.profiles.dismissMyFirstSteps();
       return ok(undefined);
     },
   };

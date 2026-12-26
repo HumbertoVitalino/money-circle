@@ -7,8 +7,12 @@
 //   3. a second transaction writes the invitation with a new code;
 //   4. only after the commit, the email is sent, with its own 5 s deadline, outside the measured
 //      action. A failure keeps the invitation and offers "Reenviar" (BR10.7).
+// Intent 261220 (FR3.2 to FR3.6): the answer of a sending carries the link once, for who invited, so
+// she can share it from the phone, also when the email failed. Only its hash is stored, so no other
+// read can give it back: to share it again she resends, which makes a new link.
 import { checkPermission } from "@/organizers/domain/membership";
 import { invitationExpiry, validateInvitedEmail } from "@/organizers/domain/invitation";
+import { invitationLink, invitationShareText } from "@/organizers/domain/invitation-share";
 import { generateInviteCode, hashInviteCode, isInviteCode } from "@/organizers/domain/invite-code";
 import type { AcceptOutcome } from "@/organizers/infrastructure/invitation-repository";
 import type {
@@ -21,7 +25,10 @@ import { fail, isUuid, notFound, ok } from "@/shared-kernel/result";
 import type { OrganizersScope, RunInScope } from "./scope";
 import { randomUUID } from "node:crypto";
 
-/** What the email needs; the code is a secret that only travels in the email (NFR3.15). */
+/**
+ * What the email needs; the code is a secret that only travels in the email and, since intent
+ * 261220, in the answer to who invited (NFR3.15).
+ */
 export interface PreparedInvitation {
   invitationId: string;
   organizerId: string;
@@ -38,6 +45,10 @@ export interface InvitationSent {
   resent: boolean;
   /** False when the provider refused or did not answer: the invitation stays (BR10.7). */
   emailSent: boolean;
+  /** Intent 261220 (FR3.2, FR3.6): the link, only in this answer; never logged nor stored. */
+  shareUrl: string;
+  /** Intent 261220 (FR3.3): what goes with the link when she shares it. */
+  shareText: string;
 }
 
 export interface InviteDeps {
@@ -214,6 +225,22 @@ export function cancelInvitation(
   });
 }
 
+/** The answer of a sending, with the link to share (intent 261220, FR3.2, FR3.5). */
+export function invitationSent(
+  prepared: PreparedInvitation,
+  appOrigin: string,
+  emailSent: boolean,
+): InvitationSent {
+  return {
+    invitationId: prepared.invitationId,
+    email: prepared.email,
+    resent: prepared.resent,
+    emailSent,
+    shareUrl: invitationLink(appOrigin, prepared.code),
+    shareText: invitationShareText(prepared),
+  };
+}
+
 /**
  * Step 4: sends the email after the commit. Never throws: a failure is reported by its kind
  * only (invitation.email_failed, NFR13.10) and answered as emailSent false.
@@ -230,7 +257,7 @@ export async function deliverInvitation(
     to: prepared.email,
     inviterName: prepared.inviterName,
     organizerName: prepared.organizerName,
-    link: `${deps.appOrigin}/convite/${prepared.code}`,
+    link: invitationLink(deps.appOrigin, prepared.code),
   });
   if (!outcome.ok) {
     try {
@@ -239,12 +266,7 @@ export async function deliverInvitation(
       // The report must not change the answer: the invitation exists either way.
     }
   }
-  return {
-    invitationId: prepared.invitationId,
-    email: prepared.email,
-    resent: prepared.resent,
-    emailSent: outcome.ok,
-  };
+  return invitationSent(prepared, deps.appOrigin, outcome.ok);
 }
 
 export interface InviteCodeLimiter {

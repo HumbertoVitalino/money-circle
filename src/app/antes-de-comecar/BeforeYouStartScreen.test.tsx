@@ -23,7 +23,10 @@ function setup(overrides: Partial<BeforeYouStartScreenProps> = {}) {
     hasProfile: false,
     policy: doc("privacy-policy", "Política de privacidade"),
     terms: doc("terms", "Termos de uso"),
-    acceptAction: vi.fn(async () => ({ ok: true as const, value: { activated: true } })),
+    acceptAction: vi.fn(async () => ({
+      ok: true as const,
+      value: { activated: true, landing: "/painel" as const },
+    })),
     giveUpAction: vi.fn(async () => ({ ok: true as const, value: { removed: true } })),
     signOutAction: vi.fn(async () => ({ ok: true as const, value: null })),
     deleteAccountAction: vi.fn(async () => ({ ok: true as const, value: { deleted: true } })),
@@ -67,6 +70,18 @@ describe("BeforeYouStartScreen (F3; BR21.4, BR21.5, BR21.24)", () => {
       accepted: true,
     });
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/painel"));
+  });
+
+  it("goes on to the open invitation when the server says so (intent 261220, FR4.2)", async () => {
+    setup({
+      acceptAction: vi.fn(async () => ({
+        ok: true as const,
+        value: { activated: true, landing: "/convite" as const },
+      })),
+    });
+    await userEvent.click(screen.getByTestId("before-acceptance-box"));
+    await userEvent.click(screen.getByTestId("before-continue"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/convite"));
   });
 
   it("offers 'Não quero criar a conta' only on the first access, then goes to Entrar", async () => {

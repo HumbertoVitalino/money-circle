@@ -5,6 +5,8 @@
 //
 // Inviting and resending send the email after the measured action and its commit (NFR1.10,
 // NFR9.13): a failure of the provider answers emailSent false, the invitation stays (BR10.7).
+// Intent 261220 (FR3.2, NFR2): the answer carries the link for who invited; it is built after the
+// logged and measured action, so it never reaches a log line nor a metric.
 import { z } from "zod";
 import {
   cancelInvitationFor,
@@ -16,6 +18,7 @@ import {
   prepareResendFor,
   removeMemberFor,
   switchOrganizerFor,
+  undeliveredInvitation,
 } from "@/app/_server/organizer-use-cases";
 import { LIMIT_REASONS, type PreparedInvitation } from "@/organizers/application/invitations";
 import type { OrganizerCreated } from "@/organizers/application/manage-organizers";
@@ -26,7 +29,7 @@ import { type ActionFailureKind, type ActionResult, type AppDeps, guarded } from
 import { alreadyMemberMessage, organizerMessage } from "./messages";
 
 const organizerInput = z.object({ organizerId: z.uuid() });
-const createInput = z.object({ name: z.string().max(1_000) });
+export const createInput = z.object({ name: z.string().max(1_000) });
 const membershipInput = organizerInput.extend({ membershipId: z.uuid() });
 const invitationInput = organizerInput.extend({ invitationId: z.uuid() });
 const inviteInput = organizerInput.extend({ email: z.string().max(1_000) });
@@ -53,7 +56,8 @@ const invalidInput = {
   message: organizerMessage("input"),
 } as const;
 
-function handle<Input, T>(
+/** One organizer action: validates the input, runs it and answers with the organizers' own texts. */
+export function organizerHandler<Input, T>(
   route: string,
   schema: z.ZodType<Input>,
   run: (session: PersonSession, input: Input) => Promise<Result<T>>,
@@ -66,16 +70,32 @@ function handle<Input, T>(
     });
 }
 
-export const handleCreateOrganizer = handle<{ name: string }, OrganizerCreated>(
+export const handleCreateOrganizer = organizerHandler<{ name: string }, OrganizerCreated>(
   "organizer.create",
   createInput,
   createOrganizerFor,
 );
-export const handleSwitchOrganizer = handle("organizer.switch", organizerInput, switchOrganizerFor);
-export const handleDeleteOrganizer = handle("organizer.delete", organizerInput, deleteOrganizerFor);
-export const handleLeaveOrganizer = handle("membership.leave", organizerInput, leaveOrganizerFor);
-export const handleRemoveMember = handle("membership.remove", membershipInput, removeMemberFor);
-export const handleCancelInvitation = handle(
+export const handleSwitchOrganizer = organizerHandler(
+  "organizer.switch",
+  organizerInput,
+  switchOrganizerFor,
+);
+export const handleDeleteOrganizer = organizerHandler(
+  "organizer.delete",
+  organizerInput,
+  deleteOrganizerFor,
+);
+export const handleLeaveOrganizer = organizerHandler(
+  "membership.leave",
+  organizerInput,
+  leaveOrganizerFor,
+);
+export const handleRemoveMember = organizerHandler(
+  "membership.remove",
+  membershipInput,
+  removeMemberFor,
+);
+export const handleCancelInvitation = organizerHandler(
   "invitation.cancel",
   invitationInput,
   cancelInvitationFor,
@@ -85,8 +105,12 @@ export interface InviteAnswer {
   invitationId: string;
   email: string;
   resent: boolean;
-  /** False when the email did not go out: the screen offers "Reenviar" (BR10.7). */
+  /** False when the email did not go out: the screen offers to share the link (FR3.5). */
   emailSent: boolean;
+  /** Intent 261220 (FR3.2, FR3.6): the link, once, only to who invited. */
+  shareUrl: string;
+  /** Intent 261220 (FR3.3): the text that goes with the link. */
+  shareText: string;
 }
 
 /** Sends the email of a prepared invitation; an unexpected failure is emailSent false. */
@@ -95,14 +119,13 @@ async function deliver(
   deps: AppDeps,
 ): Promise<ActionResult<InviteAnswer>> {
   if (!prepared.ok) return prepared;
-  const { invitationId, email, resent } = prepared.value;
   try {
     return {
       ok: true,
       value: await deliverInvitationEmail(prepared.value, deps.meta.correlationId),
     };
   } catch {
-    return { ok: true, value: { invitationId, email, resent, emailSent: false } };
+    return { ok: true, value: undeliveredInvitation(prepared.value) };
   }
 }
 

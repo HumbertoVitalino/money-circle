@@ -49,8 +49,10 @@ for (const scheme of ["light", "dark"] as const) {
 
     await acceptOnBeforeYouStart(page);
     await expect(page).toHaveURL(/\/boas-vindas$/);
-    const welcome = page.getByTestId("welcome");
-    await expect(welcome.getByRole("heading", { level: 1 })).toHaveText("Que bom ter você aqui!");
+    // Intent 261220 (FR1.2): the guided steps took the place of the welcome, and keep its greeting.
+    const welcome = page.getByTestId("guided-steps");
+    await expect(welcome.getByTestId("guided-welcome")).toHaveText("Que bom ter você aqui!");
+    await expect(welcome.getByRole("heading", { level: 1 })).toHaveText("Como você vai usar?");
     await expect(welcome.getByTestId("brand-mascot")).toHaveAttribute("data-pose", "playing");
     await expectNoSidewaysScroll(page, "boas-vindas");
     await expectNoViolations(page, "boas-vindas");

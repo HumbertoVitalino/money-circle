@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleDeferWelcome, handleSetStartingWealth } from "@/app/(app)/balance-handlers";
 import { handleCreateIncomeSource } from "@/app/(app)/perfil/rendimentos/income-source-handlers";
+import { guidedStepsOpenFor } from "@/app/_server/onboarding-use-cases";
 import {
   loadBalanceBlock,
   loadCategoriesBlock,
@@ -10,7 +11,6 @@ import {
   loadOrganizerTopFor,
   loadPendingBlock,
   loadPendingFor,
-  shouldShowWelcomeFor,
 } from "@/app/_server/personal-balance-use-cases";
 import type { Identity } from "@/platform/auth/identity";
 import { closeDatabase } from "@/platform/db/client";
@@ -23,8 +23,8 @@ import { arrangeNamedPerson, type NamedPerson } from "../support/organizers";
 // Intent 261206, U4 (F1 to F9; BR1.1, BR2.1, BR2.3, BR8.3; NFR7.18, NFR14.3): the actions and the
 // reads of the screens against the local Supabase, through the person's real transaction. Another
 // origin changes nothing; the starting wealth is written once with its start month and then only
-// its value; "Fazer depois" is written once; the welcome shows only without source, starting
-// wealth and mark; the blocks of the panel, the Pendências and the top of the organizer read what
+// its value; "Fazer depois" is written once; the guided steps open only without source, shared
+// organizer and mark (intent 261220, FR1.1: a starting wealth alone no longer closes them); the blocks of the panel, the Pendências and the top of the organizer read what
 // the database holds; every line carries its code and outcome, never a value.
 const admin = adminSql();
 const appServer = appServerSql();
@@ -91,7 +91,7 @@ describe("the starting wealth and the welcome (F2, F3; BR1.1, BR1.2, BR2.3)", ()
       kind: "unauthenticated",
     });
     expect(await wealthOf(ana.id)).toEqual([]);
-    expect(await shouldShowWelcomeFor(identityOf(ana))).toBe(true);
+    expect(await guidedStepsOpenFor(identityOf(ana))).toBe(true);
   });
 
   it("writes the start month once and then only the value, logging `created` and never the value", async () => {
@@ -114,18 +114,19 @@ describe("the starting wealth and the welcome (F2, F3; BR1.1, BR1.2, BR2.3)", ()
       ["VALIDATION", undefined],
     ]);
     expect(lines.join("")).not.toContain("12345678");
-    expect(await shouldShowWelcomeFor(identityOf(bia))).toBe(false);
+    // Intent 261220 (FR1.1): the starting wealth is not one of the steps, so she still sees them.
+    expect(await guidedStepsOpenFor(identityOf(bia))).toBe(true);
   });
 
-  it("the welcome: shown only without source, starting wealth and mark (BR2.1)", async () => {
+  it("the guided steps: open only without source, shared organizer and mark (261220 FR1.1)", async () => {
     const caio = await arrangeNamedPerson(appServer, admin, "c", "Caio");
-    expect(await shouldShowWelcomeFor(identityOf(caio))).toBe(true);
+    expect(await guidedStepsOpenFor(identityOf(caio))).toBe(true);
     expect(await handleDeferWelcome(deps(identityOf(caio)))).toEqual({
       ok: true,
       value: undefined,
     });
     expect(await handleDeferWelcome(deps(identityOf(caio)))).toMatchObject({ ok: true });
-    expect(await shouldShowWelcomeFor(identityOf(caio))).toBe(false);
+    expect(await guidedStepsOpenFor(identityOf(caio))).toBe(false);
     expect(logged("welcome.defer").map((l) => l.outcome)).toEqual(["ok", "ok"]);
 
     const duda = await arrangeNamedPerson(appServer, admin, "d", "Duda");
@@ -135,7 +136,7 @@ describe("the starting wealth and the welcome (F2, F3; BR1.1, BR1.2, BR2.3)", ()
       deps(identityOf(duda)),
     );
     expect(created).toMatchObject({ ok: true });
-    expect(await shouldShowWelcomeFor(identityOf(duda))).toBe(false);
+    expect(await guidedStepsOpenFor(identityOf(duda))).toBe(false);
   });
 });
 

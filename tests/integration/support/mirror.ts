@@ -29,6 +29,9 @@ export async function mirrorStore(
     activatedAt: p.created_at,
     createdAt: p.created_at,
     welcomeDeferredAt: null,
+    // Intent 261220 (FR1.2, FR5.4): the two new columns of app.user_profile, empty by default.
+    usageMode: null,
+    firstStepsDismissedAt: null,
   }));
 
   store.organizers = (

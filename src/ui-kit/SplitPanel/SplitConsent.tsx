@@ -6,7 +6,9 @@
 // radio buttons, with the warning of exactly 2 members read with them. Without a source in force
 // in the month it says so, with the way to Perfil > Rendimentos (F6). A failure stays here, as
 // text, and nothing changes on the screen until the server answers. Intent 261214, U4 (FR6.2):
-// "Aceitar" is the main action of the Divisão while the consent is missing, in apricot.
+// "Aceitar" is the main action of the Divisão while the consent is missing, in apricot. Intent 261220
+// (FR6.2): without an income there is a button for it, which takes the apricot when it is all that is
+// missing from her, so the screen never has two highlights.
 import Link from "next/link";
 import { useId, useState } from "react";
 import {
@@ -14,7 +16,7 @@ import {
   DEDUCTION_WARNING,
   type IncomeVisibility,
 } from "@/income-split/domain/income";
-import { Button, INLINE_LINK } from "@/ui-kit/Button/Button";
+import { Button, buttonVariants } from "@/ui-kit/Button/Button";
 
 export interface SplitConsentProps {
   organizerName: string;
@@ -23,6 +25,8 @@ export interface SplitConsentProps {
   deductionWarning: boolean;
   /** "Você ainda não tem renda no perfil para dezembro", or null. */
   noIncomeText: string | null;
+  /** Intent 261220 (FR6.2): the Divisão of the month still waits for someone. */
+  waiting?: boolean;
   /** Resolves with a message to show, or null when done. */
   onAccept: () => Promise<string | null>;
   onChooseVisibility: (visibility: IncomeVisibility) => Promise<string | null>;
@@ -65,12 +69,22 @@ export function SplitConsent(props: SplitConsentProps) {
       </h2>
 
       {props.noIncomeText ? (
-        <p className="pt-2 type-body" data-testid="split-no-income">
-          {props.noIncomeText}.{" "}
-          <Link href={INCOME_PATH} data-testid="split-income-link" className={INLINE_LINK}>
-            Informar em Perfil &gt; Rendimentos
+        <div className="flex flex-col gap-3 pt-2">
+          <p className="type-body" data-testid="split-no-income">
+            {props.noIncomeText}.
+          </p>
+          <Link
+            href={INCOME_PATH}
+            data-testid="split-income-link"
+            className={buttonVariants({
+              variant: props.waiting && props.hasConsent ? "accent" : "outline",
+              size: "lg",
+              block: true,
+            })}
+          >
+            Informar minha renda
           </Link>
-        </p>
+        </div>
       ) : null}
 
       {props.hasConsent ? (

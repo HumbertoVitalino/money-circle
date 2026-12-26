@@ -583,7 +583,13 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
   const profiles: UserProfileRepository = {
     async insertActivated(profile) {
       if (store.profiles.some((p) => p.personId === profile.personId)) return false;
-      store.profiles.push({ ...profile, createdAt: profile.activatedAt, welcomeDeferredAt: null });
+      store.profiles.push({
+        ...profile,
+        createdAt: profile.activatedAt,
+        welcomeDeferredAt: null,
+        usageMode: null,
+        firstStepsDismissedAt: null,
+      });
       return true;
     },
     async findByPersonId(id) {
@@ -595,6 +601,20 @@ export function inMemoryRepositories(store: InMemoryStore, personId: string): In
       if (!profile) throw refused();
       profile.welcomeDeferredAt ??= new Date(store.now().getTime());
       return profile.welcomeDeferredAt;
+    },
+    // Intent 261220: stands for app.set_my_usage_mode (FR1.2, FR5.6): it may change.
+    async setMyUsageMode(mode) {
+      const profile = profileOf(personId);
+      if (!profile) throw refused();
+      profile.usageMode = mode;
+      return mode;
+    },
+    // Intent 261220: stands for app.dismiss_my_first_steps (FR5.4): the first moment stays.
+    async dismissMyFirstSteps() {
+      const profile = profileOf(personId);
+      if (!profile) throw refused();
+      profile.firstStepsDismissedAt ??= new Date(store.now().getTime());
+      return profile.firstStepsDismissedAt;
     },
   };
 

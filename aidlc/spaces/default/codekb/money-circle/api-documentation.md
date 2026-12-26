@@ -48,6 +48,25 @@ Ações públicas de conta (lidas a fundo em 2026-12-11, `src/app/(auth)/`): nã
 - `signUp` (`handleSignUp`): confere a origem; valida email, senha (8 ou mais caracteres, com letras e números), nome (até 60) e a caixa de aceite (`signupAcceptanceFor` com as versões atuais do catálogo); aplica `allowSignUp` por endereço; chama `auth.signUp` com `display_name` e o aceite em `user_metadata` e `emailRedirectTo` para `/auth/confirmar` (com `/convite/<código>` quando há convite). Conta existente, email recém-enviado e sucesso dão a mesma resposta `sent` (BR1.4).
 - `signIn` (`handleSignIn`): mesma mensagem para email ou senha errados (BR1.7), `unconfirmed` com "Reenviar link", limite por email e endereço; nunca ativa a conta; descarta o `session_meta` antigo e escolhe o destino por `landingAfterSignIn` (sem conseguir ler o aceite, `/painel`, onde o `proxy` confere de novo).
 - `resendConfirmation` (`handleResend`): no máximo um por email a cada 60 s; nunca revela se o email existe.
+
+Contrato do organizador e do convite (lido a fundo em 2026-12-20, intenção 261220-guided-onboarding; `src/app/(app)/organizer-actions.ts` e `src/app/convite/invite-handlers.ts`):
+
+```ts
+createOrganizerAction({ name })                    // 1 a 60 caracteres; o novo vira o organizador atual
+inviteAction({ organizerId, email })               // envia depois do commit; a resposta nunca traz o link
+resendInvitationAction, cancelInvitationAction     // o reenvio troca o codigo e mata o link anterior
+// recusas (reason): organizer.nameRequired, organizer.nameTooLong, organizer.personal,
+//   invitation.emailInvalid, invitation.alreadyMember, invitation.limitReached, invitation.resendTooSoon
+
+acceptInvitationAction(): AcceptAnswer             // sem entrada: o codigo vem do cookie invite_code
+// { outcome: "accepted" } | { outcome: "other_email", invitedEmail }
+// | { outcome: "expired" | "not_found" | "rate_limited" }
+// | { outcome: "unauthenticated" | "forbidden" | "unexpected", correlationId? }
+```
+
+- O cookie `invite_code` (HttpOnly, 1 hora) é apagado quando o convite é aceito, venceu ou não existe, e fica em `other_email`, `rate_limited` e nas falhas. `accepted` junta aceito e "já participava", e não diz o nome do organizador à tela.
+- Uma pessoa com sessão e sem perfil ativado recebe `unexpected`: `app.accept_invitation` levanta `42501` (leitura do SQL, não exercitado).
+
 - Não há nenhuma outra ação ou rota pública que receba dados de quem visita (lista de espera, contato, origem da visita): o cadastro é a única porta de entrada que grava algo (2026-12-11).
 
 Exemplos de contrato (entrada):
@@ -66,7 +85,7 @@ Exemplos de contrato (entrada):
 
 Na compra parcelada, o contrato só conhece o total: `amountCents` vira `installment_purchase.total_amount_cents`, e o banco escreve as parcelas (`app.write_installments`). Recusas próprias: `installments.count` (fora de 2 a 24), `installments.tooSmall` (total menor que o número de parcelas), `amount.max` (total acima de R$ 9.999.999,99), `installments.card`, `installments.notRecurring`. `editPurchaseAction` também recebe `totalAmountCents` e `installmentCount`. Aceitar o valor da parcela (pedido 4 da intenção 261209-homologation-quick-wins) pode ficar só na tela, convertendo `parcela × N` para o total, ou mudar este contrato; ver `code-quality-assessment.md`. Nota de 2026-12-09 (intenção 261209-usability-quick-wins): a conversão ficou na tela (`totalFromInstallment`), e o contrato continua recebendo o total.
 
-Nota de 2026-12-16 (intenção 261215-keyboard-and-date): o tipo do lado da tela é `QuickAddInput` (`src/ui-kit/QuickAdd/QuickAdd.tsx` L83 a L99). O `QuickAdd` só manda `occurredOn` quando recebe `today` (L464); a data vem do `<input type="date">` como `YYYY-MM-DD`, já no formato do contrato, sem conversão de fuso. Uma correção da data na tela não precisa mudar este contrato enquanto continuar mandando `YYYY-MM-DD` dentro da janela de `validateOccurredOn`.
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): o tipo do lado da tela é `QuickAddInput` (`src/ui-kit/QuickAdd/QuickAdd.tsx` L83 a L99). O `QuickAdd` só manda `occurredOn` quando recebe `today` (L464); a data vem do `<input type="date">` como `YYYY-MM-DD`, já no formato do contrato, sem conversão de fuso. Uma correção da data na tela não precisa mudar este contrato enquanto continuar mandando `YYYY-MM-DD` dentro da janela de `validateOccurredOn`. Nota de 2026-12-20: a correção entrou pelo `DateField` (commit `d290546`), e o contrato não mudou.
 
 Saída de `recordTransactionAction` (verificado em 2026-12-09): `TransactionItem` (`src/app/_server/use-cases.ts`) com `transactionId`, `amountCents`, `occurredOn`, `categoryName`, `author`, `description`, `recurring`, `installment` e `ownership`. Na compra parcelada é a **primeira parcela**. O `ExpenseViewV2` que o Ledger devolve traz `card: { cardId, invoiceMonth }`, mas `toItems` não o copia: quem registra não recebe o mês da fatura nem o mês em que o gasto conta (ver `architecture.md`, Interação 9).
 
@@ -123,6 +142,8 @@ Metadados das páginas públicas (2026-12-11): `/entrar` "Entrar · Orçabeto", 
 
 Nota de 2026-12-16 (intenção 261215-keyboard-and-date): o layout raiz também exporta `generateViewport()` (`src/app/layout.tsx` L46 a L60) com `width: "device-width"`, `initialScale: 1`, `interactiveWidget: "resizes-content"` e `themeColor` pelo cookie de tema; é a única configuração de viewport do produto, válida para todas as páginas.
 
+Nota de 2026-12-20 (intenção 261220-guided-onboarding), desvios do primeiro uso: `/painel` sem `?mes=` vai para `/boas-vindas` enquanto `shouldShowWelcome` valer; `/divisao` sem dois membros ativos e `/membros` no Pessoal voltam para `/inicio`; `/convite` sem sessão e com convite válido vai para `/entrar`. `/convite` não exige o aceite legal no `proxy`. Uma rota nova de primeiro uso precisa entrar em `PROTECTED_PREFIXES`, hoje com 13 prefixos (`src/proxy.ts` L47 a L64). Fluxo em `architecture.md`, Interações 20 e 21.
+
 Regra do mês do endereço, por tela (verificada em 2026-12-09 na intenção 261209-homologation-quick-wins; o fluxo está em `architecture.md`, Interação 8):
 
 | Tela | Resolução de `?mes=` | Mês futuro | Seta "Próximo mês" |
@@ -145,10 +166,10 @@ A data de um lançamento vai até o mesmo dia 12 meses à frente (`validateOccur
 
 | Contrato | Dono | Operações |
 | --- | --- | --- |
-| `OrganizersPortV1` (`src/organizers/contracts/organizers-port.v1.ts`) | Organizers | `requireActiveMembership` (NOT_FOUND para não membro), `listMyOrganizers`, `getLastUsedOrganizer`, `setLastUsedOrganizer`, `listActiveMembers`, `getMembershipLabels` |
+| `OrganizersPortV1` (`src/organizers/contracts/organizers-port.v1.ts`) | Organizers | `requireActiveMembership` (NOT_FOUND para não membro), `listMyOrganizers`, `getLastUsedOrganizer`, `setLastUsedOrganizer`, `listActiveMembers`, `getMembershipLabels`. `listMyOrganizers` traz `kind` e `activeMemberCount`; **não há leitura de convites pendentes na porta** (só `loadMembers` e o repositório), relido em 2026-12-20 |
 | `LedgerPortV1` (`src/ledger/contracts/ledger-port.v1.ts`) | Ledger | `ensureMonth`, `listMonthTransactions` (50 por página, cursor), `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listTransactionsForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange`, `getMonthTotalsByOrganizer` |
 | `CategoriesPortV1` (`src/categories/contracts/categories-port.v1.ts`) | Categories | `validateForTransaction`, `getCategoryNames`, `orderForQuickRecord` |
-| `AccountPortV1` (`src/account/contracts/account-port.v1.ts`) | Account | `getCurrentPerson`, `listMyCards` (só os da pessoa), `getCardClosingDay` (nota de 2026-12-09: pelo cabeçalho de `cards-port.v1.ts`, `getCardClosingDay` sai do Account com a U5; não revarrido) |
+| `AccountPortV1` (`src/account/contracts/account-port.v1.ts`) | Account | `getCurrentPerson`, `listMyCards` (só os da pessoa), `getCardClosingDay` (nota de 2026-12-09: pelo cabeçalho de `cards-port.v1.ts`, `getCardClosingDay` sai do Account com a U5; não revarrido). Nota de 2026-12-20: hoje são `getCurrentPerson`, `getWelcomeState` e `deferWelcome`; os cartões saíram para `CardsPortV1` |
 | `MonthlyOverviewPortV1` (`src/monthly-overview/contracts/monthly-overview-port.v1.ts`) | MonthlyOverview | `getMonthBalances(organizerIds, month)` (ignora organizadores sem vínculo ativo) |
 | `Result` (`src/shared-kernel/contracts/result.v1.ts`) | SharedKernel | códigos `NOT_FOUND`, `FORBIDDEN`, `VALIDATION`, `CONFLICT`; `reason` estável; `fields` para validação |
 | `LedgerPortV2` (`src/ledger/contracts/ledger-port.v2.ts`, intenção 261206) | Ledger | substitui o V1 sem entradas: `ensureMonth`, `listMonthExpenses`, `getMonthTotals`, `getMonthExpensesByCategory`, `getMonthlyTotals`, `listExpensesForExport`, `getSplitExpensesTotal`, `getCategoryUsage`, `countOrganizerTransactions`, `getTransactionMonthRange` (primeiro e último mês com lançamento dos organizadores, parcelas futuras incluídas), `getMonthTotalsByOrganizer`, `getMyShareInputs`, `listMyMonthExpenses`, `listMyPendingConfirmations`, `listMyRefusedExpenses`; desde a U5, `ExpenseViewV2.card` (`cardId`, `invoiceMonth`) e todo leitor de mês conta a compra no cartão no mês da fatura |
@@ -187,7 +208,9 @@ Todas `SECURITY DEFINER` com `search_path = ''`; conferem o chamador sozinhas (o
 | `app.is_active_member(organizer_id)` | base das políticas por organizador |
 | `app.create_shared_organizer(name)` | cria organizador compartilhado com a pessoa como dona |
 | `app.is_member_email(organizer_id, email)` | só sim/não, para convite |
-| `app.accept_invitation(token_hash)` | aceita convite; `accepted`, `already_member`, `other_email`, `expired`, `not_found` |
+| `app.accept_invitation(token_hash)` | aceita convite; `accepted`, `already_member`, `other_email`, `expired`, `not_found`; exige perfil ativado e trava a linha do convite |
+| `app.defer_my_welcome()` (U4 de 261206) | grava `user_profile.welcome_deferred_at` só na primeira vez; um gatilho impede que mude depois |
+| `app.set_my_starting_wealth(amount_cents)` (U4 de 261206) | patrimônio inicial da pessoa; o mês de início é o da primeira gravação |
 | `app.end_membership(membership_id, reason)` | `left`, `removed`, `account-deleted`; zera pessoa e nome |
 | `app.transfer_ownership_on_exit(organizer_id)` | passa a posse ao membro mais antigo |
 | `app.delete_organizer(organizer_id)` | dono apaga compartilhado (convites, vínculos, organizador) |
@@ -247,7 +270,9 @@ Não existe ponto de extensão de navegação global: nenhuma unidade registra i
 
 Nota de 2026-12-14 (intenção 261214-brand-identity): nenhum ponto de extensão cobre cabeçalho, atalho de tema, marca ou casca de página; o item `theme` (`THEME_PROFILE_ITEM_ID` em `registrations/u7.ts`) é desenhado pelo Perfil como `ThemeItem`, e o link de retorno ("Enviar sugestão ou relatar problema") como `FeedbackItem`, fora do registro.
 
-Nota de 2026-12-16 (intenção 261215-keyboard-and-date): a data e o organizador do registro rápido não são uma seção do contrato 8; ficam no próprio `QuickAdd`, na linha "Hoje · [organizador]" (ver `component-inventory.md`, UiKit, "Folha comum, teclado e data"). Mover a data para fora dessa linha não toca o registro das seções.
+Nota de 2026-12-16 (intenção 261215-keyboard-and-date): a data e o organizador do registro rápido não são uma seção do contrato 8; ficam no próprio `QuickAdd`, na linha "Hoje · [organizador]" (ver `component-inventory.md`, UiKit, "Folha comum, teclado e data"). Mover a data para fora dessa linha não toca o registro das seções. Nota de 2026-12-20: a data já saiu dela (linha "Quando").
+
+Nota de 2026-12-20 (intenção 261220-guided-onboarding): também não há ponto de extensão para boas-vindas, passos de primeiro uso ou blocos do Painel; os blocos são escritos em `src/app/(app)/painel/page.tsx` e `blocks.tsx`.
 
 ## 8. Integrações externas
 

@@ -1,6 +1,6 @@
 # Pilha de tecnologia
 
-Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` fixa as resolvidas). Conferidas de novo em 2026-12-09 no commit `5a798c4` (intenção 261209-usability-quick-wins) e em 2026-12-11 no commit `faf3f4f` (intenção 261211-sales-landing-page): nenhuma dependência mudou desde a base anterior. Em 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`) o `package.json` não foi reaberto por inteiro; a varredura leu a fundo só a camada visual (`src/ui-kit/`, `src/app/`, `design-system/`), descrita nas seções "Tokens e temas", "Tipografia", "Marca e ativos", "Movimento e animações" e "Metadados e ativos públicos" abaixo. Em 2026-12-16 (intenção 261215-keyboard-and-date, commit `db1bd1d` com a árvore de trabalho) foram relidas só as linhas de versão de `next`, `react`, `radix-ui`, `tailwindcss`, `@playwright/test` e `vitest`, iguais às da tabela; o que mudou na camada visual está na nota de 2026-12-16 e em "Teclado virtual e viewport" abaixo.
+Versões conforme as faixas declaradas em `package.json` (o `package-lock.json` fixa as resolvidas). Conferidas de novo em 2026-12-09 no commit `5a798c4` (intenção 261209-usability-quick-wins) e em 2026-12-11 no commit `faf3f4f` (intenção 261211-sales-landing-page): nenhuma dependência mudou desde a base anterior. Em 2026-12-14 (intenção 261214-brand-identity, commit `7a7a559`) o `package.json` não foi reaberto por inteiro; a varredura leu a fundo só a camada visual (`src/ui-kit/`, `src/app/`, `design-system/`), descrita nas seções "Tokens e temas", "Tipografia", "Marca e ativos", "Movimento e animações" e "Metadados e ativos públicos" abaixo. Em 2026-12-16 (intenção 261215-keyboard-and-date, commit `db1bd1d` com a árvore de trabalho) foram relidas só as linhas de versão de `next`, `react`, `radix-ui`, `tailwindcss`, `@playwright/test` e `vitest`, iguais às da tabela; o que mudou na camada visual está na nota de 2026-12-16 e em "Teclado virtual e viewport" abaixo. Em 2026-12-20 (intenção 261220-guided-onboarding, commit `5bd57e3`) foram relidas no `package.json` só as faixas de `next` (`^16.4.6`), `react` (`^19.3.1`), `@supabase/supabase-js` (`^2.119.2`), `@supabase/ssr` (`^0.12.7`), `drizzle-orm` (`^0.45.4`), `nodemailer` (`^10.6.1`), `radix-ui` (`^1.8.1`) e `zod` (`^4.6.7`). Não há biblioteca de tour, passos guiados ou mensagens (WhatsApp, SMS): o único canal de saída é o email por SMTP.
 
 ## Linguagens e runtime
 
@@ -64,6 +64,8 @@ Lido em `src/app/layout.tsx`, `src/app/globals.css` e nas linhas de `src/ui-kit/
 | Barra do navegador | `generateViewport()` (`layout.tsx` L46 a L60) lê o cookie de tema: em "Automático", `themeColor` por `prefers-color-scheme` com `THEME_BAR_COLORS`; em "Claro" ou "Escuro", uma cor só. A linha "Tema do aparelho" da tabela de tokens abaixo descreve 2026-12-14 |
 
 ## Teclado virtual e viewport (verificado em 2026-12-16, intenção 261215-keyboard-and-date)
+
+Nota de 2026-12-20 (commit `d290546`): a tabela abaixo é anterior à correção. Hoje existe `--keyboard-inset` (a altura da página coberta pelo teclado, calculada com `visualViewport.offsetTop`), o evento `scroll` da `visualViewport` é ouvido, e `sheet-fit` é `bottom: var(--keyboard-inset, 0px)` com `max-height: var(--app-vh, 100dvh)`, sem rolagem própria (`globals.css` L134 a L138).
 
 | Peça | Onde | O que faz |
 | --- | --- | --- |

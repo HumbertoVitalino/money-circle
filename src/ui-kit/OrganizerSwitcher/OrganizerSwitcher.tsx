@@ -37,6 +37,8 @@ export interface OrganizerSwitcherProps {
   onCreate: (name: string) => Promise<SwitcherAnswer>;
   /** Called after a successful switch or creation (the page reads the new organizer). */
   onChanged: () => void;
+  /** Intent 261220 (FR2.3): after a creation, in place of `onChanged`: it offers to invite. */
+  onCreated?: () => void;
   /** U5: the value of the month of each organizer (contract 8); its expenses since U4. */
   balanceSlot?: OrganizerSwitcherBalanceSlotV1;
 }
@@ -84,6 +86,7 @@ export function OrganizerSwitcher({
   onSwitch,
   onCreate,
   onChanged,
+  onCreated,
   balanceSlot,
 }: OrganizerSwitcherProps) {
   const [open, setOpen] = useState(false);
@@ -273,7 +276,7 @@ export function OrganizerSwitcher({
       {creating ? (
         <CreateOrganizerDialog
           onCreate={onCreate}
-          onCreated={onChanged}
+          onCreated={onCreated ?? onChanged}
           onClose={() => setCreating(false)}
           returnFocus={() => triggerRef.current?.focus()}
         />

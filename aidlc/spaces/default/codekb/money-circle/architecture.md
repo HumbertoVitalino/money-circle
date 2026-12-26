@@ -93,7 +93,9 @@ Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão
 - **Navegação por tela, sem casca comum** (2026-12-09): `src/app/(app)/layout.tsx` só põe o `AppShell` (coluna de até 480 px, `pb-28`); cada tela desenha o seu cabeçalho e a sua volta. Ver Interação 11. Nota de 2026-12-11: a intenção 261209-usability-quick-wins acrescentou o `BottomNav` (Painel, Lançamentos, Cartões, Perfil), montado pelo layout do grupo `(app)` depois do `AppShell` (relido) e escondido no detalhe de um lançamento (`showsBottomNav`); o `AppShell`, o (+), o toast e o rodapé de "Gastos do mês" reservam a altura dele por `--bottom-nav-offset`, que `globals.css` liga só quando a página tem `[data-testid="bottom-nav"]`. O Painel ganhou o seu (+) (`PanelQuickAdd`).
 - **Superfície pública e CSP** (verificado em 2026-12-11): o `proxy` só exige sessão (e aceite) nos prefixos de `PROTECTED_PREFIXES` (`/painel`, `/pendencias`, `/boas-vindas`, `/inicio`, `/perfil`, `/membros`, `/lancamentos`, `/resumo`, `/divisao`, `/vr-va`) e só sessão em `/antes-de-comecar` e `/nova-senha`; o resto é público para o `proxy`, mas a única página pública que apresenta o produto é a tela de entrar. `/cartoes` e `/investimentos` não estão na lista: a página confere a sessão sozinha (`getIdentity`, `redirect("/entrar")`), mas o aceite das versões atuais não é exigido ali. Mesmo num caminho público, o `proxy` valida a identidade pelo cookie (`getClaims`) em todo pedido que não seja `/api/`, e o `matcher` só deixa de fora `_next/static`, `_next/image`, `favicon.ico` e arquivos de imagem e fonte. Os cabeçalhos de segurança (`src/platform/http/security-headers.ts`, aplicados a todo caminho por `next.config.ts`) fixam `default-src 'self'`, `script-src 'self' 'unsafe-inline'` (mais `'unsafe-eval'` só em desenvolvimento), `style-src 'self' 'unsafe-inline'`, `img-src 'self' data:`, `font-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` mais a origem do Supabase do ambiente e `https://accounts.google.com`, e `frame-ancestors 'none'`; também HSTS de 2 anos, `nosniff`, `Referrer-Policy strict-origin-when-cross-origin`, `X-Frame-Options DENY` e `Permissions-Policy` sem câmera, microfone e localização. Sem `frame-src` próprio, vale `default-src 'self'`: nenhum vídeo ou mapa incorporado de terceiro carrega. O teste `security-headers.test.ts` confere o `form-action` do Google, que as outras diretivas ficam na própria origem, o `'unsafe-eval'` só em desenvolvimento e os cabeçalhos fixos. Qualquer serviço externo numa página pública (análise de visitas, pixel, chat, checkout, formulário de captação) exige mudar a diretiva certa, com teste, como pede o conhecimento do time (`operacao-e-entrega.md`). Nota de 2026-12-13 (intenção 261213-pre-release-admin, `src/proxy.ts` relido): a lista de `PROTECTED_PREFIXES` (L47 a L59) é a mesma, e a falta de `/cartoes` e `/investimentos` está confirmada; o efeito completo está na Interação 14. A raiz `/` agora mostra a página de apresentação para o visitante (commit `4de02c7`; `src/app/page.tsx` e `src/app/_landing/root-destination.ts` não foram relidos), então a frase "a única página pública que apresenta o produto é a tela de entrar" e a Interação 13 descrevem o estado de 2026-12-11. Nota de 2026-12-14 (intenção 261214-brand-identity): `/cartoes`, `/investimentos` e `/admin` estão agora em `PROTECTED_PREFIXES`; `/` foi relida e mostra a apresentação ao visitante. Para a camada visual, a CSP significa que fontes, imagens, ilustrações e animações novas precisam vir da própria aplicação (`next/font`, arquivos importados pelo código, SVG embutido ou `data:`); estilos inline e atributos `style` são aceitos.
 - **Acesso ao banco e operador** (verificado em 2026-12-13): o servidor só tem o papel de login `app_server` (`LOGIN NOINHERIT NOBYPASSRLS`, `statement_timeout` de 5 s, `grant authenticated ... with inherit false, set true`), sem privilégio em tabela; `DATABASE_URL` aponta para o pooler em modo transação (`src/platform/db/client.ts`). Há só dois caminhos, impostos pelo ESLint (`no-restricted-imports` de `platform/db/client` fora de `person-transaction.ts` e `server-call.ts`): (1) `withPersonTransaction`, que assume `authenticated` com os claims da pessoa e confere a sessão viva no mesmo comando, de modo que a RLS só deixa passar os dados dela; (2) `withServerCall`, uma chamada a uma função de uma lista fechada (`ServerFunctions` em `server-call.ts`: limitador, saúde, métrica, prévia e cota de convite, marcador de link de recuperação). Nenhum dos dois lê dados de várias pessoas. **Não existe papel, tela, variável de ambiente nem tabela de administrador** (busca de 2026-12-13 em `src/`, `supabase/migrations/`, `scripts/`, `.env.example` e `.github/workflows/`); o único acesso de operador é o dono do banco (`postgres.<ref>`, pooler em modo sessão), usado fora da aplicação por `scripts/backup.sh`, `scripts/ops-redelete.ts` (na máquina da pessoa) e `indicators.yml` (no CI). As rotas `/api/saude/config` e `/api/saude/email` são as únicas que exigem um segredo de operação (`HEALTH_CHECK_TOKEN`). Um painel administrativo dentro da aplicação precisa, portanto, de uma decisão nova: quem é administrador e por qual caminho ao banco ele lê agregados (por exemplo uma função `private.*` nova na lista fechada, que devolva só números). Nota de 2026-12-14: a intenção 261213 criou o painel `/admin` (`src/app/(app)/admin/`), que responde "página não encontrada" a quem não é administrador; o caminho ao banco dele não foi relido nesta execução.
-- **Teclado virtual em três peças** (verificado em 2026-12-16, intenção 261215-keyboard-and-date): (1) o `viewport` pede `interactiveWidget: "resizes-content"` (`src/app/layout.tsx` L46 a L60), para que o teclado encolha a viewport de layout; (2) o `ViewportFit` (montado uma vez no layout raiz) escreve `--app-vh` com a altura da `visualViewport` e, quando um campo dentro de um diálogo ganha foco, chama `scrollIntoView({ block: "center" })` depois que a altura muda ou depois de 350 ms; (3) a utilidade `sheet-fit` limita a folha a `--app-vh` e a deixa rolar por dentro. Nada posiciona a folha pela área visível: ela continua presa à base da viewport de layout (`bottom-0`), sem ler `visualViewport.offsetTop`, `env(keyboard-inset-*)` ou a API `VirtualKeyboard`. Ver Interação 18.
+- **Teclado virtual em três peças** (verificado em 2026-12-16, intenção 261215-keyboard-and-date): (1) o `viewport` pede `interactiveWidget: "resizes-content"` (`src/app/layout.tsx` L46 a L60), para que o teclado encolha a viewport de layout; (2) o `ViewportFit` (montado uma vez no layout raiz) escreve `--app-vh` com a altura da `visualViewport` e, quando um campo dentro de um diálogo ganha foco, chama `scrollIntoView({ block: "center" })` depois que a altura muda ou depois de 350 ms; (3) a utilidade `sheet-fit` limita a folha a `--app-vh` e a deixa rolar por dentro. Nada posiciona a folha pela área visível: ela continua presa à base da viewport de layout (`bottom-0`), sem ler `visualViewport.offsetTop`, `env(keyboard-inset-*)` ou a API `VirtualKeyboard`. Ver Interação 18. Nota de 2026-12-20: corrigido pela intenção 261215 (commit `d290546`): o `ViewportFit` publica também `--keyboard-inset` (a parte da página coberta pelo teclado), `sheet-fit` prende a base da folha nele, e o campo em foco é trazido à vista rolando só a caixa da folha, sem `scrollIntoView`.
+- **Destino depois de entrar decidido em vários lugares** (verificado em 2026-12-20): não há uma regra única de "para onde ir". `signIn` escolhe `/convite`, `/painel` ou `/antes-de-comecar`; o Google vai sempre a `/painel`; a confirmação do email, a `/painel` ou de volta ao convite; "Antes de começar" e o aceite do convite, a `/painel`; e o Painel desvia para `/boas-vindas`. Quem acrescentar uma etapa ao primeiro uso precisa passar por todos. Ver Interações 20 e 21.
+- **Estado de primeiro uso derivado, não guardado** (2026-12-20): as boas-vindas usam uma regra pura (`shouldShowWelcome`) sobre fatos lidos na hora, e só "Fazer depois" é gravado, por uma função restrita. É o padrão a seguir para novos passos: derivar o que os dados já dizem e guardar só a escolha da pessoa.
 
 ### Improvement Opportunities
 
@@ -114,8 +116,10 @@ Texto alternativo: o navegador passa pelo `proxy` (correlação, origem, sessão
 - A cor da barra do navegador (`themeColor`) seguir o tema escolhido no cookie, e não só a preferência do aparelho (2026-12-14; ver Interação 16). Nota de 2026-12-16: feito (`generateViewport` em `src/app/layout.tsx`).
 - Páginas próprias de "não encontrado" e de erro fatal (`not-found.tsx`, `global-error.tsx`) com a marca e o tema (2026-12-14).
 - Transições de entrada e saída nas folhas, diálogos e toast pelo `tw-animate-css` já importado, contando com o bloco global de movimento reduzido (2026-12-14). Nota de 2026-12-16: feito pela U3 de 261214 com classes próprias em CSS (`motion-sheet`, `motion-overlay`, `motion-notice`), sem o `tw-animate-css`.
-- Posicionar a folha pela área visível, e não só limitar a altura dela, para que o teclado que cobre a página (sem redimensionar) não esconda a base da folha; e decidir, no celular, se a folha deve abrir já com o teclado (foco no primeiro campo) ou esperar o toque (2026-12-16; ver Interação 18).
-- Um campo de data comum no UiKit (rótulo, limites, estilo de `FIELD_CONTROL` e um `maxDate` só), no lugar dos seis `<input type="date">` escritos à mão, e a data do registro rápido à vista em vez de escondida na linha "Hoje · [organizador]" (2026-12-16; ver Interação 19).
+- Posicionar a folha pela área visível, e não só limitar a altura dela, para que o teclado que cobre a página (sem redimensionar) não esconda a base da folha; e decidir, no celular, se a folha deve abrir já com o teclado (foco no primeiro campo) ou esperar o toque (2026-12-16; ver Interação 18). Nota de 2026-12-20: feito pela 261215 (`--keyboard-inset`; "Novo gasto" abre sem teclado).
+- Um campo de data comum no UiKit (rótulo, limites, estilo de `FIELD_CONTROL` e um `maxDate` só), no lugar dos seis `<input type="date">` escritos à mão, e a data do registro rápido à vista em vez de escondida na linha "Hoje · [organizador]" (2026-12-16; ver Interação 19). Nota de 2026-12-20: feito pela 261215 (`src/ui-kit/DateField/`); o `maxDate` de 12 meses continua escrito no `QuickAdd` e no `EditScreen`.
+- Uma regra única de destino depois de entrar (pura, com convite, aceite e boas-vindas como entrada), usada por email, Google, confirmação e "Antes de começar" (2026-12-20; ver Interação 21).
+- Expor na `OrganizersPortV1` o que um guia de primeiros passos precisa (convites pendentes por organizador), em vez de a tela ler o repositório de convites (2026-12-20; ver Interação 20).
 
 ## Interaction Diagrams
 
@@ -584,6 +588,8 @@ Texto alternativo: as cores nascem em `src/ui-kit/tokens.css` em dois níveis: c
 
 ### 18. Abrir a folha "Novo gasto" e o teclado do celular (intenção 261215-keyboard-and-date)
 
+Nota de 2026-12-20: o diagrama e o texto abaixo descrevem o estado de 2026-12-16, anterior à correção. Hoje (commit `d290546`, percorrido): o `QuickAdd` abre com `initialFocus="sheet"`, então nenhum campo recebe o foco e o teclado só abre quando a pessoa toca no valor (`inputMode="numeric"`); o `ViewportFit` ouve `resize` e `scroll` da `visualViewport` e publica `--app-vh` e `--keyboard-inset`; `sheet-fit` usa `bottom: var(--keyboard-inset, 0px)`, o que deixa a base da folha logo acima do teclado também no Safari do iOS; e o campo em foco é trazido à vista rolando só o corpo da folha. As outras folhas continuam focando o primeiro campo ao abrir. Não conferido aqui num aparelho.
+
 ```mermaid
 sequenceDiagram
   participant P as Pessoa no celular
@@ -620,6 +626,8 @@ Texto alternativo: o (+) da Início (`HomeScreen.tsx` L196 a L199 e L278 a L288)
 
 ### 19. Escolher a data do gasto no registro rápido (intenção 261215-keyboard-and-date)
 
+Nota de 2026-12-20: o diagrama e o texto abaixo descrevem o estado de 2026-12-16. Hoje (commit `d290546`, percorrido) a data fica à vista na linha "Quando", pelo `DateField` comum (`QuickAdd.tsx` L653): "Hoje", "Ontem" e "Outra data" (o calendário do próprio celular sobre a pílula), com a data escolhida escrita ao lado e o mesmo limite de 12 meses; e o organizador tem o seu controle ("Organizador: Casa", ainda com o testid `quick-add-context`), separado da data. O formato gravado não mudou.
+
 ```mermaid
 flowchart TD
   O["Inicio ou Painel passam today e defaultDate"] --> SD["startDate: defaultDate ou today, L260"]
@@ -636,3 +644,75 @@ flowchart TD
 <!-- Text fallback: a Início ou o Painel passam today e defaultDate; startDate é defaultDate ou today; a data fica no estado date; o botão quick-add-context mostra "Hoje · Casa" (dayLabel e organizador); ao tocar, abre um painel com Data e Organizador; a data é um input type date nativo com max de 12 meses à frente e sem min; apagar volta para startDate; o seletor é o do sistema; ao gravar, occurredOn é a data ou hoje; o servidor valida date.tooFar. -->
 
 Texto alternativo: a Início e o Painel passam ao `QuickAdd` o dia de hoje (`today`) e, num mês futuro da Início, um dia daquele mês (`defaultDate`). A data começa em `startDate` (`QuickAdd.tsx` L260) e fica no estado `date` (L277). Ela não aparece como campo: o único sinal é o botão `quick-add-context` (L642 a L653), um texto com seta que diz "[Hoje | Ontem | dd/mm] · [organizador]" (`contextLabel` L515, com `dayLabel` de `group-by-day.ts` L10 a L14), abaixo das categorias e ao lado do seletor de cartão. Ao tocar nele (`contextOpen`, L278), abre-se um painel com dois campos: "Data" (L702 a L715), um `<input type="date">` nativo (`record-date`) com `max` no mesmo dia 12 meses à frente (`maxDate`, L198 a L200), sem `min`, que volta para `startDate` quando é apagado (L712), estilizado com classes próprias (não usa `FIELD_CONTROL`); e "Organizador" (L716 a L731). O mesmo botão serve, então, para trocar a data e para trocar o organizador, e o seletor que abre é o do sistema (calendário no Android, rodas no iOS), sem texto de ajuda nem atalhos como "Ontem". O painel só existe quando a tela recebe `today`; sem ele, a linha é um texto fixo "Hoje · [organizador]" sem escolha de data, e o seletor de organizador só aparece com mais de um organizador. Ao gravar, `inputOf` manda `occurredOn` como `date` ou hoje (L464), e o servidor recusa datas além da janela (`date.tooFar`). Testes que fixam o desenho: `QuickAdd.test.tsx` L277 a L284 e L361 a L366 (abrir "Hoje · Casa", `record-date`, `max`, apagar) e os ponta a ponta que clicam `quick-add-context` (lista em `code-structure.md`, Arquivos centrais para a intenção 261215-keyboard-and-date). Os outros cinco campos de data do produto estão em `component-inventory.md` (UiKit, "Campos de data").
+
+### 20. Primeiro uso, do cadastro ao organizador compartilhado (intenção 261220-guided-onboarding)
+
+```mermaid
+flowchart TD
+  LP["/ apresentacao: Criar conta gratis"] --> CC["/criar-conta: email, senha, nome e aceite"]
+  LP --> EN["/entrar: email e senha ou Entrar com Google"]
+  CC --> CE["Confira seu email"]
+  CE -->|link do email| CF["/auth/confirmar: ativa a conta e cria o Pessoal"]
+  EN -->|Google, primeiro acesso| AC["/antes-de-comecar: aceite da politica e dos termos"]
+  CF --> PA{"/painel sem mes: tem renda, patrimonio ou Fazer depois?"}
+  EN -->|conta com aceite em dia| PA
+  AC --> PA
+  PA -->|nada disso| BV["/boas-vindas: so renda e patrimonio"]
+  PA -->|algum deles| PN["Painel"]
+  BV -->|Configurar rendimentos| RE["/perfil/rendimentos, sem proximo passo"]
+  BV -->|Fazer depois, marca gravada| PN
+  PN -->|Lancamentos| IN["/inicio do Pessoal"]
+  IN -->|pilula Pessoal, Criar organizador, Nome, Criar| IS["/inicio do organizador novo, sem oferecer convite"]
+  IS -->|aba Membros, Convidar alguem, Email, Enviar convite| ME["Membros: convite pendente"]
+  ME -.->|a outra pessoa aceita, sem aviso| DV["aba Divisao passa a existir"]
+  DV -->|renda e consentimento de cada membro| DC["Divisao calculada"]
+```
+
+<!-- Text fallback: apresentação -> criar conta (email, senha, nome, aceite) -> confira seu email -> /auth/confirmar ativa a conta e cria o Pessoal -> /painel; ou entrar com Google -> antes de começar -> /painel; o painel desvia para as boas-vindas quando não há renda, patrimônio nem "Fazer depois"; das boas-vindas, Rendimentos (sem próximo passo) ou Painel; do Painel, Lançamentos -> pílula "Pessoal" -> Criar organizador -> Início do organizador novo, sem oferecer convite -> aba Membros -> Convidar alguém -> convite pendente; quando a outra pessoa aceita, a aba Divisão aparece, e ela só calcula com a renda e o consentimento de cada membro. -->
+
+Texto alternativo: o cadastro por email leva o aceite no formulário, e a confirmação ativa a conta (`src/app/auth/confirmar/confirm.ts`), publicando `AccountActivated`, com que o Organizers cria o "Pessoal". O primeiro acesso com Google passa por "Antes de começar" (`src/proxy.ts` L202 a L204). Os dois caminhos chegam ao Painel, que desvia para `/boas-vindas` pela regra `shouldShowWelcome` (`src/app/(app)/painel/page.tsx` L79 a L82). A partir daí o guia acaba: "Configurar rendimentos" leva a uma tela cuja única volta é o Perfil, e "Fazer depois" leva ao Painel, que não fala de organizador compartilhado. Criar o organizador (`OrganizerSwitcher.tsx` L253 a L268) só é possível pela pílula nas telas do organizador; o sucesso faz `router.push("/inicio")` (`SwitchArea.tsx` L71 a L74) sem toast nem convite. Convidar só é possível pela aba "Membros" (`MembersScreen.tsx` L295 a L307). A aba "Divisão" só existe com dois membros ativos (`src/ui-kit/registrations/u6.ts` L17 a L30), e o cálculo espera a renda e o consentimento de cada um (`src/income-split/domain/month-split.ts` L26 a L51).
+
+### 21. O convite, de quem convida a quem entra (intenção 261220-guided-onboarding)
+
+```mermaid
+sequenceDiagram
+  participant A as Quem convida
+  participant M as Membros
+  participant S as Servidor e banco
+  participant E as Email
+  participant B as Pessoa convidada
+  A->>M: Convidar alguem, digita o email
+  M->>S: inviteAction, cota e hash do codigo
+  S->>E: depois do commit, link /convite/codigo, 7 dias
+  S-->>M: convite pendente, sem o link
+  E->>B: Voce recebeu um convite
+  B->>S: abre o link, cookie invite_code por 1 hora
+  alt sem sessao
+    S-->>B: /entrar com a faixa X convidou voce para Casa
+    alt entra com email e senha
+      B->>S: signIn le o cookie
+      S-->>B: /convite
+    else cria conta por email
+      B->>S: signUp, segundo email com /auth/confirmar/convite/codigo
+      S-->>B: confirma, ativa e volta ao convite
+    else entra com Google
+      B->>S: retorno do Google nao le o cookie
+      S-->>B: /painel, o convite fica para tras
+    end
+  else com sessao
+    S-->>B: /convite
+  end
+  opt chegou a /convite com perfil ativo
+    B->>S: app.accept_invitation, confere email e validade
+    alt aceito
+      S-->>B: /painel ou boas-vindas, sem dizer em que organizador entrou
+    else outro email, vencido ou inexistente
+      S-->>B: aviso e um botao so, Ir para o inicio
+    end
+  end
+  Note over A,M: quem convidou so descobre abrindo Membros
+```
+
+<!-- Text fallback: quem convida digita o email em Membros; o servidor confere a cota, guarda só o hash do código e, depois do commit, manda o email com o link válido por 7 dias; a tela mostra o convite pendente sem o link. A pessoa convidada abre o link, que guarda o código num cookie de 1 hora. Sem sessão, vai para /entrar com a faixa do convite: com email e senha, volta ao convite; criando conta por email, confirma num segundo email que volta ao convite; com Google, vai para /painel e o convite fica para trás. Com sessão, vai direto a /convite. O aceite confere o email e a validade: aceito leva a /painel ou às boas-vindas, sem dizer em que organizador entrou; outro email, vencido ou inexistente mostra um aviso com um botão só. Quem convidou só descobre abrindo Membros. -->
+
+Texto alternativo: o código do convite é um segredo que só existe no email: o banco guarda o SHA-256 (`src/organizers/domain/invite-code.ts`), e `renew` troca o código a cada reenvio, o que mata o link anterior. O cookie `invite_code` é lido só por `src/app/(auth)/actions.ts`, por `InviteBanner` e por `src/app/convite/`; o retorno do Google (`google.ts` L70) e "Antes de começar" (`BeforeYouStartScreen.tsx` L59) vão a `/painel` sem olhá-lo. `app.accept_invitation` exige um perfil ativado (`supabase/migrations/20261129205800_u3_organizers_security.sql` L206 a L211), então, para quem chega pelo Google, o aceite do convite só pode vir depois do aceite legal. A resposta `other_email` mantém o convite e o cookie, mas a tela não oferece sair e entrar com a outra conta. A prévia antes do login (`private.invitation_preview`) nunca devolve o email convidado.

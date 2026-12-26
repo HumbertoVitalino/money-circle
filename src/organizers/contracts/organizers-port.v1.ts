@@ -29,6 +29,13 @@ export interface MembershipLabelV1 {
   label: string; // displayName, or "ex-membro" when the membership ended
 }
 
+/** Intent 261220 (FR5.3): an invitation that can still be accepted; never its code. */
+export interface PendingInvitationV1 {
+  invitationId: string; // UUID
+  email: string; // never logged (NFR13)
+  expiresAt: string; // ISO 8601
+}
+
 export interface OrganizersPortV1 {
   /** NOT_FOUND when the caller is not an active member (FR6.8): never FORBIDDEN, never a hint that the organizer exists. */
   requireActiveMembership(organizerId: OrganizerId): Promise<Result<ActiveMembershipV1>>;
@@ -42,4 +49,10 @@ export interface OrganizersPortV1 {
     organizerId: OrganizerId,
     membershipIds: MembershipId[],
   ): Promise<Result<MembershipLabelV1[]>>;
+  /**
+   * Intent 261220 (FR5.3, FR6.1; additive): the invitations still valid, oldest sending first.
+   * Reads only: an expired one is left out, not deleted. NOT_FOUND when the caller is not an
+   * active member.
+   */
+  listPendingInvitations(organizerId: OrganizerId): Promise<Result<PendingInvitationV1[]>>;
 }

@@ -15,6 +15,10 @@ export interface UserProfileRecord {
    * while she has not. Optional only for the records built before U4 by the doubles.
    */
   welcomeDeferredAt?: Date | null;
+  /** Intent 261220 (FR1.2): the answer to "Como você vai usar?"; null while she has not answered. */
+  usageMode?: "shared" | "solo" | null;
+  /** Intent 261220 (FR5.4): when she dismissed the card "Primeiros passos"; null while she has not. */
+  firstStepsDismissedAt?: Date | null;
 }
 
 export interface NewActivatedProfile {
@@ -36,6 +40,13 @@ export interface UserProfileRepository {
    * the column has no update grant, so this is its only write path.
    */
   deferMyWelcome(): Promise<Date>;
+  /**
+   * Intent 261220 (FR1.2, FR5.6): app.set_my_usage_mode, the only write path of the column; it may
+   * be called again and answers what it stored.
+   */
+  setMyUsageMode(mode: "shared" | "solo"): Promise<"shared" | "solo">;
+  /** Intent 261220 (FR5.4): app.dismiss_my_first_steps; the first moment is kept and answered. */
+  dismissMyFirstSteps(): Promise<Date>;
 }
 
 export class UnexpectedWelcomeAnswerError extends Error {
@@ -43,6 +54,19 @@ export class UnexpectedWelcomeAnswerError extends Error {
   constructor() {
     super("app.defer_my_welcome answered no instant");
   }
+}
+
+/** Intent 261220: a function of the first steps answered something that is not what it stores. */
+export class UnexpectedFirstStepsAnswerError extends Error {
+  override readonly name = "UnexpectedFirstStepsAnswerError";
+  constructor(functionName: string) {
+    super(`${functionName} answered nothing usable`);
+  }
+}
+
+function instantOf(value: Date | string | null | undefined): Date | null {
+  const instant = value instanceof Date ? value : value ? new Date(value) : null;
+  return instant && !Number.isNaN(instant.getTime()) ? instant : null;
 }
 
 export function createUserProfileRepository(tx: PersonTx): UserProfileRepository {
@@ -72,9 +96,28 @@ export function createUserProfileRepository(tx: PersonTx): UserProfileRepository
       const rows = await tx.execute<{ deferred_at: Date | string | null }>(
         sql`select app.defer_my_welcome() as deferred_at`,
       );
-      const value = rows[0]?.deferred_at;
-      const instant = value instanceof Date ? value : value ? new Date(value) : null;
-      if (!instant || Number.isNaN(instant.getTime())) throw new UnexpectedWelcomeAnswerError();
+      const instant = instantOf(rows[0]?.deferred_at);
+      if (!instant) throw new UnexpectedWelcomeAnswerError();
+      return instant;
+    },
+
+    async setMyUsageMode(mode) {
+      const rows = await tx.execute<{ mode: string | null }>(
+        sql`select app.set_my_usage_mode(${mode}) as mode`,
+      );
+      const stored = rows[0]?.mode;
+      if (stored !== "shared" && stored !== "solo") {
+        throw new UnexpectedFirstStepsAnswerError("app.set_my_usage_mode");
+      }
+      return stored;
+    },
+
+    async dismissMyFirstSteps() {
+      const rows = await tx.execute<{ dismissed_at: Date | string | null }>(
+        sql`select app.dismiss_my_first_steps() as dismissed_at`,
+      );
+      const instant = instantOf(rows[0]?.dismissed_at);
+      if (!instant) throw new UnexpectedFirstStepsAnswerError("app.dismiss_my_first_steps");
       return instant;
     },
   };

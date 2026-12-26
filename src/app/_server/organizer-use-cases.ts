@@ -10,6 +10,7 @@ import {
   cancelInvitation,
   deliverInvitation,
   type InvitationSent,
+  invitationSent,
   openInvitation,
   type OpenOutcome,
   prepareInvitation,
@@ -53,13 +54,14 @@ import type { Result } from "@/shared-kernel/contracts/result.v1";
 function scopeFor(tx: PersonTx, personId: string): OrganizersScope {
   const organizers = createOrganizerRepository(tx);
   const memberships = createMembershipRepository(tx);
-  const port = createOrganizersPort({ personId, organizers, memberships });
+  const invitations = createInvitationRepository(tx);
+  const port = createOrganizersPort({ personId, organizers, memberships, invitations });
   return {
     personId,
     port,
     organizers,
     memberships,
-    invitations: createInvitationRepository(tx),
+    invitations,
     ledger: createLedgerPort({ organizers: port, transactions: createTransactionRepository(tx) }),
     publish: (event) => eventBus.publish(tx, event),
   };
@@ -193,6 +195,11 @@ export async function deliverInvitationEmail(
     reportFailure: (errorType) =>
       reportEmailFailure(errorType, correlationId, performance.now() - started),
   });
+}
+
+/** Intent 261220 (FR3.5): the answer when the sending broke; the link can still be shared. */
+export function undeliveredInvitation(prepared: PreparedInvitation): InvitationSent {
+  return invitationSent(prepared, appOrigin(), false);
 }
 
 /** F5 before a session: the state of the link and the names for the banner (BR10.4, BR10.6). */

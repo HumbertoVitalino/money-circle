@@ -86,6 +86,9 @@ describe("prepareInvitation and deliverInvitation (F4, BR10.1, BR10.7)", () => {
       email: "beto@exemplo.com",
       resent: false,
       emailSent: true,
+      // Intent 261220 (FR3.2, FR3.3): the same link of the email, once, for who invited.
+      shareUrl: `${ORIGIN}/convite/${prepared.value.code}`,
+      shareText: expect.stringContaining("Ana convidou você para o organizador Casa"),
     });
     expect(sent).toEqual([
       {
@@ -115,6 +118,8 @@ describe("prepareInvitation and deliverInvitation (F4, BR10.1, BR10.7)", () => {
       reportFailure,
     });
     expect(outcome.emailSent).toBe(false);
+    // Intent 261220 (FR3.5): the link still works, so it is offered to share.
+    expect(outcome.shareUrl).toBe(`${ORIGIN}/convite/${prepared.value.code}`);
     expect(reportFailure).toHaveBeenCalledWith("SmtpTimeout");
     expect(world.store.invitations).toHaveLength(1);
   });

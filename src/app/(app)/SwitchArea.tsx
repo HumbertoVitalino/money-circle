@@ -1,7 +1,8 @@
 "use client";
 
 // SwitchArea (U3): the OrganizerSwitcher bound to its Server Actions. After a switch or a new
-// organizer, the home of the now current organizer is read again (BR9.3, NFR1.9). U5 (F4): the
+// organizer, the home of the now current organizer is read again (BR9.3, NFR1.9); after a new one it
+// opens offering to invite (intent 261220, FR2.3). U5 (F4): the
 // balance slot of contract 8, bound to the balances action; a failed answer becomes an error the
 // switcher swallows, so it keeps working without balances (NFR9.23).
 import { useRouter } from "next/navigation";
@@ -72,6 +73,8 @@ export function SwitchArea({
         router.push("/inicio");
         router.refresh();
       }}
+      // The action already dropped the rendered pages, so this reads the new organizer.
+      onCreated={() => router.push("/inicio?convidar=1")}
       balanceSlot={balanceSlot}
     />
   );

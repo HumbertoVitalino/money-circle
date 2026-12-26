@@ -22,7 +22,8 @@ export const AUTH_MESSAGES = {
   emailFailed: "Não foi possível enviar o email agora. Tente reenviar em alguns minutos.",
   linkInvalid: "Este link não vale mais.",
   forbidden: "Não foi possível concluir o pedido. Recarregue a página e tente de novo.",
-  activationFailed: "Não foi possível preparar seu espaço. Tentar de novo.",
+  // Intent 261220 (FR6.4): "organizador", never "espaço", for the shared place.
+  activationFailed: "Não foi possível preparar seu organizador. Tentar de novo.",
 } as const;
 
 export function fieldMessage(reason: string | undefined): string | undefined {

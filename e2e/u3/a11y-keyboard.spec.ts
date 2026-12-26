@@ -80,6 +80,9 @@ for (const scheme of ["light", "dark"] as const) {
     const context = await browser.newContext({ colorScheme: scheme, reducedMotion: "reduce" });
     const guest = await context.newPage();
     await guest.goto(await invitationLinkFor(other.email));
+    await expect(guest.getByTestId("invitation-welcome")).toBeVisible();
+    await expectNoViolations(guest, "convite sem ter entrado");
+    await guest.getByTestId("invitation-sign-in").click();
     await expect(guest.getByTestId("invite-banner")).toBeVisible();
     await expectNoViolations(guest, "entrar com a faixa de convite");
     await context.close();
@@ -102,6 +105,10 @@ test("criar organizador, convidar e sair só com o teclado", async ({ page, brow
   await page.keyboard.type("Casa");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("organizer-name")).toHaveText("Casa");
+  // Intent 261220 (FR2.3): the offer to invite opens on the email; Esc is "Agora não".
+  await expect(page.getByTestId("invite-email-input")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
 
   // Invite Beto from the Members tab.
   await tabUntil(page, "tab-members");
@@ -112,7 +119,10 @@ test("criar organizador, convidar e sair só com o teclado", async ({ page, brow
   await expect(page.getByTestId("invite-email-input")).toBeFocused();
   await page.keyboard.type(beto.email);
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("toast")).toHaveText(`Convite enviado para ${beto.email}`);
+  await expect(page.getByTestId("invite-sent")).toHaveText(`Convite enviado para ${beto.email}`);
+  await expect(page.getByTestId("invite-sent")).toBeFocused();
+  await tabUntil(page, "invite-done");
+  await page.keyboard.press("Enter");
   await expect(page.getByTestId("invite-button")).toBeFocused();
 
   // Beto accepts and leaves with the keyboard; the dialog starts on "Cancelar".

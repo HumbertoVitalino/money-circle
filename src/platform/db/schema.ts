@@ -47,7 +47,14 @@ export const userProfile = appSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     // Intent 261206, U4 (BR2.3; NFR2.22): the moment the person chose "Fazer depois" on the
     // welcome. Written only by app.defer_my_welcome, never cleared (user_profile_welcome_once).
+    // Since intent 261220 it marks that she left the guided steps, by "Fazer depois" or at their end.
     welcomeDeferredAt: timestamp("welcome_deferred_at", { withTimezone: true }),
+    // Intent 261220 (FR1.2, FR5.6): the answer to "Como você vai usar?"; empty while she has not
+    // answered. Written only by app.set_my_usage_mode, which may change it.
+    usageMode: text("usage_mode", { enum: ["shared", "solo"] }),
+    // Intent 261220 (FR5.4): when she dismissed the card "Primeiros passos". Written only by
+    // app.dismiss_my_first_steps, never cleared (user_profile_first_steps_once).
+    firstStepsDismissedAt: timestamp("first_steps_dismissed_at", { withTimezone: true }),
   },
   (t) => [
     // BR1.3: 1 to 60 visible characters, trimmed by the application.
@@ -55,6 +62,7 @@ export const userProfile = appSchema.table(
       "user_profile_display_name_length",
       sql`char_length(${t.displayName}) between 1 and 60 and ${t.displayName} = btrim(${t.displayName})`,
     ),
+    check("user_profile_usage_mode_valid", sql`${t.usageMode} in ('shared', 'solo')`),
   ],
 );
 

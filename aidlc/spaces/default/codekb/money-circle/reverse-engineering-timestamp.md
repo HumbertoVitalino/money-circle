@@ -2,20 +2,60 @@
 
 ## Run Record
 
-- Date: 2026-12-16T03:03:34Z
-- Commit: db1bd1d93fe99fd438f6dd2fa08bede8c88c6992
+- Date: 2026-12-20T16:37:46Z
+- Commit: 5bd57e32c382439847a7020f7052611568f5af62
 
-Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261215-keyboard-and-date` (duas correções no celular: ao abrir a folha de um gasto, ela sobe e o teclado cobre os campos; e preencher a data do gasto não é intuitivo), sobre uma base desatualizada (a varredura anterior, de 2026-12-14 no commit `7a7a559`, para a intenção `261214-brand-identity`, ficou para trás com a própria entrega das U1 a U5 dessa intenção). Foram lidos a fundo a folha comum (`Sheet`), o `ViewportFit`, o registro rápido (`QuickAdd.tsx` e `sections.tsx`), o `AmountField`, o `InvoiceRecordForm`, o agrupamento por dia (`group-by-day.ts`), o layout raiz, `globals.css` e o `design-system/` (agora só um README que o declara obsoleto). Foram só percorridos os outros campos de data (edição, entrada avulsa, caixinhas, recargas de VR/VA), quem abre o registro rápido (Início e Painel), `TextField`, `tokens.css`, os testes do `Sheet`, do `ViewportFit` e do `QuickAdd`, e o spec ponta a ponta do teclado. A árvore de trabalho tinha mudanças da U4 da intenção 261214 sem commit (`QuickAdd.tsx`, `TextField.tsx`, `layout.tsx` e outras telas); a varredura leu esse estado, e a impressão digital cobre esses bytes. A prosa da base fora desses arquivos foi preservada; a cobertura profunda anterior de `src/ui-kit/` e `src/app/` foi rebaixada para `shallow.paths` porque não foi reverificada inteira. Ficaram fora, sem abrir, as dependências instaladas, a saída de build e de cobertura, os valores dos arquivos `.env*`, o grafo gerado, a instalação do AI-DLC e os arquivos não versionados. Nenhum teste, build ou programa do projeto foi rodado.
+Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261220-guided-onboarding` (as pessoas têm dificuldade no fluxo inicial, em convidar o parceiro e em criar o "separador", que deve ser o organizador compartilhado; a ideia é um processo de onboarding simples), sobre uma base desatualizada (a varredura anterior, de 2026-12-16 no commit `db1bd1d`, para a intenção `261215-keyboard-and-date`, ficou para trás com a entrega da U4 da intenção 261214 e da própria 261215). Foram lidos a fundo, em todos os arquivos que não são teste: o cadastro, a entrada, a confirmação do email, a entrada com Google, "Antes de começar", as boas-vindas, o convite, as telas Membros, Início, Divisão e Pendências, a página e os blocos do Painel, o módulo Organizers, o `OrganizerSwitcher`, o `OrganizerTabs` e o `AppShell`. Os testes ao lado deles foram vistos só pelos nomes dos casos. Foram só percorridos o `proxy`, a composição em `src/app/_server/`, o Account, o PersonalBalance, o IncomeSplit, a tela de Rendimentos, os componentes de saldo, pendências e Divisão, duas migrações, o modelo do email de confirmação, os specs ponta a ponta de convite, boas-vindas e homologação, e as peças que a intenção 261215 mudou (`DateField`, `Sheet`, `ViewportFit`, `AmountField`, `QuickAdd`), para pôr em dia a prosa antiga. A prosa da base fora dessa área foi preservada; a cobertura profunda anterior (folha comum, teclado, registro rápido, layout raiz e `design-system/`) foi rebaixada para `shallow.paths` porque não foi reverificada inteira. Ficaram fora a recuperação de senha, "Gastos do mês" e o restante do produto, as dependências instaladas, a saída de build e de cobertura, os valores dos arquivos `.env*`, o grafo gerado, a instalação do AI-DLC e os arquivos não versionados. Nenhum teste, build ou programa do projeto foi rodado.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: partial
-intent: keyboard-and-date
-fingerprint: 856ec943af30a3bdf789c51a705796c6544ed832
+intent: guided-onboarding
+fingerprint: b7bae9540c4b11b51355fc19bf3e38e4b52f3537
 analyzed:
   paths:
+    - src/app/(auth)/criar-conta/
+    - src/app/(auth)/entrar/
+    - src/app/(auth)/actions.ts
+    - src/app/(auth)/auth-handlers.ts
+    - src/app/(auth)/auth-state.ts
+    - src/app/(auth)/messages.ts
+    - src/app/(auth)/InviteBanner.tsx
+    - src/app/(auth)/ResendLink.tsx
+    - src/app/(auth)/layout.tsx
+    - src/app/auth/confirmar/
+    - src/app/auth/google/
+    - src/app/auth/sair/
+    - src/app/antes-de-comecar/
+    - src/app/boas-vindas/
+    - src/app/convite/
+    - src/app/(app)/membros/
+    - src/app/(app)/inicio/
+    - src/app/(app)/divisao/
+    - src/app/(app)/pendencias/page.tsx
+    - src/app/(app)/pendencias/PendingScreen.tsx
+    - src/app/(app)/painel/page.tsx
+    - src/app/(app)/painel/blocks.tsx
+    - src/app/(app)/painel/PanelClient.tsx
+    - src/app/(app)/painel/ExpenseLines.tsx
+    - src/app/(app)/painel/panel-month.ts
+    - src/app/(app)/painel/person-initial.ts
+    - src/app/(app)/layout.tsx
+    - src/app/(app)/organizer-actions.ts
+    - src/organizers/
+    - src/ui-kit/OrganizerSwitcher/
+    - src/ui-kit/OrganizerTabs/
+    - src/ui-kit/AppShell/
+  components:
+    - Web App
+    - Organizers
+    - UiKit
+shallow:
+  paths:
+    - src/ui-kit/
+    - src/app/
     - src/ui-kit/Sheet/Sheet.tsx
     - src/ui-kit/ViewportFit/ViewportFit.tsx
     - src/ui-kit/QuickAdd/QuickAdd.tsx
@@ -26,14 +66,25 @@ analyzed:
     - src/app/layout.tsx
     - src/app/globals.css
     - design-system/
-  components:
-    - Web App
-    - UiKit
-    - Design System Reference
-shallow:
-  paths:
-    - src/ui-kit/
-    - src/app/
+    - src/ui-kit/DateField/
+    - src/ui-kit/SplitPanel/
+    - src/ui-kit/PendingList/
+    - src/ui-kit/PersonBalanceCard/
+    - src/ui-kit/IncomeSourceList/
+    - src/ui-kit/StartingWealthForm/
+    - src/ui-kit/States/
+    - src/app/account-messages.ts
+    - src/app/(app)/ScreenHeader.tsx
+    - src/app/(app)/SwitchArea.tsx
+    - src/app/(app)/organizer-handlers.ts
+    - src/app/(app)/balance-actions.ts
+    - src/app/(app)/balance-handlers.ts
+    - src/app/(app)/perfil/rendimentos/
+    - src/income-split/domain/
+    - supabase/migrations/20261207183808_u4_personal_balance.sql
+    - tests/integration/u3/server.test.ts
+    - e2e/u3/invite.spec.ts
+    - e2e/support/organizers.ts
     - src/app/(app)/lancamentos/[id]/EditScreen.tsx
     - src/app/(app)/investimentos/SavingsDialogs.tsx
     - src/app/(app)/vr-va/BenefitsDialogs.tsx
@@ -64,7 +115,6 @@ shallow:
     - src/app/(app)/perfil/
     - src/app/(app)/cartoes/
     - src/app/(app)/investimentos/
-    - src/app/(app)/layout.tsx
     - src/app/_landing/
     - src/app/_server/request.ts
     - src/app/_server/account-use-cases.ts
@@ -83,17 +133,12 @@ shallow:
     - .github/workflows/ci.yml
     - src/app/page.tsx
     - src/app/(auth)/
-    - src/app/antes-de-comecar/
-    - src/app/boas-vindas/
     - src/app/LegalPage.tsx
     - src/app/politica-de-privacidade/
     - src/app/termos-de-uso/
     - src/app/(app)/PanelLink.tsx
-    - src/app/(app)/painel/page.tsx
     - src/app/(app)/painel/PanelQuickAdd.tsx
-    - src/app/(app)/painel/panel-month.ts
     - next.config.ts
-    - src/ui-kit/AppShell/
     - src/ui-kit/Button/
     - src/ui-kit/BottomNav/
     - src/ui-kit/TextField/
@@ -101,7 +146,6 @@ shallow:
     - src/ui-kit/PolicyAcceptance/
     - src/ui-kit/tokens.css
     - src/app/(app)/painel/
-    - src/app/(app)/inicio/
     - src/app/(app)/messages.ts
     - src/ui-kit/QuickAdd/
     - src/ui-kit/CardList/
@@ -132,8 +176,6 @@ shallow:
     - src/shared-kernel/amount-input.ts
     - src/ledger/domain/installment-rules.ts
     - src/ledger/domain/transaction-rules.ts
-    - src/app/(app)/inicio/HomeScreen.tsx
-    - src/app/(app)/inicio/page.tsx
     - src/personal-balance/domain/starting-wealth.ts
     - src/cards/
     - supabase/migrations/20261209091739_u5_shared_cards.sql
@@ -160,7 +202,6 @@ shallow:
     - src/account/domain/cookie-consent.ts
     - src/platform/http/security-headers.ts
     - components.json
-    - src/organizers/infrastructure/invitation-mailer.ts
     - e2e/u7/a11y-keyboard.spec.ts
     - e2e/landing/
     - e2e/screenshots/

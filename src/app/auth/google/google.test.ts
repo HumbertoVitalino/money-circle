@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { INVITE_COOKIE } from "@/app/convite/invite-cookie";
 import { createMemoryCookieJar, SESSION_META_COOKIE } from "@/platform/auth/cookies";
 import { finishGoogle, GOOGLE_FAILED_PATH, startGoogle } from "./google";
 
@@ -65,6 +66,20 @@ describe("finishGoogle (F2.2–F2.4; BR21.7, BR21.8, BR21.25)", () => {
     );
     expect(outcome).toEqual({ kind: "redirect", to: "/painel", outcome: "ok" });
     expect(jar.getAll()).toEqual([]);
+  });
+
+  // Regression (intent 261220, FR4.2, NFR4): the invitation was lost when the person it was sent to
+  // entered with Google, because the return always went to the panel and nothing read the cookie.
+  it("goes back to the open invitation, which stays in its cookie (FR4.2)", async () => {
+    const invitation = { name: INVITE_COOKIE, value: "c".repeat(43) };
+    const jar = createMemoryCookieJar([invitation]);
+    const exchangeCodeForSession = vi.fn(async () => ({ data: { session: {} }, error: null }));
+    const outcome = await finishGoogle(
+      { code: "abcdefgh1234", error: null },
+      { jar, client: authClient({ exchangeCodeForSession }) },
+    );
+    expect(outcome).toEqual({ kind: "redirect", to: "/convite", outcome: "ok" });
+    expect(jar.getAll()).toEqual([invitation]);
   });
 
   it("goes back to Entrar without a message when the person cancelled", async () => {

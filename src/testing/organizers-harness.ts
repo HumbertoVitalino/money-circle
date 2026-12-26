@@ -1,7 +1,8 @@
 // A small world for the Organizers unit tests (unit-test-instructions: "repositórios falsos em
 // memória e um enviador de email falso"): Ana, Beto and Caio activated through the real chain,
 // a scope runner per person over the in-memory repositories and the real event bus with the
-// Categories subscribers, and a recording mailer. Used only by tests.
+// Categories subscribers, and a recording mailer. Used only by tests. Intent 261220 (FR5.3): the
+// organizers port also gets the invitation repository, for the pending invitations.
 import { onOrganizerCreated } from "@/categories/application/on-organizer-created";
 import { onOrganizerDeleted } from "@/categories/application/on-organizer-deleted";
 import { createLedgerPort } from "@/ledger/application/ledger-port";
@@ -53,6 +54,7 @@ export async function createWorld(): Promise<World> {
         personId,
         organizers: repos.organizers,
         memberships: repos.memberships,
+        invitations: repos.invitations,
       });
       const bus = createEventBus<null>([
         subscribe<null, "OrganizerCreated">("OrganizerCreated", "Categories (U1)", (event) =>

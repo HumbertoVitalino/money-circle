@@ -58,6 +58,8 @@
 
 Nota de 2026-12-16 (intenção 261215-keyboard-and-date): `design-system/` agora só tem o `README.md` que a declara obsoleta e aponta para `docs/marca/` (fora do conjunto varrido); a linha `design-system/Orçabeto/` da árvore descreve 2026-12-14. Em `src/ui-kit/` há pastas novas da intenção 261214, entre elas `Sheet/` (a folha comum), `Icon/` e `BrandMascot/`; em `src/app/`, `apple-icon.tsx`, `icon1.tsx`, `not-found.tsx` e `global-error.tsx`.
 
+Nota de 2026-12-20 (intenção 261220-guided-onboarding): o layout `(auth)` e as telas "Antes de começar", "Convite", "Criar nova senha" e recuperação usam agora a moldura `EntryShell` (`src/ui-kit/AppShell/EntryShell.tsx`, com a assinatura da marca e o botão de tema), no lugar do `BrandLockup`, que ficou nas boas-vindas, no Painel, na apresentação e nos textos legais; `src/ui-kit/DateField/` é pasta nova da intenção 261215, e `e2e/` ganhou `keyboard-date/`, `u1-brand/`, `u3-shared/`, `u4-screens/` e `u5-emails/`.
+
 Não existe pasta `public/` (verificado em 2026-12-11): a aplicação não serve nenhum arquivo estático próprio além do que o Next.js gera (`/_next/static`, fontes do `next/font`). Também não há, em `src/app/`, `favicon.ico`, `icon.*`, `apple-icon.*`, `opengraph-image.*`, `robots.ts`, `sitemap.ts` nem `manifest.ts`. Nota de 2026-12-14: `public/` continua não existindo, mas a intenção 261211 acrescentou em `src/app/` o `icon.svg`, o `opengraph-image.tsx`, o `robots.ts` e o `sitemap.ts`; continuam faltando `favicon.ico`, `apple-icon.*` e `manifest.ts`. As capturas da apresentação são importadas pelo código (`src/app/_landing/screens.ts`) e servidas por `next/image`. Nota de 2026-12-16: `apple-icon.tsx` existe; `manifest.ts` continua faltando (o produto não é instalável como aplicativo, o que importa para o teclado: ver `architecture.md`, Interação 18).
 
 ## Organização por módulo de domínio
@@ -119,9 +121,28 @@ Nota de 2026-12-14: `src/ui-kit/` tem agora 34 arquivos de teste (40 pastas de c
 - **Telas do App Router** (verificado em 2026-12-09 nas pastas da intenção 261209-usability-quick-wins): `page.tsx` assíncrono no servidor (`getIdentity`, `redirect("/entrar")`, `force-dynamic`, `orSessionEnded`), um `*Screen.tsx` cliente que recebe as Server Actions por props (o que deixa o componente testável com dublês) e `error.tsx` com "Tentar de novo" e só o `digest`. O Painel divide a página em blocos assíncronos, cada um no seu `Suspense` e `BlockErrorBoundary`; a fatura e o Painel não têm `loading.tsx` de propósito (primeira parte da resposta, NFR1.40 e NFR1.52).
 - **Páginas públicas** (verificado em 2026-12-11): cada `page.tsx` exporta `metadata` só com `title` no formato "Tela · Orçabeto"; o formulário é um componente cliente que recebe as Server Actions por props (`SignInForm`, `SignUpForm`, `RecoveryForm`), guarda o que foi digitado depois de qualquer falha, valida ao sair do campo e leva `data-testid` em todo elemento interativo. Os textos ficam em `messages.ts` do grupo, e o domínio devolve só chaves (`email.invalid`, `password.weak`).
 - **Estilo dos componentes** (verificado em 2026-12-14): classes do Tailwind escritas direto no JSX, juntadas por `cn`; variantes só no `Button` (`cva`); cores sempre por classes semânticas (`bg-card`, `text-muted-foreground`, `bg-gold`) ou, nas exceções, por `bg-(--token)`; tamanhos de texto em pixels arbitrários (`text-[15px] leading-[22px]`); nenhum arquivo CSS por componente, nenhum CSS-in-JS. Componentes de cliente marcados com `"use client"`; ícones do lucide com `aria-hidden`; alvos de toque com `min-h-11 min-w-11`; `data-testid` em todo elemento que os testes tocam. Nota de 2026-12-16: nos arquivos relidos, o texto usa a escala `type-*` (por exemplo `type-body`, `type-label`, `type-sheet`) em vez de pixels; o estilo de campo foi juntado em `FIELD_CONTROL` (`src/ui-kit/TextField/TextField.tsx` L9 e L10, na árvore de trabalho), que o campo de data do `QuickAdd` ainda não usa (ver `component-inventory.md`, UiKit, "Campos de data").
-- **Folhas** (verificado em 2026-12-16): toda folha com campos passa pelo `Sheet` comum (`src/ui-kit/Sheet/Sheet.tsx`) com `title`, `testId`, `footer` opcional, `stackLevel` (0 a 2) e `returnFocus`; o corpo é rolável e o rodapé fica fora dele. Ver `component-inventory.md` (UiKit, "Folha comum, teclado e data").
+- **Folhas** (verificado em 2026-12-16): toda folha com campos passa pelo `Sheet` comum (`src/ui-kit/Sheet/Sheet.tsx`) com `title`, `testId`, `footer` opcional, `stackLevel` (0 a 2) e `returnFocus`; o corpo é rolável e o rodapé fica fora dele. Ver `component-inventory.md` (UiKit, "Folha comum, teclado e data"). Nota de 2026-12-20: ganhou `initialFocus` (`"field"`, o padrão, ou `"sheet"`, sem foco em campo, usado pelo `QuickAdd`).
+
+## Arquivos centrais para a intenção 261220-guided-onboarding
+
+| Assunto | Arquivos |
+| --- | --- |
+| Cadastro e entrada | `src/app/(auth)/criar-conta/SignUpForm.tsx` (formulário L110 a L183, "Confira seu email" L73 a L94), `src/app/(auth)/entrar/SignInForm.tsx` (Google L127 e L148 a L156), `src/app/(auth)/actions.ts` (destino com convite L72), `src/app/(auth)/auth-handlers.ts`, `src/app/(auth)/InviteBanner.tsx` |
+| Confirmação e Google | `src/app/auth/confirmar/confirm.ts` (L35 a L92), `src/app/auth/confirmar/convite/[codigo]/route.ts`, `src/app/auth/google/google.ts` (destino L70) |
+| Aceite legal | `src/app/antes-de-comecar/BeforeYouStartScreen.tsx` (destino L59), `src/proxy.ts` (`PROTECTED_PREFIXES` L47 a L64, desvio L202 a L204) |
+| Boas-vindas | `src/app/boas-vindas/WelcomeScreen.tsx` (textos L20 a L22, botões L65 a L82), `src/personal-balance/domain/welcome.ts` (regra L14 a L16), `src/app/(app)/painel/page.tsx` (desvio L79 a L82), `src/app/(app)/balance-actions.ts` (`deferWelcomeAction`) |
+| Criar organizador | `src/ui-kit/OrganizerSwitcher/OrganizerSwitcher.tsx` (dica L236 a L243, "Criar organizador" L253 a L268), `src/app/(app)/SwitchArea.tsx` (depois de criar L71 a L74), `src/app/(app)/ScreenHeader.tsx` (pílula L78 a L87), `src/organizers/application/manage-organizers.ts` |
+| Convidar | `src/app/(app)/membros/MembersScreen.tsx` (pendentes L251 a L293, botão L295 a L307), `src/app/(app)/membros/InviteDialog.tsx` (L61 a L111), `src/organizers/application/invitations.ts`, `src/organizers/infrastructure/invitation-mailer.ts` (texto L114 a L153) |
+| Aceitar | `src/app/convite/` (`page.tsx` L21 a L40, `AcceptInvitation.tsx`, `InvitationNotice.tsx`, `invite-handlers.ts`, `invite-cookie.ts`) |
+| Telas vazias | `src/app/(app)/inicio/TransactionList.tsx` (L49 a L66), `src/ui-kit/PersonBalanceCard/PersonBalanceCard.tsx` (L65 e L185 a L197), `src/app/(app)/painel/blocks.tsx`, `src/ui-kit/PendingList/PendingList.tsx` (L87 e L221 a L240) |
+| Textos | `src/app/(app)/messages.ts` (`ORGANIZER_MESSAGES`, `ORGANIZER_TEXTS`, `INVITATION_NOTICES`, `membersSentence`, L404 a L456), `src/app/(auth)/messages.ts`, `src/app/account-messages.ts` |
+| Banco | `supabase/migrations/20261129205800_u3_organizers_security.sql` (criar L132, aceitar L193, cota L492, prévia L552), `supabase/migrations/20261207183808_u4_personal_balance.sql` (marca L41 e L95 a L181) |
+
+Os testes que fixam o fluxo estão em `code-quality-assessment.md` (Testes e cobertura).
 
 ## Arquivos centrais para a intenção 261215-keyboard-and-date
+
+Nota de 2026-12-20: as linhas citadas abaixo são de 2026-12-16; o commit `d290546` mexeu em todos esses arquivos e acrescentou `src/ui-kit/DateField/`.
 
 | Assunto | Arquivos |
 | --- | --- |

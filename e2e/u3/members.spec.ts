@@ -33,10 +33,11 @@ test("autor nos lançamentos, sair, remover e apagar o organizador", async ({ pa
   await page.getByTestId("tab-transactions").click();
   await expect(page.getByTestId("transaction-row").first()).toContainText("Beto");
 
-  // Beto leaves: his transactions stay, as "ex-membro" (BR11.2, BR11.3).
+  // Beto leaves: his transactions stay, as "ex-membro" (BR11.2, BR11.3). Intent 261220 (FR6.4):
+  // the sentence says "organizador" instead of "espaço".
   await openMembers(asBeto.page);
   await expect(asBeto.page.getByTestId("members-sentence")).toHaveText(
-    "Você e Ana organizam este espaço.",
+    "Você e Ana estão neste organizador.",
   );
   await asBeto.page.getByTestId("leave-organizer").click();
   await expect(asBeto.page.getByRole("alertdialog")).toContainText(

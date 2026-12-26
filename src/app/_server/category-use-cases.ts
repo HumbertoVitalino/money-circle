@@ -1,6 +1,7 @@
 // Composition of the U2 category use cases for the screens (server only): each call opens the
 // person's transaction and builds the repositories and ports over that `tx`. U7: the transaction
-// is opened for the person's live device session (NFR14.15).
+// is opened for the person's live device session (NFR14.15). Intent 261220 (FR5.3, FR6.1): the
+// organizers port also receives the invitation repository, for the pending invitations.
 import {
   archiveCategory,
   type CategoryDeps,
@@ -13,6 +14,7 @@ import {
 import type { TransactionKind } from "@/categories/contracts/categories-port.v1";
 import { createCategoryRepository } from "@/categories/infrastructure/category-repository";
 import { createOrganizersPort } from "@/organizers/application/organizers-port";
+import { createInvitationRepository } from "@/organizers/infrastructure/invitation-repository";
 import { createMembershipRepository } from "@/organizers/infrastructure/membership-repository";
 import { createOrganizerRepository } from "@/organizers/infrastructure/organizer-repository";
 import {
@@ -28,6 +30,7 @@ function organizersFor(tx: PersonTx, personId: string) {
     personId,
     organizers: createOrganizerRepository(tx),
     memberships: createMembershipRepository(tx),
+    invitations: createInvitationRepository(tx),
   });
 }
 

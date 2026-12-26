@@ -112,6 +112,8 @@ describe("invite, open, accept and the author in the list (F1, F4, F5, F10)", ()
     });
     const link = await invitationLinkFor(beto.verifiedEmail);
     expect(link.startsWith(`${ORIGIN}/convite/`)).toBe(true);
+    // Intent 261220 (FR3.2): the answer carries the link of the email, for who invited.
+    expect(invited.ok && invited.value.shareUrl).toBe(link);
 
     const { response, code, jar } = await openLink(link);
     expect(response.status).toBe(303);
@@ -133,7 +135,7 @@ describe("invite, open, accept and the author in the list (F1, F4, F5, F10)", ()
     });
 
     const accepted = await handleAcceptInvitation({ meta: meta(), identity: beto, jar });
-    expect(accepted).toEqual({ outcome: "accepted" });
+    expect(accepted).toEqual({ outcome: "accepted", organizerId });
     expect(jar.written.at(-1)).toMatchObject({
       name: INVITE_COOKIE,
       value: "",
@@ -187,13 +189,24 @@ describe("invite, open, accept and the author in the list (F1, F4, F5, F10)", ()
     const beto = await activatedPerson("Beto");
     const caio = await activatedPerson("Caio");
     const organizerId = await casaOf(ana);
-    await handleInvite({ organizerId, email: beto.verifiedEmail }, deps(ana));
-    const { jar } = await openLink(await invitationLinkFor(beto.verifiedEmail));
+    const invited = await handleInvite({ organizerId, email: beto.verifiedEmail }, deps(ana));
+    if (!invited.ok) throw new Error(invited.message);
+    // Intent 261220 (FR3.4): the shared link, passed on to someone else, lets nobody else in.
+    const { jar } = await openLink(invited.value.shareUrl);
     expect(await handleAcceptInvitation({ meta: meta(), identity: caio, jar })).toEqual({
       outcome: "other_email",
       invitedEmail: beto.verifiedEmail,
     });
     expect(jar.written).toEqual([]);
+    expect(
+      await admin`select 1 from app.membership
+                  where organizer_id = ${organizerId} and person_id = ${caio.personId}`,
+    ).toHaveLength(0);
+    // The same cookie lets the right account in afterwards (FR4.5).
+    expect(await handleAcceptInvitation({ meta: meta(), identity: beto, jar })).toEqual({
+      outcome: "accepted",
+      organizerId,
+    });
   });
 
   it("answers an invite to a member with her email and a resend and cancel in the Members tab", async () => {
@@ -235,6 +248,10 @@ describe("invite, open, accept and the author in the list (F1, F4, F5, F10)", ()
     const email = `sem-email-${randomUUID()}@teste.local`;
     const answer = await handleInvite({ organizerId, email }, deps(ana));
     expect(answer).toMatchObject({ ok: true, value: { email, emailSent: false } });
+    // Intent 261220 (FR3.5, NFR2): the link is still answered, and its code is in no line.
+    const code = answer.ok ? answer.value.shareUrl.split("/").at(-1)! : "";
+    expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(lines.join("")).not.toContain(code);
     expect(await admin`select 1 from app.invitation where invited_email = ${email}`).toHaveLength(
       1,
     );

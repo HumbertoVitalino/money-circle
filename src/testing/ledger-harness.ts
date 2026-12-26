@@ -2,7 +2,7 @@
 // "repositórios em memória ... e portas de Organizers e Categories falsas"): Ana, Beto and Caio
 // activated through the real chain, Ana's shared "Casa" with Caio as member, and the use case
 // dependencies of each person over the in-memory repositories, with an injected clock. Used only
-// by tests.
+// by tests. Intent 261220 (FR5.3): the organizers port also gets the invitations and the clock.
 import { createAccountPort } from "@/account/application/account-port";
 import { createBenefitsPort } from "@/benefits/application/benefits-port";
 import { createCardsPort } from "@/cards/application/cards-port";
@@ -41,6 +41,8 @@ function buildDeps(store: InMemoryStore, personId: string) {
     personId,
     organizers: repos.organizers,
     memberships: repos.memberships,
+    invitations: repos.invitations,
+    now: store.now,
   });
   const categories = createCategoriesPort({ organizers, categories: repos.categories });
   const account = createAccountPort({ personId, profiles: repos.profiles });

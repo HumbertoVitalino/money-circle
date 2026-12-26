@@ -51,7 +51,23 @@
     "slug": "brand-identity",
     "dirName": "261214-brand-identity",
     "scope": "bugfix",
-    "status": "in-flight",
+    "status": "complete",
     "request": "e5ba18fb"
+  },
+  {
+    "uuid": "01a27c09-3aa6-74bb-aea2-824e0ee3bdcf",
+    "slug": "keyboard-and-date",
+    "dirName": "261215-keyboard-and-date",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "512ac96d"
+  },
+  {
+    "uuid": "01a2944b-ccb3-7677-bf1a-1179043c2c7f",
+    "slug": "guided-onboarding",
+    "dirName": "261220-guided-onboarding",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "2a43b745"
   }
 ]

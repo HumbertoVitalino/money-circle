@@ -29,7 +29,7 @@ import type {
   StartingWealthV1,
 } from "@/personal-balance/contracts/personal-balance-port.v1";
 import { joinCategories, type JoinedCategory } from "@/personal-balance/domain/category-key";
-import { balanceEmptyState, shouldShowWelcome } from "@/personal-balance/domain/welcome";
+import { balanceEmptyState } from "@/personal-balance/domain/welcome";
 import {
   type PersonSession,
   type PersonTransactionOptions,
@@ -61,7 +61,8 @@ export interface BalanceOptions {
   database?: PersonTransactionOptions["database"];
 }
 
-function runBalance<T>(
+/** The person's transaction with every port of the panel; also used by the first steps. */
+export function runBalance<T>(
   session: PersonSession,
   options: BalanceOptions,
   work: (balance: BalanceServices, services: Services) => Promise<T>,
@@ -135,7 +136,7 @@ function outcomeOf<T>(result: Result<T>): string {
 }
 
 /** NFR7.18: one dashboard.read line per block, whatever its outcome. */
-function readBlock<T>(
+export function readBlock<T>(
   block: DashboardBlock,
   options: BalanceOptions,
   work: (correlationId: string) => Promise<Result<T>>,
@@ -156,30 +157,13 @@ function readBlock<T>(
   );
 }
 
-// --- F1, F2, F3: where she lands, the welcome and the starting wealth ---------------------------
+// --- F2, F3: "Fazer depois" and the starting wealth ----------------------------------------------
+// Intent 261220: when the first steps open by themselves is in onboarding-use-cases.ts.
 
-/** F1 (BR2.1): whether the welcome shows, read after the acceptance (BR2.2). */
-export function shouldShowWelcomeFor(
-  session: PersonSession,
-  options: BalanceOptions = {},
-): Promise<boolean> {
-  return runBalance(session, options, async (balance, services) => {
-    const [sources, wealth, welcome] = await Promise.all([
-      balance.income.listMySources(),
-      balance.personalBalance.getStartingWealth(),
-      services.account.getWelcomeState(),
-    ]);
-    // Unreadable facts never hold her at the welcome: the panel shows its own states.
-    if (!sources.ok || !wealth.ok || !welcome.ok) return false;
-    return shouldShowWelcome({
-      hasAnySource: sources.value.length > 0,
-      hasStartingWealth: wealth.value !== null,
-      welcomeDeferredAt: welcome.value.deferredAt ? new Date(welcome.value.deferredAt) : null,
-    });
-  });
-}
-
-/** F2 (BR2.3): "Fazer depois"; the mark is written once and never cleared. */
+/**
+ * F2 (BR2.3): "Fazer depois"; the mark is written once and never cleared. Since intent 261220 it
+ * means that she left the guided steps, also by the button of their last screen (FR1.5).
+ */
 export function deferWelcomeFor(
   session: PersonSession,
   options: BalanceOptions = {},

@@ -1,9 +1,10 @@
 // The screens of an invitation link that cannot be accepted (F5, BR10.4, BR10.5): expired, no
 // longer valid, sent to another email, or too many attempts. Announced as an alert.
-// The way on is the one action of the screen, so it is the apricot one (intent 261214, U4).
+// The way on is the one action of the screen, so it is the apricot one (intent 261214, U4). Intent
+// 261220 (FR4.5): for another email, changing accounts comes first and the panel second.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { INVITATION_NOTICES } from "@/app/(app)/messages";
-import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/ui-kit/Button/Button";
 
 export type NoticeKind = "expired" | "not_found" | "rate_limited" | "other_email";
@@ -12,10 +13,13 @@ export function InvitationNotice({
   kind,
   invitedEmail,
   signedIn,
+  switchAccount,
 }: {
   kind: NoticeKind;
   invitedEmail?: string;
   signedIn: boolean;
+  /** FR4.5: "Sair e entrar com outra conta", the main action when there is one. */
+  switchAccount?: ReactNode;
 }) {
   const text =
     kind === "other_email"
@@ -37,12 +41,17 @@ export function InvitationNotice({
       >
         {text}
       </p>
+      {switchAccount}
       <Link
         href={signedIn ? "/painel" : "/entrar"}
-        className={cn(buttonVariants({ variant: "accent", size: "lg", block: true }))}
+        className={buttonVariants({
+          variant: switchAccount ? "outline" : "accent",
+          size: "lg",
+          block: true,
+        })}
         data-testid="invitation-continue"
       >
-        {signedIn ? "Ir para o início" : "Entrar"}
+        {switchAccount ? "Ir para o Painel" : signedIn ? "Ir para o início" : "Entrar"}
       </Link>
     </section>
   );

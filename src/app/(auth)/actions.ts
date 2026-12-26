@@ -61,15 +61,12 @@ export async function signUp(_previous: AuthFormState, form: FormData): Promise<
 
 export async function signIn(_previous: AuthFormState, form: FormData): Promise<AuthFormState> {
   const input = { email: text(form, "email"), password: text(form, "password") };
-  let invited = false;
-  const state = await run("action:signIn", { email: input.email }, (deps) => {
-    invited = inviteCodeFrom(deps.jar) !== null;
-    return handleSignIn(input, deps);
-  });
-  // BR10.6: after signing in, the invitation followed is accepted without asking for the link.
-  // U7 (BR21.4): otherwise the panel (intent 261206, U4), or "Antes de começar" while the
-  // acceptance is pending.
-  if (state.status === "signed_in") redirect(invited ? "/convite" : (state.landing ?? "/painel"));
+  const state = await run("action:signIn", { email: input.email }, (deps) =>
+    handleSignIn(input, deps),
+  );
+  // BR10.6, BR21.4; intent 261220 (FR4.2): "Antes de começar" while the acceptance is pending, then
+  // the invitation followed, accepted without asking for the link, or the panel.
+  if (state.status === "signed_in") redirect(state.landing ?? "/painel");
   return state;
 }
 
