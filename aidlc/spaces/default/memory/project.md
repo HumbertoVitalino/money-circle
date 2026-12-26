@@ -58,11 +58,23 @@
 <!-- Format: - NEVER [behavior] (affirmed [date]) -->
 <!-- Example: - NEVER throw exceptions across service layer boundaries (affirmed 2026-05-17) -->
 
+- NEVER usar ponto flutuante para guardar ou calcular valores monetários. (affirmed 2026-11-27)
+
+- NEVER colocar senhas, chaves ou outros segredos no código ou no repositório. (affirmed 2026-11-27)
+
+- NEVER escrever o nome da gata mascote (Oceana) em textos do produto; ela aparece só como desenho. (learned 2026-12-14) <!-- cid:261214-brand-identity:approval-handoff:d2790d68588f6e810b57a3fa6bc50aac1ac8e87d26dd86a752ad4ffc0b53875c -->
+
 ## Mandated
 
 <!-- Populated by practices-discovery affirmation gate. -->
 <!-- Format: - ALWAYS [behavior] (affirmed [date]) -->
 <!-- Example: - ALWAYS use Result<T,E> for fallible operations in service layer (affirmed 2026-05-17) -->
+
+- ALWAYS hospedar os dados dos usuários no Brasil, na região de São Paulo. (affirmed 2026-11-27)
+
+- ALWAYS isolar os dados de cada organizador por Row Level Security no banco, em toda tabela. (affirmed 2026-11-27)
+
+- ALWAYS guardar valores monetários em centavos inteiros ou em decimal exato. (affirmed 2026-11-27)
 
 ## Corrections
 

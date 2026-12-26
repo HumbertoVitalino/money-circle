@@ -1,0 +1,211 @@
+# Reverse Engineering Timestamp
+
+## Run Record
+
+- Date: 2026-12-20T16:37:46Z
+- Commit: 5bd57e32c382439847a7020f7052611568f5af62
+
+Varredura FOCADA, feita pelo agente desenvolvedor sozinho (varredura e síntese), para a intenção `261220-guided-onboarding` (as pessoas têm dificuldade no fluxo inicial, em convidar o parceiro e em criar o "separador", que deve ser o organizador compartilhado; a ideia é um processo de onboarding simples), sobre uma base desatualizada (a varredura anterior, de 2026-12-16 no commit `db1bd1d`, para a intenção `261215-keyboard-and-date`, ficou para trás com a entrega da U4 da intenção 261214 e da própria 261215). Foram lidos a fundo, em todos os arquivos que não são teste: o cadastro, a entrada, a confirmação do email, a entrada com Google, "Antes de começar", as boas-vindas, o convite, as telas Membros, Início, Divisão e Pendências, a página e os blocos do Painel, o módulo Organizers, o `OrganizerSwitcher`, o `OrganizerTabs` e o `AppShell`. Os testes ao lado deles foram vistos só pelos nomes dos casos. Foram só percorridos o `proxy`, a composição em `src/app/_server/`, o Account, o PersonalBalance, o IncomeSplit, a tela de Rendimentos, os componentes de saldo, pendências e Divisão, duas migrações, o modelo do email de confirmação, os specs ponta a ponta de convite, boas-vindas e homologação, e as peças que a intenção 261215 mudou (`DateField`, `Sheet`, `ViewportFit`, `AmountField`, `QuickAdd`), para pôr em dia a prosa antiga. A prosa da base fora dessa área foi preservada; a cobertura profunda anterior (folha comum, teclado, registro rápido, layout raiz e `design-system/`) foi rebaixada para `shallow.paths` porque não foi reverificada inteira. Ficaram fora a recuperação de senha, "Gastos do mês" e o restante do produto, as dependências instaladas, a saída de build e de cobertura, os valores dos arquivos `.env*`, o grafo gerado, a instalação do AI-DLC e os arquivos não versionados. Nenhum teste, build ou programa do projeto foi rodado.
+
+## Scope of Analysis
+
+```yaml
+scope_version: 1
+kind: partial
+intent: guided-onboarding
+fingerprint: b7bae9540c4b11b51355fc19bf3e38e4b52f3537
+analyzed:
+  paths:
+    - src/app/(auth)/criar-conta/
+    - src/app/(auth)/entrar/
+    - src/app/(auth)/actions.ts
+    - src/app/(auth)/auth-handlers.ts
+    - src/app/(auth)/auth-state.ts
+    - src/app/(auth)/messages.ts
+    - src/app/(auth)/InviteBanner.tsx
+    - src/app/(auth)/ResendLink.tsx
+    - src/app/(auth)/layout.tsx
+    - src/app/auth/confirmar/
+    - src/app/auth/google/
+    - src/app/auth/sair/
+    - src/app/antes-de-comecar/
+    - src/app/boas-vindas/
+    - src/app/convite/
+    - src/app/(app)/membros/
+    - src/app/(app)/inicio/
+    - src/app/(app)/divisao/
+    - src/app/(app)/pendencias/page.tsx
+    - src/app/(app)/pendencias/PendingScreen.tsx
+    - src/app/(app)/painel/page.tsx
+    - src/app/(app)/painel/blocks.tsx
+    - src/app/(app)/painel/PanelClient.tsx
+    - src/app/(app)/painel/ExpenseLines.tsx
+    - src/app/(app)/painel/panel-month.ts
+    - src/app/(app)/painel/person-initial.ts
+    - src/app/(app)/layout.tsx
+    - src/app/(app)/organizer-actions.ts
+    - src/organizers/
+    - src/ui-kit/OrganizerSwitcher/
+    - src/ui-kit/OrganizerTabs/
+    - src/ui-kit/AppShell/
+  components:
+    - Web App
+    - Organizers
+    - UiKit
+shallow:
+  paths:
+    - src/ui-kit/
+    - src/app/
+    - src/ui-kit/Sheet/Sheet.tsx
+    - src/ui-kit/ViewportFit/ViewportFit.tsx
+    - src/ui-kit/QuickAdd/QuickAdd.tsx
+    - src/ui-kit/QuickAdd/sections.tsx
+    - src/ui-kit/AmountField/AmountField.tsx
+    - src/ui-kit/InvoiceRecordForm/InvoiceRecordForm.tsx
+    - src/ui-kit/TransactionRow/group-by-day.ts
+    - src/app/layout.tsx
+    - src/app/globals.css
+    - design-system/
+    - src/ui-kit/DateField/
+    - src/ui-kit/SplitPanel/
+    - src/ui-kit/PendingList/
+    - src/ui-kit/PersonBalanceCard/
+    - src/ui-kit/IncomeSourceList/
+    - src/ui-kit/StartingWealthForm/
+    - src/ui-kit/States/
+    - src/app/account-messages.ts
+    - src/app/(app)/ScreenHeader.tsx
+    - src/app/(app)/SwitchArea.tsx
+    - src/app/(app)/organizer-handlers.ts
+    - src/app/(app)/balance-actions.ts
+    - src/app/(app)/balance-handlers.ts
+    - src/app/(app)/perfil/rendimentos/
+    - src/income-split/domain/
+    - supabase/migrations/20261207183808_u4_personal_balance.sql
+    - tests/integration/u3/server.test.ts
+    - e2e/u3/invite.spec.ts
+    - e2e/support/organizers.ts
+    - src/app/(app)/lancamentos/[id]/EditScreen.tsx
+    - src/app/(app)/investimentos/SavingsDialogs.tsx
+    - src/app/(app)/vr-va/BenefitsDialogs.tsx
+    - src/ui-kit/OneOffIncomeForm/OneOffIncomeForm.tsx
+    - src/ui-kit/TextField/TextField.tsx
+    - src/ui-kit/Sheet/Sheet.test.tsx
+    - src/ui-kit/ViewportFit/ViewportFit.test.tsx
+    - src/ui-kit/QuickAdd/QuickAdd.test.tsx
+    - e2e/quick-wins/keyboard.spec.ts
+    - src/proxy.ts
+    - src/app/(app)/perfil/page.tsx
+    - src/app/(app)/perfil/AccountItems.tsx
+    - src/app/(app)/cartoes/page.tsx
+    - src/app/(app)/investimentos/page.tsx
+    - src/app/_landing/landing-content.ts
+    - src/account/legal/catalog.ts
+    - src/account/domain/session-meta.ts
+    - src/platform/db/client.ts
+    - src/platform/db/person-transaction.ts
+    - src/platform/db/server-call.ts
+    - scripts/check-daily-indicators.mjs
+    - .github/workflows/indicators.yml
+    - supabase/migrations/20261128211632_u1_tables.sql
+    - supabase/migrations/20261128211700_u1_security.sql
+    - supabase/migrations/20261129205737_u3_organizers.sql
+    - supabase/migrations/20261204011236_u7_account.sql
+    - supabase/migrations/20261204011300_u7_account_security.sql
+    - src/app/(app)/perfil/
+    - src/app/(app)/cartoes/
+    - src/app/(app)/investimentos/
+    - src/app/_landing/
+    - src/app/_server/request.ts
+    - src/app/_server/account-use-cases.ts
+    - src/app/api/saude/
+    - src/account/
+    - src/platform/
+    - src/ui-kit/extension-registry.ts
+    - src/ui-kit/registrations/
+    - supabase/migrations/20261129205800_u3_organizers_security.sql
+    - supabase/migrations/
+    - scripts/check-daily-indicators.test.mjs
+    - scripts/ops-redelete.ts
+    - scripts/local-env.mjs
+    - eslint.config.mjs
+    - .env.example
+    - .github/workflows/ci.yml
+    - src/app/page.tsx
+    - src/app/(auth)/
+    - src/app/LegalPage.tsx
+    - src/app/politica-de-privacidade/
+    - src/app/termos-de-uso/
+    - src/app/(app)/PanelLink.tsx
+    - src/app/(app)/painel/PanelQuickAdd.tsx
+    - next.config.ts
+    - src/ui-kit/Button/
+    - src/ui-kit/BottomNav/
+    - src/ui-kit/TextField/
+    - src/ui-kit/ViewportFit/
+    - src/ui-kit/PolicyAcceptance/
+    - src/ui-kit/tokens.css
+    - src/app/(app)/painel/
+    - src/app/(app)/messages.ts
+    - src/ui-kit/QuickAdd/
+    - src/ui-kit/CardList/
+    - src/ui-kit/InvoiceSummary/
+    - src/ui-kit/MyShareList/
+    - src/ui-kit/Toast/
+    - src/ui-kit/TransactionRow/
+    - src/components/ui/
+    - src/ledger/application/
+    - src/ledger/infrastructure/
+    - src/monthly-overview/
+    - src/personal-balance/
+    - src/shared-kernel/money.ts
+    - src/income-split/application/
+    - src/personal-income/
+    - src/testing/
+    - src/lib/
+    - src/account/legal/
+    - supabase/config.jsonc
+    - supabase/templates/
+    - tests/
+    - e2e/
+    - docs/operacao/
+    - src/ui-kit/QuickAdd/form-context.ts
+    - src/ui-kit/MonthNav/MonthNav.tsx
+    - src/monthly-overview/domain/month-window.ts
+    - src/shared-kernel/month-ref.ts
+    - src/shared-kernel/amount-input.ts
+    - src/ledger/domain/installment-rules.ts
+    - src/ledger/domain/transaction-rules.ts
+    - src/personal-balance/domain/starting-wealth.ts
+    - src/cards/
+    - supabase/migrations/20261209091739_u5_shared_cards.sql
+    - src/personal-balance/domain/expense-lines.ts
+    - src/personal-balance/contracts/personal-balance-port.v1.ts
+    - src/app/_server/
+    - src/ledger/application/record-transaction.ts
+    - src/app/(app)/actions.ts
+    - src/app/(app)/ledger-actions.ts
+    - e2e/homologacao/entrega.spec.ts
+    - e2e/u5-cards/purchase.spec.ts
+    - e2e/u4-balance/welcome.spec.ts
+    - package.json
+    - src/platform/http/
+    - src/platform/auth/identity.ts
+    - src/app/(app)/recorded-toast.ts
+    - src/savings/
+    - src/benefits/
+    - src/app/(app)/vr-va/
+    - .github/workflows/deliver.yml
+    - e2e/u1/privacy.spec.ts
+    - vercel.json
+    - src/account/domain/theme.ts
+    - src/account/domain/cookie-consent.ts
+    - src/platform/http/security-headers.ts
+    - components.json
+    - e2e/u7/a11y-keyboard.spec.ts
+    - e2e/landing/
+    - e2e/screenshots/
+    - e2e/support/month-income.ts
+    - lighthouserc.landing.json
+    - playwright.config.ts
+```

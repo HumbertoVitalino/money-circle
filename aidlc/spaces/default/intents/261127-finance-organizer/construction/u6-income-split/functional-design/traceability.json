@@ -1,0 +1,40 @@
+{
+  "stage": "functional-design",
+  "unit": "u6-income-split",
+  "upstream_ids": ["AC3.4.1","AC3.4.2","AC3.4.3","AC4.5.1","AC4.5.2","AC4.6.1","AC4.6.2","AC4.7.1","AC4.7.2","AC5.1.1","AC5.1.2","AC5.1.3","AC5.1.4","AC5.2.1","AC5.2.2","AC5.3.1","AC5.3.2","AC5.4.1","AC5.4.2","AC5.4.3","AC5.5.1","AC5.5.2","AC5.6.1","AC5.6.2","AC6.2.1","AC6.2.2","AC6.2.3"],
+  "coverage": [
+    { "id": "AC3.4.1", "status": "N/A", "target": "u1-walking-skeleton" },
+    { "id": "AC3.4.2", "status": "OK", "target": "BR20.7" },
+    { "id": "AC3.4.3", "status": "N/A", "target": "u1-walking-skeleton" },
+    { "id": "AC4.5.1", "status": "OK", "target": "BR20.13" },
+    { "id": "AC4.5.2", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC4.6.1", "status": "OK", "target": "BR20.13" },
+    { "id": "AC4.6.2", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC4.7.1", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC4.7.2", "status": "OK", "target": "BR20.13" },
+    { "id": "AC5.1.1", "status": "OK", "target": "BR20.1" },
+    { "id": "AC5.1.2", "status": "OK", "target": "BR20.5, BR20.12" },
+    { "id": "AC5.1.3", "status": "OK", "target": "BR20.5" },
+    { "id": "AC5.1.4", "status": "OK", "target": "BR20.3" },
+    { "id": "AC5.2.1", "status": "OK", "target": "BR20.4" },
+    { "id": "AC5.2.2", "status": "OK", "target": "BR20.10" },
+    { "id": "AC5.3.1", "status": "OK", "target": "BR20.7" },
+    { "id": "AC5.3.2", "status": "OK", "target": "BR20.7, BR20.8" },
+    { "id": "AC5.4.1", "status": "OK", "target": "BR20.8" },
+    { "id": "AC5.4.2", "status": "OK", "target": "BR20.8" },
+    { "id": "AC5.4.3", "status": "OK", "target": "BR20.14" },
+    { "id": "AC5.5.1", "status": "OK", "target": "BR20.10" },
+    { "id": "AC5.5.2", "status": "OK", "target": "BR20.10" },
+    { "id": "AC5.6.1", "status": "OK", "target": "BR20.11" },
+    { "id": "AC5.6.2", "status": "OK", "target": "BR20.8, BR20.11" },
+    { "id": "AC6.2.1", "status": "N/A", "target": "u7-account" },
+    { "id": "AC6.2.2", "status": "N/A", "target": "u3-organizers" },
+    { "id": "AC6.2.3", "status": "OK", "target": "BR20.13" }
+  ],
+  "reverse": [
+    { "id": "BR20.2", "status": "N/A", "target": "FR8.1 e FR8.6: quem são os membros do mês, decidido na Q2" },
+    { "id": "BR20.6", "status": "N/A", "target": "NFR7: base legal registrada, decidida na Q3" },
+    { "id": "BR20.9", "status": "N/A", "target": "R-03 do Domain Design: meses fechados de quem sai, decidido na Q1" },
+    { "id": "BR20.12", "status": "N/A", "target": "NFR3, NFR7 e ADR-005: a renda escondida nunca sai do servidor" }
+  ]
+}

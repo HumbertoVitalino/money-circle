@@ -1,0 +1,77 @@
+/* The motion of the kitten (intent 261214, FR9.1, NFR4; interaction-spec.md). Only for who did not
+   ask for less motion: outside the media query no part has an animation, so she simply stays
+   still. Only `transform` and `opacity`, which move nothing around her. */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-blink {
+    animation: mascot-blink 5s infinite;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+  .mascot-tail {
+    animation: mascot-tail 2.4s ease-in-out infinite;
+    transform-origin: 0% 100%;
+    transform-box: fill-box;
+  }
+  .mascot-breathe {
+    animation: mascot-breathe 4s ease-in-out infinite;
+    transform-origin: 50% 100%;
+    transform-box: fill-box;
+  }
+  .mascot-zz {
+    animation: mascot-zz 3s ease-in-out infinite;
+  }
+  .mascot-yarn {
+    animation: mascot-yarn 3.2s ease-in-out infinite;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+}
+
+@keyframes mascot-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes mascot-tail {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes mascot-breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.03);
+  }
+}
+@keyframes mascot-zz {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translateY(2px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@keyframes mascot-yarn {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+  50% {
+    transform: translateX(-6px) rotate(-40deg);
+  }
+}

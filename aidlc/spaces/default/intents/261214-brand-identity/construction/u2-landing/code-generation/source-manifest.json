@@ -1,0 +1,20 @@
+{
+  "stage": "code-generation",
+  "unit": "u2-landing",
+  "version": 1,
+  "writes": [
+    { "path": "src/app/_landing/landing-content.ts" },
+    { "path": "src/app/_landing/landing-content.test.ts" },
+    { "path": "src/app/_landing/LandingPage.tsx" },
+    { "path": "src/app/_landing/LandingPage.test.tsx" },
+    { "path": "src/app/_landing/SplitSimulator.tsx" },
+    { "path": "src/app/_landing/SplitSimulator.test.tsx" },
+    { "path": "src/app/_landing/screens/divisao.png" },
+    { "path": "src/app/_landing/screens/fatura.png" },
+    { "path": "src/app/_landing/screens/painel.png" },
+    { "path": "src/app/_landing/screens/registro-rapido.png" },
+    { "path": "src/ui-kit/brand/brand-scan.ts" },
+    { "path": "src/ui-kit/brand/brand-rules.test.ts" },
+    { "path": "e2e/landing/landing.spec.ts" }
+  ]
+}

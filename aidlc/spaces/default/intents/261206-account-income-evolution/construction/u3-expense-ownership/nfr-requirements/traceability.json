@@ -1,0 +1,17 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u3-expense-ownership",
+  "upstream_ids": ["NFR1", "NFR2", "NFR3", "NFR4", "NFR5", "NFR6", "NFR7", "NFR8", "NFR9", "NFR10"],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.19, NFR1.20, NFR1.21, NFR1.22, NFR1.23, NFR1.24, NFR1.25, NFR1.26, NFR1.27, NFR1.28, NFR1.29, NFR1.30, NFR1.31" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.14, NFR2.15, NFR2.16, NFR2.17, NFR2.18, NFR2.19, NFR2.20" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.14, NFR3.15, NFR3.16, NFR3.17, NFR3.18, NFR3.19, NFR3.20, NFR3.21, NFR3.22, NFR3.23" },
+    { "id": "NFR4", "status": "OK", "target": "NFR4.3" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.3" },
+    { "id": "NFR6", "status": "OK", "target": "NFR6.3" },
+    { "id": "NFR7", "status": "OK", "target": "NFR7.12, NFR7.13, NFR7.14, NFR7.15, NFR7.16" },
+    { "id": "NFR8", "status": "OK", "target": "NFR8.7" },
+    { "id": "NFR9", "status": "N/A", "target": "u4-personal-balance", "note": "U3 garante a leitura sem cache em NFR1.23; o painel atualizado é de U4." },
+    { "id": "NFR10", "status": "OK", "target": "NFR10.6, NFR10.7" }
+  ]
+}

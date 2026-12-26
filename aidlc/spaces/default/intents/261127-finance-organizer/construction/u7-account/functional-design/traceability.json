@@ -1,0 +1,32 @@
+{
+  "stage": "functional-design",
+  "unit": "u7-account",
+  "upstream_ids": ["AC1.2.1","AC1.2.2","AC1.2.3","AC1.3.1","AC1.3.2","AC1.4.1","AC1.4.2","AC1.4.3","AC1.6.1","AC1.6.2","AC1.6.3","AC6.2.1","AC6.2.2","AC6.2.3","AC6.3.1"],
+  "coverage": [
+    {"id": "AC1.2.1", "status": "OK", "target": "BR21.5, BR21.6"},
+    {"id": "AC1.2.2", "status": "OK", "target": "BR21.7, BR21.21"},
+    {"id": "AC1.2.3", "status": "OK", "target": "BR21.8"},
+    {"id": "AC1.3.1", "status": "OK", "target": "BR21.9, BR21.10, BR21.11"},
+    {"id": "AC1.3.2", "status": "OK", "target": "BR21.10"},
+    {"id": "AC1.4.1", "status": "OK", "target": "BR21.12"},
+    {"id": "AC1.4.2", "status": "OK", "target": "BR21.12, BR21.22"},
+    {"id": "AC1.4.3", "status": "OK", "target": "BR21.13"},
+    {"id": "AC1.6.1", "status": "OK", "target": "BR21.1"},
+    {"id": "AC1.6.2", "status": "OK", "target": "BR21.2"},
+    {"id": "AC1.6.3", "status": "OK", "target": "BR21.3, BR21.23"},
+    {"id": "AC6.2.1", "status": "OK", "target": "BR21.16"},
+    {"id": "AC6.2.2", "status": "OK", "target": "BR21.17, BR21.19"},
+    {"id": "AC6.2.3", "status": "OK", "target": "BR21.17, BR21.18, BR21.19"},
+    {"id": "AC6.3.1", "status": "OK", "target": "BR21.14"}
+  ],
+  "reverse": [
+    {"id": "BR21.4", "status": "N/A", "target": "FR9.3 e NFR7: novo aceite a cada versão nova, decidido na Q2"},
+    {"id": "BR21.15", "status": "N/A", "target": "T13 da U7 em unit-of-work: Tema no aparelho, decidido na Q3"},
+    {"id": "BR21.20", "status": "N/A", "target": "NFR7 e NFR13: nada pessoal em telas, URLs, logs e eventos"},
+    {"id": "BR1.1", "status": "N/A", "target": "regra da U1 (u1-walking-skeleton) citada aqui, sem mudança"},
+    {"id": "BR1.2", "status": "N/A", "target": "regra da U1 (u1-walking-skeleton) citada aqui, sem mudança"},
+    {"id": "BR1.3", "status": "N/A", "target": "regra da U1 (u1-walking-skeleton) citada aqui, sem mudança"},
+    {"id": "BR21.24", "status": "N/A", "target": "FR9.2 e NFR7: registro no provedor de quem não ativou, achado 2 da revisão"},
+    {"id": "BR21.25", "status": "N/A", "target": "FR1.2, FR1.3 e FR9.3: validade do aceite do formulário, achado da revisão"}
+  ]
+}

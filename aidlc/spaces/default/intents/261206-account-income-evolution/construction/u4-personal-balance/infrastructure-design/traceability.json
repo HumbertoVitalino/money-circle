@@ -1,0 +1,272 @@
+{
+  "stage": "infrastructure-design",
+  "unit": "u4-personal-balance",
+  "upstream_ids": [
+    "NFR1.32",
+    "NFR1.40",
+    "NFR1.46",
+    "NFR1.41",
+    "NFR1.45",
+    "NFR9.1",
+    "NFR1.35",
+    "NFR10.2",
+    "NFR1.33",
+    "NFR1.34",
+    "NFR1.23",
+    "NFR1.36",
+    "NFR1.38",
+    "NFR2.28",
+    "NFR1.37",
+    "NFR1.39",
+    "NFR1.42",
+    "NFR2.21",
+    "NFR4.4",
+    "NFR5.4",
+    "NFR7.17",
+    "NFR2.22",
+    "NFR2.27",
+    "NFR2.23",
+    "NFR2.24",
+    "NFR2.25",
+    "NFR2.26",
+    "NFR3.33",
+    "NFR1.43",
+    "NFR1.44",
+    "NFR3.24",
+    "NFR8.8",
+    "NFR8.9",
+    "NFR10.8",
+    "NFR10.9",
+    "NFR7.19",
+    "NFR3.25",
+    "NFR3.26",
+    "NFR3.27",
+    "NFR3.28",
+    "NFR3.29",
+    "NFR3.30",
+    "NFR3.31",
+    "NFR3.32"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.32",
+      "status": "OK",
+      "target": "Funções da Vercel em gru1 + pool de 1 conexão; alternativa max: 3 (infrastructure-specification.md, Conexões)"
+    },
+    {
+      "id": "NFR1.40",
+      "status": "OK",
+      "target": "Lighthouse do conferir em /inicio após o trabalho semear, e etapa 'painel (Lighthouse)' do verify (cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR1.46",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): consulta agrupada de U1 e U2 e chave de app.starting_wealth"
+    },
+    {
+      "id": "NFR1.41",
+      "status": "N/A",
+      "target": "limite de linhas resolvido na função; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR1.45",
+      "status": "OK",
+      "target": "nenhum serviço novo; mesmos projetos Supabase e Vercel (infrastructure-specification.md)"
+    },
+    {
+      "id": "NFR9.1",
+      "status": "OK",
+      "target": "renderização por pedido na Vercel (force-dynamic), sem cache de dados"
+    },
+    {
+      "id": "NFR1.35",
+      "status": "N/A",
+      "target": "ordem das chamadas na porta; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR10.2",
+      "status": "OK",
+      "target": "pool do pooler em modo de transação com 1 conexão, mantido (infrastructure-specification.md, Conexões)"
+    },
+    {
+      "id": "NFR1.33",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.my_share_inputs sobre transaction_organizer_list_idx"
+    },
+    {
+      "id": "NFR1.34",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.my_month_splits chamando app.month_split no banco"
+    },
+    {
+      "id": "NFR1.23",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.my_share_inputs (12 meses em até 250 ms)"
+    },
+    {
+      "id": "NFR1.36",
+      "status": "N/A",
+      "target": "memória dentro do pedido (cache() do React); sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR1.38",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): outsideTotalCents na mesma consulta agrupada"
+    },
+    {
+      "id": "NFR2.28",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): lista do mês sob a RLS de hoje"
+    },
+    {
+      "id": "NFR1.37",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): índices parciais de U3 e app.my_month_splits"
+    },
+    {
+      "id": "NFR1.39",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): índice membership_exit (person_id, organizer_id); teste de plano no verify"
+    },
+    {
+      "id": "NFR1.42",
+      "status": "OK",
+      "target": "teste de 60 meses no verify (monitoring-design.md, SLIs)"
+    },
+    {
+      "id": "NFR2.21",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.starting_wealth com RLS forçada, gatilho e app.set_my_starting_wealth"
+    },
+    {
+      "id": "NFR4.4",
+      "status": "OK",
+      "target": "Supabase em sa-east-1 e Vercel em gru1, sem mudança"
+    },
+    {
+      "id": "NFR5.4",
+      "status": "OK",
+      "target": "nenhum segredo novo; semear usa SUPABASE_DB_PASSWORD do ambiente homologacao (cicd-pipeline.md, Segredos)"
+    },
+    {
+      "id": "NFR7.17",
+      "status": "OK",
+      "target": "logs da Vercel com lista fechada de campos (monitoring-design.md, Logs & Tracing)"
+    },
+    {
+      "id": "NFR2.22",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): welcome_deferred_at, app.defer_my_welcome e gatilho"
+    },
+    {
+      "id": "NFR2.27",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): funções de exclusão de patrimônio e de saídas"
+    },
+    {
+      "id": "NFR2.23",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.my_share_inputs security definer"
+    },
+    {
+      "id": "NFR2.24",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.membership_exit, private.my_membership_windows, app.my_left_month_splits"
+    },
+    {
+      "id": "NFR2.25",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): app.my_month_splits sem renda"
+    },
+    {
+      "id": "NFR2.26",
+      "status": "N/A",
+      "target": "CSV sem mudança; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR3.33",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): funções do contrato 15 na transação de AccountDeleted"
+    },
+    {
+      "id": "NFR1.43",
+      "status": "N/A",
+      "target": "limit 101 nas consultas de U3; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR1.44",
+      "status": "N/A",
+      "target": "texto '100 ou mais' na tela; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR3.24",
+      "status": "N/A",
+      "target": "soma em inteiros no domínio; regra de ESLint no verify"
+    },
+    {
+      "id": "NFR8.8",
+      "status": "OK",
+      "target": "teste de equivalência contra o Supabase local no verify (cicd-pipeline.md)"
+    },
+    {
+      "id": "NFR8.9",
+      "status": "N/A",
+      "target": "função pura do domínio; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR10.8",
+      "status": "OK",
+      "target": "migração aditiva aplicada por supabase db push no migrar; teste de migração no verify"
+    },
+    {
+      "id": "NFR10.9",
+      "status": "OK",
+      "target": "volta atrás pela Vercel; seção de volta-atras.md (cicd-pipeline.md, Volta atrás)"
+    },
+    {
+      "id": "NFR7.19",
+      "status": "OK",
+      "target": "linha de nível error nos logs da Vercel; consulta em observabilidade.md (monitoring-design.md)"
+    },
+    {
+      "id": "NFR3.25",
+      "status": "N/A",
+      "target": "função pura do domínio; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR3.26",
+      "status": "N/A",
+      "target": "conferência no caso de uso; monitorada por balance.sum_mismatch"
+    },
+    {
+      "id": "NFR3.27",
+      "status": "N/A",
+      "target": "cálculo na leitura; sem estado guardado"
+    },
+    {
+      "id": "NFR3.28",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): situação vinda de app.my_month_splits"
+    },
+    {
+      "id": "NFR3.29",
+      "status": "N/A",
+      "target": "propagação no domínio; sem recurso de infraestrutura"
+    },
+    {
+      "id": "NFR3.30",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): cascata de app.membership_exit com o vínculo"
+    },
+    {
+      "id": "NFR3.31",
+      "status": "OK",
+      "target": "PostgreSQL do Supabase (migração de U4): insert on conflict em app.starting_wealth"
+    },
+    {
+      "id": "NFR3.32",
+      "status": "N/A",
+      "target": "Suspense e limite de erro por bloco na tela; sem recurso de infraestrutura"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "stage": "code-generation",
+  "unit": "u4-app-screens",
+  "upstream_ids": [
+    "FR3.3",
+    "FR5.3",
+    "FR6.1",
+    "FR6.2",
+    "FR6.3",
+    "FR6.4",
+    "FR7.1",
+    "FR13.1",
+    "FR13.2",
+    "NFR7"
+  ],
+  "coverage": [
+    { "id": "FR3.3", "status": "OK", "target": "src/ui-kit/BalanceCard/BalanceCard.tsx" },
+    { "id": "FR5.3", "status": "OK", "target": "src/app/_landing/screens/painel.png" },
+    { "id": "FR6.1", "status": "OK", "target": "src/app/(app)/ScreenHeader.tsx" },
+    { "id": "FR6.2", "status": "OK", "target": "src/ui-kit/Button/Button.tsx" },
+    { "id": "FR6.3", "status": "OK", "target": "e2e/u4-screens/transactions.spec.ts" },
+    { "id": "FR6.4", "status": "OK", "target": "src/testing/sheet-expectations.ts" },
+    { "id": "FR7.1", "status": "OK", "target": "src/ui-kit/States/States.tsx" },
+    { "id": "FR13.1", "status": "OK", "target": "src/app/boas-vindas/WelcomeScreen.tsx" },
+    { "id": "FR13.2", "status": "OK", "target": "src/app/LegalPage.tsx" },
+    { "id": "NFR7", "status": "OK", "target": "e2e/u4-screens/account.spec.ts" }
+  ]
+}

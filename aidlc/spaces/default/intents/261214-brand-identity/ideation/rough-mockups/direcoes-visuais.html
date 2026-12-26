@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orçabeto: duas direções visuais (rascunho)</title>
+<!-- Rascunho para comparar direções. Na construção, as fontes escolhidas são servidas pelo próprio site. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caprasimo&family=Instrument+Sans:wght@400;600;700&family=Shantell+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #eeeae4; color: #222; }
+  .page-head { padding: 32px 24px 8px; max-width: 1200px; margin: 0 auto; }
+  .page-head h1 { margin: 0 0 8px; font-size: 22px; }
+  .page-head p { margin: 4px 0; max-width: 820px; line-height: 1.5; font-size: 15px; }
+  .direction { max-width: 1200px; margin: 24px auto 48px; padding: 28px 24px 36px; border-radius: 24px; }
+  .direction > h2 { margin: 0 0 4px; }
+  .direction > .pitch { margin: 0 0 20px; max-width: 760px; line-height: 1.55; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: start; }
+  .panel { border-radius: 18px; padding: 18px; }
+  .panel h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+  .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .sw { border-radius: 12px; height: 70px; padding: 8px; font-size: 11px; display: flex; align-items: flex-end; line-height: 1.2; }
+  .phones { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; margin-top: 24px; }
+  .phone { width: 300px; height: 620px; border-radius: 36px; padding: 10px; background: #1b1715; box-shadow: 0 20px 40px rgba(0,0,0,.18); }
+  .screen { width: 100%; height: 100%; border-radius: 28px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .cap { text-align: center; font-size: 13px; margin-top: 8px; opacity: .7; }
+  .notes { margin-top: 24px; line-height: 1.55; font-size: 14.5px; }
+  .notes li { margin-bottom: 4px; }
+
+  /* ---------- Direção 1: Aconchego ---------- */
+  .d1 { background: #fbf5ec; color: #2b2320; font-family: "Atkinson Hyperlegible", sans-serif; }
+  .d1 h2, .d1 .display { font-family: "Shantell Sans", cursive; }
+  .d1 .panel { background: #fffdf8; border: 1.5px solid #2b2320; border-radius: 22px 18px 24px 16px; }
+  .d1 .type-big { font-family: "Shantell Sans"; font-weight: 800; font-size: 40px; line-height: 1.05; }
+  .d1 .screen { background: #fbf5ec; color: #2b2320; }
+  .d1 .btn { background: #e0733a; color: #2b2320; font-weight: 700; border: 2px solid #2b2320; border-radius: 999px; padding: 12px 18px; display: inline-block; box-shadow: 3px 3px 0 #2b2320; font-family: "Shantell Sans"; }
+  .d1 .card { background: #fffdf8; border: 1.5px solid #2b2320; border-radius: 20px 16px 22px 14px; padding: 16px; }
+  .d1 .toggle { border: 2px solid #2b2320; border-radius: 999px; background: #fffdf8; display: flex; padding: 2px; gap: 2px; }
+  .d1 .toggle span { width: 28px; height: 24px; border-radius: 999px; display: grid; place-items: center; }
+  .d1 .toggle .on { background: #ffd9a8; }
+  .d1 .nav { border-top: 2px solid #2b2320; background: #fffdf8; }
+  .d1 .nav .act { color: #a84a17; font-weight: 700; }
+  .d1 .dark-screen { background: #231c19; color: #f6ece0; }
+  .d1 .dark-screen .card { background: #2f2622; border-color: #f6ece0; box-shadow: 3px 4px 0 #3c302a; }
+  .d1 .dark-screen .toggle { background: #2f2622; border-color: #f6ece0; }
+  .d1 .dark-screen .toggle .on { background: #45607a; }
+
+  /* ---------- Direção 2: Feira ---------- */
+  .d2 { background: #fff3e0; color: #3a1f14; font-family: "Instrument Sans", sans-serif; }
+  .d2 h2, .d2 .display { font-family: "Caprasimo", serif; font-weight: 400; }
+  .d2 .panel { background: #ffffff; border-radius: 4px; border-top: 8px solid #ff7a2f; }
+  .d2 .type-big { font-family: "Caprasimo"; font-size: 42px; line-height: 1.02; }
+  .d2 .screen { background: #fff3e0; color: #3a1f14; }
+  .d2 .btn { background: #ff7a2f; color: #3a1f14; font-weight: 700; border-radius: 6px; padding: 13px 18px; display: inline-block; font-size: 15px; }
+  .d2 .card { background: #ffffff; border-radius: 8px; padding: 16px; }
+  .d2 .toggle { background: #3a1f14; border-radius: 6px; display: flex; padding: 3px; gap: 3px; }
+  .d2 .toggle span { width: 28px; height: 24px; border-radius: 4px; display: grid; place-items: center; color: #fff3e0; }
+  .d2 .toggle .on { background: #ffc93c; color: #3a1f14; }
+  .d2 .nav { background: #3a1f14; color: #fff3e0; }
+  .d2 .nav .act { color: #ffc93c; font-weight: 700; }
+  .d2 .stripe { height: 10px; background: repeating-linear-gradient(90deg, #ff7a2f 0 24px, #ffc93c 24px 48px, #3a1f14 48px 72px, #fff3e0 72px 96px); }
+  .d2 .dark-screen { background: #22130c; color: #fff3e0; }
+  .d2 .dark-screen .card { background: #3a1f14; }
+
+  .nav { display: flex; justify-content: space-around; padding: 10px 4px 14px; font-size: 11px; margin-top: auto; }
+  .nav div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .tx { display: flex; justify-content: space-between; padding: 9px 0; font-size: 14px; }
+  .tx + .tx { border-top: 1px dashed currentColor; border-color: rgba(60,40,30,.2); }
+
+  /* Animação: só para quem não pediu menos movimento. */
+  @media (prefers-reduced-motion: no-preference) {
+    .blink { animation: blink 5s infinite; transform-origin: center; transform-box: fill-box; }
+    .tail { animation: tail 2.4s ease-in-out infinite; transform-origin: 0% 100%; transform-box: fill-box; }
+    .bob { animation: bob 3.2s ease-in-out infinite; }
+  }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  @keyframes tail { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(10deg); } }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+</style>
+</head>
+<body>
+
+<!-- Desenhos reutilizados da Oceana: gatinha branca, flame point, olhos azuis. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- Direção 1: traço solto, feito à mão -->
+    <symbol id="oceana-d1" viewBox="0 0 120 120">
+      <path d="M24 52 C22 36 26 20 31 13 C40 19 48 27 53 34" fill="#f0a36d" stroke="#2b2320" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M96 52 C98 36 94 20 89 13 C80 19 72 27 67 34" fill="#f0a36d" stroke="#2b2320" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M33 22 C36 27 40 31 44 34 M87 22 C84 27 80 31 76 34" stroke="#2b2320" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M18 70 C17 46 36 32 60 32 C85 32 104 46 102 70 C101 94 83 108 60 108 C36 108 19 94 18 70 Z" fill="#fffdf8" stroke="#2b2320" stroke-width="2.6"/>
+      <path d="M40 84 C40 70 49 64 60 64 C71 64 80 70 80 84 C80 96 71 102 60 102 C49 102 40 96 40 84 Z" fill="#f6c39c" opacity=".75"/>
+      <g class="blink">
+        <path d="M37 66 C40 58 50 58 53 66 C50 72 40 72 37 66 Z" fill="#7fb7d9" stroke="#2b2320" stroke-width="2"/>
+        <path d="M67 66 C70 58 80 58 83 66 C80 72 70 72 67 66 Z" fill="#7fb7d9" stroke="#2b2320" stroke-width="2"/>
+        <ellipse cx="45" cy="66" rx="1.8" ry="4.6" fill="#2b2320"/>
+        <ellipse cx="75" cy="66" rx="1.8" ry="4.6" fill="#2b2320"/>
+      </g>
+      <path d="M56 78 L64 78 L60 83 Z" fill="#e39587" stroke="#2b2320" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M60 83 C58 89 53 90 50 87 M60 83 C62 89 67 90 70 87" fill="none" stroke="#2b2320" stroke-width="2" stroke-linecap="round"/>
+      <path d="M36 82 L14 78 M36 87 L15 90 M84 82 L106 78 M84 87 L105 90" stroke="#2b2320" stroke-width="1.4" stroke-linecap="round"/>
+    </symbol>
+    <!-- Direção 2: formas chapadas, geométricas, tipo selo -->
+    <symbol id="oceana-d2" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="56" fill="#ffc93c"/>
+      <path d="M26 50 L32 16 L54 36 Z" fill="#ff7a2f"/>
+      <path d="M94 50 L88 16 L66 36 Z" fill="#ff7a2f"/>
+      <circle cx="60" cy="68" r="38" fill="#ffffff"/>
+      <path d="M38 80 Q60 56 82 80 Q82 104 60 104 Q38 104 38 80 Z" fill="#ff9a5c"/>
+      <g class="blink">
+        <circle cx="46" cy="64" r="7.5" fill="#5aa9dd"/>
+        <circle cx="74" cy="64" r="7.5" fill="#5aa9dd"/>
+        <rect x="44.5" y="58" width="3" height="12" rx="1.5" fill="#3a1f14"/>
+        <rect x="72.5" y="58" width="3" height="12" rx="1.5" fill="#3a1f14"/>
+      </g>
+      <path d="M55 80 L65 80 L60 86 Z" fill="#3a1f14"/>
+      <path d="M60 86 L60 91" stroke="#3a1f14" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <!-- Oceana inteira, sentada, para as boas-vindas da direção 1 -->
+    <symbol id="oceana-sit-d1" viewBox="0 0 160 170">
+      <path class="tail" d="M112 150 C140 150 150 120 138 100 C134 94 128 98 132 104 C140 120 130 138 110 140" fill="#f0a36d" stroke="#2b2320" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M40 160 C30 120 42 92 80 90 C118 92 130 120 120 160 Z" fill="#fffdf8" stroke="#2b2320" stroke-width="2.6"/>
+      <path d="M58 160 C58 150 60 144 66 144 C72 144 74 150 74 160 M86 160 C86 150 88 144 94 144 C100 144 102 150 102 160" fill="#f6c39c" stroke="#2b2320" stroke-width="2.2"/>
+      <use href="#oceana-d1" x="20" y="0" width="120" height="120"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="page-head">
+  <h1>Orçabeto: duas direções visuais para comparar</h1>
+  <p>Este é um rascunho, não o desenho final. Cada direção mostra uma paleta, uma tipografia, o símbolo, a Oceana (a gatinha branca flame point de olhos azuis), o topo da página de apresentação e a tela Painel do app com o botão rápido de tema, no claro e no escuro. Escolham uma direção, ou peçam uma mistura: os mockups refinados vêm depois, só da escolhida.</p>
+  <div style="max-width:820px;line-height:1.5;font-size:15px;margin:4px 0">As duas direções seguem a mesma disciplina, inspirada no jeito como a Apple faz marca:
+  <ul style="margin:4px 0">
+    <li>muito espaço em branco;</li>
+    <li>uma fonte de títulos e uma de texto, com hierarquia forte;</li>
+    <li>no máximo uma cor de destaque por tela;</li>
+    <li>o produto real como protagonista;</li>
+    <li>animação precisa e discreta.</li>
+  </ul>
+  A personalidade fica na Oceana e nos detalhes, não no excesso.</div>
+  <p>Ficaram de fora o roxo e o azul de fintech e o porquinho de poupança, como pedido. O azul aparece só nos olhos da Oceana. As animações, como piscar e balançar o rabo, param para quem ativou "reduzir movimento" no aparelho.</p>
+</header>
+
+<!-- ======================= DIREÇÃO 1 ======================= -->
+<section class="direction d1" aria-labelledby="d1-title">
+  <h2 id="d1-title">Direção 1: Aconchego</h2>
+  <p class="pitch">Casa, papel e traço de caneta. É uma marca que parece desenhada à mão por alguém que gosta de você: os cards parecem bilhetes presos na geladeira e a Oceana é desenhada com traço solto. As cores saem da própria gata: o creme do pelo, o damasco das pontas e o azul-gelo dos olhos, só em detalhes. A sensação dominante é o acolhimento, sem perder a seriedade, porque os números ficam limpos e legíveis.</p>
+
+  <div class="grid">
+    <div class="panel">
+      <h3>Símbolo e logotipo</h3>
+      <div style="display:flex;align-items:center;gap:10px">
+        <svg width="64" height="64" role="img" aria-label="Rosto da Oceana"><use href="#oceana-d1"/></svg>
+        <span class="display" style="font-size:34px;font-weight:800;letter-spacing:-.01em">orçabeto</span>
+      </div>
+      <p style="font-size:13px;margin:12px 0 0">O rosto da Oceana é o ícone do app. O nome vai em minúsculas, num traço de letra desenhada.</p>
+    </div>
+    <div class="panel">
+      <h3>Paleta</h3>
+      <div class="swatches">
+        <div class="sw" style="background:#fbf5ec;border:1px solid #2b2320">Creme do pelo<br>#FBF5EC</div>
+        <div class="sw" style="background:#2b2320;color:#fbf5ec">Tinta de caneta<br>#2B2320</div>
+        <div class="sw" style="background:#e0733a">Damasco flame<br>#E0733A</div>
+        <div class="sw" style="background:#a84a17;color:#fff">Damasco escuro (texto)<br>#A84A17</div>
+        <div class="sw" style="background:#efe2cf">Areia<br>#EFE2CF</div>
+        <div class="sw" style="background:#7fb7d9">Olho azul-gelo (detalhe)<br>#7FB7D9</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Tipografia</h3>
+      <div class="type-big">Conta paga,<br>casa tranquila.</div>
+      <p style="margin:10px 0 0;font-size:15px">Títulos em <b>Shantell Sans</b>, com traço de letra à mão. Textos e números em <b>Atkinson Hyperlegible</b>, feita para leitura fácil: R$ 1.234,56.</p>
+    </div>
+  </div>
+
+  <div class="phones">
+    <!-- Apresentação -->
+    <div>
+      <div class="phone"><div class="screen" style="padding:18px">
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:6px"><svg width="30" height="30" aria-hidden="true"><use href="#oceana-d1"/></svg><b class="display" style="font-size:20px">orçabeto</b></div>
+          <span style="font-size:13px;text-decoration:underline">Entrar</span>
+        </div>
+        <svg class="bob" width="150" height="160" style="margin:18px auto 4px;display:block" role="img" aria-label="Oceana sentada"><use href="#oceana-sit-d1"/></svg>
+        <div class="display" style="font-size:30px;font-weight:800;line-height:1.05">As contas da casa, com calma.</div>
+        <p style="font-size:14.5px;line-height:1.45;margin:10px 0 16px">Gastos, cartões e a divisão justa entre quem mora junto, ou só os seus, se você mora sozinho. A Oceana cuida para nada ficar esquecido.</p>
+        <span class="btn">Começar grátis</span>
+        <p style="font-size:12px;margin-top:12px">Grátis durante o lançamento. Dados guardados no Brasil.</p>
+      </div></div>
+      <div class="cap">Apresentação, topo</div>
+    </div>
+    <!-- Painel claro -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div style="padding:16px 16px 0">
+          <div class="row">
+            <div style="display:flex;align-items:center;gap:6px"><svg width="28" height="28" aria-hidden="true"><use href="#oceana-d1"/></svg><b class="display">orçabeto</b></div>
+            <div class="toggle" role="group" aria-label="Tema"><span class="on" aria-label="Claro">☀︎</span><span aria-label="Escuro">☾</span></div>
+          </div>
+          <div class="row" style="margin:14px 0 10px"><span>‹</span><b class="display" style="font-size:18px">dezembro de 2026</b><span>›</span></div>
+          <div class="card">
+            <div style="font-size:13px">Saídas do mês</div>
+            <div style="font-size:30px;font-weight:700;margin:2px 0">R$ 3.160,00</div>
+            <div class="row" style="font-size:13px"><span>Minha parte</span><b style="color:#a84a17">R$ 1.742,50</b></div>
+          </div>
+          <div class="card" style="margin-top:12px;padding:6px 14px">
+            <div class="tx"><span>Mercado</span><b>R$ 412,30</b></div>
+            <div class="tx"><span>Luz</span><b>R$ 189,90</b></div>
+            <div class="tx"><span>Ração da Oceana</span><b>R$ 96,00</b></div>
+          </div>
+          <div style="text-align:center;margin-top:14px"><span class="btn">+ Registrar gasto</span></div>
+        </div>
+        <nav class="nav"><div class="act">▣<span>Painel</span></div><div>≡<span>Lançamentos</span></div><div>▭<span>Cartões</span></div><div>◯<span>Perfil</span></div></nav>
+      </div></div>
+      <div class="cap">Painel, tema claro</div>
+    </div>
+    <!-- Painel escuro -->
+    <div>
+      <div class="phone"><div class="screen dark-screen">
+        <div style="padding:16px 16px 0">
+          <div class="row">
+            <div style="display:flex;align-items:center;gap:6px"><svg width="28" height="28" aria-hidden="true"><use href="#oceana-d1"/></svg><b class="display">orçabeto</b></div>
+            <div class="toggle"><span>☀︎</span><span class="on">☾</span></div>
+          </div>
+          <div class="row" style="margin:14px 0 10px"><span>‹</span><b class="display" style="font-size:18px">dezembro de 2026</b><span>›</span></div>
+          <div class="card">
+            <div style="font-size:13px">Saídas do mês</div>
+            <div style="font-size:30px;font-weight:700;margin:2px 0">R$ 3.160,00</div>
+            <div class="row" style="font-size:13px"><span>Minha parte</span><b style="color:#f0a36d">R$ 1.742,50</b></div>
+          </div>
+          <div class="card" style="margin-top:12px;text-align:center;padding:20px 14px">
+            <svg width="70" height="70" aria-hidden="true"><use href="#oceana-d1"/></svg>
+            <p style="margin:6px 0 0;font-size:14px">Nenhum cartão por aqui ainda. A Oceana está de olho para quando você cadastrar.</p>
+          </div>
+        </div>
+        <nav class="nav" style="background:#2f2622;border-color:#f6ece0"><div style="color:#f0a36d;font-weight:700">▣<span>Painel</span></div><div>≡<span>Lançamentos</span></div><div>▭<span>Cartões</span></div><div>◯<span>Perfil</span></div></nav>
+      </div></div>
+      <div class="cap">Escuro, com um estado vazio da Oceana</div>
+    </div>
+  </div>
+
+  <ul class="notes">
+    <li><b>Forte em:</b> acolhimento e personalidade própria. Ninguém na categoria usa traço feito à mão.</li>
+    <li><b>Risco:</b> se o traço solto for longe demais, pode parecer infantil. Os números ficam sempre na fonte de leitura fácil, nunca na de traço à mão.</li>
+    <li><b>Botão de tema:</b> uma pílula com sol e lua, sempre no topo. Um toque troca o tema. O "seguir o aparelho" continua no Perfil.</li>
+    <li><b>Animação:</b> a Oceana pisca, balança o rabo nas boas-vindas e os cards "assentam" ao abrir. Tudo é sutil e para com "reduzir movimento".</li>
+  </ul>
+</section>
+
+<!-- ======================= DIREÇÃO 2 ======================= -->
+<section class="direction d2" aria-labelledby="d2-title">
+  <h2 id="d2-title" style="font-size:30px">Direção 2: Feira</h2>
+  <p class="pitch">É o Brasil das placas de feira, dos cartazes lambe-lambe e da fita colorida. Os blocos de cor são chapados, a tipografia é gorda e simpática e a Oceana vira um selo redondo, como etiqueta de preço. As cores são o laranja flame da gata, o amarelo-girassol e o marrom-cacau, com o azul só nos olhos. A sensação dominante é o bom humor brasileiro, e a confiança vem da organização em blocos bem marcados.</p>
+
+  <div class="grid">
+    <div class="panel">
+      <h3>Símbolo e logotipo</h3>
+      <div style="display:flex;align-items:center;gap:10px">
+        <svg width="64" height="64" role="img" aria-label="Selo com o rosto da Oceana"><use href="#oceana-d2"/></svg>
+        <span class="display" style="font-size:34px">Orçabeto</span>
+      </div>
+      <p style="font-size:13px;margin:12px 0 0">O selo redondo com a Oceana funciona como ícone, carimbo e etiqueta. O logotipo é gordo e amigável.</p>
+    </div>
+    <div class="panel">
+      <h3>Paleta</h3>
+      <div class="swatches">
+        <div class="sw" style="background:#fff3e0;border:1px solid #3a1f14">Papel de feira<br>#FFF3E0</div>
+        <div class="sw" style="background:#3a1f14;color:#fff3e0">Cacau<br>#3A1F14</div>
+        <div class="sw" style="background:#ff7a2f">Laranja flame<br>#FF7A2F</div>
+        <div class="sw" style="background:#ffc93c">Girassol<br>#FFC93C</div>
+        <div class="sw" style="background:#ff9a5c">Damasco<br>#FF9A5C</div>
+        <div class="sw" style="background:#5aa9dd">Olho azul (detalhe)<br>#5AA9DD</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Tipografia</h3>
+      <div class="type-big">Conta paga,<br>casa em paz.</div>
+      <p style="margin:10px 0 0;font-size:15px">Títulos em <b>Caprasimo</b>, gorda e simpática como letreiro pintado. Textos e números em <b>Instrument Sans</b>, firme e limpa: R$ 1.234,56.</p>
+    </div>
+  </div>
+
+  <div class="phones">
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="stripe"></div>
+        <div style="padding:16px 18px">
+          <div class="row">
+            <div style="display:flex;align-items:center;gap:6px"><svg width="32" height="32" aria-hidden="true"><use href="#oceana-d2"/></svg><span class="display" style="font-size:20px">Orçabeto</span></div>
+            <span style="font-size:13px;font-weight:700">Entrar</span>
+          </div>
+          <div style="background:#ff7a2f;margin:18px -18px 0;padding:22px 18px 18px;position:relative">
+            <div class="display" style="font-size:34px;line-height:1">Conta dividida, casa em paz.</div>
+            <svg class="bob" width="86" height="86" style="position:absolute;right:12px;bottom:-40px" role="img" aria-label="Selo da Oceana"><use href="#oceana-d2"/></svg>
+          </div>
+          <p style="font-size:14.5px;line-height:1.45;margin:52px 0 16px">Gastos, cartões e a divisão justa pela renda de cada um. Do jeito brasileiro: sem planilha e sem briga.</p>
+          <span class="btn">Bora organizar</span>
+          <p style="font-size:12px;margin-top:12px">Grátis durante o lançamento. Dados guardados no Brasil.</p>
+        </div>
+      </div></div>
+      <div class="cap">Apresentação, topo</div>
+    </div>
+    <div>
+      <div class="phone"><div class="screen">
+        <div style="padding:16px 16px 0">
+          <div class="row">
+            <div style="display:flex;align-items:center;gap:6px"><svg width="28" height="28" aria-hidden="true"><use href="#oceana-d2"/></svg><span class="display">Orçabeto</span></div>
+            <div class="toggle" role="group" aria-label="Tema"><span class="on" aria-label="Claro">☀︎</span><span aria-label="Escuro">☾</span></div>
+          </div>
+          <div class="row" style="margin:14px 0 10px"><span>‹</span><span class="display" style="font-size:18px">Dezembro 2026</span><span>›</span></div>
+          <div style="background:#3a1f14;color:#fff3e0;border-radius:6px;padding:14px">
+            <div style="font-size:13px">Saídas do mês</div>
+            <div style="font-size:30px;font-weight:700;margin:2px 0">R$ 3.160,00</div>
+            <div class="row" style="font-size:13px"><span>Minha parte</span><b>R$ 1.742,50</b></div>
+          </div>
+          <div class="card" style="margin-top:12px;padding:6px 14px">
+            <div class="tx"><span>Mercado</span><b>R$ 412,30</b></div>
+            <div class="tx"><span>Luz</span><b>R$ 189,90</b></div>
+            <div class="tx"><span>Ração da Oceana</span><b>R$ 96,00</b></div>
+          </div>
+          <div style="margin-top:14px"><span class="btn" style="display:block;text-align:center">+ Registrar gasto</span></div>
+        </div>
+        <nav class="nav"><div class="act">▣<span>Painel</span></div><div>≡<span>Lançamentos</span></div><div>▭<span>Cartões</span></div><div>◯<span>Perfil</span></div></nav>
+      </div></div>
+      <div class="cap">Painel, tema claro</div>
+    </div>
+    <div>
+      <div class="phone"><div class="screen dark-screen">
+        <div style="padding:16px 16px 0">
+          <div class="row">
+            <div style="display:flex;align-items:center;gap:6px"><svg width="28" height="28" aria-hidden="true"><use href="#oceana-d2"/></svg><span class="display">Orçabeto</span></div>
+            <div class="toggle" style="background:#fff3e0"><span style="color:#3a1f14">☀︎</span><span class="on">☾</span></div>
+          </div>
+          <div class="row" style="margin:14px 0 10px"><span>‹</span><span class="display" style="font-size:18px">Dezembro 2026</span><span>›</span></div>
+          <div class="card">
+            <div style="font-size:13px">Saídas do mês</div>
+            <div style="font-size:30px;font-weight:700;margin:2px 0">R$ 3.160,00</div>
+            <div class="row" style="font-size:13px"><span>Minha parte</span><b style="color:#ffc93c">R$ 1.742,50</b></div>
+          </div>
+          <div class="card" style="margin-top:12px;text-align:center;padding:20px 14px">
+            <svg width="70" height="70" aria-hidden="true"><use href="#oceana-d2"/></svg>
+            <p style="margin:6px 0 0;font-size:14px">Nenhum cartão por aqui ainda. Cadastre o primeiro e a Oceana carimba.</p>
+          </div>
+        </div>
+        <nav class="nav" style="background:#120a06"><div class="act">▣<span>Painel</span></div><div>≡<span>Lançamentos</span></div><div>▭<span>Cartões</span></div><div>◯<span>Perfil</span></div></nav>
+      </div></div>
+      <div class="cap">Escuro, com um estado vazio da Oceana</div>
+    </div>
+  </div>
+
+  <ul class="notes">
+    <li><b>Forte em:</b> bom humor brasileiro e reconhecimento à distância. O selo da Oceana e a fita colorida identificam a marca sem precisar do nome.</li>
+    <li><b>Risco:</b> cor demais pode cansar no uso diário. Por isso a fita colorida aparece só na apresentação e no topo do app. Nas telas de números vale uma cor de destaque por tela, o laranja do botão, com fundo de papel claro e muito respiro.</li>
+    <li><b>Botão de tema:</b> um interruptor de dois blocos, como placa, com sol e lua. Um toque troca o tema.</li>
+    <li><b>Animação:</b> a Oceana entra "carimbando" e os blocos deslizam como cartaz sendo colado. Tudo para com "reduzir movimento".</li>
+  </ul>
+</section>
+
+</body>
+</html>

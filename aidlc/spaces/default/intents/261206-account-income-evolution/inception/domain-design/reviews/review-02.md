@@ -1,0 +1,44 @@
+## Review
+
+**Verdict:** READY
+**Reviewer:** aidlc-architecture-reviewer-agent
+**Date:** 2026-12-06T13:40:14Z
+**Iteration:** 1
+**Verdict Dictated:** no
+
+### Findings
+
+| ID | Severity | Location | Finding | Required action | Status |
+|---|---|---|---|---|---|
+| R-01 | Major | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/components.md > seção Rationale, parágrafo "Ciclos herdados"; decisions.md > ADR-017 Context e Decision | O texto afirma que "nenhum componente novo forma ciclo próprio" e que Ledger → Cards → Organizers "passa por" um ciclo herdado. No catálogo, porém, `Ledger.depends_on` tem Cards (sync), `Cards.depends_on` tem Organizers (sync) e `Organizers.depends_on` tem Ledger (sync). Isso fecha o ciclo novo Ledger → Cards → Organizers → Ledger, do qual o Cards passa a fazer parte. O ADR-013 rejeitou a fatura em TypeScript justamente para evitar um ciclo com Ledger → Cards, mas o ciclo existe pela outra aresta. Os dois ciclos herdados (Organizers ↔ Ledger, Categories ↔ Ledger) continuam, e o ADR-017 diz "grafo fácil de testar com dublês". | Corrigir a afirmação para dizer que o Cards entra num ciclo de três arestas via Organizers → Ledger, ou eliminar o ciclo. Para eliminar: trocar a contagem de lançamentos do Organizers por consulta feita no WebApp ou por uma função do banco, o que desfaz também Organizers ↔ Ledger e Categories ↔ Ledger. Se o ciclo ficar, registrar no ADR-017 a ordem de composição (`servicesFor`) e como os dublês em memória o rompem. | Resolved (reviewer) |
+| R-02 | Major | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/components.md > Account (`AccountDeleted`), IncomeSplit (congelamento em exclusão de conta), PersonalIncome (reação a `AccountDeleted`); decisions.md > ADR-016 | A exclusão de conta publica `AccountDeleted`. O Organizers encerra o vínculo, o que dispara o congelamento (`app.freeze_split_on_exit`), que lê as rendas das fontes (FR5.6). O PersonalIncome reage ao mesmo evento apagando essas fontes, na mesma transação. Nenhum artefato fixa a ordem dos assinantes. Se o PersonalIncome apagar antes, o congelamento calcula as proporções e cotas do mês sem a renda de quem saiu, e o mês congelado dos outros membros fica errado de forma permanente. | Registrar no ADR-016 ou ADR-017 a ordem obrigatória: congelar (via `MembershipEnded`/Organizers) antes de PersonalIncome, PersonalBalance, Savings, Benefits e Cards apagarem os dados. Dizer quem a garante: ordem do despachante de eventos, ou uma chamada explícita no caso de uso de exclusão. Acrescentar um teste de integração que exclua a conta de um membro com Divisão aberta. | Resolved (reviewer) |
+| R-03 | Minor | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/decisions.md > ADR-014 Decision e ADR-015 Decision | Dois mecanismos de segurança ficam sem decisão: a garantia de que a pessoa nomeada só muda a situação da confirmação é "função restrita ou política de coluna", e a conferência do benefício é "função restrita ou gatilho". A lista do ADR-017 ("três funções restritas") não conta o caminho da confirmação nem as funções que escrevem ocorrências e parcelas. Quem for implementar terá de escolher. | Escolher um mecanismo em cada ADR. Atualizar a lista de caminhos restritos do ADR-017 para incluir a confirmação e o que mudar em `app.ensure_series_month` e `app.write_installments`. | Resolved (reviewer) |
+| R-04 | Minor | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/components.md > IncomeSplit.depends_on PersonalIncome (style: sync) e PersonalIncome.dependents; Component Diagram "renda no banco" | O texto diz que a renda de outros "é lida só dentro do banco" (ADR-005, ADR-016), mas o catálogo e o diagrama desenham uma dependência `sync` de IncomeSplit para PersonalIncome, como porta de código. Isso sugere uma chamada que o ADR-016 rejeita (a porta rodaria com a sessão da pessoa). A garantia "único leitor da renda de outros" fica menos clara. | Marcar essa aresta como leitura no banco, e não como `sync`, ou removê-la de `depends_on` e deixá-la só em External Dependencies (`app.month_split`). Se houver porta para a renda da própria pessoa, dizer que ela devolve só a renda do chamador. | Resolved (reviewer) |
+| R-05 | Minor | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/components.md > texto "Como ler este documento" e catálogo (Account, Organizers, Cards, PersonalIncome, PersonalBalance, Savings, Benefits) | A convenção declarada é "num `event`, quem reage aparece em `depends_on` de quem publica". Porém `Account.depends_on` só tem SharedKernel, e quem reage (Organizers, Cards, PersonalIncome e outros) lista o Account no próprio `depends_on` com `style: event`. O mesmo vale para `MembershipEnded` e `OrganizerDeleted`: Organizers não lista Cards nem IncomeSplit. | Escolher uma direção única para os eventos e aplicar em todo o catálogo, ou corrigir a frase da convenção. | Resolved (reviewer) |
+| R-06 | Minor | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/traceability.json > coverage US4.2, US4.5, US4.6 | Três histórias têm como alvo entidades (`CardShare`, `InvoicePayment`, `InvoiceTransfer`) e não o componente dono (Cards). A ferramenta de rastreabilidade passou, mas o mapa fica menos legível. US7.1 aponta só ao MonthlyOverview, e a garantia de "dados só comigo" depende da RLS de todos os componentes novos. | Trocar os alvos pelo componente Cards. Em US7.1, listar também os componentes novos que a realizam (PersonalIncome, PersonalBalance, Savings, Benefits e Cards). | Resolved (reviewer) |
+| R-07 | Minor | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/decisions.md > ADR-012 Consequences | O saldo é calculado na leitura, mês a mês desde o início, e cada mês chama o Ledger e `app.month_split` por organizador, o que dá um custo de N meses × M organizadores. O ADR adia a decisão para a etapa de NFR, mas não fixa um limite que acione o resumo guardado. | Deixar um critério numérico (tempo do painel de NFR1 com N meses) que dispare o resumo por mês guardado, para a etapa de NFR decidir sem refazer a fronteira. | Resolved (reviewer) |
+| R-08 | Minor | aidlc/spaces/default/intents/261206-account-income-evolution/inception/domain-design/decisions.md > ADR-018 Decision | A ordem de `AccountDeleted` depende de a lista `x-subscribers` do canal ser mantida. O ADR cita o teste, mas não diz que o catálogo AsyncAPI (`src/platform/events/catalog.asyncapi.yaml`) é o lugar a editar nem que os cinco assinantes novos precisam entrar nele depois de Organizers. | Na Geração de Código, incluir no escopo a edição do `x-subscribers` de `AccountDeleted` na ordem do ADR-018. | New |
+
+> R-01 Reviewer note: O texto "Ciclos" em components.md e o ADR-017 agora declaram o ciclo de três arestas Ledger → Cards → Organizers → Ledger como exceção, com a ordem de composição (Organizers, Cards, Ledger) e os recortes `Pick<…>` com dublês isolados. O ADR-013 também foi corrigido para apontar o ADR-017.
+
+> R-02 Reviewer note: Novo ADR-018 fixa a ordem dos assinantes de `AccountDeleted` (Organizers e seus `MembershipEnded` primeiro, depois Cards, PersonalIncome, PersonalBalance, Savings e Benefits), garantida pelo registro de eventos e por teste de `subscribersOf` e de integração. Confere com `src/platform/events/bus.ts`, em que eventos encadeados rodam antes do próximo assinante.
+
+> R-03 Reviewer note: O ADR-014 decide `app.answer_expense_confirmation` mais privilégios por coluna; o ADR-015 decide o gatilho. O ADR-017 lista os caminhos novos e os mudados, incluindo `app.ensure_series_month` e `app.write_installments`.
+
+> R-04 Reviewer note: A leitura da renda de outros ficou em `external_dependencies` de IncomeSplit (funções restritas) e fora de `depends_on`, e a convenção do documento diz isso.
+
+> R-05 Reviewer note: A convenção foi reescrita (quem reage lista quem publica) e o catálogo a segue: Organizers lista Account como `event`.
+
+> R-06 Reviewer note: US4.2, US4.5 e US4.6 apontam para Cards; US7.1 lista os componentes novos. A ferramenta de rastreabilidade passou.
+
+> R-07 Reviewer note: O ADR-012 traz critério numérico: 36 meses e 3 organizadores acima de 3 s no celular com 4G, ou 1 s de servidor, aciona o resumo por mês.
+
+### Validation Tool Results
+
+| Tool | Result | Interpretation |
+|---|---|---|
+| traceability (sensor) | passed | Todas as histórias mapeadas a componentes. |
+
+### Summary
+
+Os sete achados anteriores foram tratados nos artefatos: o ciclo herdado e o novo estão declarados e resolvidos, a ordem de exclusão de conta está fixada e testável, e os mecanismos de segurança foram escolhidos. Um desenvolvedor consegue implementar a partir deste desenho, restando só um ponto menor sobre o registro de assinantes.

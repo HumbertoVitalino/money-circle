@@ -1,0 +1,21 @@
+# Gitleaks configuration (intent 261206, CI Pipeline Q2): the default rules, plus one narrow
+# allowlist. The generic-api-key rule flags any variable with "key" in its name holding a value
+# that looks like a key; the tests use made-up UUIDs as idempotency keys (`const KEY = "<uuid>"`),
+# which stopped the CI in U2, U5, U6 and U7. A finding of that rule is ignored only when BOTH hold:
+# the secret is exactly a UUID AND the file is a test (tests/, e2e/, *.test.ts(x), *.spec.ts).
+# Any other value in a test file, and a UUID anywhere else, is still reported. The older
+# per-finding lines of .gitleaksignore stay as they are.
+title = "money-circle"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Made-up UUIDs used as idempotency keys in test files"
+  condition = "AND"
+  regexTarget = "secret"
+  regexes = ['''^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$''']
+  paths = ['''(^|/)(tests|e2e)/''', '''\.(test|spec)\.tsx?$''']

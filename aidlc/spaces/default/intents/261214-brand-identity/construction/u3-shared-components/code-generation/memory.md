@@ -1,0 +1,31 @@
+<!-- INVARIANT: examples are single-line HTML comments so a fresh template parses to total=0 (MEMORY_EMPTY). Do NOT un-comment or split across lines. t100 guards this. -->
+> This file is kept up to date automatically while the stage runs.
+
+## Interpretations
+<!-- example: 2026-05-29T10:14:32Z — chose REST over GraphQL; the consuming team only needs CRUD, revisit if subscriptions land -->
+- 2026-12-15T17:02:00Z — linha de base antes de qualquer mudança: o comando de unidade de `unit-test-instructions.md` rodou 20 arquivos e 162 testes, todos verdes (passos 1 e 2). A pessoa está fora; as decisões abaixo seguem o plano aprovado e os documentos de desenho, sem perguntas.
+- 2026-12-15T17:05:00Z — camadas com nome (decisão 2): `--layer-bar` 30, `--layer-cookie-notice` 31, `--layer-fab` 32, `--layer-toast` 45 e `--layer-sheet` 50 (sobreposição 10 abaixo, cada folha empilhada 20 acima: 40/50, 60/70, 80/90, os mesmos números das folhas de hoje). O aviso em 45 fica, como hoje, acima da sobreposição e abaixo da folha. A barra e o (+) continuam com `z-30` escrito à mão nos arquivos deles, que ficam para a U4; nada muda de ordem, porque o aviso de cookies fica entre a barra e o (+) sem se sobrepor a eles (o deslocamento `--bottom-nav-offset` já os separa).
+- 2026-12-15T17:05:00Z — os nomes das curvas são `--motion-ease-enter` e `--motion-ease-exit`, e não `--ease-*`, para não sobrescrever as variáveis `--ease-out` e `--ease-in` do próprio Tailwind, que as classes `ease-*` leem.
+- 2026-12-15T17:09:00Z — a pose que o plano chama de `napping` existe no código da U1 com o nome `sleeping` (`MASCOT_POSES` em `src/ui-kit/brand/mascot-art.ts`); o `EmptyState` usa `sleeping`, que é a mesma gatinha cochilando com os "z" subindo.
+- 2026-12-15T17:09:00Z — a `Sheet` guarda quem tinha o foco ao abrir e o devolve ao fechar: o Radix só devolve o foco sozinho a um `Dialog.Trigger`, e as folhas do app abrem por estado controlado. O título usa um utilitário novo, `type-sheet` (`--text-sheet`, 1,375 rem), que é o "título de folha" do `design-system-mapping.md`.
+- 2026-12-15T17:12:00Z — o `data-testid="empty-state"` fica no contêiner do estado vazio. Como a gatinha não tem texto no SVG, uma tela que passa só a frase continua com o mesmo texto exato nos testes de ponta a ponta (`toHaveText("Sem gastos neste mês.")`).
+- 2026-12-15T17:14:00Z — o aviso (`Toast`) que está saindo fica na tela por 200 ms com `inert` e `aria-hidden`, sem os `data-testid` de hoje (ganha `toast-leaving`), para que nenhum teste nem leitor de tela o trate como o aviso atual; com "reduzir movimento" ele some na hora.
+- 2026-12-15T17:15:00Z — `AmountField` deixa a linha de baixo e vira uma caixa com os cantos, a borda e o foco dos campos, como pede o `design-system-mapping.md`; ganha `data-testid="amount-field"` no contêiner. `OrganizerTabs` ganha 44 px de altura por aba, junto com o sublinhado de 3 px.
+- 2026-12-15T17:06:00Z — os cards que assentam usam `animation-fill-mode: backwards` (e não `both`): só o atraso precisa do quadro inicial, e assim nenhum card fica com `transform` preso depois da animação.
+
+## Deviations
+<!-- example: 2026-05-29T10:14:32Z — skipped the optional caching layer the stage prose suggested; the dataset is small enough that it adds risk -->
+- 2026-12-15T17:12:00Z — o plano não nomeia `src/app/(app)/painel/empty-blocks.test.tsx`; ele foi criado para cobrir o que o passo 7 muda no Painel (os dois estados vazios "Nenhum gasto em …" sem a gatinha, FR7.1, e o `main` com `motion-settle` e o card de saldo como primeiro filho). Também não nomeia `--text-sheet` em `tokens.css` nem o utilitário `type-sheet` em `globals.css`, que vêm do "título de folha" do `design-system-mapping.md`.
+- 2026-12-15T17:12:00Z — `CategoryBars` ficou como está: o Painel já devolve o próprio `EmptyState` antes de desenhar as barras quando não há gasto, então não há estado vazio dentro dele para trocar. O `ThemeToggle`, que tem botão próprio e não usa o `Button`, não ganhou o `motion-press`.
+- 2026-12-15T17:20:00Z — deslize de regra: na primeira rodada da ponta a ponta a saída foi mandada para um arquivo de rascunho meu (`coverage/u3-e2e-run.log`) em vez de ser lida no resultado da ferramenta. O arquivo foi lido e apagado; as rodadas seguintes leram a saída direto.
+- 2026-12-15T17:21:00Z — na rodada da ponta a ponta, 23 de 24 passaram; o teste do painel administrativo (`e2e/admin/admin.spec.ts:51`) recebeu 500 porque a função `app.admin_overview()` estourou o tempo limite de comando no banco local (código 57014), sem relação com esta unidade. Rodado de novo sozinho, o arquivo passou inteiro (3 de 3).
+
+## Tradeoffs
+<!-- example: 2026-05-29T10:14:32Z — picked TDD over BDD this run; the team is unit-first and the domain is well-understood -->
+- 2026-12-15T17:05:00Z — o toque nos botões (`motion-press`) anima só `transform`, e o `Button` perde o `transition-colors` de hoje: a regra do `interaction-spec.md` só deixa animar `transform`, `opacity` e as cores da raiz. O fundo do botão passa a trocar na hora ao passar o mouse.
+
+## Open questions
+<!-- example: 2026-05-29T10:14:32Z — confirm the retention window with compliance before the next stage hardens the schema -->
+- 2026-12-15T17:26:00Z — o tempo limite de `app.admin_overview()` no banco local apareceu uma vez na rodada completa; se voltar a acontecer no CI do PR #20, vale olhar a consulta (fora desta unidade).
+- 2026-12-15T17:26:00Z — a suíte de ponta a ponta inteira, que confere que nenhuma tela quebrou com o novo `primary` de contorno e com os estados vazios, roda só no CI do PR #20; a aparência (movimento, folhas, estados) é conferida pela pessoa em homologação. O erro geral (`global-error.tsx`) não tem verificação do axe na ponta a ponta (decisão 8 do plano), só nos testes de unidade.
+- 2026-12-15T20:40:00Z — a revisão apontou que o quinto card do Painel termina 380 ms depois de abrir (160 ms de espera mais 220 ms de animação). Lido como limite por animação, como na tabela do `interaction-spec.md`, cada animação fica em 220 ms; mantido assim. Também ficou anotado pela revisão: o "não encontrado" lê cookies, então a rota é dinâmica (aceitável). Ficou registrado sem reabrir a aprovação (Guard Policy off).
